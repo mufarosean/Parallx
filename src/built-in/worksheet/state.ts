@@ -1,23 +1,19 @@
-// Worksheets: what the panes share. The host api, the running quiz and
-// review, the caches a pane rebuild reads back, the listener sets, and the
-// settings every pane reads (sheet appearance, idle minutes, exam date, XP
-// cash rate, display decimals).
+// Worksheets: what the panes share. The api the tool was given, the scratch
+// sheet's content, how sheets look (their settings), and the spreadsheet
+// engine, loaded once a window.
 
 import type { IWorkbookData } from '@univerjs/core';
 import type { IWorksheetHost } from './univerHost.js';
-import { getOpenQuizSession, saveQuizSession } from './worksheetData.js';
 import { parseDisplayDecimals, DISPLAY_DECIMALS_CHOICES, DEFAULT_DISPLAY_DECIMALS } from './displayNumbers.js';
-import type { LmApiLike } from './worksheetAi.js';
 import { DEFAULT_IDLE_MINUTES, IDLE_MINUTES_CHOICES, IDLE_MINUTES_SETTING } from '../../services/workClock.js';
 import { ISettingsRegistryService } from '../../services/serviceTypes.js';
-import { defaultQuizName, newQuizId } from './labels.js';
 
 export interface ParallxApiLike {
-  /** The core's places (services/places.ts): Worksheets' screens share its one tab. */
+  /** The core's places (services/places.ts). */
   places?: import('../../api/bridges/placesBridge.js').PlacesApi;
-  home?: { registerCardProvider?(provider: import('../../api/homeApi.js').ToolHomeCardProvider): { dispose(): void }; registerSource?(source: import('../../services/homeSources.js').HomeSource): { dispose(): void } };
   views: {
     registerViewProvider(viewId: string, provider: { createView(container: HTMLElement): { dispose(): void } }): { dispose(): void };
+    onDidPressContainer?(containerId: string, listener: () => void): { dispose(): void };
   };
   editors: {
     registerEditorProvider(typeId: string, provider: unknown): { dispose(): void };
@@ -34,11 +30,7 @@ export interface ParallxApiLike {
   commands: {
     registerCommand(id: string, handler: (...args: unknown[]) => unknown): { dispose(): void };
     executeCommand?<T = unknown>(id: string, ...args: unknown[]): Promise<T>;
-    getCommands?(): Promise<string[]>;
   };
-  tools?: { onDidChange?(listener: () => void): { dispose(): void } };
-  /** What a tool can do with a file (api.fileActions): Worksheets offers its workbook import. */
-  fileActions?: { registerProvider(provider: { id: string; displayName: string; actionFor(file: { path: string; name: string; kind?: string }): string; run(file: { path: string; name: string }): Promise<void> | void }): { dispose(): void } };
   services?: {
     get<T>(id: { readonly id: string }): T;
     has(id: { readonly id: string }): boolean;
@@ -62,6 +54,8 @@ export interface ParallxApiLike {
       get<T>(key: string, defaultValue?: T): T | undefined;
       update(key: string, value: unknown): Promise<void>;
     };
+    onDidChangeConfiguration?(listener: (e: { affectsConfiguration(section: string): boolean }) => void): { dispose(): void };
+    onDidFilesChange?(listener: (events: { type: number; uri: string }[]) => void): { dispose(): void };
     readonly workspaceFolders?: readonly { uri: string; name: string }[] | undefined;
     listFiles?(maxFiles?: number): Promise<{ uri: string; name: string; relativePath: string; folder: string }[]>;
     readonly fs?: {
@@ -72,69 +66,25 @@ export interface ParallxApiLike {
       stat?(uri: string): Promise<{ size: number; mtime: number }>;
     } | undefined;
   };
-  chat?: {
-    registerTool(name: string, tool: {
-      description: string;
-      parameters: Record<string, unknown>;
-      handler: (args: Record<string, unknown>, token: unknown) => Promise<{ content: string; isError?: boolean }>;
-      requiresConfirmation: boolean;
-    }): { dispose(): void };
-  };
   /** Activity journal: note(verb, object, detail) — the app's common activity language. */
   activity?: { note(verb: string, object: string, detail?: string): boolean };
-  lm?: LmApiLike;
 }
 
 export interface ToolContextLike {
   subscriptions: { push(d: { dispose(): void }): void };
 }
 
-/**
- * What every pane and action shares and may reassign. One object, so a
- * pane sees the value the activation or another pane set after it loaded.
- */
+/** What the panes share: the host api, bound in activate(). One object, so a pane sees the value set after it loaded. */
 export const state = {
-  /** The host api, bound in activate(). */
   api: null as ParallxApiLike | null,
-  /** The running quiz, or null between quizzes. */
-  practice: null as RunningPractice | null,
-  /** The review walk open in Review tabs. */
-  review: null as ReviewWalk | null,
-  /** Filters the quiz builder opens with, set by whoever opened it (openBuilderWith); the builder that takes them clears them. */
-  quizPreset: null as { papers?: string[]; state?: string; starred?: 'starred' | 'unstarred'; ids?: number[]; name?: string } | null,
-  /**
-   * A workbook path handed to `worksheet.importExcel` (a probe, a drop, a
-   * script) skips the native dialog: the live pane takes it at once, a pane
-   * not yet built takes it when it mounts.
-   */
-  pendingImportPath: null as string | null,
-  importPaneHooks: null as { importPath(filePath: string): Promise<void> } | null,
-  /** The same for Generate Items' source document (`worksheet.generateFromFile`). */
-  pendingGeneratePath: null as string | null,
-  generatePaneHooks: null as { loadPath(filePath: string): Promise<void> } | null,
 };
 
-/** Scratch-sheet snapshots cached across pane rebuilds (in-memory only). */
-export const scratchCache = new Map<string, IWorkbookData>();
-/**
- * The last working snapshot of each item pane, by instance id. A sheet pane
- * is torn down on every tab switch (one live engine per window); the
- * database write it makes on the way out may still be in flight when the
- * tab comes back, so the remount reads this first.
- */
-export const workingCache = new Map<string, IWorkbookData>();
-
-// ── Sheet appearance (worksheet.sheetAppearance) ────────────────────────────
-//
-// The SHEET theme is independent of the app theme (a dark app with a light
-// sheet is a common wish). 'light' is the default —
-// the real Athena sheet is always white. 'app' follows the workbench mode
-// live; the Sheet Theme button on any sheet flips light↔dark and persists.
+/** The scratch sheet's workbook, as text, kept across pane rebuilds (in memory only). */
+export const scratchCache = new Map<string, string>();
 
 export type SheetAppearance = 'light' | 'dark' | 'app';
 
-/** Open sheet panes listening for appearance changes (toggle on one pane
- *  updates every pane — no config-change event exists for tools). */
+/** Sheets on screen, told when the appearance changes. */
 export const appearanceListeners = new Set<(appearance: SheetAppearance) => void>();
 
 export function appIsDark(): boolean {
@@ -163,12 +113,11 @@ export async function setSheetAppearance(value: SheetAppearance): Promise<void> 
   for (const fn of appearanceListeners) { try { fn(value); } catch { /* pane torn down */ } }
 }
 
-// ── The idle time: the app's own setting now ───────────────────────────────
-//
-// Worksheets had an idle time of its own (worksheet.idleMinutes). The clock is
-// the core's now (services/workClock.ts) and its idle time is one setting for
-// the whole app, in Settings. A value set here before is carried over once
-// (when the app's is still as it came), then forgotten here.
+/**
+ * The idle time was a setting of Worksheets' own once. The clock is the core's
+ * (services/workClock.ts) and its idle time one setting for the whole app: a
+ * value still set here is carried over once, then forgotten.
+ */
 export async function carryIdleMinutes(): Promise<void> {
   try {
     const config = state.api?.workspace?.getConfiguration('worksheet');
@@ -183,33 +132,8 @@ export async function carryIdleMinutes(): Promise<void> {
     console.warn('[Worksheet] the idle time could not be carried over:', err);
   }
 }
-/** The pane is on screen: connected, laid out, and the window not hidden. */
-export function paneOnScreen(root: HTMLElement): boolean {
-  return !document.hidden && root.isConnected && root.offsetParent !== null;
-}
 
-// ── Exam date and XP as cash (worksheet.examDate, worksheet.xpCashRate) ─────
-//
-// The Dashboard counts the days to the exam, and, at a rate of dollars per
-// 100 XP, says what the campaign's XP and each reward are worth: XP on its
-// own means little, cash is a reward one can feel. Cash Out on the Dashboard
-// records what the student paid themselves.
-export function getExamDate(): string {
-  try {
-    const v = String(state.api?.workspace?.getConfiguration('worksheet').get<string>('examDate', '') ?? '');
-    return /^\d{4}-\d{2}-\d{2}$/.test(v) ? v : '';
-  } catch {
-    return '';
-  }
-}
-export async function setExamDate(value: string): Promise<void> {
-  try {
-    await state.api?.workspace?.getConfiguration('worksheet').update('examDate', value);
-  } catch (err) {
-    console.warn('[Worksheet] examDate persist failed:', err);
-  }
-}
-/** Dollars per 100 XP; 0 turns cash off. */
+/** Dollars per 100 XP, as it was set for the practice kept here; 0 is off. Read for the record handed over, never written. */
 export function getXpCashRate(): number {
   try {
     const v = Number(state.api?.workspace?.getConfiguration('worksheet').get<number>('xpCashRate', 0) ?? 0);
@@ -218,19 +142,6 @@ export function getXpCashRate(): number {
     return 0;
   }
 }
-export async function setXpCashRate(value: number): Promise<void> {
-  try {
-    await state.api?.workspace?.getConfiguration('worksheet').update('xpCashRate', value);
-  } catch (err) {
-    console.warn('[Worksheet] xpCashRate persist failed:', err);
-  }
-}
-
-// ── Decimals shown (worksheet.displayDecimals) ──────────────────────────────
-//
-// A cell without a number format paints at most this many decimals; the
-// stored value and the cell editor keep full precision. Open sheet panes
-// listen so a change on the Settings tab repaints every sheet at once.
 
 export const decimalsListeners = new Set<(decimals: number | null) => void>();
 
@@ -247,19 +158,13 @@ export function getDisplayDecimals(): number | null {
   return parseDisplayDecimals(getDisplayDecimalsSetting());
 }
 
-export async function setDisplayDecimalsSetting(value: string): Promise<void> {
-  try {
-    await state.api?.workspace?.getConfiguration('worksheet').update('displayDecimals', value);
-  } catch (err) {
-    console.warn('[Worksheet] displayDecimals persist failed (applied for this session):', err);
-  }
-  const decimals = parseDisplayDecimals(value);
-  for (const fn of decimalsListeners) { try { fn(decimals); } catch { /* pane torn down */ } }
+/** Settings changed one of ours: every sheet on screen follows at once. */
+export function settingsChanged(): void {
+  const appearance = getSheetAppearance();
+  const decimals = getDisplayDecimals();
+  for (const fn of [...appearanceListeners]) { try { fn(appearance); } catch { /* pane torn down */ } }
+  for (const fn of [...decimalsListeners]) { try { fn(decimals); } catch { /* pane torn down */ } }
 }
-
-export const AUTOSAVE_MS = 5000;
-
-// ── Univer bundle loader ────────────────────────────────────────────────────
 
 type UniverHostModule = {
   createWorksheetHost(opts: { container: HTMLElement; snapshot?: IWorkbookData | null; darkMode?: boolean; displayDecimals?: number | null; onFormulaError?: (summary: string, detail: string) => void; onEngineFault?: (summary: string, detail: string) => void; limits?: import('./worksheetConstants.js').SheetLimits }): IWorksheetHost;
@@ -296,78 +201,3 @@ export function parseWorkbook(json: string): IWorkbookData | null {
   if (!json) return null;
   try { return JSON.parse(json) as IWorkbookData; } catch { return null; }
 }
-
-// ── Practice sessions (instanceIds 'practice' + 'practice-run') ─────────────
-//
-// The daily driver: filter the bank (tags ANY-match, attempt-state focus),
-// pick a count, shuffle, then work the items one after another with the
-// full item player (attempts, reveal, self-grade, AI review — all reused).
-// The running session lives module-level so pane rebuilds cannot eat it.
-
-export interface RunningPractice {
-  /** The stored session (ws_quiz_session); attempts rated inside carry it. */
-  id: string;
-  /** The quiz's name: given on Home, the Dashboard or the builder, changed from the overview. */
-  name: string;
-  ids: number[];
-  index: number;
-  startedAt: number;
-  skipped: Set<number>;
-  /** Mark For Later: problems flagged in this quiz to come back to. Only the
-   *  student clears a mark; rating or working the problem leaves it, unlike
-   *  a skip. On the quiz, not the problem (the star is the cross-quiz one). */
-  marked: Set<number>;
-  /** Set when the quiz is finished and reopened to review the work. */
-  finishedAt: number | null;
-  /** The paper the quiz is on (ws_items.paper), '' when none: a quiz made from a paper's door is that paper's. */
-  paper?: string;
-}
-/** Told when a problem is marked or unmarked, wherever the flag was clicked. */
-export const markListeners = new Set<() => void>();
-/** Open Quiz tabs, told when a different quiz begins so they show it. */
-export const practiceListeners = new Set<() => void>();
-/** The open quiz builder, told when a set is handed to it (actions.ts, openBuilderWith). */
-export const quizPresetListeners = new Set<() => void>();
-
-/** The running quiz as stored: a restart or a tool reload resumes it. */
-export async function persistPractice(announce = false): Promise<void> {
-  const s = state.practice;
-  if (!s) return;
-  await saveQuizSession({ id: s.id, name: s.name, itemIds: s.ids, position: s.index, skipped: [...s.skipped], marked: [...s.marked], startedAt: s.startedAt, finishedAt: s.finishedAt, paper: s.paper ?? '' }, announce)
-    .catch((err) => console.warn('[Worksheet] quiz session save failed:', err));
-}
-/** A new, named quiz over these problems, starting at `startAt`. Open quizzes
- *  stay open: a quiz is a saved thing, and only Complete Quiz on its summary
- *  finishes it. `keep` stores what goes with the quiz (its time limit) once
- *  it has its id, before its screen is told of it and reads that. */
-export async function beginPractice(ids: number[], startAt = 0, name = '', paper = '', keep?: (id: string) => Promise<void>): Promise<void> {
-  const made: RunningPractice = { id: newQuizId(), name: name.trim() || defaultQuizName(ids.length), ids: [...ids], index: Math.max(0, Math.min(startAt, ids.length - 1)), startedAt: Date.now(), skipped: new Set(), marked: new Set(), finishedAt: null, paper };
-  state.practice = made;
-  await persistPractice(true);
-  await keep?.(made.id); // by its own id: another quiz may have begun meanwhile
-  for (const fn of practiceListeners) { try { fn(); } catch { /* pane torn down */ } }
-}
-/** The quiz in memory, else the stored open one (app restart, tool reload). */
-export async function restorePractice(): Promise<RunningPractice | null> {
-  if (state.practice) return state.practice;
-  const row = await getOpenQuizSession().catch(() => null);
-  if (!row || row.itemIds.length === 0) return null;
-  state.practice = { id: row.id, name: row.name, ids: row.itemIds, index: Math.max(0, Math.min(row.position, row.itemIds.length)), startedAt: row.startedAt, skipped: new Set(row.skipped), marked: new Set(row.marked), finishedAt: null, paper: row.paper ?? '' };
-  return state.practice;
-}
-/** The quiz an attempt rated now belongs to, when its problem is in the running quiz. */
-export function quizSessionIdFor(itemId: number): string | undefined {
-  return state.practice && state.practice.ids.includes(itemId) ? state.practice.id : undefined;
-}
-// ── Review: walking through problems, work and solution showing, no quiz ──
-//
-// Going back over problems already done, filtered as one likes, without a
-// quiz: no session, no scoring, nothing recorded. The
-// walk is the bank's filtered list; each step is the problem's own sheet,
-// opened as he left it with the solution revealed. Rating, starring and the
-// note stay available on the sheet because they are his tracking; an edit
-// still counts as work, as it does anywhere.
-
-export interface ReviewWalk { ids: number[]; index: number }
-/** Open Review tabs, told when a new walk begins so they show it. */
-export const reviewListeners = new Set<() => void>();

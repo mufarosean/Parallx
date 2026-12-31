@@ -224,22 +224,6 @@ describe('the Planner\'s card for today', () => {
   });
 });
 
-describe('Worksheets\' card for the quiz left open', () => {
-  it('says which problem it stands on, the quiz by name, and resumes it', async () => {
-    const { quizHomeCard } = await import('../../src/built-in/worksheet/homeCard');
-    expect(quizHomeCard({ id: 'q1', name: 'Day 8 Draw', problems: 6, position: 1 })).toEqual({
-      id: 'quiz', icon: 'calculator', number: '2 of 6', line: 'Day 8 Draw, the quiz you left open.',
-      action: { label: 'Resume', icon: 'arrow-right', command: 'worksheet.openQuiz', args: ['q1'] },
-    });
-  });
-  it('stays on the last problem when the quiz is on its summary, and has no card without a quiz', async () => {
-    const { quizHomeCard } = await import('../../src/built-in/worksheet/homeCard');
-    expect(quizHomeCard({ id: 'q1', name: '', problems: 6, position: 6 })).toMatchObject({ number: '6 of 6', line: 'Quiz, the quiz you left open.' });
-    expect(quizHomeCard(null)).toBeNull();
-    expect(quizHomeCard({ id: 'q2', name: 'Empty', problems: 0, position: 0 })).toBeNull();
-  });
-});
-
 describe('the pages on Home', () => {
   const body = (text: string): string => JSON.stringify({ schemaVersion: 2, doc: { type: 'doc', content: [{ type: 'paragraph', content: [{ type: 'text', text }] }] } });
   const listener = () => ({ dispose() {} });

@@ -6,7 +6,7 @@
 import { describe, it, expect } from 'vitest';
 import JSZip from 'jszip';
 import { openXlsx } from '../../src/built-in/worksheet/ooxml.js';
-import { detectProblems, normalizeRating, ratingLabel, RATING_SCORE, paperLabel, isProblemSheetName, problemTags, questionText, readWorkbookTimeline, serialToDay } from '../../src/built-in/worksheet/problemImport.js';
+import { detectProblems, normalizeRating, paperLabel, isProblemSheetName, problemTags, questionText, readWorkbookTimeline, serialToDay } from '../../src/built-in/worksheet/problemImport.js';
 
 async function buildWorkbook(): Promise<Uint8Array> {
   const zip = new JSZip();
@@ -118,8 +118,6 @@ describe('ratings and labels', () => {
     expect(normalizeRating('partial')).toBe('medium');
     expect(normalizeRating('missed')).toBe('hard');
     expect(normalizeRating('Unrated')).toBe('');
-    expect(ratingLabel('partial')).toBe('Medium');
-    expect(RATING_SCORE.easy + RATING_SCORE.medium + RATING_SCORE.hard).toBe(1.5);
   });
   it('names papers and recognises problem sheets', () => {
     expect(paperLabel('Mack1994')).toBe('Mack (1994)');

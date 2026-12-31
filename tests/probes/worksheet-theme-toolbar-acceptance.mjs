@@ -10,8 +10,7 @@
 // light (and back) changes the SHEET only. Every bar outside the sheet stays
 // exactly as it was:
 //   - the app's toolbar over the sheet (.ws-toolbar),
-//   - the header bar (.ws-pane__headerhost: the scratch bar, or a problem's
-//     header): its visible controls by accessible name and in order, each
+//   - the header bar (.ws-pane__headerhost: the scratch bar): its visible controls by accessible name and in order, each
 //     control's size and position, and the computed colours of the bars and
 //     of their controls,
 //   - the selection (touch) bar (.ws-touchbar), shown or hidden as it was.
@@ -20,16 +19,11 @@
 // Where:
 //   S. the scratch sheet (worksheet.openScratch), flipped by the bar's Dark
 //      Sheet button, both ways;
-//   P. a Problem Bank problem (seeded bank), flipped from the header's More
-//      Actions menu ("Dark Sheet" / "Light Sheet"), both ways: the menu entry
-//      is still there after the first flip and is named the other way;
-//   Q. a problem inside a quiz (worksheet.openQuiz on the seeded open quiz),
-//      flipped the same way (app dark only);
 //   A. the appearance setting 'app' (follow the app): the app switched light
-//      and back with a problem open leaves the header's controls, sizes and
+//      and back with the scratch sheet open leaves the bar's controls, sizes and
 //      positions as they were (colours of app chrome follow the app, so only
 //      after the round trip must they equal the start), and the sheet follows.
-// S and P run with the app in dark and again in light. Each flip also checks
+// S runs with the app in dark and again in light. Each flip also checks
 // that the sheet itself flipped (the engine's univer-dark class on <html> and
 // the formula bar's background, dark <-> light).
 // Measuring: CSS transitions are turned off (a hidden window does not advance
@@ -44,7 +38,7 @@
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
-import { PROJECT_ROOT, launchApp, cmd, setSetting, menuRows, screenshot } from './scene.mjs';
+import { PROJECT_ROOT, launchApp, cmd, setSetting, screenshot } from './scene.mjs';
 
 const root = process.argv[2] ? path.resolve(process.argv[2]) : path.join(PROJECT_ROOT, 'tests', '.tmp-worksheet-theme-toolbar');
 await fs.rm(root, { recursive: true, force: true });
@@ -94,7 +88,7 @@ async function closeAll() {
 const read = () => page.evaluate(() => {
   const vis = (e) => !!e && e.getClientRects().length > 0 && getComputedStyle(e).visibility !== 'hidden';
   const group = document.querySelector('.editor-group .ui-tab--active')?.closest('.editor-group') ?? document;
-  const pane = [...group.querySelectorAll('.ws-pane')].filter((p) => vis(p) && p.querySelector('.ws-pane__sheet')).pop() ?? null;
+  const pane = [...group.querySelectorAll('.ws-pane')].filter((p) => vis(p) && p.querySelector('.ws-pane__sheet'))[0] ?? null; // the outer one: the bar and the sheet are in it
   if (!pane) return null;
   const box = (e) => { const r = e.getBoundingClientRect(); return [Math.round(r.x), Math.round(r.y), Math.round(r.width), Math.round(r.height)]; };
   const look = (e) => { const s = getComputedStyle(e); return { color: s.color, bg: s.backgroundColor, border: `${s.borderTopColor} ${s.borderBottomColor}`, shadow: s.boxShadow, opacity: s.opacity }; };
@@ -198,28 +192,6 @@ async function clickSel(sel, ms = 800) {
   await page.mouse.click(at.x, at.y); await wait(ms); return true;
 }
 
-/** Opens the header's More Actions menu and returns the theme row's label (or null), leaving the menu open. */
-async function openMoreTheme() {
-  if (!await clickSel('.ws-pane__headerhost [data-px-id="worksheet.sheet.more"]', 600)) return { opened: false, label: null, rows: null };
-  const rows = await menuRows(page);
-  const row = rows?.find((r) => THEME_NAMES.includes(r.label)) ?? null;
-  return { opened: !!rows, label: row?.label ?? null, rows: rows?.map((r) => r.label) ?? null, id: row?.id ?? null };
-}
-/** Presses a menu row by its id with the mouse. */
-async function pressRow(id) {
-  const at = await page.evaluate((id) => { const els = [...document.querySelectorAll(`[data-px-id="${CSS.escape(id)}"]`)].filter((e) => e.getClientRects().length); const e = els[els.length - 1]; if (!e) return null; const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }, id);
-  if (!at) return false;
-  await page.mouse.click(at.x, at.y); return true;
-}
-
-async function openProblem() {
-  await cmd(page, 'worksheet.bank'); await wait(2_000);
-  // The first paper's group, expanded by a click unless a row already shows (the bank remembers it open).
-  if (!await centreOf('.ws-bankrow')) await clickSel('.ws-list__group', 1_000);
-  const ok = await clickSel('.ws-bankrow', 300);
-  if (ok) await wait(3_500);
-  return ok;
-}
 async function waitSheet() {
   await page.waitForFunction(() => [...document.querySelectorAll('.ws-pane__sheet [data-u-comp="formula-bar"]')].some((e) => e.getClientRects().length), null, { timeout: 30_000 }).catch(() => {});
 }
@@ -245,69 +217,30 @@ async function scratchFlips(tag) {
   check(`${tag} S6 after the round trip the scratch bars equal the start exactly, theme control included`, d3.length === 0, d3.slice(0, 8));
 }
 
-/** P / Q: a problem (in its own tab, or in a quiz), flipped from More Actions, both ways. */
-async function problemFlips(tag, open, label) {
-  await closeAll(); await setSetting(page, 'worksheet.sheetAppearance', 'light');
-  const opened = await open(); await waitSheet();
-  const a = await settle(1_500); await shot(`${tag}-${label}-1-light`);
-  check(`${tag} ${label}0 the ${label === 'P' ? 'problem' : 'quiz problem'} opens light, with its header (More Actions) and the toolbar`, opened && sheetLight(a) && names(a).includes('More Actions') && a.toolbar?.shown, a && { opened, header: names(a), kind: a.header?.kind, sheet: a.sheet });
-  let m = await openMoreTheme();
-  check(`${tag} ${label}1 More Actions has the entry Dark Sheet`, m.label === 'Dark Sheet', m);
-  if (m.id) await pressRow(m.id); else await page.keyboard.press('Escape');
-  const b = await settle(); await shot(`${tag}-${label}-2-dark`);
-  check(`${tag} ${label}2 choosing it turns the sheet dark`, !!m.id && sheetDark(b), { sheet: b?.sheet });
-  const d1 = diff(a, b);
-  check(`${tag} ${label}3 light -> dark: the header's controls stay ${JSON.stringify(names(a))}`, JSON.stringify(names(a)) === JSON.stringify(names(b)), { before: names(a), after: names(b) });
-  check(`${tag} ${label}4 light -> dark: every bar outside the sheet unchanged (names, order, sizes, positions, colours, toolbar, touch bar)`, d1.length === 0, d1.slice(0, 8));
-  m = await openMoreTheme();
-  check(`${tag} ${label}5 after the flip, More Actions is still there and its entry now reads Light Sheet`, m.label === 'Light Sheet', m);
-  if (m.id) await pressRow(m.id); else await page.keyboard.press('Escape');
-  const c = await settle(); await shot(`${tag}-${label}-3-light`);
-  check(`${tag} ${label}6 choosing it turns the sheet light again`, !!m.id && sheetLight(c), { sheet: c?.sheet });
-  const d2 = diff(b, c);
-  // Only a flip that happened counts: with no menu entry to press, nothing changed and nothing is proved.
-  check(`${tag} ${label}7 dark -> light (pressed from the same More Actions entry): every bar outside the sheet unchanged`, !!m.id && d2.length === 0, { pressed: !!m.id, diff: d2.slice(0, 8) });
-  const d3 = diff(a, c);
-  check(`${tag} ${label}8 after the round trip the header and toolbar equal the start exactly`, d3.length === 0, d3.slice(0, 8));
-}
-
-// ── Seed: run 1 makes and migrates the database; then a synthetic bank ──
-await launch();
-await cmd(page, 'worksheet.open'); await wait(2_000);
-await app.close(); app = null;
-const electronBin = path.join(PROJECT_ROOT, 'node_modules', '.bin', process.platform === 'win32' ? 'electron.cmd' : 'electron');
-const seed = spawnSync(electronBin, [path.join(PROJECT_ROOT, 'tests', 'probes', 'worksheet-seed.cjs'), path.join(ws, '.parallx', 'data.db')], { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, encoding: 'utf8', shell: process.platform === 'win32' });
-console.log(`[seed] ${(seed.stdout || '').trim()} ${(seed.stderr || '').trim()}`);
-
 try {
   await launch();
   for (const mode of ['dark', 'light']) {
     await setAppMode(mode);
     const tag = `[app ${mode}]`;
     await scratchFlips(tag);
-    await problemFlips(tag, openProblem, 'P');
-    if (mode === 'dark') await problemFlips(tag, async () => { const r = await cmd(page, 'worksheet.openQuiz', 'q-open'); await wait(4_000); return r === true; }, 'Q');
   }
 
-  // ── A. Sheet appearance 'app': the app flips with a problem open ──
+  // ── A. Sheet appearance 'app': the app flips with the scratch sheet open ──
   await setAppMode('dark'); await closeAll();
   await setSetting(page, 'worksheet.sheetAppearance', 'app');
-  const opened = await openProblem(); await waitSheet();
+  const opened = await cmd(page, 'worksheet.openScratch').then(() => true); await waitSheet();
   const a = await settle(1_500); await shot('app-follow-1-dark');
-  check('[follow app] A0 with the setting "app" and the app dark, the problem\'s sheet is dark', opened && sheetDark(a), a && { opened, sheet: a.sheet, header: names(a) });
+  check('[follow app] A0 with the setting "app" and the app dark, the sheet is dark', opened && sheetDark(a), a && { opened, sheet: a.sheet, header: names(a) });
   await setAppMode('light');
   const b = await settle(); await shot('app-follow-2-light');
   check('[follow app] A1 the app switched light: the sheet follows to light', sheetLight(b), b?.sheet);
-  const d1 = diff(a, b, { colours: false });
-  check(`[follow app] A2 the app switched light: the header's controls stay ${JSON.stringify(names(a))}, same sizes and places, toolbar the same`, d1.length === 0, d1.slice(0, 8));
+  const d1 = diff(a, b, { colours: false, themeAllowed: true });
+  check(`[follow app] A2 the app switched light: the scratch bar's controls keep their sizes and places, the toolbar the same`, d1.length === 0, d1.slice(0, 8));
   await setAppMode('dark');
   const c = await settle(); await shot('app-follow-3-dark');
   check('[follow app] A3 the app switched dark again: the sheet follows to dark', sheetDark(c), c?.sheet);
   const d2 = diff(a, c);
   check('[follow app] A4 back in dark: the header and toolbar equal the start exactly, colours included', d2.length === 0, d2.slice(0, 8));
-  const m = await openMoreTheme();
-  check('[follow app] A5 More Actions is still on the header, with its sheet theme entry', !!m.label, m);
-  await page.keyboard.press('Escape');
 
   const errs = errors.filter((e) => !/favicon|ResizeObserver|Cannot connect to Ollama/.test(e));
   check('E1 no page errors during the run', errs.length === 0, errs.slice(0, 5));

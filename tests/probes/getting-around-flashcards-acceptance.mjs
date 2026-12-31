@@ -691,9 +691,9 @@ try {
 
   // ── N. Nothing another tool owns changes ──
   await closeAllEditors();
-  await cmd(page, 'worksheet.bank'); await wait(2_400);
+  await cmd(page, 'worksheet.open'); await wait(2_400);
   s = await read();
-  check('N1 Worksheets\' Problem Bank: its own tab, "Problem Bank", trail "Worksheets › Problem Bank", a place address', s.active === 'Problem Bank' && s.crumbs[0]?.label === 'Worksheets' && last(s) === 'Problem Bank' && /^parallx:\/\/place\/worksheet\//.test(s.address) && !s.activeIsFc, short(s), { guard: true });
+  check('N1 Worksheets\' Home: its own tab, "Worksheets", a place address', s.active === 'Worksheets' && /^parallx:\/\/place\/worksheet\/home/.test(s.address) && !s.activeIsFc, short(s), { guard: true });
 
   // ── S. After the app is closed and opened ──
   await closeAllEditors();

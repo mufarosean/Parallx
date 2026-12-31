@@ -83,21 +83,3 @@ export function recipeOfSheet(sheetJson: string, fallbackPaper = ''): ProblemRec
   return raw ? parseRecipe(raw, fallbackPaper) : null;
 }
 
-/** A recipe's filter key: paper and name together (a name can recur across papers). */
-export function recipeKey(paper: string, name: string): string {
-  return `${paper}\u0000${name}`;
-}
-
-/** The recipes in use, grouped by paper, each with how many problems name it. */
-export function recipeGroups(items: readonly { recipe?: string; recipePaper?: string }[]): Map<string, Map<string, number>> {
-  const groups = new Map<string, Map<string, number>>();
-  for (const it of items) {
-    const name = it.recipe ?? '';
-    if (!name) continue;
-    const paper = it.recipePaper ?? '';
-    if (!groups.has(paper)) groups.set(paper, new Map());
-    const g = groups.get(paper)!;
-    g.set(name, (g.get(name) ?? 0) + 1);
-  }
-  return groups;
-}

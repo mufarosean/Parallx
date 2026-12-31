@@ -3,7 +3,7 @@
 // The general spreadsheet: every function, a grid that grows, nothing of
 // any exam. The file is read when the tab opens and written a moment after
 // each change and on leaving; the tab carries its name. It follows the
-// app's light or dark. The practice sheet (sheetPane.ts) is a different
+// app's light or dark. A sheet inside another tool (sheetSurface.ts) is a different
 // pane and is not touched by this one. One sheet is live at a time, a file is
 // never written back after it was renamed or deleted, and it is written
 // when the tool is turned off, the app closes or the window reloads.

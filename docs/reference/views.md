@@ -47,5 +47,5 @@ The view containers (an activity bar icon, a panel tab) and the views tools cont
 | `view.planner` | Tasks | planner | planner-container |  |
 | `study.materials` | Materials | study | study-container |  |
 | `view.terminal` | Terminal | terminal | panel |  |
-| `view.worksheet` | Practice Items | worksheet | worksheet-container |  |
+| `view.worksheet` | Worksheets | worksheet | worksheet-container |  |
 | `view.workspaceGraph` | Workspace Graph | workspace-graph | view.explorer |  |

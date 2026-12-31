@@ -11,6 +11,7 @@
 // show whether references are coloured.
 //   node scripts/build.mjs && xvfb-run -a node tests/probes/worksheet-formula-lexer-probe.mjs
 import fs from 'node:fs/promises';
+import { screenshot } from './scene.mjs';
 import path from 'node:path';
 import { _electron as electron } from 'playwright';
 
@@ -56,7 +57,7 @@ try {
     await page.waitForTimeout(250);
     for (const ch of text) { await insertText(ch); await page.waitForTimeout(25); }
     await page.waitForTimeout(400);
-    if (shot) await page.screenshot({ path: path.join(shots, shot), clip: { x: 0, y: 0, width: 1440, height: 420 } });
+    if (shot) await screenshot(app, page, path.join(shots, shot), { keepFocus: true });
     await page.keyboard.press(cancel ? 'Escape' : 'Enter');
     await page.waitForTimeout(700);
   };
@@ -85,7 +86,7 @@ try {
   await page.waitForTimeout(1200);
   await read('after a full recalculation: C5', 4, 2, 3);
   await read('after a full recalculation: C6 =A1*10', 5, 2, 20);
-  await page.screenshot({ path: path.join(shots, 'sheet.png') });
+  await screenshot(app, page, path.join(shots, 'sheet.png'), { keepFocus: true });
 } finally {
   console.log(`[probe] shots: ${shots}`);
   console.log(`[probe] engine warnings and page errors: ${errors.length}`);

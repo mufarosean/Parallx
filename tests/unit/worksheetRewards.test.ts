@@ -1,7 +1,8 @@
-// Worksheets: rewards on top of the campaign's XP, and the bonus moving the level.
+// Worksheets: the milestones the kept campaign paid XP for.
 import { describe, it, expect } from 'vitest';
-import { REWARDS, earnedRewards, rewardXp, turnedAround } from '../../src/built-in/worksheet/rewards.js';
-import { planCampaign, campaignProgress, XP_PER_LEVEL } from '../../src/built-in/worksheet/campaign.js';
+import { REWARDS, earnedRewards, turnedAround } from '../../src/built-in/worksheet/rewards.js';
+import { campaignProgress } from '../../src/built-in/worksheet/campaign.js';
+import { planCampaign } from './fixtures/worksheetRecord';
 
 const DAY = 86400000;
 const START = Date.parse('2026-09-08T09:00:00');
@@ -22,15 +23,15 @@ describe('turnedAround', () => {
 
 describe('earnedRewards', () => {
   it('needs a campaign for the campaign milestones', () => {
-    const none = earnedRewards({ progress: null, items: bank, attempts: [], quizzesFinished: 0 });
+    const none = earnedRewards({ progress: null, attempts: [], quizzesFinished: 0 });
     expect(none).toEqual([]);
-    const quizzes = earnedRewards({ progress: null, items: bank, attempts: [attempt(1, 'hard', 1), attempt(1, 'easy', 2)], quizzesFinished: 10 });
+    const quizzes = earnedRewards({ progress: null, attempts: [attempt(1, 'hard', 1), attempt(1, 'easy', 2)], quizzesFinished: 10 });
     expect(quizzes.map((r) => r.id)).toEqual(['turned-around', 'quizzes-10']);
   });
   it('reads the campaign: first step, full days, streak, cleared papers, ahead of pace', () => {
     const attempts = [attempt(1, 'easy', START + 3600000), attempt(2, 'easy', START + DAY), attempt(3, 'easy', START + 2 * DAY), attempt(4, 'easy', START + 3 * DAY)];
     const progress = campaignProgress(campaign, bank, attempts, NOW);
-    const ids = earnedRewards({ progress, items: bank, attempts, quizzesFinished: 0 }).map((r) => r.id);
+    const ids = earnedRewards({ progress, attempts, quizzesFinished: 0 }).map((r) => r.id);
     expect(ids).toContain('first-step');
     expect(ids).toContain('full-day');
     expect(ids).toContain('streak-3');
@@ -42,18 +43,16 @@ describe('earnedRewards', () => {
   });
   it('has unique ids and positive XP', () => {
     expect(new Set(REWARDS.map((r) => r.id)).size).toBe(REWARDS.length);
-    expect(REWARDS.every((r) => r.xp > 0 && r.title && r.hint && r.icon)).toBe(true);
+    expect(REWARDS.every((r) => r.xp > 0 && !!r.title)).toBe(true);
   });
 });
 
 describe('reward XP on the campaign', () => {
-  it('sums the unlocked rewards and moves the level', () => {
-    expect(rewardXp(['first-step', 'full-day'])).toBe(75);
-    expect(rewardXp(['nope'])).toBe(0);
+  it('moves the level', () => {
     const attempts = [attempt(1, 'medium', START + 3600000)];
     const base = campaignProgress(campaign, bank, attempts, NOW);
-    const boosted = campaignProgress(campaign, bank, attempts, NOW, XP_PER_LEVEL);
-    expect(boosted.xp).toBe(base.xp + XP_PER_LEVEL);
-    expect(boosted.level.level).toBe(base.level.level + 1);
+    const boosted = campaignProgress(campaign, bank, attempts, NOW, 300);
+    expect(boosted.xp).toBe(base.xp + 300);
+    expect(boosted.level).toBe(base.level + 1);
   });
 });

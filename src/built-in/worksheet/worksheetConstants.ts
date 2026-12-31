@@ -1,7 +1,7 @@
 // worksheetConstants.ts — shared Worksheets constants.
 //
 // Lives alone so BOTH bundles can import it: univerHost.ts (the separate
-// engine bundle) and the main-bundle modules (itemFormat, main). Anything
+// engine bundle) and the main-bundle modules. Anything
 // here must stay dependency-free — a Univer import in this file would leak
 // the engine into dist/renderer/main.js.
 
@@ -36,6 +36,9 @@ export const SHEET_ON_SCREEN_WHEN = `parallx.worksheet.${SHEET_ON_SCREEN_KEY}`;
 
 /** Worksheets' segment in a place's address: parallx://place/worksheet/<place>. */
 export const WS_PLACES_ID = 'worksheet';
-/** The instance ids of Worksheets' screens: its places (worksheetPlaces.ts). Anything else opens as a thing, in a tab of its own. */
-const WS_PLACE_IDS = new Set(['home', 'bank', 'dashboard', 'plan', 'quizzes', 'practice', 'excel-import', 'create', 'settings']);
-export function isWorksheetPlace(instanceId: string): boolean { return WS_PLACE_IDS.has(instanceId); }
+/** Commands of screens Worksheets no longer has: each opens Home (main.ts). */
+export const RETIRED_COMMANDS: readonly string[] = [
+  'worksheet.generate', 'worksheet.generateFromFile', 'worksheet.importExcel', 'worksheet.practice', 'worksheet.bank', 'worksheet.settings',
+  'worksheet.dashboard', 'worksheet.quizzes', 'worksheet.newCoverageQuizzes', 'worksheet.plan', 'worksheet.importPlan', 'worksheet.startRoster',
+  'worksheet.addTag', 'worksheet.removeTag', 'worksheet.reviewPaper', 'worksheet.quizPaper', 'worksheet.openQuiz',
+];

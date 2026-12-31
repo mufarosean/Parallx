@@ -245,10 +245,8 @@ export async function seedAfterLaunch(page, pre) {
   })());
   await page.waitForTimeout(1_500);
 
-  // Mack's doors into the other tools (Study piece 4): four Worksheets problems of Mack (written into Worksheets'
-  // own table, as an imported workbook leaves them: no command adds one without a workbook file), Flashcards cards
-  // tagged Mack and two under a tag that names no paper (for Tie to This Paper…), and a quiz on Mack left open
-  // (Papers' New Quiz, so Mack shows Resume and New Quiz).
+  // Mack's problems on sheets, in Study's own tables (no command adds one without a workbook file), and Flashcards
+  // cards tagged Mack and two under a tag that names no paper (for Tie to This Paper…).
   log('study doors', await (async () => {
     const ws = pre && pre.workspace;
     if (!ws || !studyPapers.mackId) return 'no seeded Mack';
@@ -256,32 +254,20 @@ export async function seedAfterLaunch(page, pre) {
     try {
       d.exec('PRAGMA busy_timeout = 5000');
       const sheet = (title) => JSON.stringify({ id: 'wb', sheetOrder: ['s1'], appVersion: '0.1', sheets: { s1: { id: 's1', name: 'Sheet1', rowCount: 20, columnCount: 6, cellData: { 0: { 0: { v: title } }, 2: { 1: { v: 'Accident Year' }, 2: { v: 'Reported' } }, 3: { 1: { v: 2021 }, 2: { v: 1200 } } } } } });
-      const ins = d.prepare("INSERT INTO ws_items (title, question_md, created_at, sheet_json, paper, source, kind, quadrant, sheet_name, source_label) VALUES (?, '', ?, ?, 'mack', 'rf', 'quant', 1, ?, 'Seeded workbook')");
-      for (let i = 1; i <= 4; i++) { const t = `Seeded Mack problem ${i}`; ins.run(t, Date.now() - i * 86_400_000, sheet(t), t); }
-    } catch (e) { return `no Worksheets problems: ${String(e).slice(0, 160)}`; } finally { d.close(); }
+      const q = d.prepare("INSERT INTO st_questions (format, stem, answer, origin, paper_id, created_at) VALUES ('sheet', ?, '', 'sheet', ?, ?)");
+      const sh = d.prepare("INSERT INTO st_sheets (question_id, workbook, kind, source, source_label, sheet_name) VALUES (?, ?, 'quant', 'rf', 'Seeded workbook', ?)");
+      for (let i = 1; i <= 4; i++) { const t = `Seeded Mack problem ${i}`; sh.run(q.run(t, Number(studyPapers.mackId), Date.now() - i * 86_400_000).lastInsertRowid, sheet(t), t); }
+    } catch (e) { return `no problems on sheets: ${String(e).slice(0, 160)}`; } finally { d.close(); }
     await run(page, 'flashcards.addCards', { deckName: 'Seeded Deck', cards: [
       { front: 'What does Mack assume about development factors?', back: 'They are independent and stable.', tags: ['Mack'] },
       { front: 'Mack gives the variance of what?', back: 'Of the reserve.', tags: ['Mack'] },
       { front: 'What is a valuation basis?', back: 'The basis on which a liability is measured.', tags: ['Valuation Basics'] },
       { front: 'Name one valuation basis.', back: 'Undiscounted.', tags: ['Valuation Basics'] },
     ] });
-    // Worksheets told of its new rows as a restart would: turned off and on (its provider registers again).
-    await page.evaluate(async () => { const t = window.__parallx_workbench__._services.get({ id: 'IToolEnablementService' }); await t.setEnablement('parallx.worksheet', false); await new Promise((r) => setTimeout(r, 1500)); await t.setEnablement('parallx.worksheet', true); });
-    await page.waitForTimeout(3_000);
-    const wsProvider = await page.evaluate(async () => {
-      const reg = await window.__parallx_workbench__._services.get({ id: 'ICommandService' }).executeCommand('progress.getRegistry');
-      const p = (reg?.list?.() || []).find((x) => x.toolId === 'parallx.worksheet' && (x.workKinds || []).includes('problems'));
-      return p ? p.id : null;
-    });
-    if (!wsProvider) return 'no Worksheets provider';
-    await run(page, 'study.openPapers', { subjectId: studyPapers.subjectId, paperId: studyPapers.mackId });
-    await page.waitForTimeout(2_000);
-    const quiz = await run(page, 'study.paper.open', studyPapers.mackId, 'new', wsProvider);
-    await page.waitForTimeout(2_000);
     await run(page, 'study.openPapers', { subjectId: studyPapers.subjectId, paperId: studyPapers.mackId });
     await page.waitForTimeout(2_500);
     const doors = await page.evaluate(() => Array.from(document.querySelectorAll('.st-paper__door, .st-paper__saved')).filter((b) => b.getClientRects().length).map((b) => (b.getAttribute('aria-label') || b.textContent || '').trim().replace(/\s+/g, ' ')));
-    return `ok; Worksheets provider ${wsProvider}, New Quiz ${JSON.stringify(quiz)}; Mack's doors: ${JSON.stringify(doors)}`;
+    return `ok; Mack's doors: ${JSON.stringify(doors)}`;
   })());
   await page.waitForTimeout(1_000);
 

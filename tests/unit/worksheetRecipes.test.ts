@@ -2,8 +2,7 @@
 // from its sheet, and the Problem Bank's recipe filter.
 
 import { describe, it, expect } from 'vitest';
-import { cleanRecipeText, parseRecipe, readRecipeCell, recipeOfSheet, recipeGroups, recipeKey } from '../../src/built-in/worksheet/recipes';
-import { bankMatches, type BankFilterItem } from '../../src/built-in/worksheet/bankFilters';
+import { cleanRecipeText, parseRecipe, readRecipeCell, recipeOfSheet } from '../../src/built-in/worksheet/recipes';
 
 function sheet(cells: Record<number, Record<number, unknown>>): string {
   const cellData: Record<string, Record<string, unknown>> = {};
@@ -45,31 +44,5 @@ describe('reading the recipe a solution names', () => {
     expect(recipeOfSheet(sheet({ 10: { 11: 'Recipe' }, 11: { 11: 'Verrall - Fully Stochastic BF Model' } }), 'verrall')).toEqual({ paper: 'verrall', name: 'Fully Stochastic BF Model' });
     expect(recipeOfSheet(sheet({ 10: { 1: 'SHOW ALL WORK.' } }))).toBeNull();
     expect(recipeOfSheet('not json')).toBeNull();
-  });
-});
-
-describe('the recipe filter', () => {
-  const base: BankFilterItem = {
-    title: 'Siewert RF 3', sheetName: 'Siewert.RF_03', questionMd: 'q', paper: 'siewert', note: '', tags: '',
-    source: 'rf', kind: 'quant', starred: false, attemptCount: 0, attemptState: '',
-  };
-  const a = { ...base, recipe: 'Direct Development Method', recipePaper: 'siewert' };
-  const b = { ...base, title: 'Clark RF 1', paper: 'clark', recipe: 'Normalized Residuals', recipePaper: 'clark' };
-  const none = { ...base, title: 'MAC-01' };
-
-  it('groups the recipes in use by paper, with counts', () => {
-    const g = recipeGroups([a, a, b, none]);
-    expect([...g.keys()]).toEqual(['siewert', 'clark']);
-    expect(g.get('siewert')!.get('Direct Development Method')).toBe(2);
-  });
-
-  it('keeps only problems with a chosen recipe, combined with the other filters and search', () => {
-    const pick = new Set([recipeKey('siewert', 'Direct Development Method')]);
-    expect(bankMatches(a, new Set(), '', pick)).toBe(true);
-    expect(bankMatches(b, new Set(), '', pick)).toBe(false);
-    expect(bankMatches(none, new Set(), '', pick)).toBe(false);
-    expect(bankMatches(none, new Set(), '', new Set())).toBe(true);
-    expect(bankMatches(a, new Set(['qual']), '', pick)).toBe(false);
-    expect(bankMatches(b, new Set(), 'normalized residuals')).toBe(true);
   });
 });

@@ -43,6 +43,17 @@ async function stSetExamPoints(questionId, points, got) {
 /** The problems of a finished quiz he has not rated. */
 const stUnratedItems = (items, questions) => items.filter((i) => (questions.get(i.questionId) || {}).format === 'sheet' && stQuizItemResult(i, questions.get(i.questionId)).word === 'Not rated');
 
+/** Give a quiz another name (`given`, else asked for). Resolves to the name, or '' when it stays. */
+async function stRenameQuiz(sessionId, given) {
+  const s = await stGetSession(Number(sessionId) || 0);
+  if (!s) return '';
+  const name = String(given ?? (await _api.window.showInputBox({ title: 'Rename', prompt: 'Name', value: s.name })) ?? '').replace(/\s+/g, ' ').trim();
+  if (!name || name === s.name) return '';
+  await db.run('UPDATE st_sessions SET name = ? WHERE id = ?', [name, s.id]);
+  _emitDataChanged();
+  return name;
+}
+
 /** On from a task's quiz that is over: the next task, or Home when the day is done; its own tab closes. */
 async function stCmdQuizNext(sessionId) {
   const session = await stGetSession(Number(sessionId) || 0);

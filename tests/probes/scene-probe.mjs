@@ -36,7 +36,7 @@ const BUILTIN_IDS = {
   explorer: ['explorer.tree', 'explorer.openEditors'],
   search: ['search.query', 'search.replace', 'search.toggleReplace', 'search.match-case', 'search.results'],
   planner: ['planner.today.capture', 'planner.newEvent', 'planner.side.today', 'planner.side.calendar', 'planner.side.tasks'],
-  worksheet: ['worksheet.side.home', 'worksheet.side.dashboard', 'worksheet.home.study-dashboard', 'worksheet.home.problem-bank', 'worksheet.home.quizzes', 'worksheet.home.campaign', 'worksheet.home.addProblems'],
+  worksheet: ['worksheet.side.home', 'worksheet.home.new', 'worksheet.home.open'],
   agents: ['agents.newRoutine', 'agents.openSettings', 'agents.tab', 'agents.showHistory'],
   chat: ['chat.input', 'chat.send', 'chat.addContext', 'chat.mode', 'chat.engine', 'chat.context', 'chat.newSession', 'chat.empty.commands'],
   workflows: ['workflows.editor.name', 'workflows.editor.runNow', 'workflows.editor.enabled', 'workflows.editor.add.trigger-schedule'],

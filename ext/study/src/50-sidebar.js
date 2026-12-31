@@ -248,6 +248,7 @@ function createSidebarView(container) {
     row.addEventListener('contextmenu', (e) => {
       e.preventDefault();
       _api.ui.showContextMenu({ x: e.clientX, y: e.clientY }, [
+        { label: 'Rename…', icon: 'pencil', onSelect: () => void stRenameQuiz(s.id) },
         { label: 'Delete Session…', icon: 'trash', danger: true, onSelect: () => void deleteSession(s) },
       ]);
     });

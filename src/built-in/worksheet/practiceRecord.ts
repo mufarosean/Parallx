@@ -10,7 +10,9 @@ import type { IPracticeRecord, IRecordAttempt, IRecordMarks, IRecordProblem, IRe
 import { XP_FULL_DAY, campaignProgress, isCampaignProblem } from './campaign.js';
 import { SOURCE_LABELS, normalizeRating, paperLabel } from './problemImport.js';
 import { REWARDS, earnedRewards } from './rewards.js';
-import { allRows, countFinishedQuizSessions, getCampaign, getRow, listAttemptHistory, listItems, listRewardUnlocks, onWorksheetDataChanged } from './worksheetData.js';
+import { allRows, countFinishedQuizSessions, getCampaign, getRow, listAttemptHistory, listItems, listRewardUnlocks } from './worksheetData.js';
+import type { IWorkEntry, IWorkProvider } from '../../services/workProviders.js';
+import { dayKey } from './recordFacts.js';
 import { getXpCashRate } from './state.js';
 import { tagList } from './workbookFile.js';
 
@@ -56,7 +58,7 @@ async function earned(): Promise<Pick<IRecordMarks, 'rewards' | 'earningIds' | '
   const progress = campaign ? campaignProgress(campaign, items, attempts) : null;
   // A reward earned since the dashboard was last open is earned all the same: it is dated by the last work.
   const last = attempts.reduce((a, x) => Math.max(a, x.at, x.workedAt), 0);
-  for (const r of earnedRewards({ progress, items, attempts, quizzesFinished })) if (!unlocks.has(r.id)) unlocks.set(r.id, last);
+  for (const r of earnedRewards({ progress, attempts, quizzesFinished })) if (!unlocks.has(r.id)) unlocks.set(r.id, last);
   return {
     rewards: REWARDS.filter((r) => unlocks.has(r.id)).map((r) => ({ id: r.id, title: r.title, xp: r.xp, at: unlocks.get(r.id) ?? 0 })),
     earningIds: items.filter(isCampaignProblem).map((i) => i.id),
@@ -122,6 +124,44 @@ export function worksheetPracticeRecord(): IPracticeRecord {
     quizzes: async () => (await allRows(`SELECT q.*, (SELECT minutes FROM ws_quiz_clock c WHERE c.session_id = q.id) AS minutes,
       (SELECT work_key FROM ws_quiz_work w WHERE w.session_id = q.id ORDER BY w.rowid DESC LIMIT 1) AS work_key FROM ws_quiz_session q ORDER BY q.started_at`)).map(quizOf),
     marks,
-    onDidChange: (listener) => onWorksheetDataChanged(listener),
+    // Nothing writes to it any more: it is as it was left.
+    onDidChange: () => ({ dispose: () => {} }),
+  };
+}
+
+// ── The time and the ratings of it, by day ──────────────────────────────────
+
+/** One entry per day and paper: the minutes kept, and the problems rated that day, each once. PURE. */
+export function practiceWorkEntries(time: readonly { day: string; paper: string; seconds: number }[], rated: readonly { itemId: number; paper: string; at: number }[], dayOf: (ms: number) => string = dayKey): IWorkEntry[] {
+  const by = new Map<string, { day: string; paper: string; seconds: number; items: Set<number> }>();
+  const at = (day: string, paper: string) => {
+    const key = `${day}\u0000${paper}`;
+    const e = by.get(key) ?? { day, paper, seconds: 0, items: new Set<number>() };
+    by.set(key, e);
+    return e;
+  };
+  for (const t of time) at(t.day, t.paper).seconds += Math.max(0, t.seconds);
+  for (const r of rated) if (r.at > 0) at(dayOf(r.at), r.paper).items.add(r.itemId);
+  return [...by.values()]
+    .filter((e) => e.seconds > 0 || e.items.size > 0)
+    .sort((a, b) => a.day.localeCompare(b.day) || a.paper.localeCompare(b.paper))
+    .map((e) => ({ day: e.day, groups: e.paper ? [{ group: e.paper, label: paperLabel(e.paper) }] : [], minutes: e.seconds / 60, items: e.items.size }));
+}
+
+/** The work of the kept record, for the tool that keeps a log of work: the days it has not logged yet are not lost. */
+export function practiceWorkProvider(): IWorkProvider {
+  return {
+    id: 'worksheets.problems', displayName: 'Worksheets', kind: 'Problems', toolId: 'parallx.worksheet',
+    onDidChange: () => ({ dispose: () => {} }),
+    async work() {
+      const [time, rated] = await Promise.all([
+        allRows("SELECT t.day AS day, COALESCE(i.paper, '') AS paper, SUM(t.seconds) AS seconds FROM ws_study_time t LEFT JOIN ws_items i ON i.id = t.item_id GROUP BY t.day, COALESCE(i.paper, '')"),
+        allRows("SELECT a.item_id AS item_id, a.updated_at AS at, COALESCE(i.paper, '') AS paper FROM ws_attempts a JOIN ws_items i ON i.id = a.item_id WHERE a.completed = 1 AND a.imported = 0 AND a.self_grade != ''"),
+      ]);
+      return practiceWorkEntries(
+        time.map((r) => ({ day: text(r.day), paper: text(r.paper), seconds: num(r.seconds) })),
+        rated.map((r) => ({ itemId: num(r.item_id), paper: text(r.paper), at: num(r.at) })),
+      );
+    },
   };
 }

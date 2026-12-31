@@ -12,7 +12,7 @@
 //
 // WHAT THE PROBE LOOKS FOR (so the builder can meet it without guessing)
 // - `.ws-ribbon`: the ribbon's root, the one class the probe needs. It sits over the grid
-//   (`.ws-pane__sheet`, already in the app) of a sheet file, the Scratch Sheet and a practice problem.
+//   (`.ws-pane__sheet`, already in the app) of a sheet file and the Scratch Sheet.
 // - In it, one `role="tablist"` with a name, holding `role="tab"` Home, Insert, Formulas, Data, View
 //   (aria-selected on the open one). Left/Right arrows move focus between tabs; Enter opens the
 //   focused tab if the arrow did not already.
@@ -324,14 +324,6 @@ async function closeAll() {
     await cmd(page, 'workbench.action.closeActiveEditor'); await wait(400);
   }
 }
-
-// ── Seed: run 1 makes and migrates the database; then a synthetic bank (as the theme probe does) ──
-await launch();
-await cmd(page, 'worksheet.open'); await wait(2_000);
-await app.close(); app = null;
-const electronBin = path.join(PROJECT_ROOT, 'node_modules', '.bin', process.platform === 'win32' ? 'electron.cmd' : 'electron');
-const seed = spawnSync(electronBin, [path.join(PROJECT_ROOT, 'tests', 'probes', 'worksheet-seed.cjs'), path.join(ws, '.parallx', 'data.db')], { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, encoding: 'utf8', shell: process.platform === 'win32' });
-console.log(`[seed] ${(seed.stdout || '').trim()} ${(seed.stderr || '').trim()}`);
 
 let ribbonSeen = false;
 try {
@@ -674,7 +666,7 @@ try {
     const r = await rib(); const ask = r?.loose.find((c) => /^Ask\b/.test(c.name));
     return [!!r && !!ask && r.box.right <= r.paneBox.right + 1 && ask.box.right <= r.paneBox.right + 1 && ask.box.top < r.tabs[0].box.bottom, r && { ribbon: r.box, pane: r.paneBox, ask: ask?.box }];
   });
-  // The chat goes away again if Ask opened it (the problem is opened in a pane as wide as the others were).
+  // The chat goes away again if Ask opened it (the next sheet is opened in a pane as wide as this one was).
   if (await page.evaluate(() => { const a = document.querySelector('[data-part-id="workbench.parts.auxiliarybar"]'); return !!a && a.getClientRects().length > 0 && a.getBoundingClientRect().width > 50; })) { await cmd(page, 'workbench.action.toggleAuxiliaryBar'); await wait(800); }
   await closeAll();
 
@@ -684,35 +676,6 @@ try {
   await step('[scratch] Bold on the ribbon makes the cell bold', async () => { await select(3, 3); await press('Bold', 'Fonts'); const s = (await cell(3, 3)).s; return [s.bl === 1, s]; });
   await shot('scratch-home');
   await closeAll();
-
-  // ════ P. A practice problem (the seeded bank) ════
-  await cmd(page, 'worksheet.bank'); await wait(2_000);
-  const pt = (sel) => page.evaluate((sel) => { const e = [...document.querySelectorAll(sel)].filter((x) => x.getClientRects().length)[0]; if (!e) return null; e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }, sel);
-  if (!await pt('.ws-bankrow')) { const g = await pt('.ws-list__group'); if (g) { await page.mouse.click(g.x, g.y); await wait(1_000); } }
-  const row = await pt('.ws-bankrow');
-  if (row) { await page.mouse.click(row.x, row.y); await wait(3_500); }
-  await sheetReady().catch(() => {});
-  console.log(`[problem] opened from the bank: ${await page.evaluate(() => [...document.querySelectorAll('.ws-pane__sheet')].some((e) => e.getClientRects().length && e.__wsHost))}`);
-  await structure('[problem]', { reset: true, each: false });
-  // The seeded problem's sheet is 60 rows by 20 columns, its givens in B1:D9: the work goes in G11:G15, on screen.
-  await step('[problem] Reset, in the group Reset sheet, asks first and then puts the sheet back as it was given', async () => {
-    await select(10, 6); await gridFocus(); await page.keyboard.type('Zap'); await page.keyboard.press('Enter'); await wait(500);
-    const typed = (await cell(10, 6)).v;
-    await press('Reset', 'Reset sheet'); await wait(600);
-    const d = await dialogs(); const yes = d.flatMap((x) => x.buttons).find((b) => /^Reset/.test(b.name));
-    const still = (await cell(10, 6)).v;
-    if (yes) { await page.mouse.click(yes.x, yes.y); await wait(2_500); await sheetReady().catch(() => {}); }
-    const after = (await cell(10, 6)).v;
-    return [typed === 'Zap' && d.length > 0 && still === 'Zap' && !!yes && after == null, { typed, dialogs: d.map((x) => [x.name, x.buttons.map((b) => b.name)]), still, after }];
-  });
-  await step('[problem] Bold and Sum on the ribbon act on a practice sheet too', async () => {
-    await select(11, 6); await press('Bold', 'Fonts'); const s = (await cell(11, 6)).s;
-    for (const [r, v] of [[12, '2'], [13, '3']]) await host('setCellText', r, 6, v);
-    await select(14, 6); await press('Sum', 'Editing'); if ((await menu())?.some((i) => i.label === 'Sum')) await pick('Sum');
-    await wait(400); if (!(await cell(14, 6)).f) { await page.keyboard.press('Enter'); await wait(500); }
-    const f = (await cell(14, 6)).f; return [s.bl === 1 && /^=SUM\(G13:G14\)$/i.test(f ?? ''), { s, f }];
-  });
-  await shot('problem-home');
 
   const errs = errors.filter((e) => !/favicon|ResizeObserver|Ollama|EmbeddingService|IndexingPipeline|ERR_CONNECTION_REFUSED|Failed to fetch/.test(e));
   check('the ribbon was there and the run made no page errors', ribbonSeen && errs.length === 0, { ribbonSeen, errs: errs.slice(0, 5) });

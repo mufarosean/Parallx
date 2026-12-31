@@ -47,7 +47,7 @@ try {
     if (p) { await page.mouse.click(p.x, p.y); await wait(1100); await measure(id.replace('activitybar.', ''), 0); }
   }
   for (const [id, least] of [['settings.open', 1], ['settings.openAppearance', 1], ['planner.open', 0], ['agents.show', 0], ['agents.showHistory', 0], ['worksheet.open', 0]]) { await go(id); await measure(id, least); if (id.startsWith('settings.')) { await page.keyboard.press('Escape'); await wait(400); } }
-  for (const place of ['worksheet/new-quiz', 'worksheet/quiz', 'worksheet/builder', 'budget/transactions', 'budget/plan', 'budget/subscriptions', 'creations/characters', 'creations/settings', 'study/papers', 'media-organizer/colour']) { await go('canvas.openAppLink', `parallx://place/${place}`); await measure(place, 0); }
+  for (const place of ['budget/transactions', 'budget/plan', 'budget/subscriptions', 'creations/characters', 'creations/settings', 'study/papers', 'media-organizer/colour']) { await go('canvas.openAppLink', `parallx://place/${place}`); await measure(place, 0); }
   await go('planner.open'); await go('planner.newTask'); await wait(800); await measure('A menu: the Planner’s new task', 1);
   await page.keyboard.press('Escape'); await wait(400);
   await page.evaluate(() => { void window.__parallx_workbench__._services.get({ id: 'INotificationService' }).warn?.('Delete the page?', { title: 'Delete All Versions' }, { title: 'Keep' }); }); await wait(700);

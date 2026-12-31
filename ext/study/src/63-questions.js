@@ -292,6 +292,7 @@ async function renderQuestions(host, route, ctx) {
     part('head', [s.name, data.plan ? [data.plan.id, data.plan.name, data.plan.exam, data.plan.start, data.plan.phases] : null, today, data.others.map((o) => [o.id, o.name])], () => stStudyHead(head, p, {
       view: 'questions', plan: data.plan, subject: s, today, title: s.name, more: [
         { label: 'Import Workbook…', icon: 'table', onSelect: () => run('study.importWorkbook', { subjectId: s.id }) },
+        { label: 'Write Problems from a Document…', icon: 'pencil', onSelect: () => run('study.writeProblems', { subjectId: s.id }) },
         { label: 'Import Questions…', icon: 'file-text', onSelect: () => void stCmdImportQuestionsInto(s.id) },
         { label: 'Attach Questions Database…', icon: 'list-checks', onSelect: () => run('study.attachQuestions', s.id) },
         ...(data.others.length ? [{ separator: true }] : []),

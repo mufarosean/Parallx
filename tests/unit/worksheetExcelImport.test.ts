@@ -4,7 +4,7 @@
 // CAS-style "Item N"/"Answer N" pairs.
 
 import { describe, it, expect } from 'vitest';
-import { detectExcelItems, wholeSheetItem, type GridSheet } from '../../src/built-in/worksheet/excelImport.js';
+import { detectExcelItems, type GridSheet } from '../../src/built-in/worksheet/excelImport.js';
 
 const sheet = (name: string, cells: [number, number, string | number, string | null][], merges: [number, number, number, number][] = []): GridSheet =>
   ({ name, cells, merges, colWidths: [] });
@@ -102,10 +102,4 @@ describe('detectExcelItems — machinery sheets stay opt-in', () => {
     expect(leftovers).toEqual(['Dashboard']);
   });
 
-  it('wholeSheetItem imports a leftover with solution = givens', () => {
-    const dashboard = sheet('Notes', [[0, 0, 'Some study notes worth keeping', null]]);
-    const item = wholeSheetItem(dashboard, 'Workbook');
-    expect(item.kind).toBe('whole');
-    expect(item.givensJson).toBe(item.solutionJson);
-  });
 });

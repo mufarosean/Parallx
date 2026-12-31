@@ -17,7 +17,7 @@ import {
 import { buildTodayModel, isOverdue, isUntimed, quickPlanOptions, startOfLocalDay } from '../../src/built-in/planner/plannerToday';
 import { agendaWindow } from '../../src/built-in/planner/plannerAgendaBlock';
 import { expandRecurrence } from '../../src/built-in/planner/plannerRecurrence';
-import { dayKey } from '../../src/built-in/worksheet/progressInsights';
+import { dayKey } from '../../src/built-in/worksheet/recordFacts';
 import { dayKeyLocal, dayStreak } from '../../src/built-in/dashboard/widgets/timerLogic';
 import { computeNextRun } from '../../src/openclaw/openclawCronService';
 import type { PlannerTask } from '../../src/built-in/planner/plannerTypes';

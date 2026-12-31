@@ -103,6 +103,7 @@ export async function activate(api, context) {
   registerDayLoads(owned, token);
   registerCalendar(owned, 0, token);
   registerStart(owned, token);
+  registerBank(owned);
 
   console.log('[Study] activated');
 }
@@ -155,6 +156,8 @@ export async function deactivate() {
 // ═══════════════════════════════════════════════════════════════════════════════
 
 export const __testables = {
+  // 77: the bank for the chat, his pages and Home
+  registerBank, stEveryBankRow, stBankReport, stCellsPage, stWorkTool, stBankBlock, stBlockPick, stBlockTitle, stHomeQuizCard, stHomeQuizItem, stHomeQuizzes, stWrittenProblems, stWrittenWorkbook, stWriteMaterial, stWriteProblemsAsk,
   /** Bind a fake api without activating (jsdom tests of the pane and sidebar). */
   __setApi: (api) => { _api = api; _dbBridge = api?.database || null; },
   stActivation,
@@ -316,7 +319,7 @@ export const __testables = {
   stXpOf, stXpTurned, stXpFullDays, stXpRow, ST_XP, stXpLogged, stXpCents, ST_REWARDS, stRewardFacts, stRewardsEarned, stRecXp, stStudiedByDay, stStudiedIn, stRecStudied,
   stProgressWeeks, stProgressPapers, stProgressToolPapers, stProgressQuizzes, stProgressLoad, stCmdCashOut, stCmdQuizDue,
   stReplanMovable, stReplan, stReplanScoped, stPlanDayOfWords, stPlanChangeOf, stReplanSnapshot, stReplanRestores, stReplanLines, stBreakOf, stBreakProblem, stBreakSpanWords, stPinPaperPicks,
-  stNewPlanWeek, stNewPlanProblem, stNewPlanStudyDays, stRelay, stCanRelay, stRecPlanBefore, stRecPlanCarry, stRecPlanTakeBack, stLayCounts, stLayPhases, stLayTasks, stLayPaper, stLayCampaign, stCampaignCover, stCampaignPerDay, stCampaignFilter, stTaskQuizOf, stRecCampaignSave, stCampaignCuts, stRecPhaseRemove, stRecPhaseRename, stCmdCampaign, stTaskQuizOpen, stTaskQuizDone, stTaskAutoTitle, stNewPlanMaterial, stNewPlanMake, stSetupPaperOf, stSetupPapers, stSetupNameOf, stSetupIsNotes, stSetupOrder, stSetupFolderOf, stSetupQuestionsOf, stSetupRead, stSetupMake, stSetupCounts, stQuizOnDay, stPlanTaskLists,
+  stNewPlanWeek, stNewPlanProblem, stNewPlanStudyDays, stRelay, stCanRelay, stRenameQuiz, stRecPlanBefore, stRecPlanCarry, stRecPlanTakeBack, stLayCounts, stLayPhases, stLayTasks, stLayPaper, stLayCampaign, stCampaignCover, stCampaignPerDay, stCampaignFilter, stTaskQuizOf, stRecCampaignSave, stCampaignCuts, stRecPhaseRemove, stRecPhaseRename, stCmdCampaign, stTaskQuizOpen, stTaskQuizDone, stTaskAutoTitle, stNewPlanMaterial, stNewPlanMake, stSetupPaperOf, stSetupPapers, stSetupNameOf, stSetupIsNotes, stSetupOrder, stSetupFolderOf, stSetupQuestionsOf, stSetupRead, stSetupMake, stSetupCounts, stQuizOnDay, stPlanTaskLists,
   // 61-task-rows, 64-new-plan, 66-plan: the day's rows Home and Plan share, New Plan, Plan
   stTaskView, stTaskMoveDays, stTaskRows, stRecordPage, stNewPlanWeekOf, stCmdNewPlan, stPlanSetDay, stPlanPinPaper, stPlanReplan, stPlanAddBreak, stPlanLoad, stPlanFirstShown, stPlanStrip, stPlanPane, renderPlan, registerPlan,
   // 61-page-parts, 64-new-plan, 66-plan, 66-plan-ask: the second round (one header, a refusal said, New Plan's preview, the plan's settings)

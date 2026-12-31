@@ -71,6 +71,8 @@
       { "id": "study.newSubject", "title": "New Subject…", "category": "Study" },
       { "id": "study.studySubject", "title": "Study a Subject…", "category": "Study" },
       { "id": "study.subjectActions", "title": "Subject Actions…", "category": "Study" },
+      { "id": "study.openQuiz", "title": "Open a Quiz", "category": "Study" },
+      { "id": "study.writeProblems", "title": "Write Problems from a Document…", "category": "Study" },
       { "id": "study.openQuestions", "title": "Open Questions", "category": "Study" },
       { "id": "study.cashOut", "title": "Cash Out XP…", "category": "Study" },
       { "id": "study.quizDue", "title": "Quiz What Is Due Again", "category": "Study" },
@@ -102,7 +104,7 @@
       "commandPalette": [
         { "command": "study.plan.phase", "when": "false" },
         { "command": "study.questions.action", "when": "false" },
-        { "command": "study.openProblem", "when": "false" },
+        { "command": "study.openProblem", "when": "false" }, { "command": "study.openQuiz", "when": "false" },
         { "command": "study.quizMissed", "when": "false" },
         { "command": "study.quizNext", "when": "false" },
         { "command": "study.rateQuiz", "when": "false" },

@@ -2796,6 +2796,8 @@ export namespace canvas {
   interface BlockRegistration {
     /** `"<extensionId>.<name>"`. */
     readonly typeId: string;
+    /** Type ids blocks of this kind were kept under before, another extension's included: the ones on pages go on as this block, unless a running extension registers that id itself. */
+    readonly formerTypeIds?: readonly string[];
     readonly label: string;
     readonly description: string;
     /** Other names the / menu finds the block by, besides its label ("gallery", "photos"). An exact alias ranks first. */

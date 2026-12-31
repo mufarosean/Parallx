@@ -24,13 +24,6 @@ export function normalizeRating(value: string | null | undefined): Rating {
   if (v === 'hard' || v === 'missed') return 'hard';
   return '';
 }
-export function ratingLabel(value: string | null | undefined): string {
-  const r = normalizeRating(value);
-  return r === 'easy' ? 'Easy' : r === 'medium' ? 'Medium' : r === 'hard' ? 'Hard' : '';
-}
-/** The workbook's score: Easy counts in full, Medium half, Hard nothing. */
-export const RATING_SCORE: Record<Exclude<Rating, ''>, number> = { easy: 1, medium: 0.5, hard: 0 };
-
 // ── Papers ──────────────────────────────────────────────────────────────────
 
 const PAPER_LABELS: Record<string, string> = {
@@ -49,9 +42,6 @@ export function paperLabel(key: string): string {
   return k ? k.charAt(0).toUpperCase() + k.slice(1) : '';
 }
 export const SOURCE_LABELS: Record<string, string> = { rf: 'Rising Fellow', cas: 'CAS Exam', exam: 'Practice Exam', custom: 'Custom', generated: 'Generated', other: 'Other' };
-export const KIND_LABELS: Record<string, string> = { quant: 'Quantitative', qual: 'Qualitative', essay: 'Essay' };
-export const QUADRANT_LABELS: Record<number, string> = { 1: 'Easy & Likely', 2: 'Difficult & Likely', 3: 'Easy & Unlikely', 4: 'Difficult & Unlikely' };
-
 // ── Detection ───────────────────────────────────────────────────────────────
 
 export interface ProblemImport {

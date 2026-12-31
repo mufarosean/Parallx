@@ -211,7 +211,7 @@ export function blankWorkbookData(limits: SheetLimits = EXAM_LIMITS): Partial<IW
   const unitId = `worksheet-${Date.now()}-${_hostCounter++}`;
   return {
     id: unitId,
-    name: 'Practice Sheet',
+    name: 'Sheet',
     sheetOrder: ['sheet1'],
     sheets: {
       sheet1: {

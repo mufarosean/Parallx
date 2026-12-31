@@ -87,9 +87,8 @@ try {
   // ── The empty case: tools on, nothing made yet.
   const empty = await until(async () => { const r = await registry(); return r && r.some((p) => p.id === 'flashcards.cards') ? r : null; }, 20000);
   const fc0 = (empty || []).find((p) => p.id === 'flashcards.cards');
-  const ws0 = (empty || []).find((p) => p.toolId === WS || /^worksheet/.test(p.id));
-  check('P1 with Worksheets and Flashcards on, the live registry lists a provider of each, each saying the kinds of work it holds (Flashcards cards; Worksheets problems and quiz)',
-    !!fc0 && JSON.stringify(fc0.workKinds) === '["cards"]' && !!ws0 && Array.isArray(ws0.workKinds) && ws0.workKinds.includes('problems') && ws0.workKinds.includes('quiz'),
+  check('P1 with Worksheets and Flashcards on, the live registry lists Flashcards, saying the kind of work it holds (cards), and nothing of Worksheets, which is a spreadsheet',
+    !!fc0 && JSON.stringify(fc0.workKinds) === '["cards"]' && !empty.some((p) => p.toolId === WS),
     (empty || []).map((p) => ({ id: p.id, toolId: p.toolId, workKinds: p.workKinds })));
   check('P2 empty: Flashcards with no card reports no group', !!fc0 && Array.isArray(fc0.groups) && fc0.groups.length === 0, fc0 && fc0.groups);
 
@@ -123,7 +122,7 @@ try {
   for (const round of [1, 2]) {
     await enable(FC, false);
     const gone = await until(async () => { const r = await registry(); return r && !r.some((p) => p.id === 'flashcards.cards') ? r : null; }, 10000);
-    check(`P7.${round} Flashcards turned off (round ${round}): its provider leaves the registry, no restart; Worksheets' stays`, !!gone && gone.some((p) => p.toolId === WS || /^worksheet/.test(p.id)), gone ? gone.map((p) => p.id) : await registry());
+    check(`P7.${round} Flashcards turned off (round ${round}): its provider leaves the registry, no restart`, !!gone, gone ? gone.map((p) => p.id) : await registry());
     await openMack();
     const noDoor = await until(async () => ((await cardsDoor()) ? null : 'gone'), 8000);
     check(`P8.${round} with Flashcards off, Mack's card on Papers has no Cards door`, noDoor === 'gone', await doors());
@@ -136,18 +135,10 @@ try {
     check(`P10.${round} and Mack's Cards door is back on Papers`, !!again && /\bof 2\b/.test(again.name), await doors());
   }
 
-  // ── Worksheets turned off: its provider goes too; Flashcards' stays.
-  await enable(WS, false);
-  const wsGone = await until(async () => { const r = await registry(); return r && !r.some((p) => p.toolId === WS || /^worksheet/.test(p.id)) ? r : null; }, 10000);
-  check('P11 Worksheets turned off: its provider leaves the registry; Flashcards\' stays', !!wsGone && wsGone.some((p) => p.id === 'flashcards.cards'), wsGone ? wsGone.map((p) => p.id) : await registry());
-  await enable(WS, true);
-
   // ── After a restart: the providers register again on their own, with the data kept.
   await app.close(); await launch();
   const restarted = await until(async () => { const p = await provider('flashcards.cards'); return p && Array.isArray(p.groups) && p.groups.some((g) => /mack/i.test(g.label) && g.total === 2) ? p : null; }, 30000);
   check('P12 after the app is closed and opened: Flashcards\' provider is in the registry again with Mack\'s 2 cards', !!restarted, await registry());
-  const wsBack = await until(async () => { const r = await registry(); return r && r.some((p) => p.toolId === WS || /^worksheet/.test(p.id)) ? 'yes' : null; }, 20000);
-  check('P13 and Worksheets\' provider too', wsBack === 'yes', await registry());
   await openMack();
   check('P14 and Mack\'s Cards door on Papers', !!(await until(cardsDoor, 10000)), await doors());
 } catch (err) {

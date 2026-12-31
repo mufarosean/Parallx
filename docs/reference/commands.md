@@ -394,6 +394,7 @@ Every command the app and its tools register, with the tool that owns it (`core`
 | `study.openProblem` | Open a Problem | study | Study |  |  |
 | `study.openProgress` | Open Progress | study | Study |  |  |
 | `study.openQuestions` | Open Questions | study | Study |  |  |
+| `study.openQuiz` | Open a Quiz | study | Study |  |  |
 | `study.openSubject` | Open a Subject's Papers | study | Study |  |  |
 | `study.openUnit` | Open a Paper from an Older Link | study | Study |  |  |
 | `study.paper.open` | Open a Paper's Guide, Source, Notes or Work | study | Study |  |  |
@@ -442,6 +443,7 @@ Every command the app and its tools register, with the tool that owns it (`core`
 | `study.subject.fileAction` | Bring a Subject's File into a Tool… | study | Study |  |  |
 | `study.subjectActions` | Subject Actions… | study | Study |  |  |
 | `study.weakSpots` | Study Weak Spots | study | Study |  |  |
+| `study.writeProblems` | Write Problems from a Document… | study | Study |  |  |
 | `terminal.clear` | Terminal: Clear | terminal |  |  |  |
 | `terminal.restart` | Terminal: Restart Shell | terminal |  |  |  |
 | `theme-editor.open` | Parallx: Appearance | theme-editor |  |  |  |
@@ -451,36 +453,20 @@ Every command the app and its tools register, with the tool that owns it (`core`
 | `voice.quiet` | Voice: Stop Speaking | voice |  |  |  |
 | `voice.setUp` | Voice: Set Up… | voice |  |  |  |
 | `voice.talk` | Voice: Talk with the Chat | voice |  |  |  |
-| `worksheet.addTag` | Worksheets: Add Tag to Problem | worksheet |  |  |  |
 | `worksheet.askAboutSelection` | Worksheets: Ask About the Selected Cells | worksheet |  |  |  |
-| `worksheet.bank` | Worksheets: Open Problem Bank | worksheet |  |  |  |
 | `worksheet.bringSheetForward` | Worksheets: Work on This Sheet | worksheet |  |  |  |
 | `worksheet.chooseRangeSheet` | Worksheets: Choose the Sheet of a Sheet Range… | worksheet |  |  |  |
-| `worksheet.dashboard` | Worksheets: Open Dashboard | worksheet |  |  |  |
 | `worksheet.editAsSheet` | Worksheets: Edit As Sheet | worksheet |  |  |  |
 | `worksheet.exportSheet` | Worksheets: Export Sheet to Excel | worksheet |  |  |  |
 | `worksheet.formatCells` | Worksheets: Format the Selected Cells | worksheet |  |  |  |
-| `worksheet.generate` | Worksheets: Generate Items | worksheet |  |  |  |
-| `worksheet.generateFromFile` | Worksheets: Generate Items From a File… | worksheet |  |  |  |
-| `worksheet.importExcel` | Worksheets: Import from Excel | worksheet |  |  |  |
-| `worksheet.importPlan` | Worksheets: Import Plan… | worksheet |  |  |  |
-| `worksheet.newCoverageQuizzes` | Worksheets: New Coverage Quizzes… | worksheet |  |  |  |
 | `worksheet.newSheet` | Worksheets: New Sheet… | worksheet |  |  |  |
-| `worksheet.open` | Worksheets: Open Practice Items | worksheet |  |  |  |
-| `worksheet.openQuiz` | Worksheets: Open Quiz | worksheet |  |  |  |
+| `worksheet.open` | Worksheets: Open Home | worksheet |  |  |  |
 | `worksheet.openScratch` | Worksheets: Open Scratch Sheet | worksheet |  |  |  |
+| `worksheet.openSheet` | Worksheets: Open Spreadsheet… | worksheet |  |  |  |
 | `worksheet.openSheetRange` | Worksheets: Open the Sheet of a Sheet Range | worksheet |  |  |  |
-| `worksheet.plan` | Worksheets: Open Campaign | worksheet |  |  |  |
-| `worksheet.practice` | Worksheets: Start Practice Session | worksheet |  |  |  |
-| `worksheet.quizPaper` | Worksheets: Quiz a Paper… | worksheet |  |  |  |
-| `worksheet.quizzes` | Worksheets: Open Quizzes | worksheet |  |  |  |
-| `worksheet.removeTag` | Worksheets: Remove Tag From Problem | worksheet |  |  |  |
 | `worksheet.resetSheet` | Worksheets: Reset Sheet | worksheet |  |  |  |
-| `worksheet.reviewPaper` | Worksheets: Review a Paper | worksheet |  |  |  |
-| `worksheet.settings` | Worksheets: Settings | worksheet |  |  |  |
 | `worksheet.showCellsInPage` | Worksheets: Show Selected Cells in a New Page | worksheet |  |  |  |
 | `worksheet.showSheetMenu` | Worksheets: Open a Toolbar Menu | worksheet |  |  |  |
-| `worksheet.startRoster` | Worksheets: Start Today's Roster | worksheet |  |  |  |
 | `workspaceGraph.open` | Open Full Graph | workspace-graph | Workspace Graph |  |  |
 | `workspaceGraph.rebuildConceptualLinks` | Rebuild Conceptual Links | workspace-graph | Workspace Graph |  |  |
 | `workspaceGraph.refresh` | Refresh | workspace-graph | Workspace Graph |  |  |

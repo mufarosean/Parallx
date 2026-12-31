@@ -927,7 +927,7 @@ describe('Study end to end', { timeout: 60_000 }, () => {
     expect([...env.views.keys()]).toEqual(['study.materials']);
     expect([...env.editors.providers.keys()]).toEqual(['study']);
     expect([...env.commandHandlers.keys()].sort()).toEqual([...MANIFEST_COMMANDS].sort());
-    expect(MANIFEST_COMMANDS.length).toBe(82); // Go On from a Finished Quiz; // Rate the Problems of a Quiz; A problem's four and Quiz What a Quiz Missed; New Quiz…, Import Workbook of Problems…, Do Something to Questions; Cash Out XP… and Quiz What Is Due Again; Open Questions; Add Campaign… and a phase's actions; Plan's day and break menus and Change the Hours of a Day… (2026-12-31); Change a Setting of the Plan… (what the assistant asks for, shown before it is saved); The Study bar's four (Pause the Study Timer, Resume the Study Timer, Stop the Study Session, Finish the Task of the Study Session); the calendar's two (Read Time Off from a Calendar, Move the Tasks of Days Off…); Show a Whole-Exam File's Actions (the tools' offers on a whole-exam file of Papers); Attach Questions Database… (a subject on the record given his Questions database); Plan's ten (Replan…, Undo the Last Replan, Add Break…, Remove a Break from the Plan, Set a Day's Hours or Take It Off, Put a Paper on a Day…, Show or Hide a Week of the Plan, and the plan's settings: Set the Exam Date of a Plan, Set the Hours of a Day of the Week, Plan Settings…; the New Plan sheet's five went with the sheet), Home's tasks, eight (Tick or Untick a Task, Open What a Task Works On, Move a Task to Another Day…, Change the Minutes of a Task, Start the Next Task of Today, Add Task, Move a Task Up or Down in Its Day, Show a Task's Actions), a paper's doors (Open a Paper's Guide, Source, Notes or Work), the record read again (Read the Plans and Papers Again), A subject's file into a tool (Bring a Subject's File into a Tool…), New Subject's three (Read the Syllabus Again, Remove a Materials Folder, Place a File…), Open Subject… (its place), Open Home, the eight, Stop Making Questions, Make Questions Again, Study Marked Questions, the session screen's eight (Previous, Next, Mark, Edit, Mark as Right, Mark as Wrong, Grade Again, Discuss in Chat), a subject's four (New Subject…, Study a Subject…, Subject Actions…, Open Progress…), a unit's seven (Open Unit…, Find Matches…, Unit Actions…, Add Notes or Files…, Open an Attached Item, Remove an Attached Item, Discuss a Unit in Chat), and a plan's two (New Plan…, Open Plan…)
+    expect(MANIFEST_COMMANDS.length).toBe(84); // Open a Quiz and Write Problems from a Document…; Go On from a Finished Quiz; // Rate the Problems of a Quiz; A problem's four and Quiz What a Quiz Missed; New Quiz…, Import Workbook of Problems…, Do Something to Questions; Cash Out XP… and Quiz What Is Due Again; Open Questions; Add Campaign… and a phase's actions; Plan's day and break menus and Change the Hours of a Day… (2026-12-31); Change a Setting of the Plan… (what the assistant asks for, shown before it is saved); The Study bar's four (Pause the Study Timer, Resume the Study Timer, Stop the Study Session, Finish the Task of the Study Session); the calendar's two (Read Time Off from a Calendar, Move the Tasks of Days Off…); Show a Whole-Exam File's Actions (the tools' offers on a whole-exam file of Papers); Attach Questions Database… (a subject on the record given his Questions database); Plan's ten (Replan…, Undo the Last Replan, Add Break…, Remove a Break from the Plan, Set a Day's Hours or Take It Off, Put a Paper on a Day…, Show or Hide a Week of the Plan, and the plan's settings: Set the Exam Date of a Plan, Set the Hours of a Day of the Week, Plan Settings…; the New Plan sheet's five went with the sheet), Home's tasks, eight (Tick or Untick a Task, Open What a Task Works On, Move a Task to Another Day…, Change the Minutes of a Task, Start the Next Task of Today, Add Task, Move a Task Up or Down in Its Day, Show a Task's Actions), a paper's doors (Open a Paper's Guide, Source, Notes or Work), the record read again (Read the Plans and Papers Again), A subject's file into a tool (Bring a Subject's File into a Tool…), New Subject's three (Read the Syllabus Again, Remove a Materials Folder, Place a File…), Open Subject… (its place), Open Home, the eight, Stop Making Questions, Make Questions Again, Study Marked Questions, the session screen's eight (Previous, Next, Mark, Edit, Mark as Right, Mark as Wrong, Grade Again, Discuss in Chat), a subject's four (New Subject…, Study a Subject…, Subject Actions…, Open Progress…), a unit's seven (Open Unit…, Find Matches…, Unit Actions…, Add Notes or Files…, Open an Attached Item, Remove an Attached Item, Discuss a Unit in Chat), and a plan's two (New Plan…, Open Plan…)
     expect(env.selectionHandlers.map((h) => ({ actionId: h.actionId, label: h.label, icon: h.icon }))).toEqual([{ actionId: 'quiz-selection', label: 'Quiz This Selection', icon: 'px-study' }]);
 
     // Provider sync (bug 2): the core registry is { register, list, onDidChange }.
@@ -945,7 +945,7 @@ describe('Study end to end', { timeout: 60_000 }, () => {
     expect(env.widgets[0].displayName).toBe('Weak Spots');
     expect(env.links.map((l) => l.segment)).toEqual(['study']);
     expect(Object.keys(env.links[0].kinds).sort()).toEqual(['concept', 'session']);
-    expect([...env.tools.keys()].sort()).toEqual(['study_plan', 'study_plan_change', 'study_plan_new', 'study_results', 'study_session', 'study_weak_spots']);
+    expect([...env.tools.keys()].sort()).toEqual(['study_notes', 'study_plan', 'study_plan_change', 'study_plan_new', 'study_progress', 'study_results', 'study_session', 'study_weak_spots', 'study_work']);
     expect(q(document, 'style#study-styles')).not.toBeNull();
 
     // The widget renders from its refresh output; its footer is Title Case.
@@ -982,7 +982,7 @@ describe('Study end to end', { timeout: 60_000 }, () => {
     await settle(10);
     expect(one("SELECT COUNT(*) AS n FROM st_questions WHERE origin = 'provider'").n).toBe(2);
     expect(one("SELECT COUNT(*) AS n FROM st_banks WHERE kind = 'provider'").n).toBe(1);
-    expect(env.tools.size).toBe(6);
+    expect(env.tools.size).toBe(9);
   });
 
   it('1b. off and on again in one app session: a provider sync that resolves after deactivate stops quietly, and the next activation syncs once', async () => {
@@ -2616,12 +2616,12 @@ describe('Study end to end', { timeout: 60_000 }, () => {
     const row = await waitFor(() => qa(sb, '.st-sb__it--session').find((r) => r.dataset.sessionId === String(sessionId)), 'the session row');
     const name = one('SELECT name FROM st_sessions WHERE id = ?', sessionId).name;
     const menu = menuOf(row);
-    expect(menu.map((m) => m.label)).toEqual(['Delete Session…']);
-    expect(menu[0]).toMatchObject({ icon: 'trash', danger: true });
+    expect(menu.map((m) => m.label)).toEqual(['Rename…', 'Delete Session…']);
+    expect(menu[1]).toMatchObject({ icon: 'trash', danger: true });
 
     // Declined: nothing goes.
     env.confirm = false;
-    menu[0].onSelect();
+    menu[1].onSelect();
     await waitFor(() => env.calls.confirms.length === 1, 'the confirm');
     expect(env.calls.confirms[0]).toMatchObject({ message: `Delete the session ${name}?`, confirmLabel: 'Delete', danger: true });
     await settle();
@@ -2631,7 +2631,7 @@ describe('Study end to end', { timeout: 60_000 }, () => {
 
     // Confirmed: the session and its items go, its answers stay counted, the row and the tab go.
     env.confirm = true;
-    menuOf(qa(sb, '.st-sb__it--session')[0])[0].onSelect();
+    menuOf(qa(sb, '.st-sb__it--session')[0])[1].onSelect();
     await waitFor(() => paneHost(tab) === null, 'the session tab closed');
     expect(env.calls.closeEditor).toContain(`parallx-community.study:study:${tab}`);
     expect(one('SELECT COUNT(*) AS n FROM st_sessions').n).toBe(0);

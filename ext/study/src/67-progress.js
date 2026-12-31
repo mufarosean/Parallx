@@ -128,6 +128,7 @@ async function renderProgress(host, route, ctx) {
     const ul = block(quizzes.body, 'st-prog__list st-prog__list--long', { tag: 'ul' });
     for (const q of data.quizzes) {
       const row = ui.createRecord(block(ul, '', { tag: 'li' }), { id: `study.progress.quiz.${q.id}`, label: `${q.name}, ${q.open ? 'open, ' : ''}${q.figure}`, className: 'st-prog__row', onOpen: () => void stOpenPane({ view: q.open ? 'session' : 'results', sessionId: q.id }) });
+      row.addEventListener('contextmenu', (e) => { e.preventDefault(); ui.showContextMenu(e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : row, [{ label: 'Rename…', icon: 'pencil', onSelect: () => void stRenameQuiz(q.id) }]); });
       block(row, 'st-prog__rowname', { tag: 'span', text: q.name });
       if (q.open) block(row, 'st-prog__open', { tag: 'span', text: 'Open' });
       block(row, 'st-prog__figure', { tag: 'span', text: q.figure });

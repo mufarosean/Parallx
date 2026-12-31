@@ -145,6 +145,14 @@ describe('a workbook read in', () => {
     expect((await T.stBankRows(1)).length).toBe(n + 1);
   });
 
+  it('a quiz takes another name, and keeps its own when none is given', async () => {
+    const { h, T } = await world();
+    h.sql.exec("INSERT INTO st_sessions (id, name, scope_json, mode, answer_format, size, model, num_ctx, started_at) VALUES (77, 'Mixed', '{}', 'practice', 'type', 1, '', 0, 1)");
+    expect(await T.stRenameQuiz(77, '  Friday   drill ')).toBe('Friday drill');
+    expect(await T.stRenameQuiz(77, ' ')).toBe('');
+    expect(h.one('SELECT name FROM st_sessions WHERE id = 77').name).toBe('Friday drill');
+  });
+
   it('says so when no tool shows sheets', async () => {
     const { h, T } = await world();
     T.__setApi({ ...h.api, sheets: { available: false } });

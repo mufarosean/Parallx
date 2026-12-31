@@ -4,8 +4,8 @@
 // The canvas knows none of them: a tool registers a block while it runs
 // (api.canvas.registerBlock) and it leaves the / menu when the tool stops;
 // pages keep the block (one generic `toolBlock` node) and say which tool is
-// needed. Then the Planner's Agenda and Worksheets' Practice Problems, each
-// against fake data. (Atelier's gallery queries: moEmbedQueries.test.ts.)
+// needed. Then the Planner's Agenda, against fake
+// data. (Study's Practice Problems: studyWorksheetParts.test.ts; Atelier's gallery queries: moEmbedQueries.test.ts.)
 
 import { focusPageStart } from '../../src/built-in/canvas/header/titleEnter';
 import { describe, it, expect, vi, afterEach } from 'vitest';
@@ -18,8 +18,6 @@ import { CanvasBlocksBridge, getContributedBlocks, type CanvasBlockRegistration 
 import { CanvasMenuRegistry } from '../../src/built-in/canvas/menus/canvasMenuRegistry';
 import { missingToolNote } from '../../src/built-in/canvas/extensions/toolBlockNode';
 import { agendaWindow, buildAgenda, startOfDay, agendaTimeLabel, agendaBlock, type AgendaEventLike, type AgendaTaskLike } from '../../src/built-in/planner/plannerAgendaBlock';
-import { describePractice, practiceTone, practiceBlock } from '../../src/built-in/worksheet/worksheetPracticeBlock';
-import { selectEmbedProblems, embedFilterChoices, clampEmbedLimit, type EmbedItemLike } from '../../src/built-in/worksheet/worksheetEmbed';
 import { tiptapJsonToMarkdown } from '../../src/built-in/canvas/markdownExport';
 import { markdownToTiptapJson } from '../../src/built-in/canvas/markdownImport';
 
@@ -105,57 +103,6 @@ describe('Agenda: what shows, in what order', () => {
     expect(agendaTimeLabel({ kind: 'event', id: 'a', title: 'a', allDay: false, startAt: at(0, 9), endAt: at(0, 10), color: null })).toMatch(/9.*–.*10/);
   });
 });
-
-const item = (id: number, over: Partial<EmbedItemLike> = {}): EmbedItemLike => ({
-  id, title: `P${id}`, paper: 'clark', tags: '', attemptState: '', attemptCount: 0, lastAttemptAt: 0, starred: false, ...over,
-});
-
-describe('Practice Problems: which problems', () => {
-  const bank = [
-    item(1, { attemptState: 'hard', lastAttemptAt: 300, tags: 'LDF, Reserving' }),
-    item(2, { attemptState: 'medium', lastAttemptAt: 100 }),
-    item(3, { attemptState: 'hard', lastAttemptAt: 50, paper: 'mack1994' }),
-    item(4, { attemptState: 'easy', starred: true, tags: 'reserving' }),
-    item(5, { attemptState: 'open' }),
-    item(6, { title: '' }),
-  ];
-
-  it('Needs work: Hard before Medium, longest untouched first', () => {
-    expect(selectEmbedProblems(bank, { show: 'needsWork' }).map((p) => p.id)).toEqual([3, 1, 2]);
-  });
-  it('Not tried yet excludes worked and in-progress problems', () => {
-    expect(selectEmbedProblems(bank, { show: 'new' }).map((p) => p.id)).toEqual([6]);
-  });
-  it('Starred, paper and tag (any case, whole tag) narrow the list', () => {
-    expect(selectEmbedProblems(bank, { show: 'starred' }).map((p) => p.id)).toEqual([4]);
-    expect(selectEmbedProblems(bank, { paper: 'MACK1994' }).map((p) => p.id)).toEqual([3]);
-    expect(selectEmbedProblems(bank, { tag: 'Reserving' }).map((p) => p.id)).toEqual([1, 4]);
-    expect(selectEmbedProblems(bank, { tag: 'Reserv' })).toEqual([]);
-  });
-  it('states read as words, papers by name, untitled problems get a name', () => {
-    const all = selectEmbedProblems(bank, { show: 'all', limit: 10 });
-    expect(all.map((p) => p.state)).toEqual(['Hard', 'Medium', 'Hard', 'Easy', 'In progress', 'Not tried']);
-    expect(all[2].paper).toBe('Mack (1994)');
-    expect(all[5].title).toBe('Untitled problem');
-  });
-  it('limit: default 5, at most 25', () => {
-    expect(selectEmbedProblems(bank, {}).length).toBe(5);
-    expect(clampEmbedLimit(1000)).toBe(25);
-    expect(clampEmbedLimit('x')).toBe(5);
-  });
-  it('the Edit… choices: papers by name and every tag once', () => {
-    const c = embedFilterChoices(bank);
-    expect(c.papers).toEqual([{ value: 'clark', label: 'Clark' }, { value: 'mack1994', label: 'Mack (1994)' }]);
-    expect(c.tags).toEqual(['LDF', 'reserving', 'Reserving']);
-  });
-  it('summary and tones', () => {
-    expect(describePractice({ show: 'needsWork', paper: 'clark', tag: 'LDF' }, 'Clark')).toBe('Needs work · Clark · #LDF');
-    expect(describePractice({ show: 'all' })).toBe('Problems');
-    expect(practiceTone('Hard')).toBe('hard');
-    expect(practiceTone('Not tried')).toBe('new');
-  });
-});
-
 
 // ── The contribution hub ──
 
@@ -645,42 +592,5 @@ describe('Agenda (the Planner\'s block)', () => {
     handle.dispose!();
     expect(listeners.size).toBe(0);
     expect(reg.readable!({ range: 'week' })).toBe('[Agenda: Next 7 days]');
-  });
-});
-
-describe('Practice Problems (Worksheets\' block)', () => {
-  it('lists problems with their state, opens one, and follows Worksheets changes', async () => {
-    let items: EmbedItemLike[] = [
-      item(3, { title: 'Mack reserve', paper: 'mack1994', attemptState: 'hard', starred: true }),
-      item(2, { title: 'Clark LDF', attemptState: 'medium' }),
-    ];
-    const listeners = new Set<() => void>();
-    const openProblem = vi.fn();
-    const reg = practiceBlock({
-      listItems: async () => items,
-      onDidChange: (fn) => { listeners.add(fn); return { dispose: () => { listeners.delete(fn); } }; },
-      openProblem, openBank: vi.fn(),
-    });
-    expect(reg.typeId).toBe('parallx.worksheet.practice');
-    const { body, ctx, state } = frame({ show: 'needsWork', paper: '', tag: '', limit: 5 });
-    const handle = reg.render(body, ctx)!;
-    await settle();
-    expect(state.title).toBe('Needs work');
-    const rows = [...body.querySelectorAll<HTMLButtonElement>('.ws-practice__row')];
-    expect(rows.map((r) => r.querySelector('.ws-practice__name')?.textContent)).toEqual(['★ Mack reserve', 'Clark LDF']);
-    expect(rows[0].querySelector('.ws-practice__state--hard')?.textContent).toBe('Hard');
-    rows[1].click();
-    expect(openProblem).toHaveBeenCalledWith(2, 'Clark LDF');
-
-    const paperOptions = reg.settings!.fields.paper.options;
-    if (typeof paperOptions !== 'function') throw new Error('paper options are read when the menu opens');
-    expect((await paperOptions()).map((o) => o.label)).toEqual(['Any paper', 'Clark', 'Mack (1994)']);
-
-    items = [];
-    for (const l of listeners) l();
-    await settle(450);
-    expect(state.note).toBe('Nothing needs work here. Well done.');
-    handle.dispose!();
-    expect(listeners.size).toBe(0);
   });
 });

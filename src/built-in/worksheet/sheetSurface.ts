@@ -1,10 +1,10 @@
 // sheetSurface.ts — Worksheets' spreadsheet, shown inside another tool's pane.
 //
 // The core's sheet surface (services/sheetSurfaces.ts), over the same engine
-// host, ribbon and solution rules as the problem tab: the solution is hidden
+// host and ribbon as Worksheets' own: the solution is hidden
 // until shown, a column the person wrote in never is, and showing it keeps
 // the scroll and the selection. What is on the sheet is its owner's to keep:
-// nothing here writes to the bank.
+// nothing here writes it anywhere.
 import type { IWorksheetHost } from './univerHost.js';
 import type { IMountedSheet, ISheetMountOptions, ISheetSurface } from '../../services/sheetSurfaces.js';
 import { mountSheetToolbar, type ISheetToolbar } from './panes/sheetToolbar.js';
@@ -14,7 +14,10 @@ import { readSheetsOfFile } from './workbookFile.js';
 import { appIsDark, appearanceListeners, decimalsListeners, getDisplayDecimals, getSheetAppearance, loadUniverModule, parseWorkbook, resolveSheetDark, state, type SheetAppearance } from './state.js';
 import { createBlock } from '../../ui/kit.js';
 
-async function mount(container: HTMLElement, options: ISheetMountOptions): Promise<IMountedSheet> {
+/** A mounted sheet, with the engine under it once it is up, for Worksheets' own panes. */
+export type MountedSheet = IMountedSheet & { engine(): IWorksheetHost | null };
+
+export function mountSheet(container: HTMLElement, options: ISheetMountOptions): MountedSheet {
   const root = createBlock(container, 'div', { className: 'ws-pane' });
   const loading = createBlock(root, 'div', { className: 'ws-pane__loading', text: 'Loading the sheet…' });
   const sheetEl = createBlock(root, 'div', { className: 'ws-pane__sheet' });
@@ -97,6 +100,7 @@ async function mount(container: HTMLElement, options: ISheetMountOptions): Promi
     ready,
     get solutionShown() { return shown; },
     read,
+    engine: () => host,
     load: async (workbook) => { const next = drawing.then(() => (disposed ? undefined : draw(workbook))); drawing = next.catch(() => undefined); await next; },
     showSolution: async (show) => {
       await drawing;
@@ -126,5 +130,5 @@ async function mount(container: HTMLElement, options: ISheetMountOptions): Promi
 }
 
 export function worksheetSheetSurface(): ISheetSurface {
-  return { id: 'worksheets.sheet', toolId: 'parallx.worksheet', mount, readFile: readSheetsOfFile };
+  return { id: 'worksheets.sheet', toolId: 'parallx.worksheet', mount: async (container, options) => mountSheet(container, options), readFile: readSheetsOfFile };
 }

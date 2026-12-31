@@ -43,7 +43,6 @@ const JOBS = [
   ['close-all', 'Close the Dashboard tab', `![...document.querySelectorAll('.editor-tab-bar [role=tab]')].some((n) => /Dashboard/.test(n.textContent))`],
   ['split', 'Show two things side by side in the main page', `document.querySelectorAll('.editor-tab-bar').length > 1`],
   ['shortcut', 'Find out which keys open Settings', null],
-  ['bank', 'Open the problem bank in Worksheets', `/problem|bank/i.test(document.querySelector('.editor-tab-bar [role=tab][aria-selected=true]')?.textContent ?? '')`],
 ].filter(([id, , ok]) => ok && (!only.length || only.includes(id)));
 
 const reply = await localModel(), rows = [];

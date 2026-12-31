@@ -5,12 +5,13 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { studyHarness } from './fixtures/studyDoor';
-import * as W from '../../src/built-in/worksheet/worksheetData.js';
-import { addItemTag, removeItemTag } from '../../src/built-in/worksheet/tagData.js';
-import { campaignProgress, planCampaign } from '../../src/built-in/worksheet/campaign.js';
-import { syncRewards } from '../../src/built-in/worksheet/rewardsSync.js';
+import * as Read from '../../src/built-in/worksheet/worksheetData.js';
+import * as Written from './fixtures/worksheetRecord';
+import { campaignProgress } from '../../src/built-in/worksheet/campaign.js';
 import { worksheetPracticeRecord } from '../../src/built-in/worksheet/practiceRecord.js';
 
+const { addItemTag, removeItemTag, planCampaign, syncRewards } = Written;
+const W = { ...Read, ...Written };
 const DAY = 86400000;
 const WS = join(__dirname, '../../src/built-in/worksheet/migrations');
 type Any = any; // eslint-disable-line @typescript-eslint/no-explicit-any
@@ -20,12 +21,14 @@ function worksheets() {
   for (const f of readdirSync(WS).filter((x) => x.endsWith('.sql')).sort()) sql.exec(readFileSync(join(WS, f), 'utf8'));
   const writes: string[] = [];
   const wrap = async (fn: () => object) => { try { return { error: null, ...fn() }; } catch (e) { return { error: { message: (e as Error).message } }; } };
-  W.attachWorksheetDatabase({
+  const door = {
     isOpen: async () => ({ isOpen: true }), migrate: async () => ({ error: null }),
     run: (q: string, p: Any[] = []) => { writes.push(q); return wrap(() => ({ lastInsertRowid: Number(sql.prepare(q).run(...p).lastInsertRowid) })); },
     get: (q: string, p: Any[] = []) => wrap(() => ({ row: sql.prepare(q).get(...p) ?? null })),
     all: (q: string, p: Any[] = []) => wrap(() => ({ rows: sql.prepare(q).all(...p) })),
-  } as Any);
+  } as Any;
+  W.attachWorksheetDatabase(door);
+  W.attachRecordWriter(door);
   return { sql, writes };
 }
 
@@ -69,13 +72,13 @@ async function seed(sql: DatabaseSync) {
 /** The figures as Worksheets gives them. */
 async function oldFigures(sql: DatabaseSync) {
   const [items, attempts, campaign] = [await W.listItems(), await W.listAttemptHistory(), await W.getCampaign()];
-  const { bonusXp } = await syncRewards(items, attempts, campaign);
+  const { bonusXp } = await syncRewards(attempts, campaignProgress(campaign!, items, attempts));
   const p = campaignProgress(campaign!, items, attempts, Date.now(), bonusXp);
   const cash = await W.getXpCashouts(campaign!.startedAt);
   const grades = (g: string) => items.filter((i) => i.attemptState === g).length;
   return {
     problems: items.length, easy: grades('easy'), medium: grades('medium'), hard: grades('hard'), open: items.filter((i) => i.attemptState === 'open').length,
-    minutes: Object.fromEntries([...(await W.getStudySecondsByDay())].sort()), xp: p.xp, level: p.level.level, done: p.done, left: p.xp - cash.xp,
+    minutes: Object.fromEntries([...(await W.getStudySecondsByDay())].sort()), xp: p.xp, level: p.level, done: p.done, left: p.xp - cash.xp,
     cashed: sql.prepare('SELECT COUNT(*) AS n, SUM(cents) AS cents FROM ws_xp_cashout').get(),
   };
 }

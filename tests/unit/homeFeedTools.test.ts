@@ -1,10 +1,9 @@
-// homeFeedTools.test.ts — what the Planner and Worksheets put among Home's
-// things, and their first steps.
+// homeFeedTools.test.ts — what the Planner puts among Home's things, and
+// its first step.
 
 import { describe, expect, it } from 'vitest';
 import { dueWord, taskHomeItem } from '../../src/built-in/planner/plannerHomeFeed';
 import { PLANNER_FIRST_STEP } from '../../src/built-in/planner/plannerHomeCard';
-import { quizHomeItem, WORKSHEET_FIRST_STEP } from '../../src/built-in/worksheet/homeCard';
 
 const now = new Date(2026, 11, 22, 9, 0).getTime();
 const day = (d: number, h = 12) => new Date(2026, 11, d, h).getTime();
@@ -31,24 +30,12 @@ describe('a Planner task on Home', () => {
   });
 });
 
-describe('a Worksheets quiz on Home', () => {
-  const quiz = { id: 'q1', name: 'Tail factors', itemIds: [1, 2, 3, 4], position: 1, skipped: [], marked: [], startedAt: day(20), touchedAt: day(21), finishedAt: null, paper: 'Friedland' };
-
-  it('left open, says where it stands', () => {
-    expect(quizHomeItem(quiz, () => undefined)).toMatchObject({ id: 'q1', title: 'Tail factors', kind: 'Quiz', where: 'Friedland', summary: 'Left open on problem 2 of 4.', stat: { value: '4', unit: 'problems' }, touchedAt: day(21) });
-  });
-
-  it('completed, says so, at the time it was completed', () => {
-    expect(quizHomeItem({ ...quiz, name: '', itemIds: [9], finishedAt: day(22, 8), paper: '' }, () => undefined)).toMatchObject({ title: 'Quiz', summary: 'Completed.', stat: { value: '1', unit: 'problem' }, touchedAt: day(22, 8) });
-  });
-});
-
 describe('first steps', () => {
   it('are cards with no number and one action', () => {
-    for (const step of [PLANNER_FIRST_STEP, WORKSHEET_FIRST_STEP]) {
+    for (const step of [PLANNER_FIRST_STEP]) {
       expect(step.number).toBeUndefined();
       expect(step.line.length).toBeGreaterThan(10);
-      expect(step.action.command).toMatch(/^(planner|worksheet)\./);
+      expect(step.action.command).toMatch(/^planner\./);
     }
   });
 });

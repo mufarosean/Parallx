@@ -69,6 +69,12 @@ export interface CanvasBlockHandle {
 export interface CanvasBlockRegistration {
   /** `${toolId}.${name}`: namespaced under the contributing tool. */
   readonly typeId: string;
+  /**
+   * Type ids blocks of this kind were kept under before, another tool's
+   * included: the ones on his pages go on as this block, with the settings
+   * they have, unless a running tool registers that id itself.
+   */
+  readonly formerTypeIds?: readonly string[];
   /** Title Case name in the / menu ("Media Gallery"). */
   readonly label: string;
   /** One line under the name in the / menu. */
@@ -159,7 +165,7 @@ export function getContributedBlocks(): readonly ContributedCanvasBlock[] {
 }
 
 export function getContributedBlock(typeId: string): ContributedCanvasBlock | undefined {
-  return _contributions.get(typeId);
+  return _contributions.get(typeId) ?? [..._contributions.values()].find((c) => c.registration.formerTypeIds?.includes(typeId));
 }
 
 /** What the / menu lists of a running tool: a block, or (`inline`) a piece that goes inside a line. */
@@ -214,6 +220,9 @@ function validate(toolId: string, reg: CanvasBlockRegistration): void {
   if (typeof reg.render !== 'function') throw new Error(`[api.canvas] Block "${reg.typeId}" needs a render function.`);
   if (reg.aliases !== undefined && (!Array.isArray(reg.aliases) || reg.aliases.some((x) => typeof x !== 'string'))) {
     throw new Error(`[api.canvas] Block "${reg.typeId}" aliases must be a list of strings.`);
+  }
+  if (reg.formerTypeIds !== undefined && (!Array.isArray(reg.formerTypeIds) || reg.formerTypeIds.some((x) => typeof x !== 'string' || !x))) {
+    throw new Error(`[api.canvas] Block "${reg.typeId}" formerTypeIds must be a list of type ids.`);
   }
   if (!reg.defaultConfig || typeof reg.defaultConfig !== 'object') throw new Error(`[api.canvas] Block "${reg.typeId}" needs a defaultConfig object.`);
 }
@@ -300,9 +309,15 @@ export class CanvasBlocksBridge {
     return d;
   }
 
+  /** The type ids the tool's blocks are kept under (one type's, or all), the former ones that are its now included. */
+  private _typesOf(typeId?: string): string[] {
+    const mine = [...this._mine.values()].filter((c) => !typeId || c.registration.typeId === typeId);
+    return mine.flatMap((c) => [c.registration.typeId, ...(c.registration.formerTypeIds ?? []).filter((t) => getContributedBlock(t) === c)]);
+  }
+
   /** The tool's own blocks on his pages (only types it registered). */
   async findPlaced(typeId?: string): Promise<readonly PlacedCanvasBlock[]> {
-    const types = [...this._mine.keys()].filter((t) => !typeId || t === typeId);
+    const types = this._typesOf(typeId);
     if (!types.length || !_store) return [];
     return _store.find(types);
   }
@@ -311,7 +326,7 @@ export class CanvasBlocksBridge {
   async updatePlaced(pageId: string, blockId: string, patch: Record<string, unknown>): Promise<void> {
     if (!_store) throw new Error('Pages are not available right now.');
     if (!patch || typeof patch !== 'object') throw new Error('[api.canvas] A block update needs a patch object.');
-    const refused = await _store.update(pageId, blockId, [...this._mine.keys()], patch);
+    const refused = await _store.update(pageId, blockId, this._typesOf(), patch);
     if (refused) throw new Error(refused);
   }
 

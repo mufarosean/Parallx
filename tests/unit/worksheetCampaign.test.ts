@@ -1,8 +1,8 @@
-// Worksheets: the campaign arithmetic. Every problem in N days, a quota per
-// day, pace, streak, XP and levels, cleared papers, and a daily draw across
-// papers that does not reshuffle within the day.
+// Worksheets: what the kept campaign's work earned. A quota per day, pace,
+// streak, XP and levels, cleared papers.
 import { describe, it, expect } from 'vitest';
-import { planCampaign, campaignProgress, drawToday, campaignDone, dayStory, addDays, levelFor, LEVEL_TITLES, XP_PER_LEVEL } from '../../src/built-in/worksheet/campaign.js';
+import { campaignProgress, addDays } from '../../src/built-in/worksheet/campaign.js';
+import { planCampaign } from './fixtures/worksheetRecord';
 
 const DAY = 86400000;
 const START = Date.parse('2026-09-08T09:00:00');
@@ -30,15 +30,9 @@ describe('the last day asks only for what is left', () => {
   it('closes the campaign as full with the streak intact', () => {
     const p = campaignProgress(plan, five, all, day(2) + 3600000);
     expect(p.finished).toBe(true);
-    expect(p.days.map((d) => [d.target, d.state])).toEqual([[2, 'full'], [2, 'full'], [1, 'full']]);
     expect(p.target).toBe(1);
     expect(p.streak).toBe(3);
     expect(p.fullDays).toBe(3);
-  });
-  it('tells the day story the same way', () => {
-    const s = dayStory(plan, five, all, day(2) + 3600000);
-    expect(s.today.full).toBe(true);
-    expect(s.today.done).toBe(1);
   });
 });
 
@@ -65,31 +59,24 @@ describe('campaignProgress', () => {
   it('counts each problem once, on the day it first counted, workbook problems only', () => {
     expect(p.total).toBe(8);
     expect(p.done).toBe(4);
-    expect(p.remaining).toBe(4);
-    expect(p.dayIndex).toBe(4);
-    expect(p.doneToday).toBe(1);
-    expect(p.leftToday).toBe(1);
-    expect(campaignDone(campaign, bank, attempts)).toEqual(new Set([1, 2, 3, 5]));
   });
   it('knows the pace and the streak', () => {
-    expect(p.expectedByToday).toBe(8);
     expect(p.delta).toBe(-4);
     expect(p.streak).toBe(0); // yesterday was missed
     expect(p.fullDays).toBe(1);
-    expect(p.days.map((d) => d.state)).toEqual(['full', 'partial', 'missed', 'today']);
   });
   it('pays XP for problems, Easy and full days, and names the level', () => {
     // 4 problems, 3 latest-Easy (1, 3, 5), 1 full day.
     expect(p.xp).toBe(4 * 10 + 3 * 5 + 50);
-    expect(p.level).toMatchObject({ level: 1, title: 'Warm-Up', floor: 0, nextAt: XP_PER_LEVEL });
-    expect(levelFor(XP_PER_LEVEL * 3 + 1).title).toBe(LEVEL_TITLES[3]);
-    expect(levelFor(10_000).level).toBe(LEVEL_TITLES.length);
+    expect(p.level).toBe(1);
+    expect(campaignProgress(campaign, bank, attempts, NOW, 3 * 300).level).toBe(4);
+    expect(campaignProgress(campaign, bank, attempts, NOW, 10_000).level).toBe(10); // the last
   });
   it('tracks papers and clears one when every problem in it is done', () => {
-    expect(p.papers).toEqual([{ paper: 'brosius', total: 4, done: 3 }, { paper: 'clark', total: 4, done: 1 }]);
-    expect(p.clearedPapers).toEqual([]);
+    expect(p.papers).toBe(2);
+    expect(p.clearedPapers).toBe(0);
     const more = campaignProgress(campaign, bank, [...attempts, attempt(4, 'medium', NOW - 60000)], NOW);
-    expect(more.clearedPapers).toEqual(['brosius']);
+    expect(more.clearedPapers).toBe(1);
     expect(more.streak).toBe(1); // today became full
   });
   it('is finished when every problem is done', () => {
@@ -98,30 +85,7 @@ describe('campaignProgress', () => {
   });
 });
 
-describe('drawToday', () => {
-  const attempts = [attempt(1, 'easy', START + 3600000), attempt(5, 'easy', START + 3600000)];
-  it('draws across papers, never-attempted first, and does not reshuffle within the day', () => {
-    const draw = drawToday(campaign, bank, attempts, 4, '2026-09-11');
-    expect(draw).toHaveLength(4);
-    expect(draw).not.toContain(1);
-    expect(draw).not.toContain(5);
-    expect(draw).not.toContain(9);
-    const papers = draw.map((id) => bank.find((b) => b.id === id)!.paper);
-    expect(papers.filter((x) => x === 'brosius')).toHaveLength(2);
-    expect(papers.filter((x) => x === 'clark')).toHaveLength(2);
-    // Problem 6 was attempted before; it comes after Clark's untouched ones.
-    expect(draw.indexOf(6)).toBe(-1);
-    expect(drawToday(campaign, bank, attempts, 4, '2026-09-11')).toEqual(draw);
-  });
-  it('never asks for more than is left', () => {
-    expect(drawToday(campaign, bank, attempts, 50, '2026-09-11')).toHaveLength(6);
-  });
-});
-
-// Work counts, not only the rating (Mufaro, 2026-09-20). A problem imported
-// with its workbook rating already on it reads as rated everywhere it shows,
-// so requiring a fresh rating as the only proof of work let a day close one
-// short with every problem in it done.
+// Work counts, not only the rating.
 describe('work counts as done', () => {
   const attempts = [
     attempt(1, 'easy', START + 3600000),        // day 1: worked and rated
@@ -134,13 +98,11 @@ describe('work counts as done', () => {
 
   it('credits a problem that was worked but never rated', () => {
     expect(p.done).toBe(3);
-    expect(campaignDone(campaign, bank, attempts).has(2)).toBe(true);
-    expect(p.days[0]).toMatchObject({ done: 2, state: 'full' });
+    expect(p.fullDays).toBe(1); // day 1, by the unrated one
   });
 
-  it('never credits an imported rating, and never draws a problem already worked', () => {
-    expect(campaignDone(campaign, bank, [attempt(3, 'medium', START + DAY, true)]).size).toBe(0);
-    expect(drawToday(campaign, bank, attempts, 8, '2026-09-11')).not.toContain(2);
+  it('never credits an imported rating', () => {
+    expect(campaignProgress(campaign, bank, [attempt(3, 'medium', START + DAY, true)], NOW).done).toBe(0);
   });
 
   it('gives the day XP for the work and the Easy bonus only for the rating', () => {
@@ -148,33 +110,25 @@ describe('work counts as done', () => {
     expect(p.xp).toBe(85);
   });
 
-  it('says in the day tally how many were worked and left unrated', () => {
-    const story = dayStory(campaign, bank, attempts, START + 12 * 3600000);
-    expect(story.today).toMatchObject({ done: 2, easy: 1, unrated: 1 });
-  });
-
   it('keeps a rating when the problem is worked again afterwards', () => {
     const again = [attempt(1, 'easy', START + 3600000), worked(1, START + 5 * 3600000)];
-    const story = dayStory(campaign, bank, again, START + 12 * 3600000);
-    expect(story.today).toMatchObject({ done: 1, easy: 1, unrated: 0 });
+    // One problem and its Easy bonus.
+    expect(campaignProgress(campaign, bank, again, NOW).xp).toBe(15);
   });
 
   it('counts a problem on the day it was worked, even when the rating comes a day later', () => {
     // One attempt row: cells first changed on day 1, rated on day 2.
     const later = [{ itemId: 1, selfGrade: 'medium', at: START + 1 * DAY, seconds: 300, imported: false, workedAt: START + 3600000 }];
-    const p2 = campaignProgress(campaign, bank, later, NOW);
-    expect(p2.days[0]).toMatchObject({ done: 1 });
-    expect(p2.days[1]).toMatchObject({ done: 0 });
-    const day1 = dayStory(campaign, bank, later, START + 12 * 3600000);
-    expect(day1.today).toMatchObject({ done: 1, unrated: 1 });
-    const day2 = dayStory(campaign, bank, later, START + 1 * DAY + 3600000);
-    expect(day2.today).toMatchObject({ done: 0 }); // a repeat of day 1's problem, not a new one
+    // With one other problem on day 1, that day is full; the day of the rating is not.
+    const p2 = campaignProgress(campaign, bank, [...later, worked(2, START + 7200000)], NOW);
+    expect(p2.fullDays).toBe(1);
+    expect(campaignProgress(campaign, bank, [...later, worked(2, START + 1 * DAY)], NOW).fullDays).toBe(0);
   });
 
   it('never moves a full day when its problem is worked again days later', () => {
     const rows = [worked(1, START + 3600000), worked(2, START + 4 * 3600000), worked(1, START + 2 * DAY)];
     const p2 = campaignProgress(campaign, bank, rows, NOW);
-    expect(p2.days[0]).toMatchObject({ done: 2, state: 'full' });
-    expect(p2.days[2]).toMatchObject({ done: 0 });
+    expect(p2.done).toBe(2);
+    expect(p2.fullDays).toBe(1);
   });
 });

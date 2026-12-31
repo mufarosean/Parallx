@@ -8,7 +8,7 @@
 //   one off and moves the tab there.
 // + The Workspace Graph: the canvas takes focus, PageDown picks a node (its
 //   name is the canvas's label), Alt-free arrows move it.
-// + Worksheet Generate shows Choose File…; Media Organizer registers
+// + Media Organizer registers
 //   Import Files… and lists it in the page header's menu.
 //
 // Usage: node tests/probes/a11y-drags-probe.mjs
@@ -17,7 +17,7 @@
 import path from 'node:path';
 import fs from 'node:fs/promises';
 import os from 'node:os';
-import { launchApp, cmd, setToolEnabled, menuRows, tinyPdf } from './scene.mjs';
+import { launchApp, cmd, setToolEnabled, menuRows } from './scene.mjs';
 import { PROJECT_ROOT } from './scene.mjs';
 
 const stamp = Date.now();
@@ -106,17 +106,6 @@ try {
   check('an arrow moves the picked node (it pins)', /, pinned$/.test(after || ''), after);
 
   // ── File buttons ──
-  await cmd(page, 'worksheet.generate');
-  const choose = await until(page, () => !!Array.from(document.querySelectorAll('[data-px-id="worksheet.generate.chooseFile"]')).find((x) => x.getClientRects().length));
-  check('Worksheet Generate shows Choose File…', !!choose);
-  // The command the button runs, given a path (the picker would give one): the pane extracts it.
-  // (A one-line test PDF runs off its page, so the extractor may call it near-empty: still extracted.)
-  const pdf = path.join(workspace, 'source.pdf');
-  await fs.writeFile(pdf, tinyPdf('Chain ladder development factors. '.repeat(10)));
-  await cmd(page, 'worksheet.generateFromFile', pdf);
-  const loaded = await until(page, () => { const s = Array.from(document.querySelectorAll('.ws-create__status')).find((x) => x.getClientRects().length)?.textContent || ''; return /^(Loaded source\.pdf|Extraction failed: Almost no text)/.test(s) ? s : ''; }, undefined, 15_000);
-  const statusNow = await page.evaluate(() => Array.from(document.querySelectorAll('.ws-create__status')).map((x) => x.textContent).join(' / '));
-  check('Generate Items From a File… hands the document to the pane, which extracts it', !!loaded, loaded || statusNow);
   await setToolEnabled(page, 'parallx-community.media-organizer', true);
   await page.waitForTimeout(2_500);
   const registered = await page.evaluate(() => !!window.__parallx_workbench__._services.get({ id: 'ICommandService' }).getCommand?.('media-organizer.importFiles'));

@@ -1,5 +1,10 @@
 # Problem Bank: replacing the ProblemTrack workbook
 
+The record of how it was built. Practice is Study's now (`ext/study/`: Questions,
+quizzes, the plan, Progress); Worksheets is a spreadsheet tool and only hands
+its kept record over (`src/built-in/worksheet/practiceRecord.ts`). The files,
+commands and probes named below may be gone.
+
 Charter for turning the Exam 7 practice-problem workbook into a Parallx
 surface. Written 2026-09-08 from a copy of
 `Exam 7 Workbook - 2026 Fall Locked.xlsm` (Rising Fellow "ProblemTrack",

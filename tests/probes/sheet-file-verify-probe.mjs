@@ -400,13 +400,10 @@ try {
     await page.keyboard.type('Never Made', { delay: 20 }); await page.keyboard.press('Escape'); await wait(1200);
     check('Escape at the name closes the question, makes no file and opens no tab', askedSide !== null && JSON.stringify(await sheetFiles()) === JSON.stringify(filesBefore) && (await inputBoxOpen()) === null && !(await tabs()).some((t) => /Never Made/.test(t)), { asked: askedSide, files: await sheetFiles(), tabs: await tabs() });
 
-    // The Add menu on the Worksheets home; a name with characters a file cannot hold.
+    // New Sheet… on the Worksheets home; a name with characters a file cannot hold.
     await run('worksheet.open'); await wait(2000);
-    await clickEl('[data-px-id="worksheet.home.addProblems"]');
-    const add = (await menuLabels()).map((r) => r.label);
-    check('the Add menu on the Worksheets home has New Sheet…', add.includes('New Sheet…'), add);
-    await shot('menu-home-add');
-    await pickMenuRow('New Sheet…'); await wait(600);
+    await shot('home');
+    check('the Worksheets home has New Sheet…', await clickEl('[data-px-id="worksheet.home.new"]') !== false); await wait(600);
     check('choosing it asks a name', (await inputBoxOpen()) !== null, await inputBoxOpen());
     await page.keyboard.type('Q1/Q2: plan?', { delay: 20 }); await page.keyboard.press('Enter'); await wait(2500);
     const after = await sheetFiles();

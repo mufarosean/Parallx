@@ -16578,7 +16578,7 @@ function injectStyles() {
 @media (forced-colors: active) {
   .st-home__week--now { background: Highlight; }
 }
-` + ST_CSS_PLAN + ST_CSS_PAPERS + ST_CSS_START + ST_CSS_CAMPAIGN + ST_CSS_SETUP + ST_CSS_PROGRESS + ST_CSS_QUESTIONS;
+` + ST_CSS_PLAN + ST_CSS_PAPERS + ST_CSS_START + ST_CSS_CAMPAIGN + ST_CSS_SETUP + ST_CSS_PROGRESS + ST_CSS_QUESTIONS + ST_CSS_BLOCK;
   document.head.appendChild(style);
 }
 
@@ -17066,6 +17066,7 @@ function createSidebarView(container) {
     row.addEventListener('contextmenu', (e) => {
       e.preventDefault();
       _api.ui.showContextMenu({ x: e.clientX, y: e.clientY }, [
+        { label: 'Rename…', icon: 'pencil', onSelect: () => void stRenameQuiz(s.id) },
         { label: 'Delete Session…', icon: 'trash', danger: true, onSelect: () => void deleteSession(s) },
       ]);
     });
@@ -23692,6 +23693,7 @@ async function renderQuestions(host, route, ctx) {
     part('head', [s.name, data.plan ? [data.plan.id, data.plan.name, data.plan.exam, data.plan.start, data.plan.phases] : null, today, data.others.map((o) => [o.id, o.name])], () => stStudyHead(head, p, {
       view: 'questions', plan: data.plan, subject: s, today, title: s.name, more: [
         { label: 'Import Workbook…', icon: 'table', onSelect: () => run('study.importWorkbook', { subjectId: s.id }) },
+        { label: 'Write Problems from a Document…', icon: 'pencil', onSelect: () => run('study.writeProblems', { subjectId: s.id }) },
         { label: 'Import Questions…', icon: 'file-text', onSelect: () => void stCmdImportQuestionsInto(s.id) },
         { label: 'Attach Questions Database…', icon: 'list-checks', onSelect: () => run('study.attachQuestions', s.id) },
         ...(data.others.length ? [{ separator: true }] : []),
@@ -25703,6 +25705,17 @@ async function stSetExamPoints(questionId, points, got) {
 /** The problems of a finished quiz he has not rated. */
 const stUnratedItems = (items, questions) => items.filter((i) => (questions.get(i.questionId) || {}).format === 'sheet' && stQuizItemResult(i, questions.get(i.questionId)).word === 'Not rated');
 
+/** Give a quiz another name (`given`, else asked for). Resolves to the name, or '' when it stays. */
+async function stRenameQuiz(sessionId, given) {
+  const s = await stGetSession(Number(sessionId) || 0);
+  if (!s) return '';
+  const name = String(given ?? (await _api.window.showInputBox({ title: 'Rename', prompt: 'Name', value: s.name })) ?? '').replace(/\s+/g, ' ').trim();
+  if (!name || name === s.name) return '';
+  await db.run('UPDATE st_sessions SET name = ? WHERE id = ?', [name, s.id]);
+  _emitDataChanged();
+  return name;
+}
+
 /** On from a task's quiz that is over: the next task, or Home when the day is done; its own tab closes. */
 async function stCmdQuizNext(sessionId) {
   const session = await stGetSession(Number(sessionId) || 0);
@@ -26075,6 +26088,7 @@ async function renderProgress(host, route, ctx) {
     const ul = block(quizzes.body, 'st-prog__list st-prog__list--long', { tag: 'ul' });
     for (const q of data.quizzes) {
       const row = ui.createRecord(block(ul, '', { tag: 'li' }), { id: `study.progress.quiz.${q.id}`, label: `${q.name}, ${q.open ? 'open, ' : ''}${q.figure}`, className: 'st-prog__row', onOpen: () => void stOpenPane({ view: q.open ? 'session' : 'results', sessionId: q.id }) });
+      row.addEventListener('contextmenu', (e) => { e.preventDefault(); ui.showContextMenu(e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : row, [{ label: 'Rename…', icon: 'pencil', onSelect: () => void stRenameQuiz(q.id) }]); });
       block(row, 'st-prog__rowname', { tag: 'span', text: q.name });
       if (q.open) block(row, 'st-prog__open', { tag: 'span', text: 'Open' });
       block(row, 'st-prog__figure', { tag: 'span', text: q.figure });
@@ -28877,6 +28891,544 @@ function registerPlanChat(context) {
   }));
 }
 
+// ═════════════════════════════════════════════════════════════════════
+// SECTION 77: PRACTICE PROBLEMS — a block for his pages
+// ═════════════════════════════════════════════════════════════════════
+//
+// A few problems by paper, tag and how they stand, each opened by a press.
+// The list keeps up as they are worked. Pages that hold the block an older
+// build kept under another id go on with it (formerTypeIds), with the paper
+// they were set to: that one is the problems' group, a new one the paper's id.
+
+const ST_BLOCK_SHOWS = [{ value: 'all', label: 'All problems' }, { value: 'new', label: 'Not tried yet' }, { value: 'needsWork', label: 'Needs work (Hard or Medium)' }, { value: 'starred', label: 'Starred' }];
+const ST_BLOCK_SIZES = [3, 5, 10, 25];
+const ST_BLOCK_NONE = { needsWork: 'Nothing here needs work.', new: 'Every problem here has been tried.', starred: 'No starred problems here.' };
+
+/** PURE. The block's title: "Needs work · Clark · #ldf". */
+function stBlockTitle(config, paperName) {
+  const show = ST_BLOCK_SHOWS.find((s) => s.value === config.show) || ST_BLOCK_SHOWS[0];
+  return [show.value === 'all' ? 'Problems' : show.label.replace(/ \(.*\)$/, ''), paperName, config.tag ? `#${config.tag}` : ''].filter(Boolean).join(' · ');
+}
+
+/** PURE. The problems a block shows, in its order: what needs work has the Hard first, longest untouched first. `inPaper` says whether a row is on the paper chosen. Practice exams stay unseen. */
+function stBlockPick(rows, config, inPaper = () => true) {
+  const tag = stTagName(config.tag);
+  const n = Math.round(Number(config.limit));
+  let picked = rows.filter((r) => r.kind === 'problem' && !r.exam && inPaper(r) && (!tag || r.tags.some((t) => stTagName(t) === tag)));
+  if (config.show === 'new') picked = picked.filter((r) => r.state === 'rest' && !r.started);
+  else if (config.show === 'starred') picked = picked.filter((r) => r.starred);
+  else if (config.show === 'needsWork') picked = picked.filter((r) => r.state === 'poor' || r.state === 'middling').sort((a, b) => (a.state === 'poor' ? 0 : 1) - (b.state === 'poor' ? 0 : 1) || a.at - b.at);
+  return picked.slice(0, n >= 1 ? Math.min(25, n) : 5);
+}
+
+/** The paper a block is set to: { name, has(row) }; none chosen has every row. */
+async function stBlockPaper(value) {
+  const said = String(value || '');
+  if (!said) return { name: '', has: () => true };
+  if (/^\d+$/.test(said)) {
+    const p = await db.get('SELECT name FROM st_papers WHERE id = ?', [Number(said)]);
+    return { name: p ? p.name : '', has: (r) => r.paperId === Number(said) };
+  }
+  const mine = await db.all('SELECT question_id, grp_label FROM st_sheets WHERE lower(grp) = lower(?)', [said]);
+  const ids = new Set(mine.map((r) => Number(r.question_id)));
+  return { name: (mine[0] && mine[0].grp_label) || said, has: (r) => ids.has(r.id) };
+}
+
+function stBankBlock() {
+  return {
+    typeId: 'parallx-community.study.problems',
+    formerTypeIds: ['parallx.worksheet.practice'],
+    label: 'Practice Problems',
+    description: 'Problems to work, by paper, tag and how they stand',
+    icon: 'graduation-cap',
+    aliases: ['problems', 'practice', 'questions'],
+    defaultConfig: { show: 'needsWork', paper: '', tag: '', limit: 5 },
+    settings: {
+      title: 'Practice problems',
+      fields: {
+        show: { type: 'enum', label: 'Show', options: ST_BLOCK_SHOWS },
+        paper: { type: 'enum', label: 'Paper', options: async () => { const { rows, paperName } = await stEveryBankRow(); const ids = new Set(rows.filter((r) => r.kind === 'problem' && r.paperId).map((r) => r.paperId)); return [{ value: '', label: 'Any paper' }, ...[...ids].map((id) => ({ value: String(id), label: paperName(id) })).sort((a, b) => a.label.localeCompare(b.label))]; } },
+        tag: { type: 'enum', label: 'Tag', options: async () => { const tags = new Set((await stEveryBankRow()).rows.filter((r) => r.kind === 'problem').flatMap((r) => r.tags)); return [{ value: '', label: 'Any tag' }, ...[...tags].sort().map((t) => ({ value: t, label: t }))]; } },
+        limit: { type: 'enum', label: 'How many', options: ST_BLOCK_SIZES.map((n) => ({ value: String(n), label: `Up to ${n}` })) },
+      },
+    },
+    readable: (config) => `[Practice problems: ${stBlockTitle(config, '')}]`,
+    render(body, ctx) {
+      const ui = _api.ui;
+      let config = ctx.config;
+      let seq = 0;
+      let timer = 0;
+      let paper = { name: '' };
+      body.classList.add('st-block');
+      ctx.setActions([{ label: 'Open Questions', run: () => void _api.commands.executeCommand('study.openQuestions', { kind: 'problem', ...(/^\d+$/.test(String(config.paper || '')) ? { paper: String(config.paper) } : {}), ...(config.tag ? { tag: String(config.tag) } : {}) }) }]);
+      const draw = async () => {
+        const mine = (seq += 1);
+        const token = stActivation();
+        const [{ rows, paperName }, chosen] = await Promise.all([stEveryBankRow(), stBlockPaper(config.paper)]);
+        if (mine !== seq || !stIsCurrent(token)) return;
+        paper = chosen;
+        ctx.setTitle(stBlockTitle(config, paper.name));
+        const picked = stBlockPick(rows, config, paper.has);
+        if (!picked.length) { ctx.showNote(ST_BLOCK_NONE[config.show] || 'No problems match.'); return; }
+        const held = document.activeElement && body.contains(document.activeElement) ? document.activeElement.dataset.problem : '';
+        body.replaceChildren();
+        for (const r of picked) {
+          const row = ui.createRecord(body, { id: null, label: r.title, className: 'st-block__row', onOpen: () => void _api.commands.executeCommand('study.openProblem', r.id) });
+          row.dataset.problem = String(r.id);
+          const name = ui.createBlock(row, 'span', { className: 'st-block__name', text: r.title });
+          if (r.starred) { const star = stIconEl(name, 'st-block__star', 'star', 12); star.setAttribute('role', 'img'); star.setAttribute('aria-label', 'Starred'); }
+          ui.createBlock(row, 'span', { className: 'st-block__paper', text: paperName(r.paperId) });
+          ui.createBlock(row, 'span', { className: `st-block__state st-block__state--${r.state}`, text: r.state === 'rest' && r.started ? 'In progress' : stBankWord(r) });
+          if (held === String(r.id)) row.focus({ preventScroll: true });
+        }
+      };
+      const run = () => void draw().catch((err) => { if (!stIsStopped(err)) console.warn('[Study] the problems of a page could not be read:', err && err.message); });
+      const off = onDataChanged(() => { clearTimeout(timer); timer = setTimeout(run, 400); });
+      run();
+      return { update: (next) => { config = next; run(); }, dispose: () => { seq += 1; clearTimeout(timer); stOff(off); } };
+    },
+  };
+}
+
+const ST_CSS_BLOCK = `
+.st-block { display: flex; flex-direction: column; }
+.st-block__row { display: flex; align-items: center; gap: var(--px-space-2); min-height: 30px; padding: 0 var(--px-space-1); border-radius: var(--px-radius-sm); }
+.st-block__name { flex: 1; min-width: 0; overflow: hidden; font-size: var(--px-text-md); text-overflow: ellipsis; white-space: nowrap; }
+.st-block__star { margin-left: var(--px-space-1); color: var(--px-warning); }
+.st-block__star svg { fill: currentColor; vertical-align: -1px; }
+.st-block__paper, .st-block__state { flex: 0 0 auto; color: var(--px-text-muted); font-size: var(--px-text-sm); }
+.st-block__state { min-width: 5.5rem; text-align: right; }
+.st-block__state--good { color: var(--px-success); }
+.st-block__state--middling { color: var(--px-warning); }
+.st-block__state--poor { color: var(--px-danger); }
+`;
+
+function registerBankBlock(context) {
+  if (typeof _api.canvas?.registerBlock !== 'function') return;
+  context.subscriptions.push(_api.canvas.registerBlock(stBankBlock()));
+}
+
+// ═════════════════════════════════════════════════════════════════════
+// SECTION 77: THE BANK, FOR THE CHAT — where he stands, his work, his notes
+// ═════════════════════════════════════════════════════════════════════
+//
+// Three chat tools that read, and change nothing: every question with how it
+// last went (study_progress), one question with his own work on it
+// (study_work: the cells of a problem's sheet, or the answer he gave), and
+// the notes he wrote on questions (study_notes). Problems and conceptual
+// questions alike. The rows are the bank's own (stBankRows, 24-bank.js).
+
+/** Every question of every subject once, problems of no subject included, and the papers' names: { rows, paperName }. */
+async function stEveryBankRow() {
+  const names = new Map((await db.all('SELECT id, name FROM st_papers WHERE removed = 0')).map((r) => [Number(r.id), r.name]));
+  const rows = new Map();
+  for (const s of await stListSubjects()) {
+    for (const r of await stBankRows(s.id)) {
+      const had = rows.get(r.id);
+      // One that several subjects have is told by the one that has it on a paper.
+      if (!had || (!had.paperId && r.paperId)) rows.set(r.id, { ...r, subjectId: s.id });
+    }
+  }
+  if (!rows.size) {
+    const RATED = { easy: 'good', medium: 'middling', hard: 'poor' };
+    for (const p of await stListProblems()) {
+      rows.set(p.id, { id: p.id, title: p.title, kind: 'problem', paperId: p.paperId, state: RATED[p.rating] || 'rest', at: p.ratedAt, started: p.open && p.worked, starred: p.starred, tags: p.tags, source: p.source, sourceLabel: p.sourceLabel, exam: p.source === 'exam' ? p.groupLabel || 'Practice Exam' : '', subjectId: 0 });
+    }
+  }
+  return { rows: [...rows.values()], paperName: (id) => names.get(Number(id)) || '' };
+}
+
+const stBankStateWord = (r) => (r.state === 'rest' && r.started ? 'in progress' : r.state === 'rest' ? 'not tried yet' : stBankWord(r).toLowerCase());
+
+/** PURE. How many of a set stand where: "12 problems: 3 easy, 2 hard, 7 not tried yet". */
+function stBankTally(rows) {
+  const parts = [];
+  for (const [kind, one, many] of [['problem', 'problem', 'problems'], ['question', 'question', 'questions']]) {
+    const mine = rows.filter((r) => r.kind === kind);
+    if (!mine.length) continue;
+    const by = new Map();
+    for (const r of mine) { const w = stBankStateWord(r); by.set(w, (by.get(w) || 0) + 1); }
+    parts.push(`${mine.length} ${mine.length === 1 ? one : many}: ${[...by].map(([w, n]) => `${n} ${w}`).join(', ')}`);
+  }
+  return parts.join('; ');
+}
+
+/** The questions a listing holds at once. */
+const ST_BANK_LISTED = 150;
+
+/** PURE. The bank as a chat model reads it: by paper, by tag, then the questions themselves from `from`. */
+function stBankReport(rows, paperName, { from = 0 } = {}) {
+  if (!rows.length) return 'Study holds no questions yet.';
+  const group = (keysOf) => {
+    const by = new Map();
+    for (const r of rows) for (const k of keysOf(r)) { if (!by.has(k)) by.set(k, []); by.get(k).push(r); }
+    return [...by].sort((a, b) => b[1].length - a[1].length);
+  };
+  const lines = [stBankTally(rows), '', 'By paper (how each question last went):'];
+  for (const [name, mine] of group((r) => [r.exam || paperName(r.paperId) || 'No paper'])) lines.push(`- ${name}: ${stBankTally(mine)}`);
+  const tags = group((r) => r.tags);
+  if (tags.length) { lines.push('', 'By tag:'); for (const [tag, mine] of tags) lines.push(`- #${tag}: ${stBankTally(mine)}`); }
+  const shown = rows.slice(from, from + ST_BANK_LISTED);
+  lines.push('', `Questions${shown.length < rows.length ? ` ${from + 1} to ${from + shown.length} of ${rows.length}` : ''}:`);
+  for (const r of shown) {
+    const bits = [r.kind === 'problem' ? 'problem' : 'conceptual', r.exam || paperName(r.paperId), stBankStateWord(r), r.at ? stSubjectLocalDateTime(r.at).slice(0, 10) : '', r.starred ? 'starred' : '', r.tags.map((t) => `#${t}`).join(' ')];
+    lines.push(`- [id ${r.id}] "${stTruncate(String(r.title || '').replace(/\s+/g, ' ').trim(), 160)}": ${bits.filter(Boolean).join(' · ')}`);
+  }
+  if (from + shown.length < rows.length) lines.push(`Call study_progress again with from: ${from + shown.length} for the next ones.`);
+  return lines.join('\n');
+}
+
+/** PURE. His notes, newest first: [{ id, title, note, at, … a bank row's }]. */
+function stNotesReport(noted, paperName, total) {
+  if (!noted.length) return 'No notes yet: none of the questions carries one.';
+  const lines = [`${noted.length} of ${total} questions carry a note he wrote, newest first:`];
+  for (const r of noted.slice().sort((a, b) => b.noteAt - a.noteAt)) {
+    const bits = [r.exam || paperName(r.paperId), stBankStateWord(r), r.starred ? 'starred' : '', r.tags.map((t) => `#${t}`).join(' ')].filter(Boolean).join(' · ');
+    lines.push(`- [id ${r.id}] "${stTruncate(String(r.title || '').replace(/\s+/g, ' ').trim(), 160)}" (${bits}), noted ${stSubjectLocalDateTime(r.noteAt).slice(0, 10)}:`, `  ${String(r.note).trim().replace(/\s*\n\s*/g, ' / ')}`);
+  }
+  return lines.join('\n');
+}
+
+/** Lines of cells a report shows at once. */
+const ST_CELLS_SHOWN = 500;
+/** PURE. A sheet's cells from line `from`, saying what is left out and how to read on. */
+function stCellsPage(json, from = 0) {
+  const all = stSheetCellsText(json, Infinity).split('\n').filter(Boolean);
+  if (!all.length) return '';
+  const shown = all.slice(from, from + ST_CELLS_SHOWN);
+  const end = from + shown.length;
+  return [...shown, ...(from || end < all.length ? [`[${shown.length ? `Lines ${from + 1} to ${end}` : 'Nothing'} of ${all.length}.${end < all.length ? ` Call study_work again with cellsFrom: ${end} for the next ones.` : ''}]`] : [])].join('\n');
+}
+
+/** A problem with his latest work on it, its solution and his note. */
+async function stProblemReport(p, cellsFrom) {
+  const [sheet, work] = await Promise.all([stProblemSheet(p.id), stLatestSheetWork(p.id)]);
+  const how = work && (work.completed ? `rated ${work.rating || 'by nothing'}` : 'in progress');
+  return [
+    `Problem [id ${p.id}] "${p.title}"${p.sourceLabel ? ` (${p.sourceLabel}${p.sourcePage ? `, p. ${p.sourcePage}` : ''})` : ''}`,
+    `\nQUESTION:\n${p.question || '(on the sheet)'}`,
+    work ? `\nHIS WORK (${how}; "cell: value (formula)", the sheet's own cells included):\n${stCellsPage(work.work, cellsFrom) || '(the sheet is empty)'}` : '\nHIS WORK: none yet.',
+    `\nTHE SHEET WITH ITS WORKED SOLUTION:\n${stCellsPage((sheet && (sheet.solution || sheet.workbook)) || '', cellsFrom) || '(no solution)'}`,
+    p.note ? `\nHIS NOTE ON IT:\n${p.note}` : '',
+  ].filter(Boolean).join('\n');
+}
+
+/** A conceptual question with the answers he gave it, its answer and his note. */
+async function stQuestionReport(q) {
+  const rows = await db.all('SELECT * FROM st_session_items WHERE question_id = ? AND answered_at > 0 ORDER BY answered_at DESC LIMIT 5', [q.id]);
+  const material = q.materialId ? await stGetMaterial(q.materialId).catch(() => null) : null;
+  const note = await db.get('SELECT note FROM st_question_notes WHERE question_id = ?', [q.id]);
+  const item = rows.length ? stRowToSessionItem(rows[0]) : null;
+  const m = stMissOf(q, item, { material });
+  return [
+    `Question [id ${q.id}]${m.where ? ` (${m.where})` : ''}`,
+    `\nQUESTION:\n${m.question}${q.format === 'mc' ? `\n${q.options.map((o) => `- ${o}`).join('\n')}` : ''}`,
+    rows.length ? `\nHIS ANSWERS, newest first:\n${rows.map(stRowToSessionItem).map((i) => `- ${stSubjectLocalDateTime(i.answeredAt).slice(0, 10)} (${i.status}): ${stTruncate(stHisAnswer(i, q).replace(/\s+/g, ' ').trim(), 1200) || '(nothing)'}`).join('\n')}` : '\nHIS ANSWERS: none on record.',
+    `\n${m.typed ? 'MODEL ANSWER' : 'RIGHT ANSWER'}:\n${m.right || '(none stored)'}`,
+    m.missed.length ? `\nPOINTS MISSED LAST TIME: ${m.missed.join('; ')}` : '',
+    m.quote ? `\nSOURCE: "${m.quote}"` : '',
+    note && note.note ? `\nHIS NOTE ON IT:\n${note.note}` : '',
+  ].filter(Boolean).join('\n');
+}
+
+const stWholeArg = (v) => { const n = typeof v === 'string' && v.trim() ? Number(v) : v; return typeof n === 'number' && Number.isInteger(n) && n >= 0 ? n : null; };
+const stGivenArg = (v) => v !== undefined && v !== null && v !== '';
+
+async function stWorkTool(args) {
+  const id = stWholeArg(args?.id);
+  const title = typeof args?.title === 'string' ? args.title.trim() : '';
+  const from = stGivenArg(args?.cellsFrom) ? stWholeArg(args.cellsFrom) : 0;
+  if (stGivenArg(args?.id) && id === null) return { content: `id must be the number study_progress lists, not ${JSON.stringify(args.id)}.`, isError: true };
+  if (from === null) return { content: `cellsFrom must be a whole number, not ${JSON.stringify(args.cellsFrom)}.`, isError: true };
+  let want = id;
+  if (want === null && title) {
+    const { rows } = await stEveryBankRow();
+    const said = title.toLowerCase();
+    const exact = rows.filter((r) => String(r.title).trim().toLowerCase() === said);
+    const named = exact.length ? exact : rows.filter((r) => String(r.title).toLowerCase().includes(said));
+    if (named.length > 1) return { content: `${named.length} questions match "${title}". Call again with the id of one:\n${named.slice(0, 20).map((r) => `- [id ${r.id}] "${stTruncate(r.title, 160)}"`).join('\n')}${named.length > 20 ? `\n- and ${named.length - 20} more` : ''}`, isError: true };
+    want = named.length ? named[0].id : null;
+  }
+  const q = want !== null ? await stGetQuestion(want) : null;
+  if (!q) return { content: `${id !== null || title ? `No question matches ${id !== null ? `id ${id}` : `"${title}"`}.` : 'Pass an id or a title.'} study_progress lists them.`, isError: true };
+  if (q.format !== 'sheet') return { content: await stQuestionReport(q) };
+  const [p] = await stListProblems({ ids: [q.id], includeHidden: true });
+  return { content: await stProblemReport(p, from) };
+}
+
+function registerBankChat(context) {
+  if (!_api.chat?.registerTool) return;
+  const tool = (name, description, properties, read, what) => context.subscriptions.push(_api.chat.registerTool(name, {
+    description, parameters: { type: 'object', properties }, requiresConfirmation: false,
+    handler: async (args) => { try { return await read(args); } catch (err) { return { content: `Could not read ${what}: ${err?.message || err}`, isError: true }; } },
+  }));
+  tool('study_progress',
+    'Read every question in Study, problems worked on a sheet and conceptual ones, with its paper, tags and how it last went, and the same counted by paper and by tag. Use it to say what the user has practised, what is there, or where they are weak. Read-only.',
+    { from: { type: 'number', description: 'Questions to skip in the listing, to read on in a long one.' } },
+    async (args) => { const { rows, paperName } = await stEveryBankRow(); return { content: stBankReport(rows, paperName, { from: stWholeArg(args?.from) || 0 }) }; }, 'the questions');
+  tool('study_work',
+    "See the user's own work on one question: for a problem every cell of their sheet (values and formulas) and the worked solution, for a conceptual question the answers they gave and the model answer; with their note on it. Use it when they ask about their work, want help part way, or ask how their answer compares. Read-only.",
+    {
+      id: { type: 'number', description: 'The question by its id, as study_progress lists it.' },
+      title: { type: 'string', description: 'Its title, or a part only one question has, when the id is unknown.' },
+      cellsFrom: { type: 'number', description: 'Lines of cells to skip, to read on in a long sheet.' },
+    }, stWorkTool, 'the question');
+  tool('study_notes',
+    'Every note the user wrote on a question in Study, newest first, with the question, its paper, tags and how it last went. Use it when asked what the notes say, what keeps coming up or what to go over again. Read-only.',
+    {}, async () => {
+      const [{ rows, paperName }, notes] = await Promise.all([stEveryBankRow(), db.all("SELECT question_id, note, updated_at FROM st_question_notes WHERE note <> ''")]);
+      const byId = new Map(notes.map((n) => [Number(n.question_id), n]));
+      const noted = rows.filter((r) => byId.has(r.id)).map((r) => ({ ...r, note: byId.get(r.id).note, noteAt: Number(byId.get(r.id).updated_at) || 0 }));
+      return { content: stNotesReport(noted, paperName, rows.length) };
+    }, 'the notes');
+}
+
+// ═════════════════════════════════════════════════════════════════════
+// SECTION 77: HIS QUIZZES ON THE APP'S HOME — the one left open, and them all
+// ═════════════════════════════════════════════════════════════════════
+//
+// While a quiz is open with an answer in it, one card: how far it is, its
+// name, Resume. Among the things last worked on, every quiz by last use. A
+// quiz made for a day that holds no answer yet is waiting, not left open:
+// it is in neither (stWaitingQuizzes).
+
+const ST_HOME_QUIZZES_SQL = `SELECT s.id, s.name, s.started_at, s.finished_at, s.touched_at, p.name AS paper,
+    (SELECT COUNT(*) FROM st_session_items i WHERE i.session_id = s.id) AS n,
+    (SELECT COUNT(*) FROM st_session_items i WHERE i.session_id = s.id AND i.answered_at > 0) AS answered,
+    (SELECT MAX(i.answered_at) FROM st_session_items i WHERE i.session_id = s.id) AS last_at
+  FROM st_sessions s LEFT JOIN st_papers p ON p.id = s.paper_id`;
+
+const stHomeQuizAt = (r) => Number(r.finished_at) || Math.max(Number(r.touched_at) || 0, Number(r.last_at) || 0, Number(r.started_at) || 0);
+
+/** PURE. The quiz left open as a card, or null. */
+function stHomeQuizCard(r) {
+  if (!r || !(Number(r.n) > 0)) return null;
+  const at = Math.max(1, Math.min(Number(r.answered) + 1, Number(r.n)));
+  return { id: 'quiz', icon: 'list-checks', number: `${at} of ${r.n}`, line: `${r.name || 'Quiz'}, the quiz you left open.`, action: { label: 'Resume', icon: 'arrow-right', command: 'study.openQuiz', args: [Number(r.id)] } };
+}
+
+/** PURE. A quiz as a thing on Home. */
+function stHomeQuizItem(r, open) {
+  const n = Number(r.n) || 0;
+  const at = Math.max(1, Math.min(Number(r.answered) + 1, n));
+  return {
+    id: String(r.id), title: r.name || 'Quiz', kind: 'Quiz', icon: 'list-checks', where: r.paper || undefined,
+    summary: Number(r.finished_at) ? 'Completed.' : `Left open on question ${at} of ${n}.`,
+    stat: { value: String(n), unit: n === 1 ? 'question' : 'questions' }, touchedAt: stHomeQuizAt(r), open: () => open(Number(r.id)),
+  };
+}
+
+/** The quizzes that were begun, last used first. */
+async function stHomeQuizzes(where = '', params = []) {
+  const rows = (await db.all(`${ST_HOME_QUIZZES_SQL}${where}`, params)).filter((r) => Number(r.n) > 0 && (Number(r.finished_at) || Number(r.answered)));
+  return rows.sort((a, b) => stHomeQuizAt(b) - stHomeQuizAt(a));
+}
+
+async function stOpenQuizById(id) {
+  const session = await stGetSession(Number(id));
+  if (!session) return false;
+  await stOpenPane({ view: session.finishedAt ? 'results' : 'session', sessionId: session.id });
+  return true;
+}
+
+/** What both listen to: an answer, a session begun or finished, the data. */
+const stHomeQuizHeard = (listener) => { const offs = [onDataChanged(() => listener()), bus.on('session', () => listener())]; return { dispose: () => { for (const off of offs) stOff(off); } }; };
+
+function registerHomeQuizzes(context) {
+  context.subscriptions.push(_api.commands.registerCommand('study.openQuiz', (id) => stOpenQuizById(id)));
+  if (typeof _api.home?.registerCardProvider === 'function') {
+    context.subscriptions.push(_api.home.registerCardProvider({ id: 'quiz', read: async () => stHomeQuizCard((await stHomeQuizzes(' WHERE s.finished_at = 0'))[0]), onDidChange: stHomeQuizHeard }));
+  }
+  if (typeof _api.home?.registerSource !== 'function') return;
+  const open = (id) => void _api.commands.executeCommand('study.openQuiz', id);
+  context.subscriptions.push(_api.home.registerSource({
+    id: 'quizzes', label: 'Study',
+    listRecent: async (limit) => (await stHomeQuizzes()).slice(0, limit).map((r) => stHomeQuizItem(r, open)),
+    find: async (ids) => { const want = ids.map(Number).filter(Boolean); return want.length ? (await stHomeQuizzes(` WHERE s.id IN (${stPlaceholders(want)})`, want)).map((r) => stHomeQuizItem(r, open)) : []; },
+    onDidChange: stHomeQuizHeard,
+  }));
+}
+
+// ═════════════════════════════════════════════════════════════════════
+// SECTION 77: PROBLEMS WRITTEN FROM A DOCUMENT — sheets by his model
+// ═════════════════════════════════════════════════════════════════════
+//
+// study.writeProblems: a document he has in Study, how many and what on, and
+// his model writes problems with their givens on a sheet and a worked
+// solution. They join the bank on the document's paper, tagged 'written', so
+// one that is no good is hidden from Questions as any other. The model's
+// answer becomes a workbook as the sheet surface takes one: the question in
+// the first four rows, cells from the sixth on.
+
+const ST_WRITE_ROWS = 150, ST_WRITE_COLS = 40, ST_WRITE_FIRST = 5;
+const ST_WRITE_MAX = 6;
+const ST_WRITE_CHARS = 60000;
+/** The fill of a given cell, as the workbook keeps one. */
+const ST_WRITE_GIVEN_BG = `rgb(${[244, 241, 232].join(',')})`;
+
+const ST_WRITE_SYSTEM = [
+  'You create spreadsheet problems for exam study, like the constructed-response items of a professional exam worked on a spreadsheet.',
+  'Each problem has one or more parts (a, b, c...), each on its own sheet with GIVEN data already there and a fully WORKED solution. A single task has exactly one part.',
+  'Rules:',
+  '- Base every problem strictly on the material. Never invent facts, methods or numbers it does not support.',
+  '- Each part has "name" ("a", "b"...; "" for a single part), "question", "givens" and "solution".',
+  '- "question" is PLAIN TEXT (no markdown, no LaTeX) stating the task as the exam would.',
+  `- The grid is ${ST_WRITE_COLS} columns (A..AN) by ${ST_WRITE_ROWS} rows. Rows 1 to 5 are RESERVED for the question. Place ALL cells at row 6 or below, roughly within A6:H30.`,
+  '- "givens" hold ONLY input data and labels (values, no formulas). Bold the labels.',
+  '- "solution" shows the complete worked answer: the steps as formulas on the given cells (such as "=B8*C8"), with labels. Every formula refers to cells ON THE SAME PART that hold values.',
+  '- "solution_notes" explains the method for every part, step by step, in Markdown.',
+  '- When the material carries [Page N] markers, add "page": N, the page the problem comes from. Never invent one.',
+  '- Never use em dashes.',
+  'Output ONLY JSON in this exact shape:',
+  '{"problems": [{"title": "...", "tags": ["topic"], "solution_notes": "...", "page": 1, "parts": [{"name": "a", "question": "Calculate the loss ratio for accident year 2021.", "givens": [{"cell": "B6", "value": "Earned Premium", "bold": true}, {"cell": "C6", "value": 1250.5}, {"cell": "B7", "value": "Losses", "bold": true}, {"cell": "C7", "value": 800}], "solution": [{"cell": "B9", "value": "Loss Ratio", "bold": true}, {"cell": "C9", "formula": "=C7/C6"}]}]}]}',
+].join('\n');
+
+/** PURE. "C6" as { row, col } from 0, or null off the grid. */
+function stCellAt(ref) {
+  const m = /^\$?([A-Z]{1,3})\$?(\d{1,4})$/.exec(String(ref || '').trim().toUpperCase());
+  if (!m) return null;
+  const col = [...m[1]].reduce((c, ch) => c * 26 + ch.charCodeAt(0) - 64, 0) - 1;
+  const row = Number(m[2]) - 1;
+  return row >= 0 && row < ST_WRITE_ROWS && col < ST_WRITE_COLS ? { row, col } : null;
+}
+
+/** PURE. The cells a model named that can be used: on the grid, below the question, holding a value or a formula. */
+function stWrittenCells(list, { formulas = true } = {}) {
+  return (Array.isArray(list) ? list : []).slice(0, 400).flatMap((c) => {
+    const at = stCellAt(c && c.cell);
+    if (!at || at.row < ST_WRITE_FIRST) return [];
+    const f = formulas && typeof c.formula === 'string' && c.formula.trim().startsWith('=') ? c.formula.trim() : '';
+    const v = typeof c.value === 'number' ? c.value : typeof c.value === 'string' ? c.value.trim() : '';
+    return f || v !== '' ? [{ ...at, ...(v !== '' ? { v } : {}), ...(f ? { f } : {}), bold: !!c.bold }] : [];
+  });
+}
+
+/** PURE. The model's problems, each part with a question and work in its solution; [] when none can be used. */
+function stWrittenProblems(list, { pages = 0 } = {}) {
+  return (Array.isArray(list) ? list : []).slice(0, 10).flatMap((e) => {
+    const title = String((e && e.title) || '').trim();
+    const raw = e && Array.isArray(e.parts) && e.parts.length ? e.parts : [e || {}];
+    const parts = raw.slice(0, 8).map((p) => ({ name: String((p && p.name) || '').trim().slice(0, 24), question: String((p && p.question) || '').trim(), givens: stWrittenCells(p && p.givens, { formulas: false }), solution: stWrittenCells(p && p.solution) }))
+      .filter((p) => p.question && p.solution.length);
+    if (!title || !parts.length) return [];
+    const page = Number(e.page);
+    return [{ title, parts, notes: String(e.solution_notes || '').trim(), tags: (Array.isArray(e.tags) ? e.tags : []).map(stTagName).filter(Boolean).slice(0, 8), page: Number.isInteger(page) && page > 0 && page <= pages ? page : 0 }];
+  });
+}
+
+/** PURE. A problem's workbook as text: a sheet a part, the question on it, the givens tinted, and with `solved` the work over them. */
+function stWrittenWorkbook(problem, solved) {
+  const sheets = {};
+  problem.parts.forEach((p, i) => {
+    const cells = {};
+    const put = (c, tint) => { (cells[c.row] = cells[c.row] || {})[c.col] = { ...(c.v !== undefined ? { v: c.v } : {}), ...(c.f ? { f: c.f } : {}), ...(c.bold || tint ? { s: { ...(c.bold ? { bl: 1 } : {}), ...(tint ? { bg: { rgb: ST_WRITE_GIVEN_BG } } : {}) } } : {}) }; };
+    for (const c of p.givens) put(c, true);
+    if (solved) for (const c of p.solution) put(c, false);
+    cells[0] = { 0: { v: p.question, s: { tb: 3, vt: 1 } } };
+    const lines = p.question.split('\n').reduce((n, l) => n + Math.max(1, Math.ceil(l.length / 90)), 0);
+    const h = Math.ceil(Math.min(400, Math.max(76, lines * 20 + 16)) / 4);
+    const bare = p.name.replace(/^[([]|[)\]]$/g, '');
+    sheets[`p${i}`] = {
+      id: `p${i}`, name: bare ? (bare.length <= 3 ? `(${bare})` : bare) : problem.parts.length === 1 ? 'Sheet' : `Part ${i + 1}`,
+      rowCount: ST_WRITE_ROWS, columnCount: ST_WRITE_COLS, cellData: cells,
+      mergeData: [{ startRow: 0, startColumn: 0, endRow: 3, endColumn: 7 }], rowData: { 0: { h }, 1: { h }, 2: { h }, 3: { h } },
+    };
+  });
+  return JSON.stringify({ id: `st-written-${stBankHash(problem.title)}`, name: 'Problem', sheetOrder: Object.keys(sheets), sheets });
+}
+
+/** PURE. The material as the model reads it: pages marked, as many as fit. */
+function stWriteMaterial({ pageTexts = [], text = '' }, max = ST_WRITE_CHARS) {
+  if (pageTexts.length < 2) return { text: String(text || pageTexts[0] || '').slice(0, max), pages: 0 };
+  let out = '';
+  for (let i = 0; i < pageTexts.length; i++) {
+    const t = String(pageTexts[i] || '').trim();
+    if (!t) continue;
+    const next = `${out ? '\n\n' : ''}[Page ${i + 1}]\n${t}`;
+    if (out.length + next.length > max) break;
+    out += next;
+  }
+  return out ? { text: out, pages: pageTexts.length } : { text: String(text || pageTexts.join('\n')).slice(0, max), pages: 0 };
+}
+
+/** Have the model write `count` problems from a material and add them. Returns how many. */
+async function stWriteProblems(material, { count = 3, focus = '', paperId = 0 } = {}) {
+  const activation = stActivation();
+  const token = { get cancelled() { return !stIsCurrent(activation); } };
+  const read = stWriteMaterial(await stMaterialText(material));
+  if (read.text.trim().length < 200) throw new Error(`Almost no text could be read from ${material.label}.`);
+  const model = await stRequireModel('', { materialIds: [material.id] });
+  const user = [`Create ${Math.min(ST_WRITE_MAX, Math.max(1, count))} problem(s) from the material below.`, focus ? `Guidance from the learner (follow it): ${focus}` : '', '--- MATERIAL ---', read.text].filter(Boolean).join('\n');
+  const { numCtx } = await stPlanFor(model, material, 0);
+  const made = stWrittenProblems(stJsonArrayFrom(await stChat(model, ST_WRITE_SYSTEM, user, { temperature: 0.3, numCtx, json: true, token })), read);
+  if (!made.length) throw new Error('The model wrote no problem that can be used. Try again, or ask for fewer.');
+  return stAddProblems(made.map((p) => ({
+    title: p.title, question: p.parts.map((x) => (x.name ? `(${x.name}) ${x.question}` : x.question)).join('\n\n'), notes: p.notes,
+    givens: stWrittenWorkbook(p, false), solution: stWrittenWorkbook(p, true), kind: 'quant', source: 'written', sourceLabel: `Written from ${material.label}`,
+    sourceUri: material.uri || '', sourcePage: p.page, tags: [...new Set(['written', ...p.tags])], paperId,
+  })));
+}
+
+/** The documents to write from: those of the subject's papers, then every other one in Study: [{ label, where, paperId, material | path | pageId }]. */
+async function stWriteSources(subjectId) {
+  const same = (p) => String(p || '').replace(/\\/g, '/').toLowerCase();
+  const materials = await stListMaterials();
+  const byPath = new Map(materials.map((m) => [m.kind === 'canvas' ? m.uri : same(stFsPathOf(m.uri)), m]));
+  const out = [];
+  const used = new Set();
+  for (const paper of subjectId ? await stRecPapers(subjectId) : []) {
+    for (const f of await stRecPaperFiles(subjectId, paper.id)) {
+      const path = f.path ? stSubjectFolderPath(f.path) : '';
+      // A workbook is not read: problems come from what is written.
+      if (!f.pageId && !(/\.pdf$/i.test(path) || stIsTextPath(path))) continue;
+      const material = path ? byPath.get(same(path)) : materials.find((m) => m.kind === 'canvas' && String(m.uri).includes(f.pageId));
+      if (material) used.add(material.id);
+      out.push({ label: f.label || path.split(/[\\/]/).pop() || 'Page', where: paper.name, paperId: paper.id, ...(material ? { material } : path ? { path } : { pageId: f.pageId }) });
+    }
+  }
+  return [...out, ...materials.filter((m) => !used.has(m.id)).map((m) => ({ label: m.label, where: '', paperId: 0, material: m }))];
+}
+
+/** The command: ask which document, then how many and what on. `o` may give { subjectId, materialId, ask }. */
+async function stWriteProblemsAsk(o = {}) {
+  const win = _api.window;
+  const subjectId = Number(o && o.subjectId) || 0;
+  const list = await stWriteSources(subjectId);
+  if (!list.length) { await win.showInformationMessage('Study has no document to write from yet.'); return 0; }
+  const wanted = Number(o && o.materialId) || 0;
+  const pick = wanted ? list.find((x) => x.material && x.material.id === wanted) : await win.showQuickPick(list.map((x, i) => ({ label: x.label, description: x.where, i })), { placeholder: 'Write problems from which document?', matchOnDescription: true });
+  const source = pick && (wanted ? pick : list[pick.i]);
+  if (!source) return 0;
+  const said = o && typeof o.ask === 'string' ? o.ask : await win.showInputBox({ prompt: `How many (up to ${ST_WRITE_MAX}), and what on?`, value: '3', placeholder: '3 on least squares' });
+  if (said === undefined || said === null) return 0;
+  const m = /^\s*(\d+)?\s*(?:on\b|about\b|,|:)?\s*(.*)$/i.exec(said) || [];
+  const status = typeof win.createStatusBarItem === 'function' ? win.createStatusBarItem() : null;
+  if (status) { status.text = `Writing problems from ${source.label}…`; status.show(); }
+  try {
+    const material = source.material || (source.pageId ? await stIngestCanvasPage(source.pageId) : await stIngestDocument(source.path));
+    const n = await stWriteProblems(material, { count: Number(m[1]) || 3, focus: (m[2] || '').trim(), paperId: source.paperId });
+    const words = `${n} ${n === 1 ? 'problem' : 'problems'} written from ${source.label}.`;
+    void win.showInformationMessage(words, { title: 'Show' }).then((a) => { if (a && a.title === 'Show') void stOpenPane({ view: 'questions', ...(subjectId ? { subjectId } : {}), tag: 'written' }); });
+    return n;
+  } catch (err) {
+    if (stIsStopped(err)) return 0;
+    void win.showErrorMessage(`No problems were written: ${stSentence(stErrText(err))}`);
+    return 0;
+  } finally { if (status) status.dispose(); }
+}
+
+function registerWriteProblems(context) {
+  context.subscriptions.push(_api.commands.registerCommand('study.writeProblems', (o) => stWriteProblemsAsk(o && typeof o === 'object' ? o : { subjectId: o })));
+}
+
+/** What Study gives the rest of the app of its questions: chat tools, the page block, Home, and problems written from a document. */
+function registerBank(context) {
+  registerBankChat(context);
+  registerBankBlock(context);
+  registerHomeQuizzes(context);
+  registerWriteProblems(context);
+}
+
 // ═══════════════════════════════════════════════════════════════════════════════
 // SECTION 90: ACTIVATION
 // activate, deactivate, __testables. The shape is Flashcards' SECTION 15,
@@ -28982,6 +29534,7 @@ export async function activate(api, context) {
   registerDayLoads(owned, token);
   registerCalendar(owned, 0, token);
   registerStart(owned, token);
+  registerBank(owned);
 
   console.log('[Study] activated');
 }
@@ -29034,6 +29587,8 @@ export async function deactivate() {
 // ═══════════════════════════════════════════════════════════════════════════════
 
 export const __testables = {
+  // 77: the bank for the chat, his pages and Home
+  registerBank, stEveryBankRow, stBankReport, stCellsPage, stWorkTool, stBankBlock, stBlockPick, stBlockTitle, stHomeQuizCard, stHomeQuizItem, stHomeQuizzes, stWrittenProblems, stWrittenWorkbook, stWriteMaterial, stWriteProblemsAsk,
   /** Bind a fake api without activating (jsdom tests of the pane and sidebar). */
   __setApi: (api) => { _api = api; _dbBridge = api?.database || null; },
   stActivation,
@@ -29195,7 +29750,7 @@ export const __testables = {
   stXpOf, stXpTurned, stXpFullDays, stXpRow, ST_XP, stXpLogged, stXpCents, ST_REWARDS, stRewardFacts, stRewardsEarned, stRecXp, stStudiedByDay, stStudiedIn, stRecStudied,
   stProgressWeeks, stProgressPapers, stProgressToolPapers, stProgressQuizzes, stProgressLoad, stCmdCashOut, stCmdQuizDue,
   stReplanMovable, stReplan, stReplanScoped, stPlanDayOfWords, stPlanChangeOf, stReplanSnapshot, stReplanRestores, stReplanLines, stBreakOf, stBreakProblem, stBreakSpanWords, stPinPaperPicks,
-  stNewPlanWeek, stNewPlanProblem, stNewPlanStudyDays, stRelay, stCanRelay, stRecPlanBefore, stRecPlanCarry, stRecPlanTakeBack, stLayCounts, stLayPhases, stLayTasks, stLayPaper, stLayCampaign, stCampaignCover, stCampaignPerDay, stCampaignFilter, stTaskQuizOf, stRecCampaignSave, stCampaignCuts, stRecPhaseRemove, stRecPhaseRename, stCmdCampaign, stTaskQuizOpen, stTaskQuizDone, stTaskAutoTitle, stNewPlanMaterial, stNewPlanMake, stSetupPaperOf, stSetupPapers, stSetupNameOf, stSetupIsNotes, stSetupOrder, stSetupFolderOf, stSetupQuestionsOf, stSetupRead, stSetupMake, stSetupCounts, stQuizOnDay, stPlanTaskLists,
+  stNewPlanWeek, stNewPlanProblem, stNewPlanStudyDays, stRelay, stCanRelay, stRenameQuiz, stRecPlanBefore, stRecPlanCarry, stRecPlanTakeBack, stLayCounts, stLayPhases, stLayTasks, stLayPaper, stLayCampaign, stCampaignCover, stCampaignPerDay, stCampaignFilter, stTaskQuizOf, stRecCampaignSave, stCampaignCuts, stRecPhaseRemove, stRecPhaseRename, stCmdCampaign, stTaskQuizOpen, stTaskQuizDone, stTaskAutoTitle, stNewPlanMaterial, stNewPlanMake, stSetupPaperOf, stSetupPapers, stSetupNameOf, stSetupIsNotes, stSetupOrder, stSetupFolderOf, stSetupQuestionsOf, stSetupRead, stSetupMake, stSetupCounts, stQuizOnDay, stPlanTaskLists,
   // 61-task-rows, 64-new-plan, 66-plan: the day's rows Home and Plan share, New Plan, Plan
   stTaskView, stTaskMoveDays, stTaskRows, stRecordPage, stNewPlanWeekOf, stCmdNewPlan, stPlanSetDay, stPlanPinPaper, stPlanReplan, stPlanAddBreak, stPlanLoad, stPlanFirstShown, stPlanStrip, stPlanPane, renderPlan, registerPlan,
   // 61-page-parts, 64-new-plan, 66-plan, 66-plan-ask: the second round (one header, a refusal said, New Plan's preview, the plan's settings)

@@ -201,17 +201,3 @@ export function detectExcelItems(sheetsIn: readonly GridSheet[], fileLabel: stri
   return { items, leftovers };
 }
 
-/** Opt-in fallback: import one sheet whole (solution = givens). */
-export function wholeSheetItem(sheet: GridSheet, fileLabel: string): ExcelItem {
-  const snapshot = buildSnapshot(sheet.name.slice(0, 28) || 'Sheet', [{ name: sheet.name.slice(0, 28) || 'Sheet', sheet }]);
-  return {
-    title: `${fileLabel} - ${sheet.name}`,
-    questionMd: extractQuestionText(sheet),
-    points: extractPoints(sheet),
-    tags: 'imported',
-    sheetNames: [sheet.name],
-    givensJson: snapshot,
-    solutionJson: snapshot,
-    kind: 'whole',
-  };
-}

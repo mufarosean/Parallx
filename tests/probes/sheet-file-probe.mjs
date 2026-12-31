@@ -12,6 +12,7 @@
 //
 //   node scripts/build.mjs && xvfb-run -a node tests/probes/sheet-file-probe.mjs [outDir]
 import fs from 'node:fs/promises';
+import { screenshot } from './scene.mjs';
 import path from 'node:path';
 import { _electron as electron } from 'playwright';
 
@@ -103,13 +104,13 @@ try {
   await clickCell(5, 0); await type('undo me'); await key('Enter'); await key('Control+z'); await wait(400);
   const afterUndo = await meta();
   check('Undo takes back the entry and leaves the grid as large', (await host('probeReadValue', 5, 0)) == null && afterUndo.rows === grown.rows, { value: await host('probeReadValue', 5, 0), afterUndo });
-  await page.screenshot({ path: path.join(shots, 'sheet-file.png') });
+  await screenshot(app, page, path.join(shots, 'sheet-file.png'), { keepFocus: true });
 
   // Another tab shown, then back.
   await run('worksheet.open'); await wait(1500);
   await run('file.openFile', filePath); await sheetUp();
   check('the sheet is as it was after another tab was shown', (await host('probeReadValue', 0, 0)) === 'Rent' && (await host('probeReadValue', 2, 1)) === 2462.4, [await host('probeReadValue', 0, 0), await host('probeReadValue', 2, 1)]);
-  const tabs = await page.evaluate(() => [...document.querySelectorAll('.editor-tab, [role="tab"]')].filter((t) => /Budget 2026/.test(t.textContent ?? '')).length);
+  const tabs = await page.evaluate(() => [...document.querySelectorAll('.editor-tab-bar [role="tab"]')].filter((t) => /Budget 2026/.test(t.textContent ?? '')).length);
   check('opening the file again shows its tab, it does not open a second', tabs === 1, tabs);
 
   // A second sheet with the same name gets its own file.
@@ -135,11 +136,11 @@ try {
   check('a file that is not a sheet is refused in words', /could not be opened as a sheet/.test(refusal), refusal);
   await wait(2500);
   check('and it is left as it was on disk', (await fileText(junk)) === 'this is not a workbook', await fileText(junk));
-  await page.screenshot({ path: path.join(shots, 'sheet-refused.png') });
+  await screenshot(app, page, path.join(shots, 'sheet-refused.png'), { keepFocus: true });
 } catch (err) {
   console.log(`[probe] stopped: ${err?.stack ?? err}`);
   problems.push('the probe stopped');
-  try { await page.screenshot({ path: path.join(shots, 'stopped.png') }); } catch { /* no window */ }
+  try { await screenshot(app, page, path.join(shots, 'stopped.png'), { keepFocus: true }); } catch { /* no window */ }
 } finally {
   await app?.close().catch(() => {});
 }

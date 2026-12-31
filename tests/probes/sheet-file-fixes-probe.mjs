@@ -1293,22 +1293,12 @@ try {
   });
 
   // ───────────────────────── 12 ─────────────────────────
-  await phase('12 closed and opened again; a practice problem', async () => {
+  await phase('12 closed and opened again', async () => {
     // A sheet with a non-English name left open with an entry, the app closed and started again.
     const made = await run('worksheet.newSheet', 'Résumé 履歴'); await sheetUp('Résumé 履歴.sheet');
     await enter(0, 0, 'kept-over-restart'); await wait(2600);
-    // Worksheets opened once so its tables exist for the seed.
-    await run('worksheet.open'); await wait(2500);
     await clickTab('Résumé 履歴.sheet'); await sheetUp('Résumé 履歴.sheet');
     await app.close().catch(() => {});
-    const dbPath = at('.parallx', 'data.db');
-    let seeded = false;
-    if (await exists(dbPath)) {
-      const electronBin = path.join(repo, 'node_modules', '.bin', process.platform === 'win32' ? 'electron.cmd' : 'electron');
-      const seed = spawnSync(electronBin, [path.join(repo, 'tests/probes/worksheet-seed.cjs'), dbPath], { env: { ...process.env, ELECTRON_RUN_AS_NODE: '1' }, encoding: 'utf8', shell: process.platform === 'win32' });
-      seeded = seed.status === 0;
-      console.log(`       seed (tests/probes/worksheet-seed.cjs, the synthetic problem bank other probes use): ${(seed.stdout || '').trim().slice(0, 200)} ${(seed.stderr || '').trim().slice(0, 200)}`);
-    } else note(`no workspace database at ${dbPath}: a practice problem cannot be seeded`);
     await launch(); await wait(3000);
     const back = await groups();
     console.log(`       on starting again: ${JSON.stringify(back.map((g) => ({ tabs: g.tabs, shown: g.active, live: g.live, words: g.words.slice(0, 80), text: (g.text ?? '').slice(0, 40) })))}`);
@@ -1322,29 +1312,6 @@ try {
     }
     check('the folder has that one file under that name, no twin under another spelling', (await ls()).filter((n) => /sum|履歴/i.test(n)).length === 1, (await ls()).filter((n) => /sum|履歴/i.test(n)));
     await reset();
-
-    if (!seeded) { note('a practice problem was not opened: the seed did not run'); return; }
-    await run('worksheet.bank'); await wait(2500);
-    await clickEl('[data-part-id="workbench.parts.editor"] *', 'Brosius'); await wait(1200);
-    const rows = await page.evaluate(() => [...document.querySelectorAll('.ws-bankrow')].filter((e) => e.getClientRects().length).length);
-    await shot('bank');
-    if (!rows) { note(`the problem bank shows no rows after the seed: ${JSON.stringify((await group(0))?.words)}`); return; }
-    const first = await page.evaluate(() => { const r = [...document.querySelectorAll('.ws-bankrow')].find((e) => e.getClientRects().length); const b = r.getBoundingClientRect(); return { x: b.left + 160, y: b.top + b.height / 2, text: (r.innerText ?? '').replace(/\s+/g, ' ').slice(0, 80) }; });
-    await page.mouse.click(first.x, first.y); await wait(1500);
-    if (!(await liveCount())) { await page.mouse.dblclick(first.x, first.y); await wait(1500); }
-    if (!(await liveCount())) { const btn = await pointOf('.px-btn--primary'); if (btn) { await page.mouse.click(btn.x, btn.y); await wait(1500); } }
-    await sheetUp().catch(() => {});
-    const g = await group(0);
-    await shot('practice-problem');
-    console.log(`       a seeded problem (${first.text}) opened as: ${JSON.stringify({ shown: g?.active, live: g?.live, words: g?.words.slice(0, 120) })}`);
-    if (!g?.live) { note('a practice problem did not open as a live sheet by clicking its row in the Problem Bank'); return; }
-    const given = await page.evaluate(() => { const snap = window.__fx.sheetEl(null).__wsHost.getSnapshot(); const s = snap.sheets[snap.sheetOrder[0]]; return { rows: s.rowCount, columns: s.columnCount, c6: s.cellData?.[5]?.[2]?.v, c7: s.cellData?.[6]?.[2]?.v, a1: s.cellData?.[0]?.[0]?.v }; });
-    check('the practice problem shows its given cells', typeof given.c6 === 'number' && typeof given.c7 === 'number', given);
-    await enter(10, 5, '=SUM(C6:C7)'); await type('=C7/C6'); await key('Enter'); await type('=NUMBERVALUE("12")'); await key('Enter'); await type('=LET(x,1,x)'); await key('Enter'); await wait(1200);
-    const got = { sum: await cell(10, 5), ratio: await cell(11, 5), removed: await cell(12, 5), letv: await cell(13, 5) };
-    check('on the practice problem a SUM over its given cells and a division compute', got.sum === given.c6 + given.c7 && typeof got.ratio === 'number' && Math.abs(got.ratio - given.c7 / given.c6) < 0.001, { got, given });
-    check('on the practice problem NUMBERVALUE answers #NAME? (the exam\'s list is applied there too)', isName(got.removed), got);
-    note(`on the practice problem =LET(x,1,x) reads ${JSON.stringify(got.letv)}`);
   });
 } catch (err) {
   console.log(`[probe] stopped: ${err?.stack ?? err}`);
