@@ -127,6 +127,14 @@ added too much color. The backgrounds should be plain, on Day view." The sky,
 the sun and the hills are gone: Day has the app's own background, a ring is
 quiet until its habit is done, and then filled with the habit's color.
 
+**His word on the plain Day (2026-12-31, spelling corrected):** "Not sure I
+like the Day view. The rings just aren't doing it for me. We should do a
+little more." Three Day views are drawn, live, on the plain background
+(`docs/mockups/habits/index.html`): 1A tiles that flood with the habit's color
+and show its week (Claude's pick), 1B the habits in big words, 1C one dial for
+the day. His pick is asked on the work board (`habits-day`); the rings stay
+until then.
+
 **Where it stood before.** Researched and drawn twice. Page of
 choices: https://claude.ai/artifact/KoX2R8caQH6aBytgyMju7X (artifact
 `98433666-95d2-4a55-b1f6-cb721541cada`, kept in `docs/mockups/habits/`;
