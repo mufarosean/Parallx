@@ -27,11 +27,48 @@ screen. One extension draws and stores; pages and dashboards show it through
 its own block and widget, and no second extension is needed. Proposed, not
 yet confirmed by him.
 
-**Where it stands.** Researched and drawn; nothing is built. Page of
+**His word on the first drawing (2026-12-31, spelling corrected):** "I did
+not like your extension build. Looks stale. I go off my gut feeling. I did
+not feel excited to use it when I saw it, that usually tells me that I will
+not use it. The pictures idea is stupid. I like the idea of XP. Something
+that has real value like we did for study campaigns." "Some of these habits
+can tie to other extensions. For example, if I added a habit to journal, we
+could literally have a link that a user can click and it opens the
+journaling template for that day (in Notion I built templates for each day
+of the week, the only difference between each day is the image, it has the
+day of the week as the image). It adds it as an entry in a Daily Journals
+database. This is just one example of the connectivity. I would not however
+overcomplicate it. There is no need for Flashcards to be connected to it. Or
+Study."
+
+What follows from it:
+
+- XP pays money, as Worksheets' Cash Out does: XP a habit (his to set),
+  dollars per 100 XP, Cash Out records what he paid himself. Drawn at 10 or
+  20 a habit and 50 for a full day.
+- A habit may open one thing: a page, a database, a web address. For a
+  database, today's entry is opened, or added from the weekday's template
+  first. Journal ticks itself once something is written.
+- No ticking from Flashcards, Worksheets or Study. No pictures to uncover.
+- Three looks drawn, live: 1A Sunrise (Claude's pick; rings, and a sky that
+  brightens with each habit), 1B the wall (a color a habit, six months of
+  squares), 1C the button (one habit at a time, one button to hold). Drawn
+  after looking at the App Store screenshots of Streaks, HabitKit, Not Boring
+  Habits, Finch, Habitica and Duolingo: all use bold color, big icons and one
+  large thing to press, which the first drawing had not. The sunrise is
+  Claude's idea.
+- Missing in the app for the journal: `api.canvas.databases` cannot list a
+  database's templates or add a row from one (`createRowFromTemplate` is
+  inside the canvas). A small, general addition to that door.
+
+The sections below are the first round, kept as the record; its choices 1C
+and 2A to 2C are superseded by the above.
+
+**Where it stands.** Researched and drawn twice; nothing is built. Page of
 choices: https://claude.ai/artifact/KoX2R8caQH6aBytgyMju7X (artifact
 `98433666-95d2-4a55-b1f6-cb721541cada`, kept in `docs/mockups/habits/`;
-`seed.mjs` there makes 1A and 1B in the real app). The reward is his to
-pick on the work board (`habits-reward`).
+`seed.mjs` there makes 1A and 1B in the real app). The look is his to
+pick on the work board (`habits-look`).
 
 ## The choices
 
