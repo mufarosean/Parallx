@@ -10,7 +10,9 @@ import fs from 'node:fs/promises';
 import os from 'node:os';
 import { fileURLToPath } from 'node:url';
 const PROJECT_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
-const outFile = path.resolve(process.argv[2] ?? path.join(os.tmpdir(), 'parallx-chat-weight.json'));
+// The probe runner hands over a folder; by hand it is a file.
+const out = path.resolve(process.argv[2] ?? path.join(os.tmpdir(), 'parallx-chat-weight.json'));
+const outFile = path.extname(out) ? out : path.join(out, 'chat-weight.json');
 const wanted = process.argv.slice(3);
 
 function launchEnv(appRoot) {
