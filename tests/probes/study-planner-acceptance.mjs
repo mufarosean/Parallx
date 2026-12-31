@@ -353,10 +353,9 @@ function installHelpers() {
       const labels = [n, ...n.querySelectorAll('[aria-label], [title]')].map((x) => `${x.getAttribute('aria-label') || ''} ${x.getAttribute('title') || ''}`).join(' ');
       return norm(`${n.textContent} ${labels}`);
     },
-    /** What the Time off list of Plan says (its heading's block). */
+    /** What Plan's rows of time off say (a break is a row of its own among the weeks). */
     timeOff() {
-      const h = Array.from(editor().querySelectorAll('[role="heading"], h2, h3')).find((x) => shown(x) && /^time off$/i.test(norm(x.textContent)));
-      return h ? seen(h.parentElement) : '';
+      return Array.from(editor().querySelectorAll('.st-plan__break')).filter(shown).map(seen).join('\n');
     },
     calControl: (where) => calControl(where === 'dialog' ? dialog() : editor()),
     /** Where the focus is: its name, the control it is in, and the item a list has on it. */
@@ -547,8 +546,13 @@ async function chooseByKeys(S, re) {
 async function openSettingsByKeys(S) {
   if (!(await openPlan(S))) return false;
   await focusPlanTop(S);
-  const f = await tabTo(S, (x) => /^Plan Settings/i.test(x.name), 160);
+  // In the page's More Actions since Plan was drawn again (2026-12-31): Tab to it, Enter, then the arrows.
+  const f = await tabTo(S, (x) => /^More Actions$/i.test(x.name), 160);
   if (!f) return false;
+  await S.page.keyboard.press('Enter'); await sleep(400);
+  let on = false;
+  for (let i = 0; i < 12 && !on; i++) { const x = await S.sp('focus'); on = /^Plan Settings/i.test(x.current || x.name); if (!on) { await S.page.keyboard.press('ArrowDown'); await sleep(80); } }
+  if (!on) { await S.page.keyboard.press('Escape'); return false; }
   await S.page.keyboard.press('Enter');
   return !!(await until(() => S.sp('dialogOpen'), 5000));
 }
@@ -757,8 +761,11 @@ async function main() {
     let how = '';
     const day = await showDay(S, D.set);
     if (day) {
-      const tog = (await S.sp('find', 'editor', '^Day off', 'i'))[0];
-      if (tog) { await S.page.mouse.click(tog.x, tog.y); how = 'Day off pressed'; } else how = 'no Day off control';
+      // In the day's menu, by a right-click on the day.
+      const at = await stripDay(S, D.set);
+      await S.page.mouse.click(at.x, at.y, { button: 'right' }); await sleep(400);
+      const tog = await S.page.evaluate(() => { const n = [...document.querySelectorAll('.context-menu [role^="menuitem"]')].find((x) => x.textContent.trim() === 'Day Off'); if (!n) return null; const r = n.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+      if (tog) { await S.page.mouse.click(tog.x, tog.y); how = 'Day off pressed'; } else how = 'no Day Off in the day\'s menu';
     } else how = 'no strip day';
     const gone = await until(async () => { const by = perDay(studyEvents(await plEvents(S, RANGE[0], RANGE[1]))); return !(by[D.set] || []).length ? true : null; }, 10_000, 500);
     record('P7.2', 'a day made Day off on Plan loses its Study event', had > 0 && !!gone, { how, before: had, after: (perDay(studyEvents(await plEvents(S, RANGE[0], RANGE[1])))[D.set] || []).length });

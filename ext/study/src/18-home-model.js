@@ -48,23 +48,19 @@ function stHomePapersOfDay(eff, tasks) {
 }
 
 /**
- * The exam line: { date ("30 April 2027"), week: { n, of }, phase (today's,
- * '' for none), daysToGo, done, planned (hours this week), before (the plan
- * has not started), over (the exam is past) }.
+ * The one line under the subject's name on Home, Plan and Papers: "25 days
+ * to go · Week 1 of 5 · Read the guides". Plan (`short`) says only the days
+ * to go: its weeks say the rest.
  */
-function stHomeExamLine(plan, today, hoursWeek) {
+function stHomeHeadLine(plan, today, short = false) {
+  if (today >= plan.exam) return 'The exam day has come';
+  const days = stDayDaysToGo(plan.exam, today);
+  const togo = `${days} ${days === 1 ? 'day' : 'days'} to go`;
+  if (short) return togo;
+  if (today < plan.start) return `${togo} · Starts on ${stHomeDate(plan.start)}`;
   const week = stDayWeekOf(plan.start, plan.exam, today);
   const phase = stDayPhaseOn(plan.phases, today);
-  return {
-    date: stHomeDate(plan.exam, { year: true }),
-    week,
-    phase: phase ? String(phase.name || '') : '',
-    daysToGo: stDayDaysToGo(plan.exam, today),
-    done: stHomeNum(hoursWeek ? hoursWeek.done : 0),
-    planned: stHomeNum(hoursWeek ? hoursWeek.planned : 0),
-    before: today < plan.start,
-    over: today >= plan.exam,
-  };
+  return [togo, `Week ${week.n} of ${week.of}`, phase ? String(phase.name || '') : ''].filter(Boolean).join(' · ');
 }
 
 /** The hours of this week as the page says them: "0.8 of 12 h", "3.8 of 18 h" (`hoursWeek`: { done, planned } in hours, and `minutes` done when known). Tenths: written out ("3 h 50 min of 18 h") they pushed the exam's name onto two lines. */
@@ -160,12 +156,13 @@ function stHomeStartKind(row, canOpen) {
  * reports work on the subject's papers (`tools`: [{ name, good, tried }]),
  * and the level his XP has reached once any is earned.
  */
-function stHomeSoFar(soFar, tools = []) {
+function stHomeSoFar(soFar, tools = [], week = null) {
   if (!soFar) return [];
   const part = (a, b) => (b > 0 ? Math.min(1, a / b) : 0);
   return [
     { label: 'Papers', figure: `${soFar.papersDone} of ${soFar.papers}`, part: part(soFar.papersDone, soFar.papers) },
-    { label: 'Hours', figure: `${stHomeNum(Math.round((Number(soFar.hoursDone) || 0) * 10) / 10)} of ${stHomeNum(soFar.hours)}`, part: part(soFar.hoursDone, soFar.hours) },
+    { label: 'Hours', figure: stHomeWeekHours({ done: soFar.hoursDone, planned: soFar.hours }), part: part(soFar.hoursDone, soFar.hours) },
+    ...(week ? [{ label: 'Hours This Week', figure: stHomeWeekHours(week), part: part(week.done, week.planned) }] : []),
     ...tools.filter((t) => t && t.tried > 0).map((t) => ({ label: `${t.name} right`, figure: `${t.good} of ${t.tried}`, part: part(t.good, t.tried) })),
     ...[stXpRow(soFar.xp)].filter(Boolean),
   ];

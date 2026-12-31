@@ -268,7 +268,7 @@ async function stNewPlanAsk(subject, filled = null) {
     if (!ask.material) { previewWords.textContent = 'Reading what the subject holds…'; return; }
     const v = stNewPlanPreview(f, ask.material);
     previewWords.textContent = v.words;
-    stPlanWeekRows(previewWeeks, { ui, block }, v.groups, { fill: true });
+    stPlanWeekRows(previewWeeks, { ui, block }, v.weeks, { fill: true });
   };
   ask.update = () => { clearTimeout(ask.timer); ask.timer = setTimeout(paint, 120); };
   stAskEnter(ask, 'study.newPlan');
@@ -285,7 +285,7 @@ async function stNewPlanAsk(subject, filled = null) {
 
 /**
  * The plan a form would make, from what the subject holds: { plan (with
- * its phases and time off), phases, tasks, groups (its weeks as Plan lists
+ * its phases and time off), phases, tasks, weeks (as Plan lists
  * them), spare, dropped (the kinds of work that get no phase), words (the
  * spare hours over the plan, and what gets no days) }.
  */
@@ -297,14 +297,13 @@ function stNewPlanPreview(form, material, today = stPlanToday()) {
   const tasks = stNewPlanTasks(plan, phases, ordered);
   const named = { ...plan, phases: phases.map((p, i) => ({ ...p, id: i + 1 })) };
   const laid = tasks.map((t, i) => ({ id: i + 1, date: t.date, ord: t.ord, paperId: t.paperId, minutesPlanned: t.minutes, status: 'todo', placedBy: 'study' }));
-  const names = new Map(ordered.units.map((u) => [u.id, u.name]));
   const spare = stPlanSpare(named, laid, plan.start > today ? plan.start : today);
   const dropped = stNewPlanDropped(counts, phases);
   const hours = stHoursFigure((Number(spare.hours) || 0) * 60);
   const by = stSpareMinutes(spare);
   const spareWords = stPlanOver(spare) ? `The work is ${stHoursFigure(-by)} more than the plan's ${hours}.`
     : Math.abs(by) < ST_PLAN_SLACK_MIN ? `${hours} to study, and the work fills them.` : `${hours} to study, ${stHoursFigure(by)} of them to spare.`;
-  return { plan: named, phases, tasks, groups: stPlanWeekGroups(named, laid, today, (id) => names.get(Number(id)) || ''), spare, dropped, words: [spareWords, stNewPlanDroppedWords(dropped)].filter(Boolean).join(' ') };
+  return { plan: named, phases, tasks, weeks: stPlanWeeks(named, laid, today), spare, dropped, words: [spareWords, stNewPlanDroppedWords(dropped)].filter(Boolean).join(' ') };
 }
 
 /** The subject's material with its papers in the order he chose (any he did not place keep theirs, after). */

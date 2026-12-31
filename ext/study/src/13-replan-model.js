@@ -67,13 +67,6 @@ function stWeekLineWords(line) {
   return m < 0 ? `${stHoursFigure(-m)} over` : `${stHoursFigure(m)} to spare`;
 }
 
-/** What the line is made of, shown beside it: "9 h left, 4 h of work not ticked". */
-function stWeekLineDetail(line) {
-  const h = Number(line && line.hours) || 0;
-  const m = Math.round(Number(line && line.minutes) || 0);
-  return `${h > 0 ? `${stHoursFigure(h * 60)} left` : 'no hours left'}, ${m > 0 ? `${stHoursFigure(m)} of work` : 'no work'} not ticked`;
-}
-
 /**
  * The whole plan against its work, from `today` to the exam: { hours (of
  * the days left), minutes (planned, of every task not ticked, the days gone
@@ -88,42 +81,29 @@ function stPlanSpare(plan, tasks, today) {
 }
 
 /**
- * Plan's weeks as it lists them, under their phases: [{ phase (its name, ''
- * for weeks with none), heading ("First Pass, to 17 January"; '' for none),
- * weeks: [{ n, monday, sunday, papers (the names of the papers its tasks
- * are of, in plan order), breaks (["Okapi trip, 11 to 13 January"]), hours
- * (of its seven days), done (hours of its own tasks ticked, stDayDoneMinutesIn), figure ("9 of 14 h" for
- * this week and the weeks gone by, "14 h" for a week to come), now, past,
- * line (stWeekLine from today; null for a week gone by) }] }]. Consecutive
- * weeks of one phase are one group, so a phase is named once, over its
- * weeks.
+ * Plan's weeks as it lists them: [{ n, monday, sunday, phases (the names of
+ * the phases with a day in it, and the exam in its own week), hours (of its
+ * seven days), done (hours of its own tasks ticked, stDayDoneMinutesIn),
+ * figure ("9 of 14 h" for this week and the weeks gone by, "14 h" for a
+ * week to come, '' for the exam's week when it has none), now, past }].
  */
-function stPlanWeekGroups(plan, tasks, today, paperName = () => '') {
-  const all = (tasks || []).slice().sort(stReplanOrder);
-  const groups = [];
-  for (const w of stDayWeeks(plan.start, plan.exam, plan.phases)) {
-    const ids = [];
-    for (const t of all) { const id = Number(t.paperId) || 0; if (id && t.date >= w.monday && t.date <= w.sunday && !ids.includes(id)) ids.push(id); }
+function stPlanWeeks(plan, tasks, today) {
+  return stDayWeeks(plan.start, plan.exam, plan.phases).map((w) => {
     let hours = 0;
     for (let d = w.monday; d <= w.sunday; d = stPlanAddDays(d, 1)) hours += stDayEffective(plan, d).hours;
-    // Done of planned: the week's own tasks ticked, as the header counts them (stDayDoneMinutesIn).
-    const doneMinutes = stDayDoneMinutesIn(all, w.monday, w.sunday);
+    // Done of planned: the week's own tasks ticked, one count for its row and for So Far (stDayDoneMinutesIn).
+    const done = stPlanRound(stDayDoneMinutesIn(tasks || [], w.monday, w.sunday) / 60);
     const past = w.sunday < today;
     const now = !past && today >= w.monday;
-    const done = stPlanRound(doneMinutes / 60);
-    const breaks = (plan.breaks || []).filter((b) => b.start <= w.sunday && b.end >= w.monday)
-      .map((b) => `${b.name || 'Break'}, ${stBreakSpanWords(b.start > w.monday ? b.start : w.monday, b.end < w.sunday ? b.end : w.sunday)}`);
-    const week = {
-      n: w.n, monday: w.monday, sunday: w.sunday, papers: ids.map((id) => paperName(id)).filter(Boolean), breaks,
-      hours: stPlanRound(hours), done, figure: past || now ? `${stHomeNum(done)} of ${stHomeNum(hours)} h` : stHomeHours(hours),
-      now, past, line: past ? null : stWeekLine(plan, all, w.monday, today),
+    const exam = plan.exam >= w.monday && plan.exam <= w.sunday;
+    return {
+      n: w.n, monday: w.monday, sunday: w.sunday,
+      phases: [...(plan.phases || []).filter((x) => x.name && x.start <= w.sunday && x.end >= w.monday).map((x) => x.name), ...(exam ? [`Exam on ${stHomeDate(plan.exam)}`] : [])],
+      hours: stPlanRound(hours), done,
+      figure: exam && !hours ? '' : past || now ? stHomeWeekHours({ done, planned: hours }) : stHomeHours(hours),
+      now, past,
     };
-    const last = groups[groups.length - 1];
-    if (last && last.phase === w.phase) { last.weeks.push(week); continue; }
-    const phase = w.phase ? (plan.phases || []).find((p) => p.name === w.phase && p.end >= w.monday) || null : null;
-    groups.push({ phase: w.phase, heading: phase ? `${phase.name}, to ${stHomeDate(phase.end)}` : '', weeks: [week] });
-  }
-  return groups;
+  });
 }
 
 // ── Where work may go ───────────────────────────────────────────────────────

@@ -211,7 +211,7 @@ try {
   must(await until(() => hasCommand('worksheet.newCoverageQuizzes'), 60000), 'worksheet.newCoverageQuizzes');
   await sleep(2500);
   const paneText = () => page.evaluate(() => (document.querySelector('[data-part-id="workbench.parts.editor"]')?.innerText || '').replace(/\s+/g, ' '));
-  const cExam = new Date(`${C.plan.exam_date}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', year: 'numeric', timeZone: 'UTC' }); // the three plans differ by their exam day
+  const cExam = new Date(`${C.plan.exam_date}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' }); // the three plans differ by their exam day
   run('study.openPlan', { planId: C.plan.id });
   const planShown = await until(async () => { const t = await paneText(); return /Week 1\b/.test(t) && t.includes(`Exam on ${cExam}`) ? t : null; }, 12000, 250);
   await shot('C-opened');

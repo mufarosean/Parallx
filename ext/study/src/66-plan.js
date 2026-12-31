@@ -2,18 +2,16 @@
 // SECTION 66: PLAN — the plan by its weeks, drawn from Study's own record
 // ═══════════════════════════════════════════════════════════════════════════════
 //
-// One place ('plan'), under the header Home has too (61-page-parts.js): the
-// plan's settings (its exam date, the hours of each day of the week, and
-// the hours to spare over the whole plan, with Replan… when there are none),
-// its time off, then every week, "Week 1" to the exam's week, under the
-// phase it is in (a phase named once, over its weeks). A week says its
-// dates, its papers and time off, its hours ("9 of 14 h" this week) and,
-// when its work is over its hours, by how much; opened, it is a strip of its
-// seven days (today marked) and, under it, the one day shown: its hours to
-// set, Day off, a paper to put on it, and its tasks, the same rows Home
-// draws (61-task-rows.js).
+// One place ('plan'), under the header Home and Papers have too
+// (61-page-parts.js): every week, "Week 1" to the exam's week, one row each:
+// its dates, the phases in it and its hours ("9 of 14 h" this week); a break
+// is a row of its own at its dates. A week opened is a strip of its seven
+// days (today marked) and, under it, the one day shown with its tasks, the
+// same rows Home draws (61-task-rows.js). What changes the plan is in menus:
+// the page's (Replan…, Add Break…, Plan Settings…), the day's (its hours, its
+// paper, a day off; a right-click on a day too) and a break's.
 //
-// Everything he places is his (placed_by 'user', pinned), and said so. Study
+// Everything he places is his (placed_by 'user', pinned). Study
 // moves no task by itself: Replan… and Add Break… (66-plan-ask.js) show what
 // they would move first. All of it is read from and written to the record
 // (21-record.js); no canvas page or database is touched, and every control
@@ -83,7 +81,6 @@ async function stPlanLoad(today, wantPlanId = 0) {
     papers: await stRecPapers(plan.subjectId, { removed: true }),
     files: await stRecFilesOfSubject(plan.subjectId),
     undo: await stRecUndoOf(plan.id),
-    hoursWeek: await stRecHoursThisWeek(plan.id, today),
     others: plans.filter((p) => p.id !== plan.id && p.exam >= today),
   };
 }
@@ -103,46 +100,32 @@ function stPlanStrip(plan, today, tasksByDate, paperName, monday) {
 const stPlanWeekDates = (w) => stBreakSpanWords(w.monday, w.sunday);
 
 /**
- * The weeks of a plan as Plan lists them (stPlanWeekGroups), drawn in
- * `host`: a phase named once, as a heading over its weeks; a week a line of
- * its name, dates, papers and time off, its hours ("9 of 14 h" for this week)
- * and, when its work is over its hours, by how much. `o.weekHead(head, w)`
- * draws the week's name (Plan: its button); `o.fill` fills each line at
- * once. Returns the lines by week number: { section, head, name, dates,
- * papers, figure, line }.
+ * The weeks of a plan (stPlanWeeks), a row each in `host` (Plan's page, New
+ * Plan's preview): its name, dates, phases and hours. `o.weekHead(head, w)`
+ * draws the name (Plan: its button); `o.fill` fills each row at once.
+ * Returns the rows by week number: { section, head, name, dates, phases,
+ * figure }.
  */
-let _stPlanPhaseSeq = 0;
-function stPlanWeekRows(host, p, groups, o = {}) {
+function stPlanWeekRows(host, p, weeks, o = {}) {
   const out = new Map();
   host.replaceChildren();
-  for (const g of groups) {
-    const sec = p.block(host, 'st-plan__phase');
-    // The list is named by its heading: the phase is said once.
-    const hid = `st-plan-phase-${++_stPlanPhaseSeq}`;
-    if (g.heading) p.block(sec, 'st-plan__phaseh', { text: g.heading, attrs: { role: 'heading', 'aria-level': '2', id: hid } });
-    const ul = p.block(sec, 'st-plan__weeks', { attrs: { role: 'list', ...(g.heading ? { 'aria-labelledby': hid } : { 'aria-label': 'Weeks' }) } });
-    for (const w of g.weeks) {
-      const section = p.block(ul, 'st-plan__week', { attrs: { role: 'listitem' } });
-      const head = p.block(section, 'st-plan__weekhead');
-      const name = o.weekHead ? o.weekHead(head, w) : p.block(head, 'st-plan__weekname', { tag: 'span', text: `Week ${w.n}` });
-      const s = { section, head, name, dates: p.block(head, 'st-plan__weekdates', { tag: 'span' }), papers: p.block(head, 'st-plan__weekpapers', { tag: 'span' }), figure: p.block(head, 'st-plan__weekhours', { tag: 'span' }), line: p.block(head, 'st-plan__weekline', { tag: 'span' }) };
-      out.set(w.n, s);
-      if (o.fill) stPlanWeekFill(s, w);
-    }
+  const ul = p.block(host, 'st-plan__weeks', { attrs: { role: 'list', 'aria-label': 'Weeks' } });
+  for (const w of weeks) {
+    const section = p.block(ul, 'st-plan__week', { attrs: { role: 'listitem' } });
+    const head = p.block(section, 'st-plan__weekhead');
+    const name = o.weekHead ? o.weekHead(head, w) : p.block(head, 'st-plan__weekname', { tag: 'span', text: `Week ${w.n}` });
+    const s = { section, head, name, dates: p.block(head, 'st-plan__weekdates', { tag: 'span' }), phases: p.block(head, 'st-plan__weekphases', { tag: 'span' }), figure: p.block(head, 'st-plan__weekhours', { tag: 'span' }) };
+    out.set(w.n, s);
+    if (o.fill) stPlanWeekFill(s, w);
   }
   return out;
 }
 
-/** A week's line, in words: its dates, papers and time off, its hours, and its work against its hours from today on ("5 h to spare", "1 h over: …"); a week gone by says none. */
+/** A week's row, in words: its dates, its phases and its hours. */
 function stPlanWeekFill(s, w) {
-  s.section.classList.toggle('st-plan__week--now', !!w.now);
   s.dates.textContent = stPlanWeekDates(w);
-  s.papers.textContent = [w.papers.join(', '), ...w.breaks.map((b) => `off: ${b}`)].filter(Boolean).join(' · ');
+  s.phases.textContent = w.phases.join(' · ');
   s.figure.textContent = w.figure;
-  const over = !!w.line && stPlanOver(w.line);
-  s.line.textContent = !w.line ? '' : over ? `${stWeekLineWords(w.line)}: ${stWeekLineDetail(w.line)}` : stWeekLineWords(w.line);
-  s.line.hidden = !w.line;
-  s.line.classList.toggle('st-plan__weekline--over', over);
 }
 
 /** The whole plan's spare hours in words, from today to the exam. */
@@ -163,19 +146,14 @@ async function renderPlan(host, route, ctx) {
   ui.createPageHeader(head, { title: 'Plan', front: true });
   const empty = block(inner, 'st-home__empty');
   const main = block(inner, 'st-home__main');
-  const undoHost = block(main, 'st-plan__undo');
-  const about = block(main, 'st-plan__about');
-  const setHost = block(about, 'st-plan__group', { attrs: { role: 'group', 'aria-label': 'The whole plan' } });
-  const breaksHost = block(about, 'st-plan__group', { attrs: { role: 'group', 'aria-label': 'Time off' } });
-  const weeksHost = block(main, 'st-plan__phases');
+  const weeksHost = block(main, 'st-plan__list');
   // The day shown: one card, moved under the week it is in.
   const card = block(null, 'st-plan__day', { attrs: { role: 'region' } });
-  const dayline = block(card, 'st-plan__dayline');
+  const dayline = block(card, 'st-home__dayline');
   const list = block(card, 'st-home__tasks', { attrs: { role: 'list', 'aria-label': 'Tasks' } });
   const none = block(card, 'st-home__none');
-  const foot = block(card, 'st-plan__dayfoot');
   const formHost = block(card, 'st-home__formhost');
-  for (const n of [empty, main, undoHost, none, formHost]) n.hidden = true;
+  for (const n of [empty, main, none, formHost]) n.hidden = true;
 
   let today = stPlanToday();
   // A day asked for (a study day opened from the calendar), else today.
@@ -183,7 +161,8 @@ async function renderPlan(host, route, ctx) {
   /** The weeks open (by number); this week to begin with. */
   let open = null;
   let secs = new Map();
-  const tools = { owned: [], hours: null, off: null, words: null, paper: null, labels: [] };
+  /** The rows of the breaks, by the break's id. */
+  const breakRows = new Map();
   const weekOf = (date) => stDayWeekOf(data.plan.start, data.plan.exam, date).n;
 
   let schedule = () => {};
@@ -215,75 +194,92 @@ async function renderPlan(host, route, ctx) {
     if (s && s.body && typeof s.body.scrollIntoView === 'function') s.body.scrollIntoView({ block: 'nearest' });
     return true;
   };
-  _stPlanPanes.set(rows.key, { pane: page, planId: () => (data && data.state === 'plan' ? data.plan.id : 0), toggleWeek, showDay });
+  /** The menu of a day (the one shown, or the one right-clicked: the page stays as it is): its hours, its paper, a day off. At `at`, else at the shown day's button. */
+  const dayMenu = (at = null, date = shown) => {
+    if (!data || data.state !== 'plan' || stDayRefusal(data.plan, date, '', { past: false })) return false;
+    const about = { planId: data.plan.id, date };
+    const { off } = stDayEffective(data.plan, date);
+    ui.showContextMenu(at || card.querySelector('[data-st-key="daymore"]') || card, [
+      { label: 'Change Hours…', icon: 'clock', onSelect: () => run('study.plan.changeHours', about) },
+      { label: 'Choose Paper…', icon: 'file-text', onSelect: () => run('study.plan.pinPaper', about) },
+      // Its tasks stay on it until he moves them; chosen again, the day has its hours back.
+      { label: 'Day Off', icon: 'calendar-off', ...(off ? { checked: true } : {}), onSelect: () => run('study.plan.setDay', { ...about, off: !off }) },
+    ]);
+    return true;
+  };
+  /** The menu of a break: his (Remove), or a day off his calendar gives (removed there), with Study's tasks on it to move. */
+  const breakMenu = (id, at = null) => {
+    const b = data && data.state === 'plan' ? data.plan.breaks.find((x) => String(x.id) === String(id)) : null;
+    const items = b ? breakItems(b) : [];
+    if (!items.length) return false;
+    ui.showContextMenu(at || breakRows.get(String(b.id))?.querySelector('button') || weeksHost, items);
+    return true;
+  };
+  // A right-click on a day or a break opens its menu where it was pressed (from the keys, at it).
+  const onDayMenu = (e) => {
+    const on = e.target.closest ? e.target.closest('.px-day-strip__day, [data-break-id]') : null;
+    if (!on) return;
+    const at = e.button === 2 ? { x: e.clientX, y: e.clientY } : on;
+    if (on.dataset.breakId ? breakMenu(on.dataset.breakId, at) : dayMenu(at, on.dataset.value)) e.preventDefault();
+  };
+  weeksHost.addEventListener('contextmenu', onDayMenu);
+  _stPlanPanes.set(rows.key, { pane: page, planId: () => (data && data.state === 'plan' ? data.plan.id : 0), toggleWeek, showDay, dayMenu, breakMenu });
   const disposeStrips = () => { for (const s of secs.values()) if (s.strip) s.strip.dispose(); };
-  ctx.add({ dispose: () => { _stPlanPanes.delete(rows.key); for (const d of tools.owned) d.dispose(); disposeStrips(); } });
+  ctx.add({ dispose: () => { _stPlanPanes.delete(rows.key); disposeStrips(); weeksHost.removeEventListener('contextmenu', onDayMenu); } });
 
   // ── The parts ──
   const drawHead = () => {
-    const plan = data.plan;
+    const about = { planId: data.plan.id };
     stStudyHead(head, p, {
-      view: 'plan', plan, subject: data.subject, hoursWeek: data.hoursWeek, today,
-      secondary: [{ id: 'study.plan.replan', label: 'Replan…', icon: 'refresh-cw', title: 'See where Study would move its own tasks, then decide. Nothing you placed is moved.', command: 'study.plan.replan', args: [{ planId: plan.id }] }],
+      view: 'plan', plan: data.plan, subject: data.subject, today,
       more: [
+        { label: 'Replan…', icon: 'refresh-cw', tooltip: 'See where Study would move its own tasks, then decide. Nothing you placed is moved.', onSelect: () => run('study.plan.replan', about) },
+        ...(data.undo ? [{ label: /^Replan/.test(data.undo.label) ? 'Undo Last Replan' : 'Undo Last Move of Tasks', icon: 'undo-2', tooltip: `${data.undo.label} moved ${data.undo.tasks} ${data.undo.tasks === 1 ? 'task' : 'tasks'}.`, onSelect: () => run('study.plan.undo', about) }] : []),
+        { label: 'Add Break…', icon: 'calendar-off', onSelect: () => run('study.plan.addBreak', { ...about, date: shown }) },
+        { label: 'Plan Settings…', icon: 'settings', onSelect: () => run('study.plan.settings', about) },
+        { separator: true },
         { label: 'New Plan…', icon: 'calendar-plus', onSelect: () => run('study.newPlan', data.subject.id) },
         ...data.others.map((o) => ({ label: `Show ${o.name}`, icon: 'calendar', onSelect: () => run('study.openPlan', { planId: o.id }) })),
       ],
     });
   };
 
-  const drawUndo = (undo) => {
-    const held = undoHost.contains(document.activeElement);
-    undoHost.replaceChildren();
-    undoHost.hidden = !undo;
-    if (undo) {
-      block(undoHost, 'st-plan__undowords', { tag: 'span', text: `${undo.label} moved ${undo.tasks} ${undo.tasks === 1 ? 'task' : 'tasks'}.` });
-      ui.createButton(undoHost, { id: 'study.plan.undo', label: 'Undo', icon: 'undo-2', kind: 'ghost', size: 'sm', title: 'Put every task it moved back where it was.', command: 'study.plan.undo', args: [{ planId: data.plan.id }] });
-    } else if (held) { const b = head.querySelector('[aria-current="page"]') || head.querySelector('button'); if (b) b.focus({ preventScroll: true }); }
+  /** What a break's menu holds now. A day off from the calendar moves nothing by itself: Move Its Tasks… is there while Study has tasks on it. */
+  const breakItems = (b) => {
+    if (b.source !== 'calendar') return [{ label: 'Remove', icon: 'trash-2', danger: true, onSelect: () => run('study.plan.removeBreak', b.id) }];
+    return stBreakMoves(data.plan, data.tasks, b, today).moves.length ? [{ label: 'Move Its Tasks…', icon: 'calendar-check', onSelect: () => run('study.plan.moveBreakTasks', { planId: data.plan.id, breakId: b.id }) }] : [];
   };
-
-  /** The whole plan against its work: the hours to spare from today to the exam, with Replan… when there are none, and Plan Settings… (the exam date, the hours of each weekday, the time off). */
-  const drawSpare = (spare) => {
-    const held = setHost.contains(document.activeElement) ? (document.activeElement.getAttribute('data-px-id') || '') : '';
-    setHost.replaceChildren();
-    block(setHost, 'st-plan__grouph', { text: 'The whole plan', attrs: { role: 'heading', 'aria-level': '2' } });
-    const line = block(setHost, 'st-plan__spare');
-    block(line, `st-plan__sparewords${stPlanOver(spare) ? ' st-home__weekwords--over' : ''}`, { tag: 'span', text: stPlanSpareWords(spare), attrs: { role: 'status' } });
-    if (stPlanOver(spare)) ui.createButton(line, { id: 'study.plan.spare.replan', label: 'Replan…', icon: 'refresh-cw', kind: 'ghost', size: 'sm', title: 'See where Study would move its own tasks, then decide. Nothing you placed is moved.', command: 'study.plan.replan', args: [{ planId: data.plan.id }] });
-    ui.createButton(line, { id: 'study.plan.settings', label: 'Plan Settings…', icon: 'settings', kind: 'ghost', size: 'sm', title: 'The exam date, the hours of each day of the week and your time off. A change moves no task.', command: 'study.plan.settings', args: [{ planId: data.plan.id }] });
-    if (held) { const b = setHost.querySelector(`[data-px-id="${held}"]`) || setHost.querySelector('button'); if (b) b.focus(); }
-  };
-
-  /** Time off: his breaks (Remove), and the days off his calendar gives (from it, removed there; Move Its Tasks… when Study's tasks are on them). `moving`: break id → how many of Study's tasks would move. */
-  const drawBreaks = (moving) => {
-    const held = breaksHost.contains(document.activeElement) ? (document.activeElement.getAttribute('data-px-id') || '') : '';
-    breaksHost.replaceChildren();
-    block(breaksHost, 'st-plan__grouph', { text: 'Time off', attrs: { role: 'heading', 'aria-level': '2' } });
-    const ul = block(breaksHost, 'st-plan__lines', { attrs: { role: 'list' } });
-    if (!data.plan.breaks.length) block(ul, 'st-plan__line st-plan__line--none', { text: 'None.', attrs: { role: 'listitem' } });
-    for (const b of data.plan.breaks) {
-      const li = block(ul, b.source === 'calendar' ? 'st-plan__line st-plan__line--from' : 'st-plan__line', { attrs: { role: 'listitem' } });
-      block(li, 'st-plan__linename', { tag: 'span', text: b.name || 'Break' });
-      block(li, 'st-plan__linewords', { tag: 'span', text: stBreakSpanWords(b.start, b.end) });
-      if (b.source === 'calendar') {
-        block(li, 'st-plan__linefrom', { tag: 'span', text: stCalBreakWords(b) });
-        const n = moving.get(b.id) || 0;
-        if (n) {
-          const mv = ui.createButton(li, { id: `study.plan.moveBreakTasks.${b.sourceRef}`, label: 'Move Its Tasks…', icon: 'calendar-check', kind: 'ghost', size: 'sm', title: `Show where Study's ${n === 1 ? 'task' : `${n} tasks`} on these days would go, then decide. Yours stay.`, command: 'study.plan.moveBreakTasks', args: [{ planId: data.plan.id, breakId: b.id }] });
-          mv.setAttribute('aria-label', `Move the tasks of ${b.name || 'the days off'}…`);
-        }
-        continue;
+  /** The breaks as rows, each after the week it starts in. */
+  const drawBreaks = (weeks) => {
+    const held = [...breakRows.values()].some((r) => r.contains(document.activeElement)) ? (document.activeElement.getAttribute('data-px-id') || '') : '';
+    for (const r of breakRows.values()) r.remove();
+    breakRows.clear();
+    for (const b of [...data.plan.breaks].sort((x, y) => (x.start < y.start ? 1 : -1))) {
+      const w = [...weeks].reverse().find((x) => x.monday <= b.start) || weeks[0];
+      if (!w) continue;
+      const name = b.name || 'Break';
+      const row = block(null, 'st-plan__week st-plan__break', { attrs: { role: 'listitem', 'data-break-id': String(b.id) } });
+      const hd = block(row, 'st-plan__weekhead');
+      const words = block(hd, 'st-plan__breakname', { tag: 'span' });
+      stIconEl(words, 'svg-icon', 'calendar-off', 14);
+      block(words, 'st-plan__breakwords', { tag: 'span', text: name });
+      block(hd, 'st-plan__weekdates', { tag: 'span', text: stBreakSpanWords(b.start, b.end) });
+      block(hd, 'st-plan__weekphases', { tag: 'span', text: b.source === 'calendar' ? `Time off · ${stCalBreakWords(b)}` : 'Time off' });
+      if (breakItems(b).length) {
+        const more = ui.createIconButton(hd, { id: `study.plan.break.more.${b.id}`, icon: 'ellipsis', title: `More Actions: ${name}`, size: 'sm', command: 'study.plan.breakMenu', args: [b.id, rows.key] });
+        more.setAttribute('aria-haspopup', 'menu');
       }
-      const rm = ui.createButton(li, { id: `study.plan.removeBreak.${b.id}`, label: 'Remove', icon: 'trash-2', kind: 'ghost', size: 'sm', title: `Take the break ${b.name || ''} off the plan. Its days have their hours again.`.replace(/\s+/g, ' '), command: 'study.plan.removeBreak', args: [b.id] });
-      rm.setAttribute('aria-label', `Remove break: ${b.name || stBreakSpanWords(b.start, b.end)}`);
+      secs.get(w.n).section.after(row);
+      breakRows.set(String(b.id), row);
     }
-    ui.createButton(breaksHost, { id: 'study.plan.addBreak', label: 'Add Break…', icon: 'calendar-off', kind: 'ghost', size: 'sm', title: 'Days you will not study: a trip, a holiday. Shows what it would move before anything is saved.', command: 'study.plan.addBreak', args: [{ planId: data.plan.id, date: shown }] });
-    if (held && !breaksHost.contains(document.activeElement)) { const b = breaksHost.querySelector(`[data-px-id="${held}"]`) || breaksHost.querySelector('button'); if (b) b.focus(); }
+    // The break he was on is gone: the keys go to this week's button.
+    if (held) { const b = weeksHost.querySelector(`[data-px-id="${held}"]`) || (secs.get(weekOf(today)) || secs.values().next().value).name; b.focus({ preventScroll: true }); }
   };
 
-  const buildWeeks = (groups) => {
+  const buildWeeks = (weeks) => {
     disposeStrips();
-    secs = stPlanWeekRows(weeksHost, p, groups, {
+    breakRows.clear();
+    secs = stPlanWeekRows(weeksHost, p, weeks, {
       weekHead: (hd, w) => {
         const btn = ui.createButton(hd, { id: `study.plan.week.${w.n}`, label: `Week ${w.n}`, icon: 'chevron-right', kind: 'ghost', size: 'sm', title: 'Show or hide the days of this week.', command: 'study.plan.showWeek', args: [w.n, rows.key] });
         btn.classList.add('st-plan__weekbtn');
@@ -317,34 +313,7 @@ async function renderPlan(host, route, ctx) {
     });
   };
 
-  /** The shown day's own line: its name, what it is, and (on a day of the plan) its hours, Day off and paper to set. Made once a day shown; its figures follow in place. */
-  const buildDay = (usable) => {
-    for (const d of tools.owned) d.dispose();
-    tools.owned = [];
-    dayline.replaceChildren();
-    const name = stHomeDate(shown, { weekday: true });
-    card.setAttribute('aria-label', name);
-    block(dayline, 'st-plan__dayname', { tag: 'span', text: name, attrs: { role: 'heading', 'aria-level': '3' } });
-    tools.words = block(dayline, 'st-plan__daywords', { tag: 'span' });
-    foot.replaceChildren();
-    if (!usable) return;
-    // Each label with its control, so a narrow pane wraps between them, never inside one.
-    const hoursTool = block(dayline, 'st-plan__tool');
-    block(hoursTool, 'st-plan__toollabel', { tag: 'span', text: 'Hours', attrs: { 'aria-hidden': 'true' } });
-    tools.hours = ui.createNumberField(hoursTool, { id: 'study.plan.day.hours', label: 'Hours for this day', min: 0, max: 24, step: 0.5, unit: 'h', hint: 'The hours you have on this day. Enter sets them; the day is then yours and no replan changes it.',
-      onChange: (v) => { if (v !== null) run('study.plan.setDay', { planId: data.plan.id, date: shown, hours: v }); } });
-    tools.hours.element.setAttribute('data-st-key', 'hours');
-    const offTool = block(dayline, 'st-plan__tool');
-    block(offTool, 'st-plan__toollabel', { tag: 'span', text: 'Day off', attrs: { 'aria-hidden': 'true' } });
-    tools.off = ui.createToggle(offTool, { id: 'study.plan.day.off', label: 'Day off', hint: 'A day without study. Its tasks stay on it until you move them.', onChange: (checked) => run('study.plan.setDay', { planId: data.plan.id, date: shown, off: checked }) });
-    tools.off.element.setAttribute('data-st-key', 'off');
-    const paper = ui.createButton(dayline, { id: 'study.plan.day.paper', label: 'Choose Paper…', icon: 'file-text', kind: 'ghost', size: 'sm', title: 'Put a paper on this day. Its next work comes to the day, and stays where you put it.', command: 'study.plan.pinPaper', args: [{ planId: data.plan.id, date: shown }] });
-    paper.setAttribute('data-st-key', 'paper');
-    tools.owned.push(tools.hours, tools.off);
-    const add = ui.createButton(foot, { id: 'study.plan.addTask', label: 'Add Task', icon: 'plus', kind: 'ghost', size: 'sm', title: 'Add a task to the day shown.', command: 'study.home.addTask', args: [null, rows.key] });
-    add.setAttribute('data-st-key', 'add');
-  };
-
+  /** The day shown: its name and, on a day of the plan, Add Task and its menu. */
   const drawDay = () => {
     const plan = data.plan;
     const eff = stDayEffective(plan, shown);
@@ -353,21 +322,19 @@ async function renderPlan(host, route, ctx) {
     const where = at && open.has(weekOf(shown)) ? at.body : null;
     if (!where) { if (card.parentElement) card.remove(); return; }
     if (card.parentElement !== where) where.appendChild(card);
-    const refusal = stDayRefusal(plan, shown, '', { past: false });
-    part('day', [shown, plan.id, !refusal], () => buildDay(!refusal));
-    const own = plan.days && plan.days.get ? plan.days.get(shown) : null;
-    const paperId = stHomePaperOfDay(eff, tasks);
-    const paper = paperName(paperId);
-    const planned = tasks.filter((t) => !stDayTaskDone(t)).reduce((a, t) => a + stDayMinutesOf(t), 0);
-    const mine = !refusal && own ? [own.off ? 'Off by you' : own.hours !== null && own.hours !== undefined ? 'Hours set by you' : ''] : [];
-    const words = refusal ? [shown === today ? 'Today' : '', shown === plan.exam ? 'The exam' : 'Not a day of the plan'].filter(Boolean).join(' · ')
-      : [shown === today ? 'Today' : '', eff.breakName ? `Break: ${eff.breakName}${stCalBreakOnWords(plan, shown)}` : '', ...mine, paper ? `Paper: ${paper}${eff.paperId && Number(eff.paperId) === paperId ? ', put there by you' : ''}` : '', planned ? `${stWorkTimeWords(planned)} of work` : ''].filter(Boolean).join(' · ');
-    // The day shown is in the key: buildDay makes its fields afresh for each day, empty until filled here.
-    part('dayvals', [shown, eff.hours, eff.off, words, !refusal], () => {
-      tools.words.textContent = words;
-      if (refusal) return;
-      if (document.activeElement !== tools.hours.input) tools.hours.value = eff.off ? null : eff.hours;
-      tools.off.checked = eff.off;
+    const usable = !stDayRefusal(plan, shown, '', { past: false });
+    const name = stHomeDayName(shown, today);
+    part('day', [shown, name, plan.id, usable], () => {
+      dayline.replaceChildren();
+      card.setAttribute('aria-label', stHomeDate(shown, { weekday: true }));
+      block(dayline, 'st-home__dayname', { tag: 'span', text: name, attrs: { role: 'heading', 'aria-level': '2' } });
+      if (!usable) return;
+      const add = ui.createButton(dayline, { id: 'study.plan.addTask', label: 'Add Task', icon: 'plus', kind: 'ghost', size: 'sm', title: 'Add a task to the day shown.', command: 'study.home.addTask', args: [null, rows.key] });
+      add.classList.add('st-home__add');
+      add.setAttribute('data-st-key', 'add');
+      const more = ui.createIconButton(dayline, { id: 'study.plan.day.more', icon: 'ellipsis', title: `More Actions: ${name}`, size: 'sm', command: 'study.plan.dayMenu', args: [rows.key] });
+      more.setAttribute('aria-haspopup', 'menu');
+      more.setAttribute('data-st-key', 'daymore');
     });
     const noneWords = stHomeNoneWords(eff, tasks, plan);
     part('none', noneWords, () => { none.textContent = noneWords; none.hidden = !noneWords; });
@@ -387,16 +354,11 @@ async function renderPlan(host, route, ctx) {
     const plan = data.plan;
     if (!shown || shown < stDayMonday(plan.start) || shown > stPlanAddDays(stDayMonday(plan.exam), 6)) shown = stPlanFirstShown(plan, today);
     if (!open) open = new Set([weekOf(shown)]);
-    part('head', [plan.id, plan.name, data.subject.name, plan.exam, plan.start, today, data.hoursWeek, data.others.map((o) => [o.id, o.name])], drawHead);
-    part('undo', data.undo, () => drawUndo(data.undo));
-    const spare = stPlanSpare(plan, data.tasks, today);
-    part('spare', [plan.id, spare], () => drawSpare(spare));
-    // A day off from the calendar moves nothing by itself: what would move is counted, and shown when he asks.
-    const moving = new Map(plan.breaks.filter((b) => b.source === 'calendar').map((b) => [b.id, stBreakMoves(plan, data.tasks, b, today).moves.length]));
-    part('breaks', [plan.breaks, shown, [...moving]], () => drawBreaks(moving));
-    const groups = stPlanWeekGroups(plan, data.tasks, today, paperName);
-    part('weeks', [plan.id, groups.map((g) => [g.heading, g.weeks.map((w) => [w.n, w.monday])])], () => { for (const k of [...keys.keys()]) if (/^(week|strip):/.test(k) || k === 'day') keys.delete(k); buildWeeks(groups); });
-    for (const g of groups) for (const w of g.weeks) drawWeek(w);
+    part('head', [plan.id, plan.name, data.subject.name, plan.exam, plan.start, today, data.undo, data.others.map((o) => [o.id, o.name])], drawHead);
+    const weeks = stPlanWeeks(plan, data.tasks, today);
+    part('weeks', [plan.id, weeks.map((w) => [w.n, w.monday])], () => { for (const k of [...keys.keys()]) if (/^(week|strip):/.test(k) || k === 'day' || k === 'breaks') keys.delete(k); buildWeeks(weeks); });
+    for (const w of weeks) drawWeek(w);
+    part('breaks', [plan.breaks, plan.breaks.map((b) => breakItems(b).length)], () => drawBreaks(weeks));
     drawDay();
     rows.draw();
   };

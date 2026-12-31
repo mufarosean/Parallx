@@ -874,7 +874,7 @@ function installPageHelpers() {
       const all = Array.from(document.querySelectorAll('body *')).filter(shown);
       const named = (n) => all.some((el) => new RegExp(`^week\\s+${n}\\b`, 'i').test(norm(el.getAttribute('aria-label'))) || new RegExp(`^week\\s+${n}\\b`, 'i').test(norm((el.textContent || '').slice(0, 24))));
       const text = norm(document.body.innerText || '');
-      return { first: named(1), last: named(M), spare: /\d+(?:\.\d+)?\s*(?:h|hrs?|hours?|min|minutes?)\s*(?:to\s+)?spare\b|\d+(?:\.\d+)?\s*(?:h|hrs?|hours?|min|minutes?)\s*over\b|\bover(?:\s+by)?\s+\d/i.test(text) };
+      return { first: named(1), last: named(M), spare: /\d+(?:\.\d+)?\s*(?:h|hrs?|hours?|min|minutes?)\s*(?:of them\s+)?(?:to\s+)?spare\b|the work fills them|\d+(?:\.\d+)?\s*(?:h|hrs?|hours?|min|minutes?)\s*over\b|\bover(?:\s+by)?\s+\d/i.test(text) };
     },
   };
   return true;
@@ -1564,11 +1564,15 @@ async function planShowsOn(S, P, keys, date) {
 }
 const weekLine = async (S, P, n) => flat(await hm(S, 'weekText', n, P.M));
 /** What a week's line says of spare hours against what the record gives. */
-async function spareCheck(S, P, ws, n) {
-  const want = weekFigures(ws, recPlans(ws).find((p) => Number(p.id) === P.planId), addDays(mondayOf(P.start), (n - 1) * 7), P.today);
-  const said = await until(async () => { const s = spareSaid(await weekLine(S, P, n)); return s && near(s.hours, want.spare) ? s : null; }, 4000, 200);
-  const now = said || spareSaid(await weekLine(S, P, n));
-  return { ok: !!said, want: `${Math.abs(want.spare)} h ${want.spare < 0 ? 'over' : 'to spare'} (${want.work} h of work in ${want.hours} h)`, said: now ? now.said : 'no figure with "spare" or "over" in the week\'s block' };
+/** A week's row says its hours as the record gives them (all seven days), and nothing of hours to spare or over. */
+async function hoursCheck(S, P, ws, n) {
+  const monday = addDays(mondayOf(P.start), (n - 1) * 7);
+  const want = Math.round(weekFigures(ws, recPlans(ws).find((p) => Number(p.id) === P.planId), monday).hours * 100) / 100;
+  const said = () => S.page.evaluate((n) => { const w = [...document.querySelectorAll('.st-plan__week:not(.st-plan__break)')].filter((x) => x.getClientRects().length)[n - 1]; return w ? w.querySelector('.st-plan__weekhours').textContent.trim() : ''; }, n);
+  const fits = (t) => new RegExp(`^(?:\\d+(?:\\.\\d+)? of )?${String(want).replace('.', '\\.')} h$`).test(t);
+  const now = (await until(async () => { const t = await said(); return fits(t) ? t : null; }, 4000, 200)) || (await said());
+  const spare = spareSaid(await pageText(S));
+  return { ok: fits(now) && !spare, want: `${want} h`, said: now || 'no hours on the week\'s row', spareSaid: spare ? spare.said : 'none' };
 }
 const MORE = /\b(more|actions?|menu|options)\b|…|\.\.\./i;
 /** What marks a task or a day as his, in words seen or spoken. */
@@ -1637,7 +1641,7 @@ async function keyMoveToDay(S, keys, date) {
 }
 /** Home's own ⋯ (More Actions of its header): the names in it; with `pick`, that one pressed. */
 async function homeMore(S, pick = '') {
-  const at = await S.page.evaluate(() => { const b = [...document.querySelectorAll('.st-home__side [data-px-id="pageHeader.more"]')].find((n) => n.getClientRects().length); if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+  const at = await S.page.evaluate(() => { const b = [...document.querySelectorAll('.st-home__side [data-px-id="pageHeader.more"]')].find((n) => n.getClientRects().length); if (!b) return null; b.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
   if (!at) return [];
   await S.page.mouse.click(at.x, at.y); await sleep(400);
   const items = await S.page.evaluate(() => [...document.querySelectorAll('.context-menu [role^="menuitem"]')].map((n) => { const b = n.getBoundingClientRect(); return { name: n.innerText.trim(), x: b.x + b.width / 2, y: b.y + b.height / 2 }; }));
@@ -1766,7 +1770,7 @@ async function pressDayAction(S, P, date, re) {
 }
 /** Add Break…: its form filled and its button pressed. `press` false leaves the form open. */
 async function addBreak(S, { name, start, end }, beforeAdd = null) {
-  const btn = (await hm(S, 'buttons', '^add (a )?break\\b', 'i')).find((b) => !b.disabled);
+  const btn = await pageItem(S, /^add (a )?break\b/i);
   if (!btn) return { ok: false, why: `no "Add Break…" control on Plan (buttons: ${(await hm(S, 'buttons', '.', '')).map((b) => b.name.slice(0, 20)).slice(0, 16).join(' / ')})` };
   await S.page.mouse.click(btn.x, btn.y);
   await S.loose(true);
@@ -1789,10 +1793,21 @@ async function addBreak(S, { name, start, end }, beforeAdd = null) {
   await S.loose(false);
   return { ok: true, how: `"${btn.name}", fields "${a}" and "${b}", ${add ? `"${add.name}"` : 'Enter'}`, scope, dates, seenBefore };
 }
+/** A control of the page: a button on it, else an item of its More Actions (the header's ⋯), which is then open. Plan drawn again 2026-12-31: docs/master-list/study.md, "The clutter". */
+async function pageItem(S, re) {
+  const b = (await hm(S, 'buttons', re.source, re.flags)).find((x) => !x.disabled);
+  if (b) return b;
+  const at = await S.page.evaluate(() => { const n = [...document.querySelectorAll('.st-home__side [data-px-id="pageHeader.more"]')].find((x) => x.getClientRects().length); if (!n) return null; n.scrollIntoView({ block: 'center' }); const r = n.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+  if (!at) return null;
+  await S.page.mouse.click(at.x, at.y); await sleep(400);
+  const item = (await S.find('body', re, MENU_ITEMS)).find((x) => !x.disabled);
+  if (!item) { await S.page.keyboard.press('Escape'); await sleep(150); }
+  return item || null;
+}
 const REPLAN = '^replan\\s*(…|\\.\\.\\.)?$';
 /** Replan… pressed: the preview's words, or null when no dialog came. */
 async function openReplan(S) {
-  const btn = (await hm(S, 'buttons', REPLAN, 'i')).find((b) => !b.disabled);
+  const btn = await pageItem(S, new RegExp(REPLAN, 'i'));
   if (!btn) return { text: null, why: `no "Replan…" control (buttons: ${(await hm(S, 'buttons', '.', '')).map((b) => b.name.slice(0, 20)).slice(0, 16).join(' / ')})` };
   await S.page.mouse.click(btn.x, btn.y);
   const open = await until(() => S.formOpen(), 6000, 150);
@@ -1809,7 +1824,7 @@ async function confirmReplan(S) {
   return yes.name;
 }
 async function pressUndo(S) {
-  const u = await until(async () => (await S.find('body', /^undo\b/i, 'button, [role="button"]')).find((h) => !h.disabled), 5000, 200);
+  const u = await until(async () => (await S.find('body', /^undo\b/i, 'button, [role="button"]')).find((h) => !h.disabled), 1500, 200) || (await pageItem(S, /^undo last\b/i));
   if (!u) return null;
   await S.click(u);
   await sleep(900);
@@ -1833,28 +1848,28 @@ phase(1, 'Plan on a plan in the record: the weeks, the days, adding, moving, hou
   '0.2': 'ground: the plan written into Study\'s record with the app closed is the one Home shows (today\'s reading, with its tick), and Planner is off',
   A1: 'study.openPlan puts Plan in front, in Study\'s editor: the weeks of the plan as a list, "Week 1" to "Week 8"',
   A2: 'from Home, the control named "Plan" pressed shows the same list of weeks',
-  A3: 'Plan names the plan\'s phases (First Pass, Problem Drill) and says the exam date in words',
+  A3: 'Plan names the plan\'s phases (First Pass, Problem Drill) and says the exam\'s day in words',
   A4: 'this week open is seven days, Monday to Sunday, each a control named with its weekday and date; each says its hours (2 h, Saturday 3 h) or that it is off (Sunday); today is marked as today and no other day is',
   A5: 'a day pressed lists its tasks: today shows today\'s reading; next week\'s Tuesday shows Clark\'s reading and not today\'s',
-  A6: 'next week\'s line says its hours (13 h) and how its planned work compares: "5 h to spare" (8 h of work)',
+  A6: 'next week\'s row says its hours (13 h), and nothing of hours to spare',
   // Home drawn again 2026-12-31 (docs/master-list/study.md, "The clutter"): the hours to spare are Plan's, Replan… is in Home's More Actions.
   H1: 'Home says nothing of the hours to spare, nor explains how a task is moved; Replan… is in its More Actions',
   H2: 'a task of 1200 minutes added to today on Home is in the record; Home\'s words stay as short; the task is removed from its menu',
   H3: 'today\'s reading dragged on Home onto another day of the strip: the record has it on that day, his and pinned (placed_by user, pinned 1), and Home shows it there, not on today',
   B1: 'Add Task on next week\'s Friday in Plan ("Zebra drill", 360 min): it is listed on that day; the record has it there, his and pinned, with its minutes',
-  B2: 'the week\'s line follows: "1 h over" (14 h of work in 13 h)',
+  B2: 'the hours of the week stay as the days have them (13 h): the work on it is not weighed against them',
   C1: 'a task moved from its menu ("Move to…") to next week\'s Saturday: the record has it there, his and pinned; Plan lists it on Saturday and no longer on Tuesday',
   C2: 'a task dragged with the mouse onto next week\'s Friday: the record has it there, his and pinned; Plan lists it on Friday',
   C3: 'a task moved to another day by the keys alone (its menu, "Move to…", the day): the record has it there, his and pinned',
   C4: 'nothing else moved: every task he did not act on is on the day it was on',
-  D1: 'next week\'s Friday set to 5 hours: the record has the day as his (st_plan_days: 5 h, pinned); the day says 5 h; the week\'s line follows ("1 h to spare")',
-  D2: 'next week\'s Saturday marked Day Off: the record has it off and pinned; the day says off; its task stays on it; the week\'s line follows ("2 h over")',
-  D3: 'Day Off used again: the day has its 3 h back; the week\'s line follows ("1 h to spare")',
+  D1: 'next week\'s Friday set to 5 hours: the record has the day as his (st_plan_days: 5 h, pinned); the day says 5 h; the week\'s hours follow',
+  D2: 'next week\'s Saturday marked Day Off: the record has it off and pinned; the day says off; its task stays on it; the week\'s hours follow',
+  D3: 'Day Off used again: the day has its 3 h back; the week\'s hours follow',
   D4: 'none of that moved a task by itself',
   E1: 'Add Break… "Okapi trip", next week\'s Monday to Wednesday, with Planner off: the record has the break; the three days say off and the break is named on Plan; Study\'s tasks on those days (Venter\'s and Goldfarb\'s readings) went, each to a day with hours that the dialog had named, still Study\'s; none of his and nothing else moved; none of Study\'s is left on the break; one Undo puts the break and the tasks back (the break is then added again); the week\'s line follows',
   E2: 'a break that ends before it starts is refused in words and nothing is added',
   F1: 'a paper put on a day (Goldfarb (2010) on the Thursday of week 4): the record has the paper on the day, pinned, and a task of that paper on it, his and pinned; the day names the paper',
-  K1: 'every control on Plan has a name a screen reader reads; no label is in capitals; the actions are named "Replan…", "Add Task" and "Add Break…"',
+  K1: 'every control on Plan has a name a screen reader reads; no label is in capitals; "Add Task" is on the day, and "Replan…", "Add Break…" and "Plan Settings…" in More Actions',
   K2: 'by the keys alone: Tab reaches the weeks and the days of Plan, the arrows (or Tab) go from day to day, Enter shows the day the focus is on; the focus is shown at each stop',
   G1: 'Replan… opens a preview that names each task that would move with the day it is on; nothing has changed while it is open; cancelled, nothing changed and nothing is kept for Undo',
   K3: 'the preview keeps Tab inside it and Escape closes it',
@@ -1867,9 +1882,9 @@ phase(1, 'Plan on a plan in the record: the weeks, the days, adding, moving, hou
   Z1: 'nothing Plan did touched the canvas: no page or database was made, put in the Trash or deleted',
   Y1: 'Plan marks today with aria-current="date" in this week\'s strip, and no other day',
   Y3: 'the week holding today is said to be this week ("this week" in its row or its name)',
-  Q2: 'a week\'s row names its papers: next week\'s row, closed, names the papers of its tasks (Venter, Clark, Goldfarb, Brehm)',
+  Q2: 'a week\'s row says each fact once: closed, it names no paper (its days do)',
   Q3: 'this week\'s row says done of planned hours ("0 of 13 h"), as the record gives them',
-  Q1: 'each phase is named once in the list of weeks, as a heading standing over its weeks (First Pass over weeks 1 to 4, Problem Drill over 5 to 8)',
+  Q1: 'each week\'s row names its phases (First Pass in weeks 1 to 4, Problem Drill in 5 to 8), with no heading over them, and the exam in its week',
   Y2: 'in a narrow pane (the editor about 500 px wide), today\'s day is on screen whole and still marked by sight (its look differs from the day beside it, or "today" is seen on it)',
   V1: 'Plan has the views as one set (a tab list, radio group, group, toolbar or navigation holding Home and Plan), Plan marked as the current one, Home not',
   V2: 'Home has the same set, Home marked as the current one, Plan not',
@@ -1878,7 +1893,7 @@ phase(1, 'Plan on a plan in the record: the weeks, the days, adding, moving, hou
   // His word of 2026-12-31, of these rows: "I kind aliked this, without the yours thing". (They are pinned in the record as before.)
   M1: 'on Plan a task he moved is a row like Study\'s: neither its look nor its name says whose it is',
   M3: 'on Plan a day whose hours he set and a day he put a paper on are told apart by sight and in their spoken names; a day of Study\'s is not',
-  K4: 'the day-off control is named "Day off", in sentence case, and no "Day Off" is written on Plan',
+  K4: 'the day\'s menu has "Change Hours…", "Choose Paper…" and "Day Off", in title case, and none of them is written on Plan',
   E4: 'Add Break… takes its first and last day in the kit\'s date field, set by its own route (the month, the date typed there): each then says its date',
   E5: 'Add Break…, its days set and before Add, names in its dialog each of Study\'s tasks on the break\'s days (Venter\'s and Goldfarb\'s readings) with a day with hours it would go to, and nothing has moved yet',
   S2: 'a replan is said in words in a live region that was there before',
@@ -1938,7 +1953,7 @@ phase(1, 'Plan on a plan in the record: the weeks, the days, adding, moving, hou
   await check(c, 'A3', async () => {
     const t = await pageText(S);
     const missing = PHASE_NAMES.filter((n) => !t.toLowerCase().includes(n.toLowerCase()));
-    const dated = dateWordsRe(P.exam).exec(t);
+    const dated = /\bexam on \d{1,2} [a-z]+/i.exec(t);
     const onIt = !!(await onPlan(S, P.M, 500));   // Home names them too: this is a check of Plan
     return [onIt && missing.length === 0 && !!dated, { planInFront: onIt, phasesNotNamed: missing, examDate: P.exam, said: dated ? dated[0] : 'not in words on Plan' }];
   });
@@ -1971,7 +1986,7 @@ phase(1, 'Plan on a plan in the record: the weeks, the days, adding, moving, hou
     const days = weekOf(W1).map((d) => d.date);
     const papers = [...new Set(tasks().filter((t) => days.includes(t.date)).map((t) => t.paper_id))].map((id) => recPapers(ws).find((p) => Number(p.id) === id)).filter(Boolean).map((p) => p.name);
     const missing = papers.filter((n) => !fold(row).includes(fold(n.split(/[\s(]/)[0])));
-    return [papers.length >= 3 && missing.length === 0, { papersOfTheWeek: papers, notNamedInItsRow: missing, row: row.slice(0, 220) }];
+    return [papers.length >= 3 && missing.length === papers.length, { papersOfTheWeek: papers, notNamedInItsRow: missing, row: row.slice(0, 220) }];
   });
   await check(c, 'Q3', async () => {
     const days = weekOf(B).map((d) => d.date);
@@ -1982,10 +1997,12 @@ phase(1, 'Plan on a plan in the record: the weeks, the days, adding, moving, hou
     return [re.test(t), { want: `${done} of ${planned} h`, weekTwoSays: t.slice(0, 220) }];
   });
   await check(c, 'Q1', async () => {
-    const spans = recPhases(ws, P.planId).map((p) => [weekNo(P, p.start_date), weekNo(P, p.end_date)]);
-    const r = await hm(S, 'phasesOverWeeks', P.M, PHASE_NAMES, spans);
+    const said = await S.page.evaluate(() => [...document.querySelectorAll('.st-plan__week:not(.st-plan__break) .st-plan__weekphases')].filter((x) => x.getClientRects().length).map((x) => x.textContent.trim()));
+    const ph = recPhases(ws, P.planId);
+    const want = said.map((_, i) => { const a = addDays(mondayOf(P.start), i * 7); const b = addDays(a, 6); return [...ph.filter((p) => p.start_date <= b && p.end_date >= a).map((p) => p.name), ...(P.exam >= a && P.exam <= b ? ['Exam on'] : [])]; });
+    const heads = (await hm(S, 'headings')).filter((h) => PHASE_NAMES.some((n) => h.includes(n)));
     await S.shot('1-plan-weeks');
-    return [r.weeks && r.phases.every((p) => p.times === 1 && p.heading && p.overItsWeeks), r];
+    return [said.length === P.M && want.every((w, i) => w.length > 0 && w.every((n) => said[i].includes(n))) && !heads.length, { said, headings: heads }];
   });
   await check(c, 'Y2', async () => {
     const list = weekOf(B);
@@ -2016,7 +2033,7 @@ phase(1, 'Plan on a plan in the record: the weeks, the days, adding, moving, hou
   await check(c, 'A6', async () => {
     await openWeek(S, P, 3);
     const line = await weekLine(S, P, 3);
-    const s = await spareCheck(S, P, ws, 3);
+    const s = await hoursCheck(S, P, ws, 3);
     return [s.ok && hoursSaidRe(WEEK_HOURS).test(line) && near(weekFigures(ws, plan(), W1).spare, 5), { ...s, saysItsHours: hoursSaidRe(WEEK_HOURS).test(line), block: line.slice(0, 200) }];
   });
 
@@ -2102,7 +2119,7 @@ phase(1, 'Plan on a plan in the record: the weeks, the days, adding, moving, hou
     return [!!t && t.date === D.fri && mine(t) && t.minutes_planned === 360 && on.on, { how: r.how, record: t ? { date: t.date, placed_by: t.placed_by, pinned: t.pinned, minutes: t.minutes_planned } : 'no such task in the record', want: D.fri, listed: on }];
   });
   await check(c, 'B2', async () => {
-    const s = await spareCheck(S, P, ws, 3);
+    const s = await hoursCheck(S, P, ws, 3);
     return [s.ok && near(weekFigures(ws, plan(), W1).spare, -1), s];
   });
 
@@ -2169,15 +2186,16 @@ phase(1, 'Plan on a plan in the record: the weeks, the days, adding, moving, hou
     if (!r.ok) return [false, r.why];
     const row = await until(() => { const d = recDays(ws, P.planId).find((x) => x.date === D.fri); return d && Number(d.hours) === 5 ? d : null; }, 4000, 150);
     const d = await until(async () => { const x = await dayCtl(S, P, D.fri); return x && hoursSaidRe(5).test(`${x.name} ${x.text}`) ? x : null; }, 4000, 200);
-    const s = await spareCheck(S, P, ws, 3);
+    const s = await hoursCheck(S, P, ws, 3);
     await S.shot('1-plan-hours');
     return [!!row && Number(row.pinned) === 1 && !Number(row.off) && !!d && s.ok, { how: r.how, record: row || recDays(ws, P.planId), daySays: d ? d.name.slice(0, 60) : ((await dayCtl(S, P, D.fri)) || { name: 'no control' }).name.slice(0, 60), line: s }];
   });
   await check(c, 'K4', async () => {
     const a = await dayAction(S, P, D.sat, /^day off\b/i);
-    if (a.hit && /^(in a right click|behind)/.test(a.how)) { await S.page.keyboard.press('Escape'); await sleep(150); }
-    const capital = await hm(S, 'ownWords', 'Day Off');
-    return [!!a.hit && a.hit.name === 'Day off' && capital === 0, { control: a.hit ? a.hit.name : `none (${a.how})`, wordsDayOffInTitleCase: capital }];
+    const items = await S.page.evaluate(() => [...document.querySelectorAll('.context-menu [role^="menuitem"]')].map((x) => x.textContent.trim()));
+    await S.page.keyboard.press('Escape'); await sleep(150);
+    const onPage = (await Promise.all(['Day Off', 'Change Hours', 'Choose Paper'].map((w) => hm(S, 'ownWords', w)))).reduce((x, y) => x + y, 0);
+    return [!!a.hit && same(items, ['Change Hours…', 'Choose Paper…', 'Day Off']) && onPage === 0, { how: a.how, items, writtenOnPlan: onPage }];
   });
   await check(c, 'D2', async () => {
     const r = await pressDayAction(S, P, D.sat, /^day off\b/i);
@@ -2185,7 +2203,7 @@ phase(1, 'Plan on a plan in the record: the weeks, the days, adding, moving, hou
     const row = await until(() => { const d = recDays(ws, P.planId).find((x) => x.date === D.sat); return d && Number(d.off) === 1 ? d : null; }, 4000, 150);
     const d = await until(async () => { const x = await dayCtl(S, P, D.sat); return x && OFF_WORDS.test(`${x.name} ${x.text}`) && !hoursSaidRe(3).test(`${x.name} ${x.text}`) ? x : null; }, 4000, 200);
     const clark = byId(ids.clark);
-    const s = await spareCheck(S, P, ws, 3);
+    const s = await hoursCheck(S, P, ws, 3);
     await S.shot('1-plan-day-off');
     return [!!row && Number(row.pinned) === 1 && !!d && !!clark && clark.date === D.sat && s.ok, { how: r.how, record: row || recDays(ws, P.planId), daySays: d ? d.name.slice(0, 60) : ((await dayCtl(S, P, D.sat)) || { name: 'no control' }).name.slice(0, 60), itsTaskStillOn: clark ? clark.date : 'gone', line: s }];
   });
@@ -2196,7 +2214,7 @@ phase(1, 'Plan on a plan in the record: the weeks, the days, adding, moving, hou
     if (!r.ok || isOff()) { await sleep(300); if (isOff()) r = await pressDayAction(S, P, D.sat, /^day off\b/i); }
     const back = await until(() => (!isOff() && hoursOn(ws, plan(), D.sat) === 3 ? true : null), 4000, 150);
     const d = await until(async () => { const x = await dayCtl(S, P, D.sat); return x && hoursSaidRe(3).test(`${x.name} ${x.text}`) ? x : null; }, 4000, 200);
-    const s = await spareCheck(S, P, ws, 3);
+    const s = await hoursCheck(S, P, ws, 3);
     return [r.ok && !!back && !!d && s.ok, { how: r.ok ? r.how : r.why, record: recDays(ws, P.planId).filter((x) => x.date === D.sat), daySays: d ? d.name.slice(0, 60) : ((await dayCtl(S, P, D.sat)) || { name: 'no control' }).name.slice(0, 60), line: s }];
   });
   await check(c, 'D4', async () => {
@@ -2256,7 +2274,7 @@ phase(1, 'Plan on a plan in the record: the weeks, the days, adding, moving, hou
     const { list, days } = await openWeek(S, P, 3);
     const offNow = await until(async () => { const x = (await openWeek(S, P, 3)).days; return [0, 1, 2].every((i) => x[i] && OFF_WORDS.test(`${x[i].name} ${x[i].text}`) && !hoursSaidRe(2).test(`${x[i].name} ${x[i].text}`)) ? true : null; }, 4000, 250);
     const named = fold(await pageText(S)).includes(fold(BREAK)) || (await openWeek(S, P, 3)).days.some((x) => x && fold(`${x.name} ${x.text}`).includes(fold(BREAK)));
-    const s = await spareCheck(S, P, ws, 3);
+    const s = await hoursCheck(S, P, ws, 3);
     const d = drift();
     await S.shot('1-plan-break');
     const ok = !!row && row.source === 'user' && !!offNow && named && s.ok && toGo.length > 0 && went.every((x) => x.ok) && !others.length && !leftOnBreak.length && sameIds && d.length === 0 && !!undo.ok;
@@ -2318,7 +2336,8 @@ phase(1, 'Plan on a plan in the record: the weeks, the days, adding, moving, hou
     const un = await hm(S, 'unnamed');
     const caps = await hm(S, 'uppercase');
     const names = (await hm(S, 'buttons', '.', '')).map((b) => b.name);
-    const fixed = ['Replan…', 'Add Task', 'Add Break…'];
+    names.push(...(await homeMore(S)));
+    const fixed = ['Add Task', 'Replan…', 'Add Break…', 'Plan Settings…'];
     const missing = fixed.filter((f) => !names.includes(f));
     return [un.length === 0 && caps.length === 0 && missing.length === 0, { unnamed: un, inCapitals: caps, actionsNotNamedSo: missing, near: names.filter((n) => /replan|add (a )?(task|break)/i.test(n)).slice(0, 6) }];
   });
@@ -2490,19 +2509,17 @@ phase(1, 'Plan on a plan in the record: the weeks, the days, adding, moving, hou
     if (!(await openPlan(S, P.M, 8000))) return [false, 'Plan is not in front'];
     if (!recBreaks(ws, P.planId).length) return [false, 'no break in the record to remove (E1)'];
     await openWeek(S, P, 3);
-    let rm = await hm(S, 'removeNear', BREAK);
-    let how = rm ? `the button "${rm.name}"` : '';
-    if (!rm) {
-      const a = await dayAction(S, P, D.tue, /^(remove|delete)\b.*\bbreak\b/i);
-      if (a.hit) { rm = a.hit; how = `"${a.hit.name}" ${a.how}`; }
-    }
+    const at = await S.page.evaluate((name) => { const b = [...document.querySelectorAll('.st-plan__break')].find((x) => x.textContent.includes(name))?.querySelector('button'); if (!b) return null; b.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }, BREAK);
+    if (at) { await S.page.mouse.click(at.x, at.y); await sleep(400); }
+    const rm = at ? (await S.find('body', /^remove$/i, MENU_ITEMS))[0] : null;
+    const how = 'Remove in the menu of its row';
     if (!rm) return [false, `no control beginning Remove or Delete for the break "${BREAK}" (by its name on Plan, or for a day of it)`];
     await hm(S, 'liveMark');
     await S.page.mouse.click(rm.x, rm.y); await sleep(450);
     if (await S.formOpen()) { const yes = (await S.find('dialog', /^(remove|delete|yes|ok|confirm)\b/i, 'button')).find((h) => !h.disabled); if (yes) { await S.click(yes); await sleep(400); } }
     const gone = await until(() => (recBreaks(ws, P.planId).length === 0 ? true : null), 5000, 150);
     const back = await until(async () => { const x = (await openWeek(S, P, 3)).days; return [0, 1, 2].every((i) => x[i] && hoursSaidRe(2).test(`${x[i].name} ${x[i].text}`)) ? true : null; }, 4000, 250);
-    const s = await spareCheck(S, P, ws, 3);
+    const s = await hoursCheck(S, P, ws, 3);
     const d = drift();
     if (gone) {
       const said = await until(async () => (await hm(S, 'liveSaid')).find((t) => /\b(removed|taken off|deleted)\b/i.test(t) && (/\bbreak\b/i.test(t) || fold(t).includes(fold(BREAK)))) || null, 3000, 150);
@@ -2556,7 +2573,7 @@ phase(2, 'New Plan… on the record: no plan, the form, a wrong date refused, Cr
   N14: 'a press outside the form, on the workbench beside it, loses nothing typed: the form is still open with its name and exam date',
   N11: 'time off is given as a range of days in the form (two date fields), and the plan made has it as a break (st_plan_breaks) from its first to its last day',
   N12: 'the papers are put in order in the form, Clark dragged to the top with the mouse and Brehm moved up one by the keys alone: the form shows Clark, Mack, Venter, Brehm, Goldfarb; the record has that order (paper_order_json) and the first reading laid is Clark\'s',
-  N13: 'before Create the form shows the plan it would make as Plan shows one (its weeks, Week 1 to the last, with a figure of spare or over hours), while nothing is in the record',
+  N13: 'before Create the form shows the plan it would make as Plan shows one (its weeks, Week 1 to the last), and in words whether its hours are enough, while nothing is in the record',
   N10: 'the form asks the hours of each weekday, a field for each of the seven',
   N15: 'a plan with no day with hours inside its dates (start today, exam in three days, hours only on a weekday after it) is refused in words and not made',
 }, async (S, c, ctx) => {
@@ -2771,7 +2788,7 @@ phase(2, 'New Plan… on the record: no plan, the form, a wrong date refused, Cr
     const { list, days } = await openWeek(S, P, 1);
     const todays = list.filter((d, i) => days[i] && days[i].today).map((d) => d.date);
     const on = keys ? await planShowsOn(S, P, keys, B) : { on: false, why: 'no task on today in the record' };
-    const s = await spareCheck(S, P, ws, 1);
+    const s = await hoursCheck(S, P, ws, 1);
     await S.shot('2-plan');
     return [shownNow && !notNamed.length && same(todays, [B]) && on.on && s.ok, { shownAfterCreate: shownNow, firstTaskOfToday: first ? first.title : 'none', phasesNotNamed: notNamed, markedToday: todays, firstReadingOnToday: on, weekOneLine: s }];
   });
@@ -2865,8 +2882,8 @@ function studyWrite(ws, fn) { const d = new DatabaseSync(studyFile(ws)); try { r
 
 phase(3, 'A late day of the week: the week\'s line from today on, a drop on a day gone by, his task told apart, Undo on Home, the order a replan keeps, the plan\'s settings, no day left (W, X2, M2, U1, O, T)', {
   '0.5': 'ground: the plan written with the app closed holds, by the record, 1 h over for the days of this week left (today on) and hours to spare over all seven days',
-  W1: 'late in the week, 1 h over (today on): Plan\'s line for this week says "1 h over"',
-  W2: 'Plan\'s line for this week says what the record gives from today on (over, with "Yak notes" added)',
+  W1: 'late in the week, 1 h over (today on): Plan says nothing of it (Plan Settings does, T1)',
+  W2: 'Plan\'s row for this week says its hours as the record gives them, with "Yak notes" added',
   X2: 'a task dragged onto a day gone by (yesterday) stays where it was, and the refusal is said in words',
   M2: 'a task he adds on Home ("Yak notes") is a row like Study\'s: neither its look nor its name says whose it is (as M1)',
   U1: 'Replan… pressed on Home with Plan open in another tab: Undo is offered on Home (in Home\'s editor or a notice), and it puts every task back',
@@ -2893,9 +2910,9 @@ phase(3, 'A late day of the week: the week\'s line from today on, a drop on a da
 
   await check(c, 'W1', async () => {
     await openPlan(S, P.M, 8000);
-    const said = await until(async () => { const m = /\b1 h over\b[^\n]{0,60}/i.exec(await pageText(S)); return m ? m[0] : null; }, 6000, 200);
+    const s = await hoursCheck(S, P, ws, weekNo(P, B));
     await S.shot('3-plan-late');
-    return [!!said, { want: '1 h over (record, today on)', said: said || 'no "1 h over" on Plan' }];
+    return [s.ok, s];
   });
   await openHome(S, [kToday], 10_000);
   await check(c, 'M2', async () => {
@@ -2907,7 +2924,7 @@ phase(3, 'A late day of the week: the week\'s line from today on, a drop on a da
     return [told, { his, studys }];
   });
   if (!(await openPlan(S, P.M, 10_000))) throw new Error('study.openPlan does not list the weeks of run 3');
-  await check(c, 'W2', async () => { const s = await spareCheck(S, P, ws, weekNo(P, B)); return [s.ok, s]; });
+  await check(c, 'W2', async () => { const s = await hoursCheck(S, P, ws, weekNo(P, B)); return [s.ok, s]; });
   await check(c, 'X2', async () => {
     const was = byId(ids.today);
     if (!(await planShowsOn(S, P, kToday, B)).on) return [false, 'today\'s reading is not listed on today'];
@@ -3022,15 +3039,9 @@ phase(3, 'A late day of the week: the week\'s line from today on, a drop on a da
   const openSettings = async () => {
     if (await S.field(EXAM)) return 'open';
     const SET = '^((plan )?settings|edit plan|plan settings|change plan)\\s*(…|\\.\\.\\.)?$';
-    let b = (await hm(S, 'buttons', SET, 'i')).find((x) => !x.disabled);
-    if (b) { await S.page.mouse.click(b.x, b.y); } else {
-      const more = (await hm(S, 'buttons', '^more\\b', 'i')).find((x) => !x.disabled);
-      if (!more) return '';
-      await S.page.mouse.click(more.x, more.y); await sleep(300);
-      const item = (await S.find('body', new RegExp(SET, 'i'), '[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"]'))[0];
-      if (!item) { await S.page.keyboard.press('Escape'); return ''; }
-      b = item; await S.click(item);
-    }
+    const b = await pageItem(S, new RegExp(SET, 'i'));
+    if (!b) return '';
+    await S.page.mouse.click(b.x, b.y);
     return (await until(() => S.field(EXAM), 4000, 150)) ? b.name : '';
   };
   const saveSettings = async () => { if (!(await S.formOpen())) return ''; const y = (await S.find('dialog', /^(save|apply|done|ok)$/i, 'button')).find((h) => !h.disabled); if (y) { await S.click(y); await sleep(800); return y.name; } return ''; };
@@ -3071,7 +3082,8 @@ phase(3, 'A late day of the week: the week\'s line from today on, a drop on a da
     const want = planFigures(ws, plan(), B);
     const text = await scopeText();
     const fig = figureNear(text, want);
-    const replan = (await hm(S, 'buttons', REPLAN, 'i')).find((b) => !b.disabled);
+    // Beside the figure, in the settings' own dialog.
+    const replan = (await S.find('dialog', new RegExp(REPLAN, 'i'), 'button')).find((b) => !b.disabled);
     await S.shot('3-settings-over');
     return [k.ok && !!rec && same(placedOf(tasks()), was) && !!fig && fig.hours < 0 && !!replan, { fieldSays: k.said, recordExam: plan().exam_date, nothingMoved: same(placedOf(tasks()), was), want, figure: fig ? fig.said : 'none matching', replanOffered: replan ? replan.name : 'no' }];
   });

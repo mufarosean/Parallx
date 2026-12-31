@@ -858,7 +858,7 @@ async function main() {
       const text = must(await openHome(S), 'Home');
       const tick = await S.sb('ticked', TASK.mack.title, TODAY_TITLES);
       const m = t && t.minutes_done !== null ? Math.round(t.minutes_done) : -1;
-      homeWeek = (text.match(/\b\d+(?:\.\d+)? of \d+(?:\.\d+)? h\b/) || [''])[0];
+      homeWeek = (text.match(/Hours This Week\s+(\d+(?:\.\d+)? of \d+(?:\.\d+)? h)\b/) || ['', ''])[1];
       await S.shot('home-after-done');
       return [tick === true && m >= 0 && homeWeek.startsWith(`${Math.round(m / 6) / 10} of `), { ticked: tick, weekLine: homeWeek, minutesDone: t ? t.minutes_done : null }];
     });

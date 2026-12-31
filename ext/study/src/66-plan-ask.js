@@ -9,8 +9,8 @@
 // words where he is; a write that fails is said in words in the dialog that
 // asked for it, which stays open; what is done is said to a screen reader.
 // Replan… and Add Break… show, task by task, where Study's own tasks would
-// go before anything is saved; Undo puts them back, and is offered where he
-// is: on the Plan page he started from, else as a toast.
+// go before anything is saved; Undo puts them back: offered as
+// a notice, and in Plan's menu while there is one to undo.
 
 /** The dialog Plan has open (Replan's preview, Add Break): { kind, planId, dialog, … }; null when none. */
 let _stPlanAsk = null;
@@ -55,6 +55,42 @@ async function stPlanSetDay(arg) {
   const done = await stRecDaySet(planId, date, { hours: h, off: false });
   if (done) stSay(`${stHomeDate(date, { weekday: true })} has ${stHomeHours(h)}, set by you.`);
   return done;
+}
+
+/** Change Hours…: the hours of one day ({ planId, date }) in a small dialog; Save (or Enter) makes them his. 'confirm' is its own button. */
+async function stPlanChangeHours(arg) {
+  if (arg === 'confirm') {
+    const ask = _stPlanAsk && _stPlanAsk.kind === 'hours' ? _stPlanAsk : null;
+    if (!ask) return false;
+    // What is typed counts, taken by the field or not.
+    const typed = ask.field.input.value.trim();
+    const hours = typed === '' ? NaN : Number(typed);
+    if (!Number.isFinite(hours) || hours < 0 || hours > 24) { ask.why.textContent = 'Give the hours of the day, from 0 to 24.'; ask.field.input.focus(); return false; }
+    stPlanAskClose();
+    return stPlanSetDay({ planId: ask.planId, date: ask.date, hours });
+  }
+  const a = arg && typeof arg === 'object' ? arg : {};
+  const date = stPlanDateOf(a.date);
+  const plan = await stRecPlan(await stPlanIdFor(a));
+  if (!plan || !date) return false;
+  const refused = stDayRefusal(plan, date, '', { past: false });
+  if (refused) return stPlanRefuse(refused);
+  stPlanAskClose();
+  const ui = _api.ui;
+  const ask = { kind: 'hours', planId: plan.id, date, dialog: null, field: null, why: null };
+  ask.dialog = ui.showDialog({
+    id: 'study.plan.hours', title: `Hours on ${stHomeDate(date, { weekday: true })}`,
+    primary: { label: 'Save', command: 'study.plan.changeHours', args: ['confirm'] },
+    onClose: () => { if (_stPlanAsk === ask) _stPlanAsk = null; if (ask.field) ask.field.dispose(); },
+  });
+  _stPlanAsk = ask;
+  const box = ui.createBlock(ask.dialog.body, 'div', { className: 'st-ask__hours' });
+  ask.field = ui.createNumberField(box, { id: 'study.plan.day.hours', label: 'Hours for this day', value: stDayEffective(plan, date).hours, min: 0, max: 24, step: 0.5, unit: 'h' });
+  ask.why = ui.createBlock(ask.dialog.body, 'div', { className: 'st-ask__why', attrs: { role: 'alert' } });
+  ask.field.input.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing) { e.preventDefault(); void _api.commands.executeCommand('study.plan.changeHours', 'confirm'); } });
+  ask.field.input.focus();
+  ask.field.input.select();
+  return true;
 }
 
 /** Put a paper on a day: { planId, date, paperId } (0 takes it off); without a paper, he picks one of the subject's. A day that cannot take work is refused in words. */
@@ -113,16 +149,6 @@ async function stPlanSetting(arg, what) {
   return true;
 }
 
-/** Where Replan… was asked from, so Undo is offered there: 'plan' (a Plan page of this plan with the keys in it, or on screen when nothing else of Study has them), else 'elsewhere'. */
-function stPlanOrigin(planId, from) {
-  if (from === 'home' || from === 'chat') return 'elsewhere';
-  const live = [..._stPlanPanes.values()].filter((v) => v.pane.isConnected && v.planId() === planId);
-  const a = document.activeElement;
-  if (live.some((v) => v.pane.contains(a))) return 'plan';
-  if (a && a.closest && a.closest('.st-home')) return 'elsewhere';
-  return live.some((v) => v.pane.getClientRects().length > 0) ? 'plan' : 'elsewhere';
-}
-
 /** The part of a plan a replan was asked for ({ from } or { day, to }, stReplanScoped), from a command's argument; null for all of it. */
 function stPlanScopeOf(arg) {
   const a = arg && typeof arg === 'object' ? arg : {};
@@ -151,7 +177,7 @@ async function stPlanReplan(arg) {
     const words = `${moved} ${moved === 1 ? 'task' : 'tasks'} moved.`;
     stSay(`${words} Undo puts ${moved === 1 ? 'it' : 'them'} back.`);
     // Undo is offered where he is: on the Plan page he asked from, else as a toast.
-    if (moved && ask.origin !== 'plan') _api.ui.showUndoToast({ message: words, undo: async () => { await stPlanUndo({ planId: ask.planId }); } });
+    if (moved) _api.ui.showUndoToast({ message: words, undo: async () => { await stPlanUndo({ planId: ask.planId }); } });
     return moved;
   }
   const planId = await stPlanIdFor(arg);
@@ -166,7 +192,7 @@ async function stPlanReplan(arg) {
   // A week still over after it, and why (everything there his, or no room elsewhere), in words.
   const stays = p.noHours || one ? '' : stReplanOverWords(p.plan, p.tasks, p.moves, stPlanToday()).map((w) => ` ${w}`).join('');
   stPlanAskClose();
-  const ask = { kind: 'replan', planId, scope, dialog: null, busy: false, why: null, origin: stPlanOrigin(planId, arg && typeof arg === 'object' ? arg.from : '') };
+  const ask = { kind: 'replan', planId, scope, dialog: null, busy: false, why: null };
   ask.dialog = ui.showDialog({
     id: 'study.plan.replan', title: one ? 'Move Tasks' : 'Replan',
     description: stPlanReplanWords(p, scope, n) + left + stays,
@@ -292,8 +318,7 @@ async function stPlanAddBreak(arg) {
     stPlanAskClose();
     const words = `The break ${stBreakOf(draft).name} is on the plan${ask.moving ? `; ${ask.moving} ${ask.moving === 1 ? 'task' : 'tasks'} moved` : ''}.`;
     stSay(words);
-    // Away from the Plan page, which has its own Undo, the Undo of the moves is offered where he is.
-    if (ask.moving && ask.origin !== 'plan') _api.ui.showUndoToast({ message: words, undo: async () => { await stPlanUndo({ planId: ask.planId }); } });
+    if (ask.moving) _api.ui.showUndoToast({ message: words, undo: async () => { await stPlanUndo({ planId: ask.planId }); } });
     return id;
   }
   const planId = await stPlanIdFor(arg);
@@ -310,7 +335,7 @@ async function stPlanAddBreak(arg) {
   const first = (filled && filled.start) || stPlanDateOf(arg && typeof arg === 'object' ? arg.date : '') || (today > plan.start ? today : plan.start);
   const last = (filled && filled.end) || first;
   stPlanAskClose();
-  const ask = { kind: 'break', planId: plan.id, origin: stPlanOrigin(plan.id, arg && typeof arg === 'object' ? arg.from : ''), dialog: null, busy: false, fields: {}, inputs: {}, why: null, moving: 0, tasks: await stRecTasksBetween(plan.id), papers: await stRecPapers(plan.subjectId, { removed: true }) };
+  const ask = { kind: 'break', planId: plan.id, dialog: null, busy: false, fields: {}, inputs: {}, why: null, moving: 0, tasks: await stRecTasksBetween(plan.id), papers: await stRecPapers(plan.subjectId, { removed: true }) };
   ask.dialog = ui.showDialog({
     id: 'study.plan.break', title: 'Add Break', form: true,
     description: 'Days you will not study: a trip, a holiday. They have no hours while the break stands. Study\'s own tasks on them go to days with room, as shown below; yours stay.',
@@ -372,7 +397,7 @@ async function stPlanMoveBreakTasks(arg) {
     stPlanAskClose();
     const words = `${moved} ${moved === 1 ? 'task' : 'tasks'} moved.`;
     stSay(`${words} Undo puts ${moved === 1 ? 'it' : 'them'} back.`);
-    if (moved && ask.origin !== 'plan') _api.ui.showUndoToast({ message: words, undo: async () => { await stPlanUndo({ planId: ask.planId }); } });
+    if (moved) _api.ui.showUndoToast({ message: words, undo: async () => { await stPlanUndo({ planId: ask.planId }); } });
     return moved;
   }
   const a = arg && typeof arg === 'object' ? arg : {};
@@ -386,7 +411,7 @@ async function stPlanMoveBreakTasks(arg) {
   const n = r.moves.length;
   const ui = _api.ui;
   stPlanAskClose();
-  const ask = { kind: 'breakMoves', planId: plan.id, breakId: b.id, dialog: null, busy: false, why: null, origin: stPlanOrigin(plan.id, a.from) };
+  const ask = { kind: 'breakMoves', planId: plan.id, breakId: b.id, dialog: null, busy: false, why: null };
   const off = `${b.name || 'Time off'} (${stBreakSpanWords(b.start, b.end)}) is time off in ${b.calendar || 'your calendar'}.`;
   ask.dialog = ui.showDialog({
     id: 'study.plan.breakMoves', title: 'Move Its Tasks',
@@ -537,6 +562,9 @@ function registerPlan(context) {
     ['study.plan.undo', (arg) => stPlanUndo(arg)],
     ['study.plan.setDay', (arg) => stPlanSetDay(arg)],
     ['study.plan.pinPaper', (arg) => stPlanPinPaper(arg)],
+    ['study.plan.changeHours', (arg) => stPlanChangeHours(arg)],
+    ['study.plan.dayMenu', (key) => { const pane = stPlanPane(key); return pane ? pane.dayMenu() : undefined; }],
+    ['study.plan.breakMenu', (id, key) => { const pane = stPlanPane(key); return pane ? pane.breakMenu(id) : undefined; }],
     ['study.plan.addBreak', (arg) => stPlanAddBreak(arg)],
     ['study.plan.removeBreak', (id) => (Number(id) ? stPlanRemoveBreak(Number(id)) : undefined)],
     ['study.plan.setExam', (arg) => stPlanSetting(arg, 'exam')],

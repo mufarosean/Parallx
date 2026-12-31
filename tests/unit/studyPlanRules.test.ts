@@ -94,7 +94,6 @@ describe('the week\'s line', () => {
     // Wednesday 6 January: Wednesday to Saturday give 2 + 2 + 2 + 3 = 9 h; Monday's and Tuesday's work is not this line's.
     const tasks = [task(1, '2027-01-04', { minutesPlanned: 600 }), task(2, TODAY, { minutesPlanned: 120 }), task(3, '2027-01-08', { minutesPlanned: 60, doneAt: 3 })];
     expect(T.stWeekLine(plan(), tasks, '2027-01-04', TODAY)).toEqual({ hours: 9, minutes: 120, spare: 7 });
-    expect(T.stWeekLineDetail({ hours: 9, minutes: 120 })).toBe('9 h left, 2 h of work not ticked');
   });
 
   it('says over on a late day of the week when the work left is more than the hours left', () => {
@@ -104,7 +103,6 @@ describe('the week\'s line', () => {
     expect(T.stWeekLineWords(line)).toBe('2 h over');
     // Sunday, nothing left: no hours.
     expect(T.stWeekLine(plan(), [], '2027-01-04', '2027-01-10').hours).toBe(0);
-    expect(T.stWeekLineDetail({ hours: 0, minutes: 0 })).toBe('no hours left, no work not ticked');
   });
 
   it('the whole plan\'s spare hours: the days left against every task not ticked', () => {
@@ -182,26 +180,23 @@ describe('New Plan', () => {
 });
 
 describe('Plan\'s weeks', () => {
-  it('names a phase once, over its weeks, and each week its papers, breaks and hours; this week done of planned', () => {
+  it('names in each week every phase with a day in it, however short, and the exam in its own; this week done of planned', () => {
     const p = plan({
-      phases: [{ id: 1, name: 'First Pass', start: '2027-01-04', end: '2027-01-17' }, { id: 2, name: 'Drill', start: '2027-01-18', end: '2027-01-31' }],
+      phases: [{ id: 1, name: 'First Pass', start: '2027-01-04', end: '2027-01-17' }, { id: 2, name: 'Problems', start: '2027-01-18', end: '2027-01-19' }, { id: 3, name: 'Drill', start: '2027-01-20', end: '2027-01-31' }],
       breaks: [{ name: 'Trip', start: '2027-01-13', end: '2027-01-14' }],
     });
     const tasks = [task(1, '2027-01-04', { paperId: 7, doneAt: 1, doneOn: '2027-01-04', minutesDone: 90 }), task(2, TODAY, { paperId: 8 }), task(3, '2027-01-12', { paperId: 8 }), task(4, '2027-01-12', { paperId: 7, ord: 2 })];
-    const names: Record<number, string> = { 7: 'Mack (1994)', 8: 'Clark (2003)' };
-    const g = T.stPlanWeekGroups(p, tasks, TODAY, (id: number) => names[id] || '');
-    expect(g.map((x: any) => [x.heading, x.weeks.map((w: any) => w.n)])).toEqual([['First Pass, to 17 January', [1, 2]], ['Drill, to 31 January', [3, 4]], ['', [5]]]);
-    const [w1, w2] = g[0].weeks;
-    expect([w1.papers, w1.figure, w1.now, w1.past]).toEqual([['Mack (1994)', 'Clark (2003)'], '1.5 of 13 h', true, false]);
-    expect([w2.papers, w2.breaks, w2.figure, w2.now]).toEqual([['Clark (2003)', 'Mack (1994)'], ['Trip, 13 to 14 January'], '9 h', false]);
-    expect(w1.line).toEqual(T.stWeekLine(p, tasks, '2027-01-04', TODAY));
+    const w = T.stPlanWeeks(p, tasks, TODAY);
+    expect(w.map((x: any) => [x.n, x.phases])).toEqual([[1, ['First Pass']], [2, ['First Pass']], [3, ['Problems', 'Drill']], [4, ['Drill']], [5, ['Exam on 1 February']]]);
+    expect([w[0].figure, w[0].now, w[0].past]).toEqual(['1.5 of 13 h', true, false]);
+    expect([w[1].figure, w[1].now, w[4].figure]).toEqual(['9 h', false, '']);
   });
 
   it('counts what a week has done by one rule, on its row and in the header alike: its own tasks ticked, whenever ticked', () => {
     const today = '2027-01-13';
     // Tuesday's task of week 1, ticked on Tuesday of week 2 after an hour of work; one of week 2, ticked on its day.
     const tasks = [task(1, '2027-01-05', { doneAt: 1, doneOn: '2027-01-12', minutesDone: 60 }), task(2, '2027-01-12', { doneAt: 1, doneOn: '2027-01-12', minutesDone: 30 })];
-    const [w1, w2] = T.stPlanWeekGroups(plan(), tasks, today).flatMap((g: any) => g.weeks);
+    const [w1, w2] = T.stPlanWeeks(plan(), tasks, today);
     expect([w1.figure, w2.figure]).toEqual(['1 of 13 h', '0.5 of 13 h']);
     expect(T.stDayHoursThisWeek(plan(), tasks, today).done).toBe(w2.done);
   });
@@ -268,12 +263,13 @@ describe('New Plan\'s preview', () => {
     expect(first.paperId).toBe(8);
   });
 
-  it('is the plan as Plan would list it: its weeks under their phases, its spare hours, and no task on his time off', () => {
+  it('is the plan as Plan would list it: its weeks with their phases, its spare hours, and no task on his time off', () => {
     const v = T.stNewPlanPreview(form({ timeOff: [{ start: '2027-01-11', end: '2027-01-14' }] }), material, TODAY);
     expect(v.plan.breaks).toEqual([{ name: 'Time off', start: '2027-01-11', end: '2027-01-14' }]);
     expect(v.tasks.some((t: any) => t.date >= '2027-01-11' && t.date <= '2027-01-14')).toBe(false);
-    expect(v.groups.flatMap((g: any) => g.weeks).map((w: any) => w.n)).toEqual([1, 2, 3, 4, 5]);
-    expect(v.groups[0].heading).toMatch(/, to \d+ \w+$/);
+    expect(v.weeks.map((w: any) => w.n)).toEqual([1, 2, 3, 4, 5]);
+    expect(v.weeks[0].phases[0]).toBe(v.phases[0].name);
+    expect(v.weeks[4].phases).toContain(`Exam on ${T.stHomeDate(v.plan.exam)}`);
     expect(v.words).toMatch(/^\d+(\.\d+)? h to study, \d+(\.\d+)? h of them to spare\.|^The work is/);
   });
 
@@ -282,7 +278,7 @@ describe('New Plan\'s preview', () => {
     expect(v.words).toMatch(/^\d+(\.\d\d?)? h to study(, (\d+(\.\d\d?)? h|\d+ min) of them to spare|, and the work fills them)\.$/);
     expect(T.stHoursFigure(35.98 * 60)).toBe('36 h');
     expect(T.stHoursFigure(90)).toBe('1.5 h');
-    const weeks = v.groups.flatMap((g: any) => g.weeks);
+    const { weeks } = v;
     expect(weeks.map((w: any) => w.n)).toEqual([1, 2, 3, 4, 5, 6, 7]);
     expect(weeks[6].monday).toBe('2027-01-18');
   });
