@@ -9,7 +9,7 @@ import { sortRows } from './plan-view.js';
 /**
  * `id`: the ids in the scene start with it. `label`: what the switch chooses.
  * `lists`: [{ value, label, empty, className, columns, sort,
- *   cells (row) => [{ name: true, text } | { text, className } | { draw (cell) }],
+ *   cells (row) => [{ name: true, text, color (a dot before it) } | { text, className } | { draw (cell) }],
  *   key (row), menu (row) => [{ label, run, leaves }],   `leaves`: the row goes
  *   total (rows) => cells, or none }].
  * `value` (row, column id) is what a column sorts by. `onSwitch` (list value).
@@ -42,7 +42,7 @@ export function menuTables(root, api, { id, label, lists, value, onSwitch }) {
 
   function drawCells(host, cells, name) {
     for (const c of cells) {
-      if (c.name && name) { name(c.text); continue; }
+      if (c.name && name) { name(c.text, c.color); continue; }
       const cell = api.ui.createBlock(host, 'span', { className: c.className, text: c.text });
       c.draw?.(cell);
     }
@@ -51,9 +51,10 @@ export function menuTables(root, api, { id, label, lists, value, onSwitch }) {
   function drawRow(list, className, r) {
     const li = api.ui.createBlock(list, 'li', { className });
     let who = null;
-    drawCells(li, now.cells(r), (text) => {
-      who = api.ui.createRecord(li, { id: `${id}.row.${now.key(r)}`, label: text, className: 'budget-mt-name budget-ov-grow', onOpen: () => open(who) });
+    drawCells(li, now.cells(r), (text, color) => {
+      who = api.ui.createRecord(li, { id: `${id}.row.${now.key(r)}`, label: text, className: `budget-mt-name budget-ov-grow${color ? ' has-dot' : ''}`, onOpen: () => open(who) });
       who.setAttribute('aria-haspopup', 'menu');
+      if (color) api.ui.createBlock(who, 'span', { className: 'budget-dot' }).style.background = color;
       api.ui.createBlock(who, 'span', { text });
     });
     const open = (anchor) => {
