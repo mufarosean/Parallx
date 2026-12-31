@@ -42,7 +42,7 @@ export const MO_GENERATE_STARTS = [
 ];
 
 // Every button runs a declared command, sent to the editor it belongs to (the first argument).
-const ACTIONS = ['generateWay', 'generateClear', 'generateStart', 'generateGo', 'generateMore', 'generateKeep', 'generatePick', 'generateStop', 'generateSetUp', 'generateStopSetUp', 'generateCheck', 'generateAside'];
+const ACTIONS = ['generateWay', 'generateClear', 'generateStart', 'generateStarts', 'generateGo', 'generateMore', 'generateKeep', 'generatePick', 'generateStop', 'generateSetUp', 'generateStopSetUp', 'generateCheck', 'generateAside'];
 const open = new Map();
 let seq = 0;
 
@@ -343,6 +343,7 @@ export function moEditGenerate(ctx) {
     if (name === 'generateWay') { if (arg === 'subject') { void selectSubject(); return; } if (arg !== 'brush' && arg !== 'whole') return; G.way = arg; G.note = ''; dropTries(); ctx.rerender(); sync(); }
     else if (name === 'generateClear') { clearMark(); ctx.rerender(); sync(); }
     else if (name === 'generateStart') { const start = MO_GENERATE_STARTS[arg]; if (!start) return; G.text = start[1]; if (textEl && textEl.isConnected) { textEl.value = G.text; textEl.focus(); textEl.setSelectionRange(G.text.length, G.text.length); } }
+    else if (name === 'generateStarts') ui.createMenu(textEl.parentNode.querySelector(`[data-px-id="${id('starts')}"]`) || textEl, { id: id('startsMenu'), label: 'Start From', items: MO_GENERATE_STARTS.map(([label], i) => ({ label, onSelect: () => act('generateStart', i) })) });
     else if (name === 'generateGo') void generate(false);
     else if (name === 'generateMore') void generate(true);
     else if (name === 'generateKeep') void keep();
@@ -357,28 +358,17 @@ export function moEditGenerate(ctx) {
   disposers.push(() => open.delete(me));
 
   // ── the panel ──
+  const run = (action, ...args) => { void api.commands.executeCommand(`media-organizer.${action}`, me, ...args); };
   const button = (parent, key, label, icon, action, args = [], o = {}) => ui.createButton(parent, Object.assign({ id: id(key), label, icon, size: 'sm', command: `media-organizer.${action}`, args: [me, ...args] }, o));
-  const stepHead = (parent, n, title, done) => {
-    const head = moEl('div', 'mo-gen-step-head');
-    head.append(moEl('span', 'mo-gen-step-n' + (done ? ' is-done' : ''), { textContent: String(n), 'aria-hidden': 'true' }), moEl('span', 'mo-gen-step-title', { textContent: title }));
-    parent.appendChild(head);
-    return head;
-  };
-
   /** The card is in use: what is on it, and the one button that makes room. */
-  function cardInUse(parent, label) {
+  function cardInUse(parent) {
     const gbOf = (mib) => `${Math.round(mib / 1024)} GB`;
-    const used = Math.max(0, G.card.total - G.card.free);
     const box = moEl('div', 'mo-gen-card', { role: 'group', 'aria-label': 'The graphics card is in use' });
     box.appendChild(moEl('div', 'mo-gen-running', { textContent: 'The graphics card is in use' }));
     box.appendChild(moEl('p', 'mo-gen-dim', { textContent: `Generate needs about ${gbOf(MO_GENERATE_NEEDS_MIB)} free. ${gbOf(G.card.free)} of ${gbOf(G.card.total)} is free.` }));
-    const meter = moEl('div', 'mo-gen-meter', { role: 'img', 'aria-label': `${gbOf(used)} of ${gbOf(G.card.total)} of graphics memory is in use` });
-    const fill = moEl('div', 'mo-gen-meter-fill'); fill.style.width = `${Math.round((used / Math.max(1, G.card.total)) * 100)}%`;
-    meter.appendChild(fill); box.appendChild(meter);
     if (G.card.stuck) box.appendChild(moEl('p', 'mo-gen-error', { role: 'alert', textContent: 'The chat model is set aside, and there is still not enough free. Something else is using the graphics card.' }));
-    const aside = button(box, 'aside', label, 'sparkles', 'generateAside', [], { kind: 'primary' });
+    const aside = button(box, 'aside', 'Make Room', undefined, 'generateAside', [], { kind: 'primary', title: 'Sets the chat model aside. It comes back by itself on your next message; nothing in the chat is lost.' });
     aside.classList.add('mo-gen-go'); aside.disabled = !!G.card.busy;
-    box.appendChild(moEl('p', 'mo-gen-dim', { textContent: 'The chat model comes back by itself on your next message. Nothing in the chat is lost.' }));
     parent.appendChild(box);
   }
 
@@ -400,14 +390,14 @@ export function moEditGenerate(ctx) {
     } else if (G.card && G.card.setUp) {
       card.append(moEl('div', 'mo-edit-setup-title', { textContent: 'One step left' }),
         moEl('p', null, { textContent: 'Everything is downloaded. The last step is a test edit, and it needs the graphics card.' }));
-      cardInUse(card, 'Set The Chat Model Aside And Finish');
+      cardInUse(card);
     } else {
       card.append(moEl('div', 'mo-edit-setup-title', { textContent: 'Set up Generate' }),
         moEl('p', null, { textContent: 'It changes part of a photo from a written instruction, on this computer. Your photos never leave it.' }),
         moEl('p', null, { textContent: `It downloads about ${gb(moGenerateDownloadBytes())} once, for every workspace.` }));
       if (G.engine && G.engine.state === 'partial') card.appendChild(moEl('p', null, { textContent: 'Setting up stopped part of the way. It carries on from where it stopped.' }));
       if (G.setUp && G.setUp.error) card.appendChild(moEl('p', 'mo-gen-error', { role: 'alert', textContent: G.setUp.error }));
-      button(card, 'setUp', G.engine && G.engine.state === 'partial' ? 'Carry On Setting Up' : 'Set Up Generate', 'download', 'generateSetUp', [], { kind: 'primary' });
+      button(card, 'setUp', G.engine && G.engine.state === 'partial' ? 'Continue' : 'Set Up', undefined, 'generateSetUp', [], { kind: 'primary' });
     }
     body.appendChild(card);
   }
@@ -416,91 +406,66 @@ export function moEditGenerate(ctx) {
     if (!G.engine) { body.appendChild(moEl('p', 'mo-gen-dim mo-gen-pad', { textContent: 'Checking' })); void checkEngine(); return; }
     if (G.engine.state !== 'ready' || G.setUp) { engineCard(body); return; }
 
-    // 1. Mark the area
-    const one = moEl('div', 'mo-gen-step');
-    const h1 = stepHead(one, 1, 'Mark the area', marked());
-    if (marked()) h1.appendChild(moEl('span', 'mo-gen-ok', { textContent: 'Marked' }));
-    const ways = moEl('div', 'mo-gen-ways', { role: 'group', 'aria-label': 'How to mark the area' });
-    for (const [key, label, icon] of [['brush', 'Brush Over It', 'paintbrush'], ['subject', 'Select Subject', 'user-round'], ['whole', 'Whole Picture', 'image']]) {
-      const b = button(ways, `way.${key}`, label, icon, 'generateWay', [key]);
-      b.classList.toggle('is-on', G.way === key);
-      b.setAttribute('aria-pressed', G.way === key ? 'true' : 'false');
-    }
-    one.appendChild(ways);
+    const one = moEl('div', 'mo-gen-body');
+    body.appendChild(one);
+    // Where
+    ui.createSegmented(one, { id: id('way'), ariaLabel: 'Where', items: [{ value: 'brush', label: 'Brush' }, { value: 'subject', label: 'Subject' }, { value: 'whole', label: 'Whole' }], value: G.way, onChange: (way) => run('generateWay', way) });
     if (G.way === 'brush') {
       const row = moEl('div', 'mo-gen-row');
       const range = moEl('input', 'mo-edit-range', { type: 'range', min: '8', max: '400', step: '1', 'aria-label': 'Brush size', sceneId: id('brush'), sceneLabel: 'Brush size' });
       range.value = String(G.brush);
       const val = moEl('span', 'mo-gen-val', { textContent: `${G.brush} px` });
       range.addEventListener('input', () => { G.brush = Number(range.value); val.textContent = `${G.brush} px`; });
-      row.append(moEl('span', 'mo-gen-dim', { textContent: 'Brush' }), range, val);
+      row.append(moEl('span', 'mo-gen-size', { textContent: 'Size' }), range, val);
       one.appendChild(row);
-      if (G.strokes.length) button(one, 'clear', 'Clear The Mark', 'eraser', 'generateClear', [], { kind: 'ghost' });
     }
     if (G.note) one.appendChild(moEl('p', 'mo-gen-dim', { textContent: G.note, 'aria-live': 'polite' }));
-    body.appendChild(one);
 
-    // 2. Say what to do there
-    const two = moEl('div', 'mo-gen-step');
-    stepHead(two, 2, 'Say what to do there', G.tries.length > 0);
-    const text = moEl('textarea', 'mo-gen-text', { rows: '3', 'aria-label': 'What to do in the marked area', placeholder: 'Replace the hay bale with a small red tractor', sceneId: id('instruction'), sceneLabel: 'What to do in the marked area' });
+    // What should change there
+    const text = moEl('textarea', 'mo-gen-text', { rows: '3', 'aria-label': 'What should change there', placeholder: 'What should change there?', sceneId: id('instruction'), sceneLabel: 'What should change there' });
     text.value = G.text;
     text.addEventListener('input', () => { G.text = text.value; });
-    two.appendChild(text);
-    const starts = moEl('div', 'mo-gen-starts');
-    MO_GENERATE_STARTS.forEach(([label, , icon], i) => button(starts, `start.${i + 1}`, label, icon, 'generateStart', [i], { kind: 'ghost' }));
     textEl = text;
-    two.appendChild(starts);
+    one.appendChild(text);
+    const row = moEl('div', 'mo-gen-row');
     if (G.running) {
-      const label = moEl('p', 'mo-gen-running', { textContent: G.running.label, 'aria-live': 'polite' });
+      const label = moEl('p', 'mo-gen-dim', { textContent: G.running.label, 'aria-live': 'polite' });
       const bar = moEl('div', 'mo-edit-progress', { role: 'progressbar', 'aria-label': 'Generating', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-valuenow': String(Math.round(G.running.fraction * 100)) });
       const fill = moEl('div', 'mo-edit-progress-fill'); fill.style.width = `${Math.round(G.running.fraction * 100)}%`;
       bar.appendChild(fill);
       // Progress moves these in place: a rebuilt panel would take the focus from Stop.
       G.running.bar = (step) => { label.textContent = step.label; fill.style.width = `${Math.round(step.fraction * 100)}%`; bar.setAttribute('aria-valuenow', String(Math.round(step.fraction * 100))); };
-      two.append(label, bar);
-      const row = moEl('div', 'mo-gen-row');
-      row.appendChild(moEl('span', 'mo-gen-dim', { textContent: 'You can keep editing this photo.' }));
-      button(row, 'stop', 'Stop', 'square', 'generateStop');
-      two.appendChild(row);
+      row.appendChild(label);
+      button(row, 'stop', 'Stop', undefined, 'generateStop');
+      one.append(row, bar);
     } else if (G.card) {
-      cardInUse(two, 'Set The Chat Model Aside And Generate');
+      cardInUse(one);
     } else {
-      const go = button(two, 'generate', `Generate ${TRIES} Tries`, 'sparkles', 'generateGo', [], { kind: 'primary' });
+      const starts = ui.createIconButton(row, { id: id('starts'), icon: 'ellipsis', size: 'sm', title: 'Start From', command: 'media-organizer.generateStarts', args: [me] });
+      starts.setAttribute('aria-haspopup', 'menu');
+      if (G.way === 'brush' && G.strokes.length) ui.createIconButton(row, { id: id('clear'), icon: 'eraser', size: 'sm', title: 'Clear', command: 'media-organizer.generateClear', args: [me] });
+      const go = button(row, 'generate', 'Generate', undefined, 'generateGo', [], { kind: 'primary', title: marked() ? `Makes ${TRIES} to choose from` : 'Mark where first' });
       go.disabled = !marked();
       go.classList.add('mo-gen-go');
-      if (!marked()) two.appendChild(moEl('p', 'mo-gen-dim', { textContent: 'Mark an area first.' }));
+      one.appendChild(row);
     }
-    if (G.error) two.appendChild(moEl('p', 'mo-gen-error', { role: 'alert', textContent: G.error }));
-    body.appendChild(two);
+    if (G.error) one.appendChild(moEl('p', 'mo-gen-error', { role: 'alert', textContent: G.error }));
 
-    // 3. Pick a result
-    const three = moEl('div', 'mo-gen-step');
-    stepHead(three, 3, 'Pick a result', false);
-    if (!G.tries.length) three.appendChild(moEl('p', 'mo-gen-dim', { textContent: 'The tries appear here. Choose one to see it on the photo.' }));
-    else {
-      const strip = moEl('div', 'mo-gen-tries', { role: 'group', 'aria-label': 'Tries' });
-      G.tries.forEach((t, i) => {
-        const b = button(strip, `try.${i + 1}`, `Try ${i + 1}`, 'image', 'generatePick', [i]);
-        b.classList.add('mo-gen-thumb'); b.classList.toggle('is-on', i === G.pick);
-        b.setAttribute('aria-pressed', i === G.pick ? 'true' : 'false');
-        b.appendChild(moEl('img', null, { src: t.url, alt: '' }));
-      });
-      three.appendChild(strip);
-      const row = moEl('div', 'mo-gen-row');
-      const more = button(row, 'more', 'More Tries', 'plus', 'generateMore');
-      more.disabled = !!G.running;
-      button(row, 'keep', 'Keep', 'check', 'generateKeep', [], { kind: 'primary' });
-      three.appendChild(row);
-      // What the model's check said of the try being looked at: it is shown the area before and after, whole.
-      const judged = G.tries[G.pick] && G.tries[G.pick].judged;
-      if (judged) three.appendChild(moEl('p', 'mo-gen-dim', { textContent: moGenVerdict(judged) }));
-      // What the model was given: his words written out by the engine, which is shown where the mark is.
-      if (G.told && G.told.by === 'engine' && G.told.prompt) three.appendChild(moEl('p', 'mo-gen-dim', { textContent: `Written out for the model: ${G.told.prompt}` }));
-      else if (G.told && G.told.note) three.appendChild(moEl('p', 'mo-gen-dim', { textContent: 'Your words went to the model as you wrote them; the engine could not write them out.' }));
-    }
-    three.appendChild(moEl('p', 'mo-gen-dim', { textContent: 'The original is never changed. A kept result is a patch you can undo, hide or delete.' }));
-    body.appendChild(three);
+    // The results
+    if (!G.tries.length) return;
+    const strip = moEl('div', 'mo-gen-tries', { role: 'group', 'aria-label': 'Results' });
+    G.tries.forEach((t, i) => {
+      // What the model's check said of it is its tooltip.
+      const b = button(strip, `try.${i + 1}`, `Try ${i + 1}`, 'image', 'generatePick', [i], t.judged ? { title: moGenVerdict(t.judged) } : {});
+      b.classList.add('mo-gen-thumb'); b.classList.toggle('is-on', i === G.pick);
+      b.setAttribute('aria-pressed', i === G.pick ? 'true' : 'false');
+      b.appendChild(moEl('img', null, { src: t.url, alt: '' }));
+    });
+    one.appendChild(strip);
+    const answers = moEl('div', 'px-btn-row px-btn-row--end');
+    button(answers, 'more', 'More', undefined, 'generateMore').disabled = !!G.running;
+    button(answers, 'keep', 'Keep', undefined, 'generateKeep', [], { kind: 'primary' });
+    one.appendChild(answers);
   }
 
   return {

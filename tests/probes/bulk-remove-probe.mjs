@@ -9,9 +9,9 @@
 //   open      Remove From Other Photos: the marks looked for, the photos to choose from
 //   choose    only the photos ticked are looked in: a click, a shift-click for a run, Select All
 //   library   Remove Marks From Selected: the photos selected in the library, ticked
-//   find      Find Marks: every stamped mark is found where it was put, nothing else is
+//   find      Find: every stamped mark is found where it was put, nothing else is
 //   decide    a find is left out and taken back in; Mark Only and Whole Brushed Area show their shapes
-//   remove    Remove And Save Copies, Mark Only: a copy beside each original, the mark gone from
+//   remove    Remove, as Copies, Mark Only: a copy beside each original, the mark gone from
 //             it, what lay beside the letters as it was, the original untouched
 //   whole     one photo kept back and removed as Whole Brushed Area
 //   again     looking again finds nothing left
@@ -198,28 +198,29 @@ const editorState = (page) => page.evaluate(() => {
   const s = root.querySelector('.mo-edit-stage').getBoundingClientRect();
   return {
     title: root.querySelector('.mo-edit-title')?.textContent,
-    tool: root.querySelector('.mo-edit-tool.is-on')?.getAttribute('aria-label'),
+    tool: root.querySelector('.mo-edit-tab.is-on')?.getAttribute('aria-label'),
     chip: !chip || chip.classList.contains('mo-hidden') ? '' : (chip.textContent || ''),
     message: !message || message.classList.contains('mo-hidden') ? '' : (message.textContent || ''),
     panelButtons: Array.from(root.querySelectorAll('.mo-edit-panel-body button')).map((b) => `${b.textContent.trim()}${b.disabled ? ' (off)' : ''}`).filter(Boolean).join('/'),
     panelTitles: Array.from(root.querySelectorAll('.mo-edit-panel-body .mo-edit-section-title')).map((t) => t.textContent).join('/'),
     sliders: root.querySelectorAll('.mo-edit-panel input[type="range"]').length,
-    stage: { x: s.left, y: s.top, w: s.width, h: s.height, zoom: parseFloat(root.querySelector('.mo-edit-zoom').textContent) / 100, dpr: window.devicePixelRatio || 1 },
+    stage: { x: s.left, y: s.top, w: s.width, h: s.height, zoom: parseFloat(root.querySelector('.mo-edit-zoomval').textContent) / 100, dpr: window.devicePixelRatio || 1 },
   };
 });
 const bulkState = (page) => page.evaluate(() => {
   const root = Array.from(document.querySelectorAll('.mo-br-page')).find((r) => r.offsetParent !== null);
   if (!root) return null;
   const btn = (t) => Array.from(root.querySelectorAll('.mo-tr-actions-bar button')).find((b) => b.textContent.trim().startsWith(t));
+  const bar = (id) => root.querySelector(`[data-px-id="media-organizer.bulkRemove.${id}"]`);
   const state = (b) => (!b ? 'missing' : b.disabled ? 'off' : 'on');
   return {
     title: root.querySelector('.mo-tr-title').textContent,
     sub: root.querySelector('.mo-tr-sub').textContent,
     scope: (root.querySelector('.mo-dd .ui-dropdown__button')?.textContent || '').trim(),
     what: (root.querySelectorAll('.mo-dd .ui-dropdown__button')[1]?.textContent || '').trim(),
-    save: (root.querySelectorAll('.mo-dd .ui-dropdown__button')[2]?.textContent || '').trim(),
+    save: (root.querySelector('.mo-tr-actions-bar .ui-segmented-control [aria-checked="true"]')?.textContent || '').trim(),
     marks: Array.from(root.querySelectorAll('.mo-br-mark')).map((m) => ({ on: m.querySelector('input').checked, plain: m.classList.contains('is-plain'), picture: m.querySelector('img').naturalWidth, shape: (m.querySelector('.mo-br-shape')?.style.maskImage || '').length, says: Array.from(m.querySelectorAll('span:not(.mo-br-mark-pic):not(.mo-br-shape)')).map((x) => x.textContent).join(' ') })),
-    find: state(btn('Find Marks')), findText: (btn('Find Marks')?.textContent || '').trim(), stop: state(btn('Stop')), remove: state(btn('Remove And Save')), removeText: (btn('Remove And Save')?.textContent || '').trim(),
+    find: state(bar('find')), stop: state(btn('Stop')), remove: state(bar('remove')), removeSays: bar('remove')?.title || '',
     picked: root.querySelector('.mo-br-picked')?.textContent || '',
     filters: Array.from(root.querySelectorAll('.mo-br-filters button')).map((b) => b.textContent.trim()),
     bar: root.querySelector('.mo-tr-progress').style.visibility, percent: Number(root.querySelector('.mo-tr-progress').getAttribute('aria-valuenow') || 0),
@@ -255,9 +256,9 @@ const setBrush = (page, value) => page.evaluate((value) => {
   return true;
 }, value);
 
-// The page's dropdowns, in order: Photos To Look In, What To Remove, How To Save.
+// The page's dropdowns, in order: Photos To Look In, What To Remove. How it saves is a switch.
 const chooseWhat = (page, label) => chooseFrom(page, 1, label);
-const chooseSave = (page, label) => chooseFrom(page, 2, label);
+const chooseSave = (page, label) => clickIn(page, '.mo-br-page', label);
 async function chooseFrom(page, nth, label) {
   const button = page.locator('.mo-br-page .mo-dd .ui-dropdown__button').nth(nth);
   await button.click();
@@ -347,7 +348,7 @@ async function main() {
     check('the editor opens on the example', !!ed && ed.title === example.name, ed && ed.title);
     await clickIn(page, '.mo-edit', 'Remove');
     ed = await until(() => editorState(page), (s) => s.tool === 'Remove' && s.panelButtons.includes('Undo Last Removal'), 20_000);
-    check('Remove is ready, and Remove From Other Photos waits for a first removal', ed.panelButtons.includes('Remove From Other Photos (off)') && ed.panelTitles.includes('Other Photos'), ed.panelButtons);
+    check('Remove is ready, and Other Photos waits for a first removal', ed.panelTitles === 'Brush' && !ed.panelButtons.includes('Other Photos'), ed.panelButtons);
     ed = await until(() => editorState(page), (s) => s.stage.zoom > 0 && s.stage.w > 0, 10_000);
     log('stage', ed.stage);
     const k = ed.stage.zoom / ed.stage.dpr;
@@ -362,29 +363,29 @@ async function main() {
       ed = await until(() => editorState(page), (s) => s.panelTitles.includes(`Removed (${i + 1})`) && !s.chip, 90_000);
       check(`the ${m.kind} is brushed over and removed`, ed.panelTitles.includes(`Removed (${i + 1})`), ed.panelTitles);
     }
-    check('Remove From Other Photos is offered once something is removed', ed.panelButtons.includes('Remove From Other Photos') && !ed.panelButtons.includes('Remove From Other Photos (off)'), ed.panelButtons);
+    check('Other Photos is offered once something is removed', ed.panelButtons.includes('Other Photos…') && !ed.panelButtons.includes('Other Photos… (off)'), ed.panelButtons);
     await shot(page, 'bulk-example');
 
     // ── open ──
-    await clickIn(page, '.mo-edit', 'Remove From Other Photos');
+    await clickIn(page, '.mo-edit', 'Other Photos…');
     let b = await until(() => bulkState(page), (s) => s.tiles.length > 0 && s.marks.length > 0 && s.sub.startsWith('Tick the photos'), 30_000);
     log('page', b && { ...b, tiles: b.tiles.length });
     check('the page opens with the marks to look for', !!b && b.title === 'Remove From Other Photos' && b.marks.length === example.marks.length && b.marks.every((m) => m.on && !m.plain && m.picture > 0), b && b.marks);
     check('and the other photos of the folder, the example left out', !!b && b.tiles.length === set.length - 1 + 4 && !b.tiles.some((t) => t.name === example.name) && b.scope.startsWith('This Folder'), b && `${b.tiles.length} photos; ${b.scope}`);
-    check('nothing can be removed before anything is found', !!b && b.remove === 'off' && b.removeText === 'Remove And Save Copies', b && b.removeText);
-    check('no photo is ticked and nothing is looked in until one is', !!b && b.tiles.every((t) => !t.checked) && b.find === 'off' && b.findText === 'Find Marks' && b.picked.startsWith('0 of 13'), b && `${b.sub} | ${b.picked}`);
+    check('nothing can be removed before anything is found', !!b && b.remove === 'off', b && b.remove);
+    check('no photo is ticked and nothing is looked in until one is', !!b && b.tiles.every((t) => !t.checked) && b.find === 'off' && b.picked.startsWith('0 of 13'), b && `${b.sub} | ${b.picked}`);
     check('one dropdown, the shared one', !!b && b.natives === 0 && !!b.scope);
     await shot(page, 'bulk-open');
 
     // ── choose: only the photos ticked are looked in ──
     await clickPhoto(page, 'set-02-same-place.jpg', false);
-    let some = await until(() => bulkState(page), (s) => s.findText === 'Find Marks In 1 Photo', 5_000);
-    check('a click on a photo ticks it', some.findText === 'Find Marks In 1 Photo' && some.tiles.find((t) => t.name === 'set-02-same-place.jpg').checked, some.findText);
+    let some = await until(() => bulkState(page), (s) => s.picked.startsWith('1 of 13'), 5_000);
+    check('a click on a photo ticks it', some.find === 'on' && some.picked.startsWith('1 of 13') && some.tiles.find((t) => t.name === 'set-02-same-place.jpg').checked, some.picked);
     await clickPhoto(page, 'set-04-smaller.jpg', true);
-    some = await until(() => bulkState(page), (s) => s.findText === 'Find Marks In 3 Photos', 5_000);
-    check('a shift-click ticks the run up to it', some.findText === 'Find Marks In 3 Photos' && ['set-02-same-place.jpg', 'set-03-other-corner.jpg', 'set-04-smaller.jpg'].every((n) => some.tiles.find((t) => t.name === n).checked) && some.picked.startsWith('3 of 13'), `${some.findText}; ${some.picked}`);
+    some = await until(() => bulkState(page), (s) => s.picked.startsWith('3 of 13'), 5_000);
+    check('a shift-click ticks the run up to it', ['set-02-same-place.jpg', 'set-03-other-corner.jpg', 'set-04-smaller.jpg'].every((n) => some.tiles.find((t) => t.name === n).checked) && some.picked.startsWith('3 of 13'), some.picked);
     await clickPhoto(page, 'set-09-no-mark.jpg', false);
-    await clickIn(page, '.mo-br-page', 'Find Marks');
+    await clickIn(page, '.mo-br-page', 'Find');
     some = await until(() => bulkState(page), (s) => s.sub.startsWith('Found on') && s.stop === 'off', 600_000);
     const lookedAt = some.tiles.filter((t) => t.status).map((t) => t.name).sort();
     check('only the four ticked are looked in', lookedAt.join() === ['set-02-same-place.jpg', 'set-03-other-corner.jpg', 'set-04-smaller.jpg', 'set-09-no-mark.jpg'].join() && some.filters.some((f) => f === 'Not Looked At 9') && some.sub.includes('of 4 photos looked at'), `${some.sub} | ${some.filters.join(' | ')}`);
@@ -394,13 +395,13 @@ async function main() {
     some = await until(() => bulkState(page), (s) => s.picked.startsWith('0 of'), 5_000);
     check('Select None unticks them', some.tiles.every((t) => !t.checked) && some.find === 'off', some.picked);
     await clickIn(page, '.mo-br-page', 'Select All');
-    some = await until(() => bulkState(page), (s) => s.findText === 'Find Marks In 13 Photos', 5_000);
-    check('Select All ticks every photo', some.findText === 'Find Marks In 13 Photos' && some.tiles.every((t) => t.checked), some.findText);
+    some = await until(() => bulkState(page), (s) => s.picked.startsWith('13 of 13'), 5_000);
+    check('Select All ticks every photo', some.picked.startsWith('13 of 13') && some.tiles.every((t) => t.checked), some.picked);
     said.length = 0;
 
     // ── find ──
     const t0 = Date.now();
-    await clickIn(page, '.mo-br-page', 'Find Marks');
+    await clickIn(page, '.mo-br-page', 'Find');
     const during = await until(() => bulkState(page), (s) => (s.sub.startsWith('Looking at') || s.sub.startsWith('Learning')) && s.bar === 'visible', 10_000);
     check('while it looks it says what it is doing, and can be stopped', !!during && during.stop === 'on' && during.find === 'off', during && `${during.sub} (${during.percent}%)`);
     b = await until(() => bulkState(page), (s) => s.sub.startsWith('Found on') && s.stop === 'off' && s.bar === 'hidden', 600_000);
@@ -433,7 +434,7 @@ async function main() {
     const unsure = b.tiles.filter((t) => t.finds.some((f) => f.unsure));
     check('what it is unsure of is shown but not marked for removal', unsure.every((t) => t.finds.filter((f) => f.unsure).every((f) => !f.on)), `${unsure.length} photos have an unsure find`);
     const counted = b.tiles.filter((t) => t.checked).length;
-    check('the button says how many copies it will write', b.remove === 'on' && b.removeText === `Remove And Save ${counted} ${counted === 1 ? 'Copy' : 'Copies'}`, b.removeText);
+    check('the button\'s tooltip says how many copies it will write', b.remove === 'on' && b.removeSays.includes(` ${counted} photo`) && /copy/.test(b.removeSays), b.removeSays);
     check('the photos show their pictures and the filters their counts', b.tiles.every((t) => t.picture) && b.filters.some((f) => f.startsWith('All ')) && b.filters.some((f) => f.startsWith('Found ')) && b.filters.some((f) => f.startsWith('Not Found ')), b.filters.join(' | '));
     check('Mark Only is chosen; the logo shows the shape worked out for it, the tag (on one other photo only) says Whole Area', b.what.startsWith('Mark Only') && b.marks[0].shape > 0 && !b.marks[0].says && b.marks[1].says === 'Whole Area', `${b.what}; ${JSON.stringify(b.marks.map((m) => ({ shape: m.shape > 0, says: m.says })))}`);
     check('every find shows the shape that will be removed', b.tiles.every((t) => t.finds.every((f) => f.shape > 0)));
@@ -458,20 +459,20 @@ async function main() {
       return true;
     }, target);
     await toggle();
-    let after = await until(() => bulkState(page), (s) => s.removeText.includes(` ${counted - 1} `), 5_000);
-    check('a find clicked is left in the photo, and the photo drops out of the count', after.removeText.includes(` ${counted - 1} `) && after.tiles.find((t) => t.name === target).finds[0].on === false, after.removeText);
+    let after = await until(() => bulkState(page), (s) => s.removeSays.includes(` ${counted - 1} `), 5_000);
+    check('a find clicked is left in the photo, and the photo drops out of the count', after.removeSays.includes(` ${counted - 1} `) && after.tiles.find((t) => t.name === target).finds[0].on === false, after.removeSays);
     await toggle();
-    after = await until(() => bulkState(page), (s) => s.removeText.includes(` ${counted} `), 5_000);
-    check('clicked again it is back', after.removeText.includes(` ${counted} `) && after.tiles.find((t) => t.name === target).checked, after.removeText);
+    after = await until(() => bulkState(page), (s) => s.removeSays.includes(` ${counted} `), 5_000);
+    check('clicked again it is back', after.removeSays.includes(` ${counted} `) && after.tiles.find((t) => t.name === target).checked, after.removeSays);
 
     // ── remove: Mark Only, one photo kept back ──
     const KEPT = 'set-05-larger.jpg';
     await tick(page, KEPT, false);
     const first = counted - 1;
-    after = await until(() => bulkState(page), (s) => s.removeText.includes(` ${first} `), 5_000);
-    check('a photo unticked is kept back', after.removeText.includes(` ${first} `), after.removeText);
-    await clickIn(page, '.mo-br-page', 'Remove And Save');
-    const confirm = page.locator('button').filter({ hasText: new RegExp(`^Save ${first} Cop`) }).first();
+    after = await until(() => bulkState(page), (s) => s.removeSays.includes(` ${first} `), 5_000);
+    check('a photo unticked is kept back', after.removeSays.includes(` ${first} `), after.removeSays);
+    await clickIn(page, '.mo-br-page', 'Remove');
+    const confirm = page.locator('.parallx-modal-box', { hasText: `from ${first} photo` }).locator('button', { hasText: /^Remove$/ }).first();
     await confirm.waitFor({ state: 'visible', timeout: 10_000 }).catch(() => {});
     check('it asks before writing, saying how many copies', (await confirm.count()) > 0);
     const t1 = Date.now();
@@ -512,22 +513,22 @@ async function main() {
     await chooseWhat(page, 'Whole Brushed Area');
     await until(() => bulkState(page), (s) => s.what.startsWith('Whole Brushed Area'), 5_000);
     await tick(page, KEPT, true);
-    after = await until(() => bulkState(page), (s) => s.removeText.includes(' 1 Copy'), 5_000);
-    check('the photo kept back is the one left to do', after.removeText === 'Remove And Save 1 Copy', after.removeText);
-    check('copies are what is written unless asked otherwise', after.save.startsWith('Save As Copies'), after.save);
+    after = await until(() => bulkState(page), (s) => s.removeSays.includes(' 1 photo'), 5_000);
+    check('the photo kept back is the one left to do', after.removeSays.includes(' 1 photo '), after.removeSays);
+    check('copies are what is written unless asked otherwise', after.save === 'Copies', after.save);
     // PROBE_SAVE=copy writes this one as a copy too, as the others were
     const saveOver = (process.env.PROBE_SAVE || 'over') !== 'copy';
     if (saveOver) {
-      await chooseSave(page, 'Save Over Originals');
-      after = await until(() => bulkState(page), (s) => s.save.startsWith('Save Over Originals') && s.removeText.includes('Over'), 5_000);
-      check('Save Over Originals says so on the button', after.removeText === 'Remove And Save Over 1 Original', `${after.save}; ${after.removeText}`);
+      await chooseSave(page, 'Originals');
+      after = await until(() => bulkState(page), (s) => s.save === 'Originals' && s.removeSays.includes('replace'), 5_000);
+      check('Originals says so in the button\'s tooltip', / 1 photo and replace the original$/.test(after.removeSays), `${after.save}; ${after.removeSays}`);
     }
     const keptFile = path.join(photos, KEPT);
     const keptOut = saveOver ? keptFile : path.join(photos, KEPT.replace(/\.jpg$/, '-edit.jpg'));
     const keptBefore = path.join(appRoot, 'kept-before.jpg');      // what the original held, out of the library's sight
     await fs.copyFile(keptFile, keptBefore);
-    await clickIn(page, '.mo-br-page', 'Remove And Save');
-    const confirm2 = page.locator('button').filter({ hasText: saveOver ? /^Save Over 1 Original/ : /^Save 1 Copy/ }).first();
+    await clickIn(page, '.mo-br-page', 'Remove');
+    const confirm2 = page.locator('.parallx-modal-box button').filter({ hasText: saveOver ? /^Replace$/ : /^Remove$/ }).first();
     await confirm2.waitFor({ state: 'visible', timeout: 10_000 }).catch(() => {});
     const asked = (await confirm2.count()) ? await page.evaluate(() => (document.querySelector('.parallx-modal-box') || {}).textContent || '') : '';
     if (saveOver) check('it asks first and says the originals cannot be brought back', /cannot be brought back/.test(asked), asked.slice(0, 200));
@@ -560,12 +561,12 @@ async function main() {
     ed = await until(() => editorState(page), (s) => s.title === example.name && !s.message, 30_000);
     await clickIn(page, '.mo-edit', 'Remove');
     await until(() => editorState(page), (s) => s.tool === 'Remove' && s.panelButtons.includes('Remove From Other Photos'), 20_000);
-    await clickIn(page, '.mo-edit', 'Remove From Other Photos');
+    await clickIn(page, '.mo-edit', 'Other Photos…');
     b = await until(() => bulkState(page), (s) => s.tiles.length === set.length - 1 + 4 + copies && s.sub.startsWith('Tick the photos'), 30_000);
     check('opened again, the page lists the copies with the rest', !!b && b.tiles.length === set.length - 1 + 4 + copies, b && `${b.tiles.length} photos`);
     await clickIn(page, '.mo-br-page', 'Select All');
     await until(() => bulkState(page), (s) => s.find === 'on', 5_000);
-    await clickIn(page, '.mo-br-page', 'Find Marks');
+    await clickIn(page, '.mo-br-page', 'Find');
     b = await until(() => bulkState(page), (s) => s.sub.startsWith('Found on') && s.stop === 'off' && s.bar === 'hidden', 600_000);
     const left = b.tiles.filter((t) => t.finds.some((f) => !f.unsure)).map((t) => `${t.name} (${t.status})`);
     check('looking again finds nothing left, in the copies or in the photos they were made from', left.length === 0, left.length ? left : b.sub);
@@ -574,7 +575,7 @@ async function main() {
     const chosen = [exampleId, exampleId + 8, exampleId + 9];                   // the example and the two photos without a mark
     log('removeFromSelected', await runCommand(page, 'media-organizer.removeFromSelected', chosen));
     b = await until(() => bulkState(page), (s) => s.scope.startsWith('Selected In Library') && s.tiles.length === 2, 30_000);
-    check('Remove Marks From Selected opens the page on the photos selected, ticked, the one with a removal as the example', !!b && b.scope.startsWith('Selected In Library (2)') && b.tiles.length === 2 && b.tiles.every((t) => t.checked) && b.findText === 'Find Marks In 2 Photos' && b.marks.length === example.marks.length, b && `${b.scope}; ${b.tiles.map((t) => t.name).join(', ')}; ${b.findText}`);
+    check('Remove Marks From Selected opens the page on the photos selected, ticked, the one with a removal as the example', !!b && b.scope.startsWith('Selected In Library (2)') && b.tiles.length === 2 && b.tiles.every((t) => t.checked) && b.picked.startsWith('2 of 2') && b.marks.length === example.marks.length, b && `${b.scope}; ${b.tiles.map((t) => t.name).join(', ')}; ${b.findText}`);
     log('removeFromSelected', await runCommand(page, 'media-organizer.removeFromSelected', [exampleId + 8, exampleId + 9]));
     ed = await until(() => editorState(page), (s) => s.title === 'set-09-no-mark.jpg' && s.tool === 'Remove', 30_000);
     check('with no mark removed on any of them yet, the first opens in the editor on Remove', !!ed && ed.title === 'set-09-no-mark.jpg' && ed.tool === 'Remove', ed && `${ed.title}; ${ed.tool}`);

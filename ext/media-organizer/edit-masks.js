@@ -512,8 +512,7 @@ export function moEditMasks(ctx) {
       cover.appendChild(row);
     }
     if (p.kind === 'object') {
-      cover.appendChild(ctx.kit.hint('Click to add · Shift-click to remove · Drag a box'));
-      if (p.clicks.length || p.box) ui.createButton(cover.appendChild(moEl('div', 'mo-mk-actions')), { id: id('clearClicks'), label: 'Clear Clicks', icon: 'eraser', kind: 'ghost', size: 'sm', command: 'media-organizer.masksClearClicks', args: [me] });
+      if (p.clicks.length || p.box) ui.createButton(cover.appendChild(moEl('div', 'mo-mk-actions')), { id: id('clearClicks'), label: 'Clear', kind: 'ghost', size: 'sm', command: 'media-organizer.masksClearClicks', args: [me] });
     }
     if (p.kind === 'distance') {
       cover.appendChild(ctx.kit.sliderRow({ id: 'mask-distance-from', label: 'Farther than', min: 0, max: 1, rest: 0.5, step: 0.01, value: p.from, show: (v) => `${Math.round(v * 100)}%`, parse: (t) => { const n = Number(String(t).replace(/[^\d.]/g, '')); return Number.isFinite(n) ? clamp(n / 100, 0, 1) : null; }, onInput: (v) => { p.from = v; ctx.requestRender(); }, onChange: (v) => { p.from = v; ctx.afterChange(true); } }).row);
@@ -524,25 +523,28 @@ export function moEditMasks(ctx) {
     cover.appendChild(SEL.statusEl);
     if (!p.file && !tried.has(p) && !SEL.busy && (p.kind === 'subject' || p.kind === 'distance' || (p.kind === 'words' && p.text))) queueMicrotask(() => void find(p));
   }
+  // How a part is made on the photo, in its tooltip.
+  const HOW = {
+    brush: 'Paint on the photo, Alt erases. From the keyboard: Tab to the photo, the arrow keys move the brush, Enter paints.',
+    linear: 'Drag the lines on the photo: the edit is full at the first and gone past the last.',
+    object: 'Click to add, Shift-click to remove, or drag a box.',
+  };
   function panel(container, panelDisposers) {
     const list = masks();
     if (S.sel >= list.length) S.sel = list.length - 1;
     const body = ctx.kit.openSection(container, 'masks', 'Masks', { dot: list.length > 0 });
     const top = moEl('div', 'mo-mk-top');
-    const ov = ui.createIconButton(top, { id: id('overlay'), icon: 'eye', title: S.overlay ? 'Hide The Mask Overlay' : 'Show The Mask In Red', size: 'sm', command: 'media-organizer.masksOverlay', args: [me] });
-    ov.setAttribute('aria-pressed', String(S.overlay));
-    const nb = ui.createButton(top, { id: id('new'), label: 'New Mask', icon: 'plus', kind: 'primary', size: 'sm', command: 'media-organizer.masksNew', args: [me] });
+    const nb = ui.createButton(top, { id: id('new'), label: 'New Mask', size: 'sm', command: 'media-organizer.masksNew', args: [me] });
     nb.setAttribute('aria-haspopup', 'menu');
+    if (list.length) ui.createIconButton(top, { id: id('overlay'), icon: 'eye', title: S.overlay ? 'Hide The Mask Overlay' : 'Show The Mask In Red', size: 'sm', command: 'media-organizer.masksOverlay', args: [me] }).setAttribute('aria-pressed', String(S.overlay));
     body.appendChild(top);
-    if (!list.length) body.appendChild(ctx.kit.hint('Select part of the photo to edit it on its own.'));
     const rows = moEl('div', 'mo-mk-list', { role: 'group', 'aria-label': 'Masks' });
     list.forEach((m, k) => {
       const row = moEl('div', 'mo-mk-row');
       const b = ui.createButton(row, { id: id(`mask.${k}`), label: m.name, kind: 'ghost', size: 'sm', command: 'media-organizer.masksSelect', args: [me, k], title: `${m.name}: ${partsText(m)}` });
       b.classList.add('mo-mk-mask'); b.setAttribute('aria-pressed', String(k === S.sel));
       const cv = moEl('canvas', 'mo-mk-thumb', { 'aria-hidden': 'true' }); thumb(cv, m); b.prepend(cv);
-      if (partsText(m) !== m.name) b.appendChild(moEl('span', 'mo-mk-sub', { textContent: partsText(m) })); // "Subject" under "Subject" says nothing
-      else b.classList.add('is-single');
+      b.classList.add('is-single'); // its parts are listed under Covers
       const eye = ui.createIconButton(row, { id: id(`show.${k}`), icon: m.show ? 'eye' : 'eye-off', title: m.show ? `Hide ${m.name}'s Edit` : `Show ${m.name}'s Edit`, size: 'sm', command: 'media-organizer.masksShow', args: [me, k] });
       eye.setAttribute('aria-pressed', String(!m.show));
       ui.createIconButton(row, { id: id(`more.${k}`), icon: 'ellipsis', title: `More For ${m.name}`, size: 'sm', command: 'media-organizer.masksMore', args: [me, k] }).setAttribute('aria-haspopup', 'menu');
@@ -552,12 +554,12 @@ export function moEditMasks(ctx) {
     const m = cur();
     if (!m) return;
 
-    const cover = ctx.kit.openSection(container, 'mask-parts', 'What the mask covers');
+    const cover = ctx.kit.openSection(container, 'mask-parts', 'Covers');
     const parts = moEl('div', 'mo-mk-parts', { role: 'group', 'aria-label': 'Parts of the mask' });
     m.parts.forEach((p, j) => {
       const row = moEl('div', 'mo-mk-row');
       const op = j === 0 || p.op === 'add' ? 'Added' : p.op === 'sub' ? 'Taken away' : 'Intersected';
-      const b = ui.createButton(row, { id: id(`part.${j}`), label: moPartLabel(p), icon: MO_MASK_PARTS[p.kind][1], kind: 'ghost', size: 'sm', command: 'media-organizer.masksPart', args: [me, j], title: op });
+      const b = ui.createButton(row, { id: id(`part.${j}`), label: moPartLabel(p), icon: MO_MASK_PARTS[p.kind][1], kind: 'ghost', size: 'sm', command: 'media-organizer.masksPart', args: [me, j], title: HOW[p.kind] ? `${op}. ${HOW[p.kind]}` : op });
       b.classList.add('mo-mk-part'); b.setAttribute('aria-pressed', String(j === S.part));
       b.prepend(moEl('span', `mo-mk-op${p.op === 'sub' && j ? ' is-sub' : ''}`, { textContent: j === 0 || p.op === 'add' ? '+' : p.op === 'sub' ? '−' : '∩', 'aria-hidden': 'true' }));
       if (m.parts.length > 1) ui.createIconButton(row, { id: id(`removePart.${j}`), icon: 'x', title: `Remove ${moPartLabel(p)} From The Mask`, size: 'sm', command: 'media-organizer.masksRemovePart', args: [me, j] });
@@ -575,20 +577,18 @@ export function moEditMasks(ctx) {
       slider('flow', 'Flow', 0.05, 1, 0.8, S.brush.flow, (v) => `${Math.round(v * 100)}%`, (v) => { S.brush.flow = v; });
       const t = ui.createToggle(null, { id: id('erase'), label: 'Erase', checked: S.brush.erase, onChange: (on) => { S.brush.erase = on; } });
       panelDisposers.push(() => t.dispose());
-      const row = moEl('div', 'mo-mk-switch'); row.append(moEl('span', null, { textContent: 'Erase (or hold Alt)', 'aria-hidden': 'true' }), t.element); cover.appendChild(row);
-      cover.appendChild(ctx.kit.hint('Paint on the photo. From the keyboard: Tab to the photo, the arrow keys move the brush, Enter paints.'));
+      const row = moEl('div', 'mo-mk-switch'); row.append(moEl('span', null, { textContent: 'Erase', 'aria-hidden': 'true' }), t.element); cover.appendChild(row);
     }
     if (p && p.kind === 'radial') slider('ovalFeather', 'Feather', 0, 1, 0.5, p.feather, (v) => `${Math.round(v * 100)}%`, (v) => { p.feather = v; ctx.requestRender(); });
-    if (p && p.kind === 'linear') cover.appendChild(ctx.kit.hint('Drag the lines on the photo: the edit is full at the first and gone past the last.'));
     if (p && way(p)) modelPanel(cover, p, panelDisposers);
     if (p) {
       const t = ui.createToggle(null, { id: id('invertPart'), label: 'Invert this part', checked: p.invert, onChange: (on) => { p.invert = on; ctx.afterChange(true); } });
       panelDisposers.push(() => t.dispose());
-      const row = moEl('div', 'mo-mk-switch'); row.append(moEl('span', null, { textContent: 'Invert this part', 'aria-hidden': 'true' }), t.element); cover.appendChild(row);
+      const row = moEl('div', 'mo-mk-switch'); row.append(moEl('span', null, { textContent: 'Invert', 'aria-hidden': 'true' }), t.element); cover.appendChild(row);
     }
 
     const rest = MO_MASK_ADJUST.every(([k]) => Math.abs(m.adjust[k]) < 1e-6);
-    const adj = ctx.kit.openSection(container, 'mask-adjust', `Edit inside ${m.name}`, { dot: !rest, reset: { disabled: rest, title: `Reset ${m.name}'s Edit`, run: () => act('masksReset') } });
+    const adj = ctx.kit.openSection(container, 'mask-adjust', 'Edit', { dot: !rest, reset: { disabled: rest, title: `Reset ${m.name}'s Edit`, run: () => act('masksReset') } });
     const looks = moEl('div', 'mo-mk-looks', { role: 'group', 'aria-label': 'Starting points' });
     for (const [name, title] of MO_MASK_LOOKS) ui.createButton(looks, { id: id(`look.${name.toLowerCase().replace(/\s+/g, '-')}`), label: name, kind: 'secondary', size: 'sm', title, command: 'media-organizer.masksLook', args: [me, name] });
     adj.appendChild(looks);

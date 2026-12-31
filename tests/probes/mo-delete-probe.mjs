@@ -76,7 +76,7 @@ try {
   check('and nothing half erased is left', await until(() => !readdirSync(store, { recursive: true }).some((n) => /\.erasing$/.test(String(n))), 15_000));
   watcher.close();
 
-  // Save Over Original: the file holds the edit now, so its pieces go.
+  // Save, as Original: the file holds the edit now, so its pieces go.
   await cmd(page, 'media-organizer.editImage', ids['fractal.jpg']);
   await page.waitForSelector('.mo-edit-stage', { timeout: 20_000 });
   await page.waitForTimeout(2_500);
@@ -84,8 +84,10 @@ try {
   await fs.writeFile(piece(ids['fractal.jpg']), 'a piece of the picture');
   const before = await fs.readFile(path.join(photos, 'fractal.jpg'));
   const oldOnes = new Set(); const beside = watch(photos, (_e, n) => { if (/\.erasing$/.test(String(n))) oldOnes.add(String(n)); });
+  await page.locator('[data-px-id="media-organizer.imageEditor.saveAs"]').locator('visible=true').click();
+  await page.locator('.context-menu .context-menu-item', { hasText: 'Original' }).click();
   void cmd(page, 'media-organizer.editor.save');
-  const over = page.getByRole('button', { name: 'Save Over Original', exact: true }).last();
+  const over = page.getByRole('button', { name: 'Replace', exact: true }).last();
   await over.waitFor({ timeout: 10_000 });
   await over.click();
   check('Save Over writes the edit into the photo', await until(async () => !before.equals(await fs.readFile(path.join(photos, 'fractal.jpg')).catch(() => before)), 20_000));

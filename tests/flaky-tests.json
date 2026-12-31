@@ -81,6 +81,15 @@
       "times": 1,
       "where": "probes",
       "message": "failed beside other probes, passed alone"
+    },
+    {
+      "file": "tests/probes/mo-delete-probe.mjs",
+      "name": "[probe] FAIL its preview is erased too, not just deleted  ({\"mine\":[],\"erased\":[]})",
+      "first": "2026-12-31",
+      "last": "2026-12-31",
+      "times": 1,
+      "where": "probes",
+      "message": "failed beside other probes, passed alone"
     }
   ]
 }

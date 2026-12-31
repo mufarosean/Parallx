@@ -170,28 +170,28 @@ async function main() {
     await page.waitForTimeout(1_500);
     check(opened === 'ok', `the editor opens (${opened})`);
     const tabs = await texts('.mo-edit-tab .mo-edit-tab-label');
-    check(tabs.join('/') === 'Edit/Masks/Crop/Remove/Enhance/Generate', `six tabs, Generate last: ${tabs.join('/')}`);
+    check(tabs.join('/') === 'Presets/Edit/Masks/Crop/Remove/Enhance/Generate', `seven tabs, Generate last: ${tabs.join('/')}`);
 
     // ── set-up's last step meets a card in use ──
     await page.click(px('media-organizer.imageEditor.tool.generate'));
     await page.waitForSelector(px(`${ID}.setUp`), { timeout: 15_000 });
-    check((await texts(px(`${ID}.setUp`))).join('') === 'Carry On Setting Up', 'a set-up that stopped part of the way offers to carry on');
+    check((await texts(px(`${ID}.setUp`))).join('') === 'Continue', 'a set-up that stopped part of the way offers to carry on');
     await page.click(px(`${ID}.setUp`));
     await page.waitForSelector('.mo-edit-setup .mo-gen-card', { timeout: 60_000 });
     const oneLeft = (await texts('.mo-edit-setup-title, .mo-edit-setup .mo-gen-card .mo-gen-dim')).join(' ');
     check(/One step left/.test(oneLeft) && /9 GB of 32 GB is free/.test(oneLeft), `the test edit found the card in use, and the tab says so: ${oneLeft.slice(0, 90)}`);
-    check((await texts(px(`${ID}.aside`))).join('') === 'Set The Chat Model Aside And Finish' && (await page.locator(px(`${ID}.setUp`)).count()) === 0, 'with one button: Set The Chat Model Aside And Finish');
+    check((await texts(px(`${ID}.aside`))).join('') === 'Make Room' && (await page.locator(px(`${ID}.setUp`)).count()) === 0, 'with one button: Make Room');
     await page.mouse.move(700, 500); await page.waitForTimeout(600);
     await shot('generate-0-one-step-left.png');
     await fs.rm(cardFull); await card(30000);
     await page.click(px(`${ID}.aside`));
 
-    // ── the tab: three steps ──
-    await page.waitForSelector('.mo-gen-step', { timeout: 60_000 });
+    // ── the tab: where, what, Generate ──
+    await page.waitForSelector('.mo-gen-body', { timeout: 60_000 });
     check((await page.locator('.mo-gen-card').count()) === 0, 'and the set-up finishes once there is room');
     await card(9200);
-    const steps = await texts('.mo-gen-step-title');
-    check(steps.join(' / ') === 'Mark the area / Say what to do there / Pick a result', `three steps: ${steps.join(' / ')}`);
+    const ways = await texts('.mo-gen-body .ui-segmented-control button');
+    check(ways.join(' / ') === 'Brush / Subject / Whole', `where: ${ways.join(' / ')}`);
     const go = page.locator(px(`${ID}.generate`));
     check(await go.isDisabled(), 'Generate waits for an area to be marked');
     await shot('generate-1-empty.png');
@@ -205,13 +205,14 @@ async function main() {
     await page.mouse.move(cx + 120, cy + 30, { steps: 8 });
     await page.mouse.up();
     await page.waitForTimeout(500);
-    check((await texts('.mo-gen-ok')).join('') === 'Marked', 'brushing marks the area');
+    check((await page.locator(px(`${ID}.clear`)).count()) === 1, 'brushing marks the area, and it can be cleared');
     check(!(await go.isDisabled()), 'and Generate is offered');
     const inked = await page.evaluate(() => { const c = document.querySelector('.mo-gen-ink'); const d = c.getContext('2d').getImageData(0, 0, c.width, c.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 20) n++; return n; });
     check(inked > 2000, `the mark is drawn over the photo (${inked} px)`);
 
     // ── 2: the instruction, from a ready-made start, then typed ──
-    await page.click(px(`${ID}.start.2`));
+    await page.click(px(`${ID}.starts`));
+    await page.locator('[role="menuitem"]', { hasText: 'Replace With' }).first().click();
     const text = page.locator('.mo-gen-text');
     check((await text.inputValue()) === 'Replace what is marked with ', `a start fills the instruction: ${JSON.stringify(await text.inputValue())}`);
     await text.type('a small red tractor');
@@ -223,7 +224,7 @@ async function main() {
     await page.waitForSelector('.mo-gen-card', { timeout: 10_000 });
     const inUse = (await texts('.mo-gen-card .mo-gen-dim')).join(' ');
     check(/needs about 21 GB free\. 9 GB of 32 GB is free/.test(inUse), `with the card in use it says how much is free: ${inUse.slice(0, 80)}`);
-    check((await page.locator('.mo-gen-thumb').count()) === 0 && (await page.locator('.mo-gen-running').count()) === 1, 'and nothing is started');
+    check((await page.locator('.mo-gen-thumb').count()) === 0 && (await page.locator(px(`${ID}.stop`)).count()) === 0, 'and nothing is started');
     await page.waitForTimeout(600);
     await page.click(px(`${ID}.aside`));
     await page.waitForSelector('.mo-gen-card .mo-gen-error', { timeout: 15_000 });
@@ -232,9 +233,8 @@ async function main() {
     await shot("generate-2b-card-in-use.png");
     await card(30000);
     await page.click(px(`${ID}.aside`));
-    await page.waitForSelector('.mo-gen-text + .mo-gen-starts ~ .mo-gen-running:not(.mo-gen-card *)', { timeout: 15_000 }).catch(() => {});
     await page.waitForFunction(() => !document.querySelector('.mo-gen-card'), null, { timeout: 15_000 });
-    const running = (await texts('.mo-gen-running')).join('');
+    const running = (await texts('.mo-gen-row .mo-gen-dim')).join('');
     check(/Cutting out|Loading the model|Generating/.test(running), `it says what it is doing: ${running}`);
     check(await page.locator(px(`${ID}.stop`)).isVisible(), 'Stop is offered while it runs');
 
@@ -248,18 +248,18 @@ async function main() {
     check(!!job && job.instruction === 'Replace what is marked with a small red tractor' && job.tries === 3 && existsSync(job.input) && existsSync(job.mask), `the job names the piece, the mask and the instruction (${job ? job.instruction : 'no job'})`);
     const pieceSize = job ? (() => { const head = readFileSync(job.input).subarray(16, 24); return { w: head.readUInt32BE(0), h: head.readUInt32BE(4) }; })() : { w: 0, h: 0 };
     check(!!job && job.cut_out === false && job.write_prompt === true && pieceSize.w >= 512 && pieceSize.w <= 1800 && pieceSize.h >= 512 && pieceSize.h < 1200, `the piece is cut out once, at the photo's own pixels, and the engine is asked to write the instruction out (${pieceSize.w} x ${pieceSize.h})`);
-    const told = (await texts('.mo-gen-step .mo-gen-dim')).filter((t) => t.startsWith('Written out for the model:'));
-    check(told.length === 1 && /Remove the thing in the middle/.test(told[0]), `what the model was given is shown under the tries (${(told[0] || 'nothing').slice(0, 70)})`);
+    check(!/Written out for the model/.test((await texts('.mo-gen-body')).join('')), 'what the words were turned into for the model is not shown');
     const shownTry = await page.evaluate(() => { const i = document.querySelector('.mo-gen-try'); const r = i.getBoundingClientRect(); return { hidden: i.classList.contains('mo-hidden'), w: Math.round(r.width), h: Math.round(r.height) }; });
     check(!shownTry.hidden && shownTry.w > 100 && shownTry.h > 80, `the first try is shown on the photo (${shownTry.w} x ${shownTry.h})`);
     check((await page.locator(px(`${ID}.try.2`)).getAttribute('aria-pressed')) === 'true', 'the try the model\'s check found best is the one shown first');
-    const verdict = (await texts('.mo-gen-step .mo-gen-dim')).filter((t) => t.startsWith('Checked by the model'));
-    check(verdict.join('') === 'Checked by the model: done, fits the photo, clean.', `and what the check said of it is shown (${verdict.join('') || 'nothing'})`);
+    const verdict = await page.locator(px(`${ID}.try.2`)).getAttribute('title');
+    check(verdict === 'Checked by the model: done, fits the photo, clean.', `and what the check said of it is its tooltip (${verdict || 'nothing'})`);
     await page.click(px(`${ID}.try.1`));
     await page.waitForTimeout(400);
     check((await page.locator(px(`${ID}.try.1`)).getAttribute('aria-pressed')) === 'true', 'choosing a try marks it');
-    const other = (await texts('.mo-gen-step .mo-gen-dim')).filter((t) => t.startsWith('Checked by the model'));
-    check(/does not fit the photo\. A hard edge shows on the left\./.test(other.join('')), `a try the check faulted says what it faulted (${other.join('').slice(0, 80)})`);
+    await page.mouse.move(700, 500); await page.waitForTimeout(400); // the tooltip gives the title back
+    const other = await page.locator(px(`${ID}.try.1`)).getAttribute('title') || '';
+    check(/does not fit the photo\. A hard edge shows on the left\./.test(other), `a try the check faulted says what it faulted (${other.slice(0, 80)})`);
     await page.click(px(`${ID}.try.2`));
     await page.waitForTimeout(400);
     await shot('generate-3-tries.png');
@@ -271,7 +271,7 @@ async function main() {
     check(patches.length === 1, `Keep stores one patch beside the photo's edits (${patches.join(', ') || 'none'})`);
     const after = await stageSum();
     check(before !== after && after >= 0, 'the photo shows the kept result');
-    check((await page.locator('.mo-gen-thumb').count()) === 0 && (await texts('.mo-gen-ok')).length === 0, 'the tab is ready for the next edit');
+    check((await page.locator('.mo-gen-thumb').count()) === 0 && (await page.locator(px(`${ID}.clear`)).count()) === 0, 'the tab is ready for the next edit');
     await page.keyboard.press('Control+z');
     await page.waitForTimeout(1_200);
     check((await stageSum()) === before, 'Undo takes the kept result off again');

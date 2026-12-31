@@ -9738,8 +9738,9 @@ function moShowShortcutsCheatSheet() {
       [[mod, 'Shift', 'V'], 'Paste the edit'],
       [['PgUp', 'PgDn'], 'Previous / next photo'],
       [['[', ']'], 'Smaller / larger brush (Remove)'],
-      [[mod, 'S'], 'Save As Copy (Save Over Original is in the Save menu)'],
-      [['P'], 'Show or hide the presets'],
+      [[mod, 'S'], 'Save (a copy or the original, as chosen beside Save)'],
+      [[mod, 'Shift', 'S'], 'Save a copy'],
+      [['P'], 'Presets, and back to Edit'],
       [['F'], 'Show or hide the filmstrip'],
       [[mod, 'U'], 'Auto (Light)'],
       [['W'], 'Pick white balance'],
@@ -33163,7 +33164,7 @@ const MO_EDIT_REMOVE_MODEL = {
 const _moEditSessions = new Map();     // photo id -> { history, histIdx, view }: undo and zoom survive a tab switch
 const _moEditOpen = new Set();         // the editors on screen, newest last
 const _moEditCollapsed = new Set(['effects', 'detail', 'curve', 'mixer', 'grading']);   // folded shut, for every editor this session
-const _moEditUi = { presets: true, filmstrip: true, brush: 40 };
+const _moEditUi = { filmstrip: true, histogram: true, brush: 40, saveWay: 'copy' }; // saveWay: 'copy', 'original' or 'tiff', kept in mo_settings (edit_save_way), as the histogram is
 let _moEditRequest = 0;                // the photo Edit Image was last asked for
 let _moEditClipboard = null;           // Copy Edit: a look
 
@@ -33703,36 +33704,21 @@ async function moEditSaveOverOf(photoId) {
  */
 function moEditAskSave(n, overable) {
   return new Promise((resolve) => {
-    const overlay = moEl('div', 'mo-bulk-dialog-overlay');
-    const dialog = moEl('div', 'mo-bulk-dialog');
-    dialog.setAttribute('role', 'dialog');
-    dialog.setAttribute('aria-modal', 'true');
-    dialog.setAttribute('aria-label', 'Save The Edit');
-    overlay.appendChild(dialog);
-    dialog.appendChild(moEl('h3', null, { textContent: `The edit is on ${n} photo${n === 1 ? '' : 's'}` }));
-    const text = moEl('div', 'mo-bulk-dialog-section', {
-      textContent: `Save As Copy writes a copy of each beside its original and leaves the original as it is. Save Over Original replaces each file with the edited picture, which cannot be brought back.${overable < n ? ` ${n - overable} of them ${n - overable === 1 ? 'is' : 'are'} of a kind that can only be saved as a copy.` : ''} Either way each photo opens in the editor with the edit on it until it is saved.`,
+    let how = 'copy'; let answer = null;
+    const dialog = _api.ui.showDialog({
+      id: 'media-organizer.askSave', title: n === 1 ? 'Save 1 photo' : `Save ${n} photos`,
+      primary: { label: 'Save', icon: 'check', command: 'media-organizer.askSave.save' },
+      onClose: () => { _moEditAsk = null; resolve(answer); },
     });
-    text.style.cssText = 'font-size:12px;line-height:1.5;';
-    dialog.appendChild(text);
-    const footer = moEl('div', 'mo-bulk-dialog-footer px-btn-row px-btn-row--end');
-    const later = moEl('button', null, { sceneId: 'media-organizer.askSave.notNow', type: 'button', textContent: 'Not Now' });
-    const over = moEl('button', null, { sceneId: 'media-organizer.askSave.saveOver', type: 'button', textContent: overable === 1 ? 'Save Over Original' : `Save Over ${overable} Originals` });
-    const copy = moEl('button', 'primary', { sceneId: 'media-organizer.askSave.saveCopy', type: 'button', textContent: n === 1 ? 'Save As Copy' : `Save ${n} Copies` });
-    over.disabled = !overable;
-    footer.append(later, over, copy);
-    dialog.appendChild(footer);
-    let answered = false;
-    const answer = (how) => { if (answered) return; answered = true; overlay.remove(); resolve(how); };
-    later.addEventListener('click', () => answer(null));
-    over.addEventListener('click', () => answer('over'));
-    copy.addEventListener('click', () => answer('copy'));
-    overlay.addEventListener('click', (e) => { if (e.target === overlay) answer(null); });
-    overlay.addEventListener('keydown', (e) => { if (e.key === 'Escape') answer(null); });
-    document.body.appendChild(overlay);
-    copy.focus();
+    _moEditAsk = () => { answer = how; dialog.close(); };
+    const note = moEl('p', 'mo-ask-note', { 'aria-live': 'polite' });
+    const say = () => { note.textContent = how === 'copy' ? '' : overable < n ? `${overable} of ${n} can be replaced. The originals cannot be brought back.` : 'The originals cannot be brought back.'; };
+    if (overable) _api.ui.createSegmented(dialog.body, { id: 'media-organizer.askSave.way', ariaLabel: 'Save as', items: MO_BULK_SAVE, value: how, onChange: (v) => { how = v; say(); } });
+    dialog.body.appendChild(note);
   });
 }
+/** Answers the question above while it is open. */
+let _moEditAsk = null;
 
 /**
  * Paste Edit onto photos in the library: each takes the copied look into its
@@ -34273,12 +34259,12 @@ async function moBulkFromSelection(api, photoIds) {
   _moEditUi.tool = 'remove';
   await moOpenImageEditor(a, usable[0]);
   setTimeout(() => { const e = moEditActive(); if (e) e.setTool('remove'); }, 800);
-  a.window.showInformationMessage(`Brush over the mark on this photo with Remove, then choose Remove From Other Photos. The ${usable.length} photos you selected are kept for it.`);
+  a.window.showInformationMessage(`Brush over the mark on this photo with Remove, then choose Other Photos…. The ${usable.length} photos you selected are kept for it.`);
 }
 
 const MO_BULK_TILE_HEIGHT = 300;
 const MO_BULK_WHAT = [{ value: 'mark', label: 'Mark Only' }, { value: 'area', label: 'Whole Brushed Area' }];
-const MO_BULK_SAVE = [{ value: 'copy', label: 'Save As Copies' }, { value: 'over', label: 'Save Over Originals' }];
+const MO_BULK_SAVE = [{ value: 'copy', label: 'Copies' }, { value: 'over', label: 'Originals' }];
 const _moBulkUi = { what: 'mark', save: 'copy' };      // kept for the session
 const MO_BULK_FILTERS = [['all', 'All'], ['found', 'Found'], ['unsure', 'To Decide'], ['none', 'Not Found'], ['removed', 'Removed'], ['waiting', 'Not Looked At']];
 
@@ -34301,12 +34287,15 @@ function renderBulkRemove(container, api) {
   const scopeDd = moDropdown({ items: [{ value: 'folder', label: 'This Folder' }], selected: 'folder', ariaLabel: 'Photos To Look In' });
   const whatDd = moDropdown({ items: MO_BULK_WHAT, selected: _moBulkUi.what, ariaLabel: 'What To Remove' });
   whatDd.el.title = 'Mark Only removes the mark\'s own shape, worked out from the photos that have it, and leaves what lies beside it. Whole Brushed Area removes all that was brushed on the example.';
-  const findBtn = moEl('button', 'mo-tr-btn', { sceneId: 'media-organizer.bulkRemove.find', type: 'button', textContent: 'Find Marks', title: 'Look for the marks in these photos. Nothing is changed yet.' });
+  const findBtn = moEl('button', 'mo-tr-btn', { sceneId: 'media-organizer.bulkRemove.find', type: 'button', textContent: 'Find', title: 'Look for the marks in these photos. Nothing is changed yet.' });
   const stopBtn = moEl('button', 'mo-tr-btn', { sceneId: 'media-organizer.bulkRemove.stop', type: 'button', textContent: 'Stop', title: 'Finish the photo in progress, then stop' });
-  const saveDd = moDropdown({ items: MO_BULK_SAVE, selected: _moBulkUi.save, ariaLabel: 'How To Save' });
-  saveDd.el.title = 'Save As Copies writes a copy of each photo beside its original. Save Over Originals replaces each photo\'s file, which cannot be brought back.';
-  const removeBtn = moEl('button', 'mo-tr-btn primary', { sceneId: 'media-organizer.bulkRemove.remove', type: 'button', textContent: 'Remove And Save Copies' });
-  bar.append(scopeDd.el, whatDd.el, findBtn, stopBtn, saveDd.el, removeBtn);
+  const saveSeg = api.ui.createSegmented(null, { id: 'media-organizer.bulkRemove.save', ariaLabel: 'Save as', items: MO_BULK_SAVE, value: _moBulkUi.save, onChange: (v) => {
+    if (busyNow()) { saveSeg.value = _moBulkUi.save; return; }
+    _moBulkUi.save = v;
+    sync();
+  } });
+  const removeBtn = moEl('button', 'mo-tr-btn primary', { sceneId: 'media-organizer.bulkRemove.remove', type: 'button', textContent: 'Remove' });
+  bar.append(scopeDd.el, whatDd.el, findBtn, stopBtn, saveSeg.element, removeBtn);
   head.appendChild(bar);
   const progress = moEl('div', 'mo-tr-progress', { role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100' });
   const progressFill = moEl('div', 'mo-tr-progress-fill');
@@ -34351,7 +34340,6 @@ function renderBulkRemove(container, api) {
     const busy = busyNow();
     const look = toLook().length;
     findBtn.disabled = busy || !look || !marksOn().length;
-    findBtn.textContent = look ? `Find Marks In ${plural(look, 'Photo', 'Photos')}` : 'Find Marks';
     findBtn.title = look ? 'Look for the marks in the photos ticked. Nothing is changed yet.' : 'Tick the photos to look in first';
     const open = state.photos.filter((p) => p.status !== 'removed').length;
     pickEl.hidden = !state.photos.length;
@@ -34360,15 +34348,12 @@ function renderBulkRemove(container, api) {
     stopBtn.disabled = !(state.phase === 'finding' || state.phase === 'removing');
     removeBtn.disabled = busy || !n;
     const over = _moBulkUi.save === 'over';
-    removeBtn.textContent = over
-      ? (n ? `Remove And Save Over ${plural(n, 'Original', 'Originals')}` : 'Remove And Save Over Originals')
-      : (n ? `Remove And Save ${plural(n, 'Copy', 'Copies')}` : 'Remove And Save Copies');
     removeBtn.title = !n ? 'Nothing is marked for removal yet'
-      : over ? 'Remove the outlined marks and save each photo over its original. The originals are replaced and cannot be brought back.'
-        : 'Remove the outlined marks and write a copy of each photo beside its original. The originals are not changed.';
+      : over ? `Remove the outlined marks on ${plural(n, 'photo', 'photos')} and replace ${n === 1 ? 'the original' : 'the originals'}`
+        : `Remove the outlined marks on ${plural(n, 'photo', 'photos')} and write a copy of each beside its original`;
     scopeDd.el.classList.toggle('is-disabled', busy);
     whatDd.el.classList.toggle('is-disabled', busy);
-    saveDd.el.classList.toggle('is-disabled', busy);
+    saveSeg.element.classList.toggle('is-disabled', busy);
     const frac = state.total ? state.done / state.total : 0;
     progress.style.visibility = state.phase === 'finding' || state.phase === 'removing' ? 'visible' : 'hidden';
     progressFill.style.width = Math.round(frac * 100) + '%';
@@ -34406,7 +34391,7 @@ function renderBulkRemove(container, api) {
     }
     empty.hidden = state.photos.length > 0;
     if (!state.photos.length) empty.textContent = state.phase === 'empty'
-      ? 'Open a photo in the editor, brush over the mark with Remove, then choose Remove From Other Photos.'
+      ? 'Open a photo in the editor, brush over the mark with Remove, then choose Other Photos….'
       : state.phase === 'reading' ? '' : 'No other photos here. Select the photos in the library and choose Remove Marks From Selected, or put them in the same folder as this one.';
   }
   function applyFilter() {
@@ -34720,13 +34705,13 @@ function renderBulkRemove(container, api) {
     const how = _moBulkUi.save === 'over' ? 'over' : 'copy';
     const removes = _moBulkUi.what === 'mark' ? 'The shape shown on each mark is removed' : 'All that was brushed on the example is removed';
     const ok = await api.window.showConfirmModal(how === 'over' ? {
-      message: `Remove the marks and save over ${plural(n, 'original', 'originals')}?`,
-      detail: `${removes}. Each photo's file is replaced with the picture without the marks and cannot be brought back. To keep the originals, choose Save As Copies.`,
-      confirmLabel: `Save Over ${plural(n, 'Original', 'Originals')}`, cancelLabel: 'Cancel', danger: true,
+      message: `Remove the marks and replace ${plural(n, 'original', 'originals')}?`,
+      detail: `${removes}. The originals cannot be brought back.`,
+      confirmLabel: 'Replace', cancelLabel: 'Cancel', danger: true,
     } : {
       message: `Remove the marks from ${plural(n, 'photo', 'photos')}?`,
       detail: `${removes}. A copy of each photo is written beside its original. The originals are not changed, and each removal can be undone in the editor.`,
-      confirmLabel: `Save ${plural(n, 'Copy', 'Copies')}`, cancelLabel: 'Cancel',
+      confirmLabel: 'Remove', cancelLabel: 'Cancel',
     });
     if (!ok || disposed) return;
     const at = seq;
@@ -34776,11 +34761,6 @@ function renderBulkRemove(container, api) {
     renderMarks();
     for (const p of state.photos) paintTile(p);
   };
-  saveDd.onChange = (v) => {
-    if (busyNow() || !MO_BULK_SAVE.some((x) => x.value === v)) { saveDd.setValue(_moBulkUi.save); return; }
-    _moBulkUi.save = v;
-    sync();
-  };
   const onOpen = () => { if (_moBulkRequest !== startedFor) void start(); };
   document.addEventListener('mo:bulk-remove-open', onOpen);
   sync();
@@ -34792,7 +34772,7 @@ function renderBulkRemove(container, api) {
       document.removeEventListener('mo:bulk-remove-open', onOpen);
       try { scopeDd.dispose(); } catch { /* gone */ }
       try { whatDd.dispose(); } catch { /* gone */ }
-      try { saveDd.dispose(); } catch { /* gone */ }
+      try { saveSeg.dispose(); } catch { /* gone */ }
       page.remove();
     },
   };
@@ -34829,8 +34809,8 @@ function moEditActive() {
 
 // ── The editor ─────────────────────────────────────────────────────────────
 
-const MO_EDIT_TOOLS = [['edit', 'sliders-horizontal', 'Edit'], ['masks', 'blend', 'Masks'], ['crop', 'crop', 'Crop And Rotate'], ['remove', 'eraser', 'Remove'], ['enhance', 'wand-sparkles', 'Enhance'], ['generate', 'sparkles', 'Generate']];
-const MO_EDIT_TAB_LABEL = { edit: 'Edit', masks: 'Masks', crop: 'Crop', remove: 'Remove', enhance: 'Enhance', generate: 'Generate' };
+const MO_EDIT_TOOLS = [['presets', 'images', 'Presets'], ['edit', 'sliders-horizontal', 'Edit'], ['masks', 'blend', 'Masks'], ['crop', 'crop', 'Crop And Rotate'], ['remove', 'eraser', 'Remove'], ['enhance', 'wand-sparkles', 'Enhance'], ['generate', 'sparkles', 'Generate']];
+const MO_EDIT_TAB_LABEL = { presets: 'Presets', edit: 'Edit', masks: 'Masks', crop: 'Crop', remove: 'Remove', enhance: 'Enhance', generate: 'Generate' };
 const MO_EDIT_FILM_SPAN = 30;   // photos shown either side of the open one
 
 // The Image Editor's panel parts, for the editor and for a painting plan's Photo step (plan-photo.js):
@@ -34846,7 +34826,7 @@ function moEditPanelKit(k) {
   const autoTone = () => k.autoTone();
   const togglePickWb = () => k.togglePickWb();
   const openSection = (parent, id, title, o = {}) => {
-    const section = moEl('div', 'mo-edit-section');
+    const section = moEl('div', 'mo-edit-section', { 'data-section': id });
     const head = moEl('div', 'mo-edit-section-head');
     const fold = moEl('button', 'mo-edit-section-fold', { sceneId: `media-organizer.imageEditor.section.${moSlug(id)}`, sceneLabel: `${title}`, type: 'button' });
     fold.appendChild(moEl('span', 'mo-edit-chevron', { innerHTML: moIcon('chevron-down', 12) }));
@@ -34855,14 +34835,15 @@ function moEditPanelKit(k) {
     head.appendChild(fold);
     const acts = moEl('div', 'mo-edit-section-acts');
     for (const e of o.acts || []) acts.appendChild(e);
-    if (o.eye) {
+    // Only where there is a change to look past or to undo.
+    if (o.eye && !o.eye.disabled) {
       const eye = miniBtn(o.eye.off ? 'eye-off' : 'eye', o.eye.title || (o.eye.off ? `Show ${title}` : `See Without ${title}`), o.eye.toggle, o.eye.off);
-      eye.disabled = !!o.eye.disabled;
+      eye.dataset.act = 'eye';
       acts.appendChild(eye);
     }
-    if (o.reset) {
+    if (o.reset && !o.reset.disabled) {
       const reset = miniBtn('rotate-ccw', o.reset.title || `Reset ${title}`, o.reset.run);
-      reset.disabled = !!o.reset.disabled;
+      reset.dataset.act = 'reset';
       acts.appendChild(reset);
     }
     head.appendChild(acts);
@@ -34939,18 +34920,11 @@ function moEditPanelKit(k) {
   }
   const hint = (text) => moEl('div', 'mo-edit-hint', { textContent: text });
   const row = (...els) => { const r = moEl('div', 'mo-edit-row'); for (const e of els) r.appendChild(e); return r; };
-  // A row of choices drawn as chips. items: [{ value, label, icon?, shape?: [w, h], title? }].
+  // A row of choices drawn as chips. items: [{ value, label, icon?, title? }].
   const chips = (items, selected, onPick, sceneId) => {
     const box = moEl('div', 'mo-edit-chips', { role: 'radiogroup' });
     for (const it of items) {
       const c = moEl('button', 'mo-edit-chipbtn' + (String(it.value) === String(selected) ? ' is-on' : ''), { ...(sceneId ? { sceneId: `${sceneId}.${moSlug(it.value)}`, sceneLabel: it.label || it.title || String(it.value) } : {}), type: 'button', role: 'radio', 'aria-checked': String(it.value) === String(selected) ? 'true' : 'false', title: it.title || it.label });
-      if (it.shape) {
-        const sh = moEl('i', 'mo-edit-shape' + (it.shape[0] === 0 ? ' mo-edit-shape--free' : ''));
-        const k = 13 / Math.max(it.shape[0] || 1, it.shape[1] || 1);
-        sh.style.width = Math.max(5, Math.round((it.shape[0] || 1) * k)) + 'px';
-        sh.style.height = Math.max(5, Math.round((it.shape[1] || 1) * k)) + 'px';
-        c.appendChild(sh);
-      }
       if (it.icon) c.appendChild(moEl('span', 'mo-edit-ico', { innerHTML: moIcon(it.icon, 14) }));
       if (it.label) c.appendChild(moEl('span', null, { textContent: it.label }));
       c.addEventListener('click', () => onPick(it.value));
@@ -34983,8 +34957,6 @@ function moEditPanelKit(k) {
     const colour = openSection(panelBody, 'colour', 'Colour', { dot: !colourRest, acts: [pick, bw],
       eye: eye('colour', isOff('colour') ? 'Show Colour' : 'See Without Colour (and its mixer and grading)', colourRest && moEditMixerIsRest(r.mixer) && moEditGradingIsRest(r.grading)),
       reset: { disabled: colourRest, run: () => resetSection('colour') } });
-    if (state.pickWb) colour.appendChild(hint('Click something in the photo that should be a neutral grey or white.'));
-    if (r.bw) colour.appendChild(hint('Black and white: the colour sliders shape the grey tones.'));
     for (const s of MO_EDIT_COLOUR) colour.appendChild(recipeSlider(s));
     const mixRest = moEditMixerIsRest(r.mixer);
     mixerBlock(openSection(panelBody, 'mixer', 'Colour Mixer', { dot: !mixRest, eye: eye('mixer', isOff('mixer') ? 'Show Colour Mixer' : 'See Without Colour Mixer', mixRest),
@@ -35200,8 +35172,8 @@ function renderImageEditor(container, api) {
   const disposers = [];
 
   // ── layout (docs/mockups/image-editor-redesign.html) ──
-  // Top bar · presets | the stage over the filmstrip | the panel, whose tool
-  // tabs sit at its top. The stage stays neutral dark in both modes.
+  // Top bar · the stage over the filmstrip | the panel, whose tool tabs
+  // (Presets the first) sit at its top. The stage stays neutral dark in both modes.
   const topbar = moEl('div', 'mo-edit-topbar');
   const body = moEl('div', 'mo-edit-body');
   const presetsEl = moEl('div', 'mo-edit-presets');
@@ -35237,11 +35209,10 @@ function renderImageEditor(container, api) {
   chip.appendChild(chipHead); chip.appendChild(chipBar);
   // Small notes on the stage: what a hovered preset is, the zoom, what to do now.
   const topChip = moEl('div', 'mo-edit-stagechip mo-edit-stagechip--top mo-hidden');
-  const zoomChip = moEl('div', 'mo-edit-stagechip mo-edit-stagechip--zoom');
   // After a save: the note with Show in Folder (no dialog to dismiss).
   const toast = moEl('div', 'mo-edit-toast mo-hidden', { role: 'status' });
   const notice = moEl('div', 'mo-edit-message mo-hidden');
-  for (const e of [canvas, clipLayer, paint, cropFrame, dial, splitBar, splitBefore, splitAfter, brushRing, markBox, topChip, zoomChip, chip, toast, notice]) stage.appendChild(e);
+  for (const e of [canvas, clipLayer, paint, cropFrame, dial, splitBar, splitBefore, splitAfter, brushRing, markBox, topChip, chip, toast, notice]) stage.appendChild(e);
   const film = moEl('div', 'mo-edit-film');
   centre.appendChild(stage); centre.appendChild(film);
   const panel = moEl('div', 'mo-edit-panel');
@@ -35251,13 +35222,9 @@ function renderImageEditor(container, api) {
   const clipLo = moEl('button', 'mo-edit-clip mo-edit-clip--lo', { sceneId: 'media-organizer.imageEditor.clipping.shadows', sceneLabel: 'Shadow Clipping', type: 'button', innerHTML: moIcon('triangle', 10) });
   const clipHi = moEl('button', 'mo-edit-clip mo-edit-clip--hi', { sceneId: 'media-organizer.imageEditor.clipping.highlights', sceneLabel: 'Highlight Clipping', type: 'button', innerHTML: moIcon('triangle', 10) });
   histWrap.appendChild(histCanvas); histWrap.appendChild(clipLo); histWrap.appendChild(clipHi);
-  const histCap = moEl('div', 'mo-edit-histcap');
-  const histExif = moEl('span', 'mo-edit-histcap-exif');
-  const histClip = moEl('span', 'mo-edit-histcap-clip');
-  histCap.append(histExif, histClip);
   const panelBody = moEl('div', 'mo-edit-panel-body');
-  panel.appendChild(tabsEl); panel.appendChild(histWrap); panel.appendChild(histCap); panel.appendChild(panelBody);
-  body.appendChild(presetsEl); body.appendChild(centre); body.appendChild(panel);
+  panel.appendChild(tabsEl); panel.appendChild(histWrap); panel.appendChild(panelBody);
+  body.appendChild(centre); body.appendChild(panel);
   root.appendChild(topbar); root.appendChild(body);
 
   const say = (text) => { notice.textContent = text || ''; notice.classList.toggle('mo-hidden', !text); };
@@ -35287,7 +35254,7 @@ function renderImageEditor(container, api) {
   const flash = (text) => { try { if (api.statusBar && api.statusBar.setMessage) api.statusBar.setMessage(text, 2500); else api.window.showInformationMessage(text); } catch { /* no status bar */ } };
 
   // ── top bar ──
-  // Presets toggle and the name · Undo, Redo · Compare · Zoom · ⋯ · Save.
+  // The name · Undo, Redo · Compare · ⋯ · Save. The zoom is on the photo.
   // Every icon names itself and its key; toggles look like toggles, never like Save.
   const iconBtn = (icon, label, fn, key) => {
     const b = api.ui.createIconButton(null, { id: `media-organizer.imageEditor.${moSlug(label)}`, icon, title: key ? `${label} (${key})` : label, onClick: fn });
@@ -35295,19 +35262,18 @@ function renderImageEditor(container, api) {
     return b;
   };
   const textBtn = (label, fn, kind) => api.ui.createButton(null, { id: `media-organizer.imageEditor.${moSlug(label)}`, label, kind: kind || 'secondary', size: 'sm', onClick: fn });
-  const presetsBtn = iconBtn('panel-left', 'Presets', () => togglePresets(), 'P');
-  presetsBtn.classList.add('mo-edit-toggle');
   const titleEl = moEl('div', 'mo-edit-title');
-  const sizeEl = moEl('div', 'mo-edit-dim');
-  const editedChip = moEl('span', 'mo-edit-edited mo-hidden', { textContent: 'Edited', title: 'This photo has an edit. It is kept with the photo; the file is unchanged until you save.' });
+  // The photo's size and camera settings: the name's tooltip.
+  let facts = { size: '', camera: '' };
+  const syncFacts = () => { titleEl.title = [titleEl.textContent, facts.size, facts.camera].filter(Boolean).join('\n'); };
   const undoBtn = iconBtn('undo-2', 'Undo', () => undo(), 'Ctrl+Z');
   const redoBtn = iconBtn('redo-2', 'Redo', () => redo(), 'Ctrl+Shift+Z');
   // Compare: Hold shows the original while pressed (\ switches it); Split draws a handle to drag.
   const compareSeg = moEl('div', 'mo-edit-seg', { role: 'group', 'aria-label': 'Compare with the original' });
   const holdBtn = moEl('button', 'mo-edit-segbtn', { sceneId: 'media-organizer.imageEditor.hold', sceneLabel: 'Hold', type: 'button', title: 'Hold to see the original (\\ switches it)', 'aria-pressed': 'false' });
-  holdBtn.append(moEl('span', 'mo-edit-ico', { innerHTML: moIcon('eye', 14) }), moEl('span', null, { textContent: 'Hold' }), moEl('kbd', 'mo-edit-kbd', { textContent: '\\' }));
+  holdBtn.append(moEl('span', 'mo-edit-ico', { innerHTML: moIcon('eye', 16) })); holdBtn.setAttribute('aria-label', 'Show the original while held');
   const splitBtn = moEl('button', 'mo-edit-segbtn', { sceneId: 'media-organizer.imageEditor.split', sceneLabel: 'Split', type: 'button', title: 'Split: before and after side by side (Shift+\\)', 'aria-pressed': 'false' });
-  splitBtn.append(moEl('span', 'mo-edit-ico', { innerHTML: moIcon('columns-2', 14) }), moEl('span', null, { textContent: 'Split' }));
+  splitBtn.append(moEl('span', 'mo-edit-ico', { innerHTML: moIcon('columns-2', 16) })); splitBtn.setAttribute('aria-label', 'Before and after side by side');
   compareSeg.append(holdBtn, splitBtn);
   let holding = false;
   holdBtn.style.touchAction = 'none'; holdBtn.addEventListener('contextmenu', (e) => e.preventDefault()); holdBtn.addEventListener('pointerdown', (e) => { if (e.button !== 0 || holdBtn.disabled) return; holding = true; state.original = true; state.split = -1; syncCompare(); requestRender(); });
@@ -35323,6 +35289,9 @@ function renderImageEditor(container, api) {
   const zoomBtn = moEl('button', 'mo-edit-zoombtn', { sceneId: 'media-organizer.imageEditor.zoom', sceneLabel: 'Zoom', type: 'button', title: 'Zoom' });
   const zoomEl = moEl('span', 'mo-edit-zoomval');
   zoomBtn.append(zoomEl, moEl('span', 'mo-edit-ico', { innerHTML: moIcon('chevron-down', 12) }));
+  zoomBtn.addEventListener('pointerdown', (e) => e.stopPropagation()); // on the stage, which pans, brushes and picks
+  zoomBtn.addEventListener('dblclick', (e) => e.stopPropagation());
+  stage.appendChild(zoomBtn);
   zoomBtn.addEventListener('click', () => {
     const r = zoomBtn.getBoundingClientRect();
     const v = state.session && state.session.view;
@@ -35342,8 +35311,6 @@ function renderImageEditor(container, api) {
       items.push(
         { label: 'Show the Original', key: '\\', checked: state.original, disabled: holdBtn.disabled, handler: () => toggleOriginal() },
         { label: 'Split Before and After', key: 'Shift+\\', checked: state.split >= 0, disabled: splitBtn.disabled, handler: () => toggleSplit() },
-        { label: 'Zoom to Fit', key: 'Ctrl+0', disabled: zoomBtn.disabled, handler: () => zoomTo('fit') },
-        { label: 'Zoom to 100%', key: 'Ctrl+1', disabled: zoomBtn.disabled, handler: () => zoomTo(1) },
         { separator: true },
       );
     }
@@ -35352,34 +35319,39 @@ function renderImageEditor(container, api) {
       { label: 'Paste Edit', icon: 'clipboard-paste', key: 'Ctrl+Shift+V', disabled: !ready || !_moEditClipboard, handler: () => pasteEdit() },
       { label: 'Save Edit as Preset…', icon: 'plus', disabled: !ready || moEditLookIsRest(state.recipe), handler: () => void savePreset() },
       { separator: true },
-      { label: 'Show Presets', key: 'P', checked: presetsShown(), handler: () => togglePresets() },
       { label: 'Show Filmstrip', key: 'F', checked: filmShown(), handler: () => toggleFilm() },
+      { label: 'Show Histogram', checked: _moEditUi.histogram, handler: () => toggleHistogram() },
       { separator: true },
       { label: 'Reset All Changes…', icon: 'rotate-ccw', danger: true, disabled: !ready || (moEditIsNeutral(state.recipe) && !(state.recipe && state.recipe.enhance.scale)), handler: () => void confirmResetAll() },
     );
+    if (state.tool === 'enhance' && state.upscaler) items.push({ label: 'Remove Enhance Engine…', icon: 'trash-2', handler: () => { void api.commands.executeCommand('media-organizer.enhance.removeEngine'); } });
     showContextMenu(r.left, r.bottom + 2, items);
   });
-  // Save: Save As Copy is the safe main action; Save Over Original… is in its menu, in red, and still asks.
+  // Save: one button. The arrow beside it says what it writes: a copy, the original (asked first) or, for a
+  // photo with the depth, a 16-bit TIFF (never enlarged). A way this photo cannot take is a copy.
+  const canReplace = () => !!moEditSaveOverExt(state.name);
+  const saveWay = () => (_moEditUi.saveWay === 'original' && canReplace() ? 'original' : _moEditUi.saveWay === 'tiff' && state.deep && !(state.recipe && state.recipe.enhance.scale > 0) ? 'tiff' : 'copy');
+  /** TIFF is the way chosen and the photo's depth is still being read: Save waits for it. */
+  const depthOwed = () => _moEditUi.saveWay === 'tiff' && state.deepReading;
+  const save = () => { if (saveBtn.disabled) return; const way = saveWay(); void (way === 'original' ? saveOver() : way === 'tiff' ? saveTiff() : saveCopy()); };
   const saveSplit = moEl('span', 'mo-edit-split');
-  const saveBtn = api.ui.createButton(saveSplit, { id: 'media-organizer.imageEditor.saveCopy', label: 'Save As Copy', icon: 'copy', kind: 'primary', size: 'sm', title: 'Write the edited picture beside the original (Ctrl+S)', onClick: () => void saveCopy() });
-  const saveMenuBtn = api.ui.createIconButton(saveSplit, { id: 'media-organizer.imageEditor.saveOptions', icon: 'chevron-down', size: 'sm', title: 'Save options' });
+  const saveBtn = api.ui.createButton(saveSplit, { id: 'media-organizer.imageEditor.save', label: 'Save', kind: 'primary', size: 'sm', onClick: save });
+  const saveMenuBtn = api.ui.createIconButton(saveSplit, { id: 'media-organizer.imageEditor.saveAs', icon: 'chevron-down', size: 'sm', title: 'Save As' });
   saveMenuBtn.classList.add('mo-edit-split-menu');
   saveMenuBtn.addEventListener('click', () => {
     const r = saveMenuBtn.getBoundingClientRect();
-    const writable = !!moEditSaveOverExt(state.name);
-    showContextMenu(r.right - 260, r.bottom + 2, [
-      { label: 'Save As Copy', icon: 'copy', key: 'Ctrl+S', disabled: saveBtn.disabled, handler: () => void saveCopy() },
-      ...(state.deep ? [{ label: 'Save As 16-Bit TIFF', icon: 'file-image', disabled: saveBtn.disabled, title: 'The edit at full depth, for more work elsewhere (no enlarging)', handler: () => void saveTiff() }] : []),
-      { label: 'Save Over Original…', icon: 'save', danger: true, disabled: saveBtn.disabled || !writable, title: writable ? 'Replace the original file with the edited picture' : 'This kind of file can only be saved as a copy', handler: () => void saveOver() },
-      { separator: true },
-      { label: 'Your edits are kept with the photo either way; nothing is lost if you close the tab.', disabled: true },
+    const way = (value, label, more) => ({ label, checked: saveWay() === value, handler: () => { _moEditUi.saveWay = value; void moSetSetting('edit_save_way', value).catch(() => {}); syncButtons(); }, ...more });
+    showContextMenu(r.right - 150, r.bottom + 2, [
+      way('copy', 'Copy'),
+      way('original', 'Original', canReplace() ? {} : { disabled: true, title: 'This kind of file can only be saved as a copy' }),
+      ...(state.deep ? [way('tiff', '16-Bit TIFF', state.recipe.enhance.scale > 0 ? { disabled: true, title: 'A TIFF is not enlarged. Turn Enhance off to save one.' } : {})] : []),
     ]);
   });
   const sep = () => moEl('span', 'mo-edit-sep');
   const left = moEl('div', 'mo-edit-topbar-left');
-  left.append(presetsBtn, titleEl, sizeEl, editedChip);
+  left.append(titleEl);
   const right = moEl('div', 'mo-edit-topbar-right');
-  right.append(undoBtn, redoBtn, sep(), compareSeg, zoomBtn, moreBtn, saveSplit);
+  right.append(undoBtn, redoBtn, sep(), compareSeg, moreBtn, saveSplit);
   topbar.appendChild(left); topbar.appendChild(right);
 
   // The panel's tool tabs: labelled, with a dot on a tool that holds changes.
@@ -35392,34 +35364,33 @@ function renderImageEditor(container, api) {
     tabsEl.appendChild(b);
   }
 
-  // What shows: the user's choice, folded away by a narrow tab (the toggle still brings it back, over the stage).
   let compact = false;
-  let presetsOver = false;
-  const presetsShown = () => (compact ? presetsOver : _moEditUi.presets);
   const filmShown = () => _moEditUi.filmstrip && !compact;
-  function togglePresets() {
-    if (compact) presetsOver = !presetsOver; else _moEditUi.presets = !_moEditUi.presets;
-    syncChrome(); requestRender();
+  function togglePresets() { setTool(state.tool === 'presets' ? 'edit' : 'presets'); }
+  function toggleHistogram() {
+    _moEditUi.histogram = !_moEditUi.histogram;
+    void moSetSetting('edit_histogram', _moEditUi.histogram ? '1' : '0').catch(() => {});
+    syncChrome();
   }
   function toggleFilm() {
     if (compact) { _moEditUi.filmstrip = true; } else _moEditUi.filmstrip = !_moEditUi.filmstrip;
     syncChrome(); requestRender();
   }
   function syncChrome() {
-    presetsEl.classList.toggle('mo-hidden', !presetsShown());
-    presetsEl.classList.toggle('mo-edit-presets--over', compact && presetsOver);
+    // The histogram belongs to the light and the colours: Edit and Masks.
+    const hist = _moEditUi.histogram && (state.tool === 'edit' || state.tool === 'masks');
+    histWrap.classList.toggle('mo-hidden', !hist);
+    if (hist) drawHistogram();
+    else { if (state.showClip === 'lo' || state.showClip === 'both') toggleClip('lo'); if (state.showClip) toggleClip('hi'); } // not without its switch
     film.classList.toggle('mo-hidden', !filmShown());
-    presetsBtn.classList.toggle('mo-active', presetsShown());
-    presetsBtn.setAttribute('aria-pressed', presetsShown() ? 'true' : 'false');
   }
-  // Below about 1100px the presets close and the filmstrip hides; below about
-  // 900px the panel's tabs become icons and Compare and Zoom move into ⋯.
+  // Below about 1100px the filmstrip hides; below about 900px the panel's
+  // tabs become icons and Compare moves into ⋯.
   const widthObs = ('ResizeObserver' in window) ? new ResizeObserver(() => {
     const w = root.clientWidth;
     if (!w) return;
     const wasCompact = compact;
     compact = w < 1100;
-    if (!compact) presetsOver = false;
     root.classList.toggle('mo-edit--compact', compact);
     root.classList.toggle('mo-edit--narrow', w < 900);
     if (wasCompact !== compact) { syncChrome(); requestRender(); }
@@ -35435,11 +35406,10 @@ function renderImageEditor(container, api) {
     redoBtn.disabled = !ready || !session || session.histIdx >= session.history.length - 1;
     holdBtn.disabled = !ready || neutral;
     splitBtn.disabled = !ready || neutral || state.tool === 'crop';
-    saveBtn.disabled = !ready || state.saving || !moEditHasWork(state.recipe);
-    saveBtn.title = saveBtn.disabled && ready && !state.saving ? 'Nothing has been changed yet' : 'Write the edited picture beside the original (Ctrl+S)';
-    saveMenuBtn.disabled = !ready || state.saving;
+    saveBtn.disabled = !ready || state.saving || !moEditHasWork(state.recipe) || depthOwed();
+    saveBtn.title = `${{ copy: 'Save a copy beside the original', original: 'Replace the original', tiff: 'Save a 16-bit TIFF beside the original' }[saveWay()]} (Ctrl+S)`;
+    saveMenuBtn.disabled = saveBtn.disabled;
     zoomBtn.disabled = !ready || state.tool === 'crop';
-    editedChip.classList.toggle('mo-hidden', !ready || !moEditHasWork(state.recipe));
     const r = state.recipe;
     const used = {
       edit: !!r && !moEditLookIsRest(r),
@@ -35597,15 +35567,14 @@ function renderImageEditor(container, api) {
       splitBar.style.left = (state.split * stage.clientWidth) + 'px';
       splitBefore.style.left = '12px'; splitAfter.style.right = '12px';
     }
-    zoomChip.textContent = zoomEl.textContent;
     cropFrame.classList.toggle('mo-hidden', !crop);
     dial.classList.toggle('mo-hidden', !crop);
     if (!state.original && !crop) { const tint = masks.tint(engine); p.masks = moMaskPasses(engine, state.recipe.masks, p.look, state.bitmap.width, state.bitmap.height, tint); if (tint) p.tint = tint; }
     engine.draw(p, cs.w, cs.h);
     masks.sync(); generate.sync();
     const mb = state.bytes ? state.bytes.byteLength / 1048576 : 0;
-    sizeEl.textContent = `${geo.outW} \u00d7 ${geo.outH}` + (mb ? ` \u00b7 ${mb >= 10 ? Math.round(mb) : mb.toFixed(1)} MB` : '') + (state.sourceObj && state.sourceObj.deep ? ' \u00b7 16-bit' : '');
-    sizeEl.title = state.sourceObj && state.sourceObj.deep ? 'Editing at full depth: every control works on the photo\u2019s own levels' : '';
+    facts.size = `${geo.outW} \u00d7 ${geo.outH}` + (mb ? ` \u00b7 ${mb >= 10 ? Math.round(mb) : mb.toFixed(1)} MB` : '') + (state.sourceObj && state.sourceObj.deep ? ' \u00b7 16-bit' : '');
+    syncFacts();
     placeMarkBox(cs, geo);
     if (state.showClip && !crop) scheduleClipLayer(); else clipLayer.classList.add('mo-hidden');
     if (paint.width !== cs.w || paint.height !== cs.h) { paint.width = cs.w; paint.height = cs.h; paint.style.width = canvas.style.width; paint.style.height = canvas.style.height; }
@@ -35708,17 +35677,12 @@ function renderImageEditor(container, api) {
     ctx.globalCompositeOperation = 'lighter';
     area(hist.r, 'rgba(230, 60, 60, 0.72)'); area(hist.g, 'rgba(60, 200, 80, 0.72)'); area(hist.b, 'rgba(70, 110, 240, 0.72)');
     ctx.globalCompositeOperation = 'source-over';
-    // How much clips, said in the line under it, and lit on the triangles.
+    // A triangle shows when something clips; how much is its tooltip.
     const loPct = (hist.l[0] / hist.n) * 100; const hiPct = (hist.l[255] / hist.n) * 100;
     clipLo.classList.toggle('is-on', loPct > 0.5);
     clipHi.classList.toggle('is-on', hiPct > 0.5);
     clipLo.title = `Shadows clipped: ${loPct > 0.05 ? loPct.toFixed(1) + '%' : 'none'}. Click to show them on the photo.`;
     clipHi.title = `Highlights clipped: ${hiPct > 0.05 ? hiPct.toFixed(1) + '%' : 'none'}. Click to show them on the photo.`;
-    const bits = [];
-    if (loPct > 0.05) bits.push(`Shadows ${loPct.toFixed(1)}%`);
-    if (hiPct > 0.05) bits.push(`Highlights ${hiPct.toFixed(1)}%`);
-    histClip.textContent = bits.length ? `${bits.join(' \u00b7 ')} clipped` : 'No clipping';
-    histClip.classList.toggle('is-warn', loPct > 0.5 || hiPct > 0.5);
   }
 
   // ── zoom and pan ──
@@ -35895,14 +35859,19 @@ function renderImageEditor(container, api) {
     } });
   // The panel is rebuilt from the recipe; where it was scrolled to and the slider that had the focus are kept.
   function renderPanel() {
+    // The presets stay as they are while a preset is tried, so the keys and the pointer stay on it.
+    if (state.tool === 'presets' && state.recipe && presetsEl.parentNode === panelBody) { if (thumbKeyNow() !== thumbKey) fillPresets(); else syncPresetSelection(); return; }
     const top = panelBody.scrollTop;
-    const held = panelBody.contains(document.activeElement) && document.activeElement.dataset ? document.activeElement.dataset.slider : null;
+    const at = panelBody.contains(document.activeElement) ? document.activeElement : null;
+    const held = at ? at.dataset.slider : null;
+    const heldAct = at && at.dataset.act ? [at.closest('.mo-edit-section').dataset.section, at.dataset.act] : null;
+    const heldRow = at && at.dataset.row !== undefined ? [Number(at.dataset.row), at.dataset.part] : null; // a removal, its eye or its undo
     for (const d of panelDisposers.splice(0)) { try { d(); } catch { /* gone */ } }
     kit.forgetCurve();
     panelBody.innerHTML = '';
-    // The histogram belongs to the look: shown with Edit, Crop and Enhance.
     if (!state.recipe) return;
-    if (state.tool === 'crop') panelCrop();
+    if (state.tool === 'presets') { panelBody.appendChild(presetsEl); fillPresets(); }
+    else if (state.tool === 'crop') panelCrop();
     else if (state.tool === 'masks') masks.panel(panelBody, panelDisposers);
     else if (state.tool === 'generate') generate.panel(panelBody);
     else if (state.tool === 'remove') panelRemove();
@@ -35910,6 +35879,14 @@ function renderImageEditor(container, api) {
     else panelEdit();
     panelBody.scrollTop = top;
     if (held) { const again = Array.from(panelBody.querySelectorAll('[data-slider]')).find((el) => el.dataset.slider === held); if (again) again.focus({ preventScroll: true }); }
+    if (heldRow) { // the removal that took its place, once it is gone
+      const rows = panelBody.querySelectorAll('.mo-edit-li'); const li = rows[Math.min(heldRow[0], rows.length - 1)];
+      const again = li ? li.querySelector(`[data-part="${heldRow[1]}"]`) || li : panelBody.querySelector('[data-slider]');
+      if (li) li.focus({ preventScroll: true }); // its buttons show, and can take the keys, once the row has them
+      if (again) again.focus({ preventScroll: true });
+    }
+    // The eye or the reset pressed: itself again, or its section's name once there is nothing left to undo.
+    if (heldAct) { const sec = panelBody.querySelector(`[data-section="${heldAct[0]}"]`); const again = sec && (sec.querySelector(`[data-act="${heldAct[1]}"]`) || sec.querySelector('.mo-edit-section-fold')); if (again) again.focus({ preventScroll: true }); }
   }
 
   // ── Edit ──
@@ -35960,47 +35937,40 @@ function renderImageEditor(container, api) {
     const v = viewSize();
     const shapeRest = r.aspect === 'original' && !r.aspectFlip && Math.abs(r.crop.x) < 1e-6 && Math.abs(r.crop.y) < 1e-6 && Math.abs(r.crop.w - 1) < 1e-6 && Math.abs(r.crop.h - 1) < 1e-6;
     const turnRest = !r.angle && !r.rotate && !r.flipH && !r.flipV;
-    // Shapes as chips, each drawn at its proportion; Swap Orientation beside them.
+    // Eight shapes, all as wide; Swap Orientation is with the turns.
     const s = openSection(panelBody, 'crop-shape', 'Shape', { dot: !shapeRest,
       reset: { disabled: shapeRest, title: 'Reset the Crop', run: () => { r.crop = { x: 0, y: 0, w: 1, h: 1 }; r.aspect = 'original'; r.aspectFlip = false; if (r.angle) refit(); afterChange(true); } } });
     // Each chip says and draws the shape it makes here: listed shapes follow
     // the photo (4:5 on a landscape photo is 5:4), and Swap turns them.
     const items = MO_EDIT_ASPECTS.map(([value, label]) => {
-      if (value === 'free') return { value, label, shape: [0, 0], title: 'Free: any shape' };
+      if (value === 'free') return { value, label, title: 'Free: any shape' };
       const rt = moEditAspectRatio({ aspect: value, aspectFlip: r.aspectFlip && value === r.aspect }, v.w, v.h);
       let text = label;
       if (value !== 'original') {
         const [a, b] = label.split(':').map((x) => x.trim());
         text = (rt >= 1) === (Number(a) >= Number(b)) ? `${a}:${b}` : `${b}:${a}`;
       }
-      return { value, label: text, shape: [rt, 1], title: value === 'original' ? 'The photo\u2019s own shape' : text };
+      return { value, label: text, title: value === 'original' ? 'The photo\u2019s own shape' : text };
     });
     const swapRest = r.aspect === 'free' || r.aspect === '1:1';
     const box = chips(items, r.aspect, (val) => { r.aspect = val; r.aspectFlip = false; if (val !== 'free') refit(); afterChange(true); }, 'media-organizer.imageEditor.crop.aspect');
-    const swap = moEl('button', 'mo-edit-chipbtn' + (r.aspectFlip ? ' is-on' : ''), { sceneId: 'media-organizer.imageEditor.crop.swap', type: 'button', title: 'Swap Orientation', 'aria-label': 'Swap Orientation', innerHTML: moIcon('repeat', 14) });
+    const swap = moEl('button', 'px-btn px-btn--ghost px-btn--icon' + (r.aspectFlip ? ' mo-active' : ''), { sceneId: 'media-organizer.imageEditor.crop.swap', type: 'button', title: 'Swap Orientation', 'aria-label': 'Swap Orientation', innerHTML: moIcon('repeat', 16) });
     swap.disabled = swapRest;
     swap.addEventListener('click', () => { r.aspectFlip = !r.aspectFlip; refit(); afterChange(true); });
-    box.appendChild(swap);
+    box.classList.add('mo-edit-chips--even');
     s.appendChild(box);
-    // Straighten (also the dial under the photo), and turn and flip as one icon row.
-    const t = openSection(panelBody, 'crop-turn', 'Rotate', { dot: !turnRest,
+    // Turn, flip and swap as one icon row; straightening is the dial under the photo.
+    const t = openSection(panelBody, 'crop-turn', 'Turn', { dot: !turnRest,
       reset: { disabled: turnRest, title: 'Reset Rotate and Flip', run: () => { Object.assign(r, { angle: 0, rotate: 0, flipH: false, flipV: false }); refit(); afterChange(true); } } });
-    t.appendChild(sliderRow({
-      id: 'straighten', label: 'Straighten', min: -45, max: 45, step: 0.1, rest: 0, value: r.angle,
-      show: (val) => (val > 0 ? '+' : val < 0 ? '−' : '') + Math.abs(val).toFixed(1) + '°',
-      parse: (text) => { const n = Number(String(text).replace(',', '.').replace('°', '').replace('−', '-').replace('+', '').trim()); return Number.isFinite(n) && String(text).trim() !== '' ? moEditClamp(n, -45, 45) : null; },
-      onInput: (val) => straighten(val), onChange: (val) => { straighten(val); state.straightenBase = null; afterChange(true); },
-    }).row);
-    t.appendChild(moEl('div', 'mo-edit-label', { textContent: 'Turn and flip' }));
     const turn = moEl('div', 'mo-edit-iconrow');
     turn.append(
       iconBtn('rotate-ccw-square', 'Rotate Left', () => { state.recipe = moEditTurn(r, -1); afterChange(true); }, 'Ctrl+['),
       iconBtn('rotate-cw-square', 'Rotate Right', () => { state.recipe = moEditTurn(r, 1); afterChange(true); }, 'Ctrl+]'),
       iconBtn('flip-horizontal-2', 'Flip Horizontal', () => { state.recipe = moEditFlip(r, 'h'); afterChange(true); }),
       iconBtn('flip-vertical-2', 'Flip Vertical', () => { state.recipe = moEditFlip(r, 'v'); afterChange(true); }),
+      swap,
     );
     t.appendChild(turn);
-    t.appendChild(hint('Drag the dial under the photo to straighten; drag the frame to move it, a corner to resize it. The part outside is left out of the copy.'));
   }
   // Straightening keeps the crop's middle and shape. A crop that was as large as the photo allowed stays as
   // large as it allows at each angle; one drawn smaller is only ever made smaller, to stay on the photo.
@@ -36128,38 +36098,29 @@ function renderImageEditor(container, api) {
       const s = openSection(panelBody, 'remove-brush', 'Brush');
       s.appendChild(sliderRow({ id: 'brush', label: 'Size', aria: 'Brush Size', min: 6, max: 240, step: 1, rest: 40, value: _moEditUi.brush, show: (v) => `${Math.round(v)} px`, parse: (t) => { const n = Number(String(t).replace(/px/i, '').trim()); return Number.isFinite(n) && String(t).trim() !== '' ? moEditClamp(n, 6, 240) : null; },
         onInput: (v) => { _moEditUi.brush = v; }, onChange: (v) => { _moEditUi.brush = v; } }).row);
-      s.appendChild(hint('Brush over a logo, a date or a mark; the background is rebuilt from what surrounds it. [ and ] change the size. Hold Alt and brush to bring back what was removed there.'));
       const n = r.removals.length;
-      const list = openSection(panelBody, 'remove-list', n ? `Removed (${n})` : 'Removed', { dot: n > 0,
-        reset: { disabled: !n, title: 'Bring Back Everything Removed', run: () => { r.removals = []; markSel = -1; afterChange(true); } } });
-      if (!n) list.appendChild(hint('Nothing removed yet.'));
-      else {
-        const box = moEl('div', 'mo-edit-list');
-        r.removals.forEach((m, i) => {
-          const rowEl = moEl('div', 'mo-edit-li' + (i === markSel ? ' is-on' : '') + (m.hidden ? ' is-hidden' : ''), { tabIndex: 0, role: 'button', title: 'Outline it on the photo' });
-          const text = moEl('div', 'mo-edit-li-text');
-          text.append(moEl('div', 'mo-edit-li-name', { textContent: `Removal ${i + 1}${m.hidden ? ' (hidden)' : ''}` }), moEl('div', 'mo-edit-li-meta', { textContent: `${whereOf(m)} · ${m.w} × ${m.h}` }));
-          const eyeB = miniBtn(m.hidden ? 'eye-off' : 'eye', m.hidden ? 'Show This Removal' : 'Hide This Removal', () => { r.removals = r.removals.map((x, j) => (j === i ? (x.hidden ? { ...x, hidden: undefined } : { ...x, hidden: true }) : x)).map((x) => { const o = { ...x }; if (!o.hidden) delete o.hidden; return o; }); afterChange(true); }, !!m.hidden);
-          const del = miniBtn('x', 'Undo This Removal', () => { r.removals = r.removals.filter((_, j) => j !== i); if (markSel === i) markSel = -1; afterChange(true); });
-          rowEl.append(removalThumb(m), text, eyeB, del);
-          const select = () => { markSel = markSel === i ? -1 : i; renderPanel(); requestRender(); };
-          rowEl.addEventListener('click', select);
-          rowEl.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); select(); } });
-          box.appendChild(rowEl);
-        });
-        list.appendChild(box);
-      }
-      const others = openSection(panelBody, 'remove-others', 'Other Photos');
-      others.appendChild(hint('The same mark on other photos? Find it there and remove it the same way. You choose the photos and see every find before anything changes.'));
-      const bulk = api.ui.createButton(null, { id: 'media-organizer.imageEditor.removeFromOthers', label: 'Remove From Other Photos…', icon: 'eraser', kind: 'primary', size: 'sm', onClick: () => removeFromOthers() });
-      bulk.disabled = !moEditShownRemovals(r).length;
-      bulk.title = bulk.disabled ? 'Remove a mark on this photo first' : 'Look for these marks in other photos and remove them there too';
-      others.appendChild(row(bulk));
-      const otherCount = Math.max(0, (state.film.total || 0) - 1);
-      if (otherCount) others.appendChild(hint(`${otherCount} other photo${otherCount === 1 ? '' : 's'} in this folder.`));
-      const local = moEl('div', 'mo-edit-local');
-      local.append(moEl('span', 'mo-edit-ico', { innerHTML: moIcon('lock', 12) }), moEl('span', null, { textContent: 'Runs on this computer.' }));
-      panelBody.appendChild(local);
+      if (!n) return;
+      const list = openSection(panelBody, 'remove-list', 'Removed', { dot: true,
+        reset: { title: 'Bring Back Everything Removed', run: () => { r.removals = []; markSel = -1; afterChange(true); } } });
+      const box = moEl('div', 'mo-edit-list');
+      r.removals.forEach((m, i) => {
+        const place = whereOf(m).replace(/^./, (c) => c.toUpperCase());
+        const rowEl = moEl('div', 'mo-edit-li' + (i === markSel ? ' is-on' : '') + (m.hidden ? ' is-hidden' : ''), { tabIndex: 0, role: 'button', title: 'Outline it on the photo', 'aria-label': `Removal ${i + 1}, ${place}${m.hidden ? ', hidden' : ''}` });
+        const text = moEl('div', 'mo-edit-li-text');
+        text.appendChild(moEl('div', 'mo-edit-li-name', { textContent: place }));
+        const eyeB = miniBtn(m.hidden ? 'eye-off' : 'eye', `${m.hidden ? 'Show' : 'Hide'} Removal ${i + 1}`, () => { r.removals = r.removals.map((x, j) => (j === i ? (x.hidden ? { ...x, hidden: undefined } : { ...x, hidden: true }) : x)); afterChange(true); }, !!m.hidden);
+        const del = miniBtn('x', `Undo Removal ${i + 1}`, () => { r.removals = r.removals.filter((_, j) => j !== i); if (markSel === i) markSel = -1; afterChange(true); });
+        for (const [el, part] of [[rowEl, 'row'], [eyeB, 'eye'], [del, 'undo']]) { el.dataset.row = String(i); el.dataset.part = part; }
+        rowEl.append(removalThumb(m), text, eyeB, del);
+        const select = () => { markSel = markSel === i ? -1 : i; renderPanel(); requestRender(); };
+        rowEl.addEventListener('click', select);
+        rowEl.addEventListener('keydown', (e) => { if (e.target === rowEl && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); select(); } });
+        box.appendChild(rowEl);
+      });
+      list.appendChild(box);
+      const others = api.ui.createButton(null, { id: 'media-organizer.imageEditor.removeFromOthers', label: 'Other Photos…', size: 'sm', title: 'Look for these marks in other photos and remove them there too', onClick: () => removeFromOthers() });
+      others.disabled = !moEditShownRemovals(r).length;
+      list.appendChild(row(others));
       return;
     }
     // Not set up: what it does, that it stays on this computer, the size, and progress while it downloads.
@@ -36236,23 +36197,21 @@ function renderImageEditor(container, api) {
     const sc = r.enhance.scale;
     const s = openSection(panelBody, 'enhance', 'Enlarge', { dot: sc > 0,
       reset: { disabled: !sc, title: 'Do Not Enlarge', run: () => { r.enhance.scale = 0; closePreview(); afterChange(true); } } });
-    s.appendChild(chips([{ value: 0, label: 'Off' }, { value: 2, label: '2×' }, { value: 4, label: '4×' }], sc, (v) => { r.enhance.scale = Number(v) || 0; closePreview(); afterChange(true); }));
+    s.appendChild(chips([{ value: 0, label: 'Off' }, { value: 2, label: '2×' }, { value: 4, label: '4×' }], sc, (v) => { r.enhance.scale = Number(v) || 0; closePreview(); afterChange(true); })).classList.add('mo-edit-chips--even');
     const fact = (k, v, strong) => { const f = moEl('div', 'mo-edit-fact'); f.append(moEl('span', null, { textContent: k }), moEl(strong ? 'b' : 'span', null, { textContent: v })); return f; };
     if (sc > 0) {
       const ok = moUpscaleGuard(geo.outW, geo.outH, sc).ok;
       s.appendChild(fact('Result', `${geo.outW * sc} × ${geo.outH * sc}`, true));
       const mp = (geo.outW * sc * geo.outH * sc) / 1e6;
-      s.appendChild(fact('Takes about', upscaleRate ? moEditDuration(upscaleRate * mp) + ' on this computer' : 'measured on the first enlargement'));
-      if (!ok) s.appendChild(hint(`Enlarged ${sc}× this picture would be over ${Math.round(MO_UPSCALE_MAX_OUTPUT_PIXELS / 1e6)} megapixels. Crop it or choose a smaller size.`));
+      if (upscaleRate) s.appendChild(fact('Time', moEditDuration(upscaleRate * mp)));
+      if (!ok) s.appendChild(hint(`Too large: over ${Math.round(MO_UPSCALE_MAX_OUTPUT_PIXELS / 1e6)} megapixels.`));
       else {
-        const prev = api.ui.createButton(null, { id: 'media-organizer.imageEditor.previewEnlarged', label: state.preview ? 'Close Preview' : 'Preview Enlarged', icon: state.preview ? 'x' : 'maximize-2', size: 'sm', onClick: () => (state.preview ? closePreview() : void previewEnlarge()) });
+        const prev = api.ui.createButton(null, { id: 'media-organizer.imageEditor.previewEnlarged', label: 'Preview', size: 'sm', title: 'See the enlarged picture before saving (press again to close)', onClick: () => (state.preview ? closePreview() : void previewEnlarge()) });
         prev.disabled = !!state.busy;
+        prev.classList.toggle('mo-active', !!state.preview); prev.setAttribute('aria-pressed', state.preview ? 'true' : 'false');
         s.appendChild(row(prev));
-        s.appendChild(hint('The enlarged picture is previewed here first; nothing is written until you save. Saved copies are PNG.'));
       }
-    } else s.appendChild(hint('Choose 2× or 4× to make the saved copy larger and sharper.'));
-    s.appendChild(hint(`Enhance runs SeedVR2 on this computer's graphics card. It is fastest with about 21 GB of its memory free; with less (a loaded Ollama model, say) it still runs, more slowly.`));
-    s.appendChild(row(api.ui.createButton(null, { id: 'media-organizer.enhance.removeEngine', label: 'Remove the Enhance Engine…', icon: 'trash-2', kind: 'ghost', size: 'sm', command: 'media-organizer.enhance.removeEngine' })));
+    }
   }
   // The enlarged picture, on the stage at 100%: drag (scroll) to look around.
   const previewEl = moEl('div', 'mo-edit-preview mo-hidden');
@@ -36338,7 +36297,8 @@ function renderImageEditor(container, api) {
     if (id !== 'remove') markSel = -1;
     if (id === 'crop') { state.original = false; state.split = -1; }
     if (id === 'remove' && state.removeState !== 'ready') state.removeState = 'unknown';
-    syncButtons(); syncCompare(); syncStageChip(); renderPanel(); requestRender();
+    if (id !== 'presets' && state.hover) { state.hover = null; state.hoverName = ''; }
+    syncButtons(); syncCompare(); syncStageChip(); syncChrome(); renderPanel(); requestRender();
   }
 
   // ── presets ──
@@ -36362,11 +36322,11 @@ function renderImageEditor(container, api) {
   function renderPresets() {
     presetsEl.innerHTML = '';
     const head = moEl('div', 'mo-edit-presets-head');
-    head.appendChild(moEl('div', 'mo-edit-section-title', { textContent: 'Presets' }));
+    head.appendChild(moEl('div', 'mo-edit-presets-group'));
     const searchBtn = iconBtn('search', 'Filter Presets', () => { presetSearchOpen = !presetSearchOpen; if (!presetSearchOpen) presetFilter = ''; renderPresets(); });
     searchBtn.classList.toggle('mo-active', presetSearchOpen);
     const add = iconBtn('plus', 'Save Edit as Preset…', () => void savePreset());
-    add.disabled = !state.recipe || moEditLookIsRest(state.recipe);
+    add.dataset.presetAdd = '';
     const btns = moEl('div', 'mo-edit-presets-btns');
     btns.append(searchBtn, add);
     head.appendChild(btns);
@@ -36387,20 +36347,25 @@ function renderImageEditor(container, api) {
     const list = presetsEl.querySelector('.mo-edit-presets-list');
     if (!list) return;
     list.innerHTML = '';
+    // Another photo, crop or turn: its own pictures, not the last one's.
+    const key = thumbKeyNow();
+    if (key !== thumbKey) { thumbKey = key; presetThumbs.clear(); thumbQueue = []; }
+    syncPresetAdd();
     const current = state.recipe ? JSON.stringify(moEditPickLook(state.recipe)) : '';
     let group = '';
     let grid = null;
     const all = presetList().filter((p) => !presetFilter || p.name.toLowerCase().includes(presetFilter));
-    if (!all.length) list.appendChild(hint('No preset has that name.'));
+    presetsEl.querySelector('.mo-edit-presets-head > .mo-edit-presets-group').textContent = all.length ? all[0].group : 'No preset has that name';
     for (const p of all) {
       if (p.group !== group) {
+        // The first group's name stands on the line with the two buttons.
+        if (group) list.appendChild(moEl('div', 'mo-edit-presets-group', { textContent: p.group }));
         group = p.group;
-        list.appendChild(moEl('div', 'mo-edit-presets-group', { textContent: group }));
         grid = moEl('div', 'mo-edit-presets-grid');
         list.appendChild(grid);
       }
       const on = !!state.recipe && lookKey(p.look) === current;
-      const tile = moEl('button', 'mo-edit-ptile' + (on ? ' is-on' : ''), { type: 'button', title: on ? `${p.name} (applied)` : `${p.name}: point to preview, click to apply`, 'aria-pressed': on ? 'true' : 'false' });
+      const tile = moEl('button', 'mo-edit-ptile' + (on ? ' is-on' : ''), { type: 'button', title: p.name, 'aria-pressed': on ? 'true' : 'false' });
       const im = moEl('div', 'mo-edit-ptile-im');
       const img = moEl('img', null, { alt: '', draggable: 'false' });
       const key = p.name + '|' + JSON.stringify(p.look);
@@ -36426,8 +36391,10 @@ function renderImageEditor(container, api) {
     pumpThumbs();
   }
   // Mark the applied preset after an edit without drawing the pictures again.
+  function syncPresetAdd() { const add = presetsEl.querySelector('[data-preset-add]'); if (add) add.disabled = !state.recipe || moEditLookIsRest(state.recipe); }
   function syncPresetSelection() {
     if (!state.recipe) return;
+    syncPresetAdd();
     const current = JSON.stringify(moEditPickLook(state.recipe));
     const tiles = presetsEl.querySelectorAll('.mo-edit-ptile');
     const all = presetList().filter((p) => !presetFilter || p.name.toLowerCase().includes(presetFilter));
@@ -36494,10 +36461,9 @@ function renderImageEditor(container, api) {
   // ── notes on the stage ──
   function syncStageChip() {
     let parts = null; // [text, bold?] pieces
-    if (state.preview) parts = [['Enlarged preview at 100% \u00b7 drag to look around']];
-    else if (state.hover && state.hoverName) parts = [['Previewing '], [state.hoverName, true], [' \u00b7 click to apply']];
-    else if (state.pickWb) parts = [['Click something that should be neutral grey or white \u00b7 Esc to stop']];
-    else if (state.tool === 'remove' && state.removeState === 'ready' && state.recipe && !state.recipe.removals.length) parts = [['Brush over the mark \u00b7 release to remove it']];
+    if (state.preview) parts = [['Enlarged, 100%']];
+    else if (state.hover && state.hoverName) parts = [[state.hoverName, true]];
+    else if (state.pickWb) parts = [['Click a neutral grey or white']];
     topChip.textContent = '';
     for (const [t, b] of parts || []) topChip.appendChild(b ? moEl('b', null, { textContent: t }) : document.createTextNode(t));
     topChip.classList.toggle('mo-hidden', !parts);
@@ -36542,7 +36508,6 @@ function renderImageEditor(container, api) {
     state.film = { all, index, total: all.length, items: index < 0 ? [] : all.slice(Math.max(0, index - MO_EDIT_FILM_SPAN), index + MO_EDIT_FILM_SPAN + 1) };
     film.innerHTML = '';
     if (!state.film.items.length) return;
-    film.appendChild(moEl('div', 'mo-edit-film-count', { textContent: `${index + 1} of ${all.length}` }));
     const strip = moEl('div', 'mo-edit-film-strip');
     film.appendChild(strip);
     let current = null;
@@ -36597,7 +36562,7 @@ function renderImageEditor(container, api) {
       api.window.showErrorMessage('The copy could not be saved: ' + ((err && err.message) || err));
     } finally {
       state.saving = false;
-      if (!disposed) { setSaveLabel('Save As Copy'); busy(''); syncButtons(); }
+      if (!disposed) { setSaveLabel('Save'); busy(''); syncButtons(); }
     }
   }
 
@@ -36613,7 +36578,7 @@ function renderImageEditor(container, api) {
       api.window.showErrorMessage('The TIFF could not be saved: ' + ((err && err.message) || err));
     } finally {
       state.saving = false;
-      if (!disposed) { setSaveLabel('Save As Copy'); busy(''); syncButtons(); }
+      if (!disposed) { setSaveLabel('Save'); busy(''); syncButtons(); }
     }
   }
 
@@ -36622,9 +36587,9 @@ function renderImageEditor(container, api) {
     if (state.saving || !state.bitmap || !state.recipe || !moEditHasWork(state.recipe) || !moEditSaveOverExt(state.name)) return;
     const id = state.photoId;
     const ok = await api.window.showConfirmModal({
-      message: `Save over ${state.name}?`,
-      detail: 'The original file is replaced with the edited picture and cannot be brought back. To keep the original, choose Save As Copy.',
-      confirmLabel: 'Save Over Original', cancelLabel: 'Cancel', danger: true,
+      message: `Replace ${state.name}?`,
+      detail: 'The original cannot be brought back.',
+      confirmLabel: 'Replace', cancelLabel: 'Cancel', danger: true,
     });
     if (!ok || disposed || state.saving || state.photoId !== id || !state.bitmap || !state.recipe) return;
     state.saving = true;
@@ -36642,11 +36607,11 @@ function renderImageEditor(container, api) {
       api.window.showErrorMessage('The photo could not be saved: ' + ((err && err.message) || err));
     } finally {
       state.saving = false;
-      if (!disposed) { setSaveLabel('Save As Copy'); busy(''); syncButtons(); }
+      if (!disposed) { setSaveLabel('Save'); busy(''); syncButtons(); }
     }
   }
 
-  // The camera's settings, under the histogram, when the photo has them.
+  // The camera's settings, in the name's tooltip, when the photo has them.
   async function loadExif(id, seq) {
     try {
       const row = await db.get('SELECT iso, aperture, shutter_speed AS shutter FROM mo_photos WHERE id = ?', [id]);
@@ -36655,7 +36620,7 @@ function renderImageEditor(container, api) {
       if (row.iso) bits.push(`ISO ${row.iso}`);
       if (row.aperture) bits.push(`f/${Number(row.aperture) % 1 ? Number(row.aperture).toFixed(1) : Number(row.aperture)}`);
       if (row.shutter) bits.push(String(row.shutter));
-      histExif.textContent = bits.join(' \u00b7 ');
+      facts.camera = bits.join(' \u00b7 '); syncFacts();
     } catch { /* no camera data */ }
   }
   // ── opening a photo ──
@@ -36667,17 +36632,17 @@ function renderImageEditor(container, api) {
     state.recipe = null; state.hover = null; state.hoverName = ''; state.original = false; state.split = -1; state.pickWb = false; state.straightenBase = null;
     stage.classList.remove('is-picking');
     closePreview(); markSel = -1; toast.classList.add('mo-hidden');
-    histExif.textContent = ''; histClip.textContent = '';
+    facts = { size: '', camera: '' }; syncFacts();
     if (state.bitmap) { try { state.bitmap.close(); } catch { /* gone */ } }
     state.bitmap = null; state.bytes = null; state.work = null; state.workKey = '[]'; state.sourceObj = null; state.hist = null;
-    state.deep = null; state.workDeep = null; state.workDeepKey = ''; state.deepFailed = false;
+    state.deep = null; state.workDeep = null; state.workDeepKey = ''; state.deepFailed = false; state.deepReading = false;
     state.photoId = id;
-    sizeEl.textContent = ''; zoomEl.textContent = '';
+    zoomEl.textContent = '';
     syncButtons(); syncCompare(); renderPanel(); renderPresets();
     film.innerHTML = '';
     if (engine) engine.draw({ look: {} }, 1, 1);
     canvas.classList.add('mo-hidden');
-    if (!(id > 0)) { titleEl.textContent = ''; sizeEl.textContent = ''; say('Choose Edit Image on a photo to open it here.'); return; }
+    if (!(id > 0)) { titleEl.textContent = ''; say('Choose Edit Image on a photo to open it here.'); return; }
     try {
       state.srcPath = await moResolveItemPath({ type: 'photo', id });
       if (disposed || seq !== loadSeq) return;
@@ -36692,7 +36657,15 @@ function renderImageEditor(container, api) {
       state.bitmap = decoded.bitmap; state.bytes = decoded.bytes;
       if (!engine) engine = moImageEngine(canvas);
       // A raw (or a TIFF) is edited at full depth once it is read: the 8-bit picture shows until then.
-      if (engine && engine.deep && MO_DEEP_RE.test(state.srcPath)) void moEditDecodeDeep(state.srcPath).then((d) => { if (disposed || seq !== loadSeq || !d) return; state.deep = d; state.sourceObj = null; requestRender(); });
+      if (engine && engine.deep && MO_DEEP_RE.test(state.srcPath)) {
+        state.deepReading = true;
+        void moEditDecodeDeep(state.srcPath).catch(() => null).then((d) => {
+          if (disposed || seq !== loadSeq) return;
+          state.deepReading = false;
+          if (d) { state.deep = d; state.sourceObj = null; requestRender(); }
+          syncButtons(); // what Save writes may be a TIFF now
+        });
+      }
       if (!engine) { say('WebGL is not available, so the photo cannot be edited here.'); return; }
       // a crop that no longer lies on the photo (the file was replaced by another size) is brought back onto it
       const v = moEditViewSize(state.bitmap.width, state.bitmap.height, recipe.rotate);
@@ -36746,7 +36719,7 @@ function renderImageEditor(container, api) {
   disposers.push(() => document.removeEventListener('mo:edit-open', onOpen), () => document.removeEventListener('mo:edit-changed', onChanged), () => document.removeEventListener('mo:edit-saved-over', onSavedOver));
 
   const handle = {
-    root, undo, redo, toggleOriginal, toggleSplit, zoomTo, copyEdit, pasteEdit, setTool, togglePresets, toggleFilm, autoTone,
+    root, save, undo, redo, toggleOriginal, toggleSplit, zoomTo, copyEdit, pasteEdit, setTool, togglePresets, toggleFilm, autoTone,
     pickWb: () => { if (state.tool !== 'edit') setTool('edit'); togglePickWb(); },
     blackWhite: () => { if (!state.recipe) return; state.recipe.bw = !state.recipe.bw; afterChange(true); },
     turn: (by) => { if (!state.recipe) return; state.recipe = moEditTurn(state.recipe, by); afterChange(true); },
@@ -36757,6 +36730,11 @@ function renderImageEditor(container, api) {
     removeFromOthers,
   };
   _moEditOpen.add(handle);
+  void Promise.all([moGetSetting('edit_save_way', 'copy'), moGetSetting('edit_histogram', '1')]).then(([way, hist]) => {
+    if (disposed) return;
+    _moEditUi.saveWay = way; _moEditUi.histogram = hist !== '0';
+    syncChrome(); syncButtons();
+  }).catch(() => {});
   syncChrome(); syncButtons(); syncCompare();
   (async () => {
     await loadPresets();
@@ -37393,8 +37371,9 @@ export async function activate(api, context) {
     api.commands.registerCommand('media-organizer.editor.blackWhite', moEditDo((e) => e.blackWhite())),
     api.commands.registerCommand('media-organizer.editor.rotateLeft', moEditDo((e) => e.turn(-1))),
     api.commands.registerCommand('media-organizer.editor.rotateRight', moEditDo((e) => e.turn(1))),
-    api.commands.registerCommand('media-organizer.editor.save', moEditDo((e) => e.saveOver())),
+    api.commands.registerCommand('media-organizer.editor.save', moEditDo((e) => e.save())),
     // With photo ids: those photos. Without: the photos selected in the library.
+    api.commands.registerCommand('media-organizer.askSave.save', () => { if (_moEditAsk) _moEditAsk(); }),
     api.commands.registerCommand('media-organizer.removeFromSelected', (photoIds) => moBulkFromSelection(api, photoIds)),
     api.commands.registerCommand('media-organizer.removeFromOthers', () => {
       const e = moEditActive();
@@ -37413,8 +37392,8 @@ export async function activate(api, context) {
       ['Ctrl+Shift+C', 'media-organizer.editor.copyEdit'], ['Ctrl+Shift+V', 'media-organizer.editor.pasteEdit'],
       ['PageUp', 'media-organizer.editor.previousPhoto'], ['PageDown', 'media-organizer.editor.nextPhoto'],
       ['[', 'media-organizer.editor.brushSmaller'], [']', 'media-organizer.editor.brushLarger'],
-      // Ctrl+S is the safe save (a copy); Save Over Original stays in the Save menu, where it asks first.
-      ['Ctrl+S', 'media-organizer.editor.saveCopy'], ['Ctrl+Shift+S', 'media-organizer.editor.saveCopy'],
+      // Ctrl+S saves the way chosen beside Save (Original asks first); Ctrl+Shift+S is always a copy.
+      ['Ctrl+S', 'media-organizer.editor.save'], ['Ctrl+Shift+S', 'media-organizer.editor.saveCopy'],
       ['P', 'media-organizer.editor.togglePresets'], ['F', 'media-organizer.editor.toggleFilmstrip'],
       ['Ctrl+U', 'media-organizer.editor.auto'], ['W', 'media-organizer.editor.pickWhiteBalance'], ['V', 'media-organizer.editor.blackWhite'],
       ['Ctrl+[', 'media-organizer.editor.rotateLeft'], ['Ctrl+]', 'media-organizer.editor.rotateRight'],

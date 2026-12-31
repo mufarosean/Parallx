@@ -354,8 +354,7 @@
      both modes (colour is judged against neutral); the chrome follows the
      theme. */
   --px-edit-stage:        #1b1c1f;  /* the stage behind the photo, every mode */
-  --px-edit-panel-w:      312px;    /* the tool panel                         */
-  --px-edit-presets-w:    196px;    /* the presets column                     */
+  --px-edit-panel-w:      348px;    /* the tool panel: seven named tabs        */
   --px-edit-knob:         var(--px-base-100);  /* slider knob                 */
   --px-edit-clip-hi:      #ff5a4f;  /* clipped highlights, on the photo       */
   --px-edit-clip-lo:      #4f8dff;  /* clipped shadows, on the photo          */

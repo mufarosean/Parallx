@@ -125,8 +125,7 @@ export const MO_PLAN_CSS = `
 .mo-mk-h:focus-visible { outline: var(--px-focus-width) solid var(--px-accent); outline-offset: 2px; }
 .mo-mk-cursor { position: absolute; transform: translate(-50%, -50%); border: 1.5px solid var(--px-viewer-ink); border-radius: var(--px-radius-full); box-shadow: 0 0 0 1px var(--px-viewer-bar); pointer-events: none; }
 .mo-mk-cursor::after { content: ''; position: absolute; left: 50%; top: 50%; width: calc(var(--mo-mk-inner, 0px) * 2); height: calc(var(--mo-mk-inner, 0px) * 2); transform: translate(-50%, -50%); border: var(--mo-mk-line, 1px) dashed var(--px-viewer-ink); border-radius: var(--px-radius-full); }
-.mo-mk-top { display: flex; align-items: center; gap: var(--px-space-1); margin-bottom: var(--px-space-1); }
-.mo-mk-top .px-btn--primary { flex: 1; justify-content: center; }
+.mo-mk-top { display: flex; align-items: center; justify-content: space-between; gap: var(--px-space-1); margin-bottom: var(--px-space-1); }
 .mo-mk-list, .mo-mk-parts { display: flex; flex-direction: column; gap: 2px; }
 .mo-mk-row { display: flex; align-items: center; gap: 2px; }
 .px-btn.mo-mk-mask { flex: 1; min-width: 0; height: auto; display: grid; grid-template-columns: 40px minmax(0, 1fr); grid-template-areas: "th name" "th sub"; column-gap: var(--px-space-2); row-gap: 0; padding: 4px; text-align: left; justify-content: stretch; }
@@ -141,7 +140,7 @@ export const MO_PLAN_CSS = `
 .px-btn.mo-mk-part { flex: 1; justify-content: flex-start; gap: var(--px-space-2); }
 .mo-mk-op { flex: none; width: 18px; height: 18px; border-radius: var(--px-radius-full); display: inline-flex; align-items: center; justify-content: center; font-weight: 700; background: var(--px-accent-soft); color: var(--px-accent-text); }
 .mo-mk-op.is-sub { background: color-mix(in srgb, var(--px-danger) 18%, transparent); color: var(--px-danger); }
-.mo-mk-ops, .mo-mk-looks { display: flex; flex-wrap: wrap; gap: var(--px-space-1); margin: var(--px-space-1) 0; }
+.mo-mk-ops, .mo-mk-looks { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: var(--px-space-1); margin: var(--px-space-1) 0; }
 .mo-mk-ops .px-btn { flex: 1; }
 .mo-mk-switch { display: flex; justify-content: space-between; align-items: center; gap: var(--px-space-2); font-size: var(--px-text-sm); margin: var(--px-space-1) 0; }
 

@@ -74,7 +74,7 @@ to find smarter ways to condense those kinds of buttons."
   several photos at once and for Remove From Other Photos ("Remove And Save
   Over 4 Originals"). Proposed, not agreed.
 
-## Image editor (drawn 2026-12-31, "Draw Image Editor"; his word owed)
+## Image editor (drawn and built 2026-12-31: "Draw Image Editor", "build it")
 
 Mock-up: https://claude.ai/artifact/M9LCHxUEA5rtd7avDaofRW
 
@@ -82,8 +82,10 @@ Mock-up: https://claude.ai/artifact/M9LCHxUEA5rtd7avDaofRW
   16-Bit TIFF for a photo that has the depth) and is remembered; Ctrl+S saves
   that way. Original asks "Replace <name>?": Cancel, Replace. Several photos:
   "Save 3 photos", a Copies / Originals switch, Cancel, Save. Remove From Other
-  Photos gets the same switch and the button Remove (not drawn).
-- **The photo is larger:** Presets starts closed and opens from its button.
+  Photos has the same switch, and the buttons Find and Remove.
+- **Presets is the first tab.** Drawn closed behind an icon, where he did not
+  find it ("what happened to presets"); the tab was the proposal when he said
+  build it. The photo is larger; the panel is 36 px wider for seven names.
 - **Each fact once:** the zoom is on the photo only; a section's eye and reset
   show only once it has a change; the clipping marks only when something clips.
 - **The histogram** is in Edit and Masks, and Show Histogram is in the menu.
@@ -96,10 +98,12 @@ Mock-up: https://claude.ai/artifact/M9LCHxUEA5rtd7avDaofRW
   editor's menu (while in Enhance).
 - **Generate:** the three numbered steps go: Brush, Subject or Whole, what
   should change, Generate, the results, More and Keep. The four starting
-  phrases are in a small menu. A full graphics card gets one button, Make Room
-  (not drawn).
-- **Goes:** the photo's size and dimensions beside its name (Crop shows them),
-  the camera line under the histogram, "Edited", "No clipping", "8 of 10", every
+  phrases are in a small menu. A full graphics card gets one button, Make Room.
+  Three results, as before (the drawing had four). What the model's check said
+  of a result is its tooltip.
+- **Moved:** the photo's dimensions, size and camera settings are the tooltip of
+  its name.
+- **Goes:** "Edited", "No clipping", "8 of 10", every
   explaining sentence, the words Hold and Split (icons with tooltips), what a
   Generate instruction was turned into for the model.
 - Rests on his rules and on search extracts of Adobe's and Apple's help:
@@ -107,4 +111,23 @@ Mock-up: https://claude.ai/artifact/M9LCHxUEA5rtd7avDaofRW
   on the Mac ends an edit with one word. The pages were not opened. Presets
   starting closed, and the Copy / Original choice, are judgement.
 - Found: with two marks removed, their hide and undo buttons are declared
-  under one id, which is an error in the console. To mend with the build.
+  under one id, which is an error in the console. Mended.
+- The sections, masks and light panel are shared with a painting plan's Photo
+  step, so that step has them too.
+- Checked, hidden: `atelier-editor-probe`, new, 38 checks (both ways of saving
+  read back from disk, presets, histogram, crop, masks, several photos, narrow);
+  the keyboard audit on the editor, its masks and Generate, and the plan's Photo
+  step (all 0); the unit suite; Remove, Enhance and Generate with stand-in
+  results. Not seen: those three with his models and card.
+- Checks changed: `generate-tab-probe` and `bulk-remove-probe` look for the new
+  words (as many checks as before; neither can run in the cloud). In the first,
+  the check that the rewritten instruction is shown now holds that it is not.
+- One review of the change found six faults, all mended: a TIFF chosen for good
+  dropped an enlargement (it is a copy then); Save did not wait for a raw's
+  depth; the next photo showed the last one's preset pictures; the + of
+  Presets stayed off after an edit; the keys were lost after undoing a
+  removal; the clipping marks could stay on the photo with no switch.
+- `mo-delete-probe` presses the new Save. Its preview check is flaky.
+- `image-editor-probe` is out of date since the October redesign: it looks for
+  buttons that have not existed since. Not repaired; its arithmetic (each slider
+  against the saved file) is worth bringing back.

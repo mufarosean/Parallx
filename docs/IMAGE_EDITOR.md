@@ -19,22 +19,21 @@ the whole editor, which is what is in the app now.
   menu, or as a command puts that photo in it.
 - Redesigned 2026-10-01 to the mockup Mufaro approved
   (`docs/mockups/image-editor-redesign.html`, "that works").
-- A top bar: the Presets toggle (P), the photo's name, size and file size, an
-  Edited chip; Undo and Redo; Compare (Hold, which shows the original while
-  pressed, and Split); Zoom (Fit, 50%, 100%, 200%); ⋯ for what is used less
-  (Copy Edit, Paste Edit, Save Edit as Preset…, Show Presets, Show Filmstrip,
-  Reset All Changes…); and Save As Copy with a menu holding Save Over
-  Original…. Every button names itself and its key.
-- A histogram at the top of the panel, with a caption saying how much of the
-  picture is clipped ("No clipping" otherwise). A marker at each end lights
-  above 0.5%; clicking it paints the clipped parts on the photo.
-- Tabs across the panel, labelled: Edit, Crop, Remove, Enhance. A dot on a tab
-  means it holds changes.
-- A presets panel on the left, a small picture of this photo in each look, and
-  a filmstrip of the folder's photos along the bottom. Both can be hidden.
-- A narrow tab: below about 1100 pixels the presets close (P still brings them
-  over the photo) and the filmstrip hides; below about 900 the tabs become
-  icons and Compare and Zoom move into ⋯.
+- Simplified 2026-12-31 (`docs/master-list/atelier-page-by-page.md`).
+- A top bar: the photo's name (its size, file size and camera settings are the
+  tooltip); Undo and Redo; Compare (Hold, which shows the original while
+  pressed, and Split); ⋯ for what is used less (Copy Edit, Paste Edit, Save
+  Edit as Preset…, Show Filmstrip, Show Histogram, Reset All Changes…, and
+  Remove Enhance Engine… while in Enhance); and Save, with an arrow that
+  chooses what it writes. The zoom (Fit, 50%, 100%, 200%) is on the photo.
+- Tabs across the panel, labelled: Presets, Edit, Masks, Crop, Remove, Enhance,
+  Generate. A dot on a tab means it holds changes.
+- A histogram at the top of Edit and Masks. A marker shows at an end once more
+  than 0.5% clips there; clicking it paints the clipped parts on the photo.
+- A section shows its eye and its reset once it holds a change.
+- A filmstrip of the folder's photos along the bottom, which can be hidden.
+- A narrow tab: below about 1100 pixels the filmstrip hides; below about 900
+  the tabs become icons and Compare moves into ⋯.
 - A save says what it wrote in a notice on the photo, with Show in Folder and
   Open, instead of a dialog.
 
@@ -96,7 +95,7 @@ the whole editor, which is what is in the app now.
   twice, the second time finer, and is judged on the second look.
 - More than one: every mark removed on the example is looked for (each can be
   ticked off), and a mark that is on a photo twice is found twice.
-- Find Marks changes nothing. Each photo shows the shape that will be removed,
+- Find changes nothing. Each photo shows the shape that will be removed,
   where it will be removed. A shape clicked stays in the photo. What the
   finder is unsure of is drawn in another colour, left out until clicked, and
   listed first; photos where nothing was found come next.
@@ -109,12 +108,11 @@ the whole editor, which is what is in the app now.
     than three good finds) says Whole Area and is removed that way.
   - Whole Brushed Area: all that was brushed on the example.
 - Open In Editor on any photo, to look closer or to brush a mark by hand.
-- Remove And Save Copies asks once, then removes the shapes shown and writes
-  a copy of each photo beside its original. The originals are not changed.
-  Each removal is part of that photo's own edit and can be undone there.
-- How To Save, beside that button: Save As Copies (as above) or Save Over
-  Originals, which replaces each photo's file with the picture without the
-  marks. It asks once and says the originals cannot be brought back.
+- Remove asks once, then removes the shapes shown. The switch beside it says
+  how it saves: Copies writes a copy of each photo beside its original, which
+  is not changed; Originals replaces each photo's file, and says the originals
+  cannot be brought back. Each removal is part of that photo's own edit and
+  can be undone there.
 - Stop ends either step after the photo in progress.
 
 **Enhance**
@@ -142,15 +140,18 @@ the whole editor, which is what is in the app now.
   divider to drag and Before and After labels.
 
 **Saving**
-- Save As Copy writes `name-edit.jpg` (PNG stays PNG, an enlarged copy is a
+- Save writes what is chosen beside it, and remembers it: Copy, Original or,
+  for a photo with the depth, 16-Bit TIFF. A photo that cannot be saved that
+  way is saved as a copy. Ctrl+S is Save; Ctrl+Shift+S is always a copy.
+- Copy writes `name-edit.jpg` (PNG stays PNG, an enlarged copy is a
   PNG) beside the original at full size and gives it the original's tags,
   albums, rating and details. For a JPEG the camera data is carried over.
 - The copy is a photo of its own in the library, beside the original, seen the
   moment it is saved, so the two can be compared and one of them kept. Nothing
   is ever put under another photo: stacks were retired on 2026-09-28 (see
   Stacks retired, below).
-- Save As Copy never changes the original file.
-- Save Over Original…, in the Save menu, writes the edit over the original, which it replaces. It asks
+- Copy never changes the original file.
+- Original writes the edit over the original, which it replaces. It asks
   first and says the original cannot be brought back. The photo stays the
   same item in the library, with its tags, albums and rating; its record,
   thumbnail and look-alike hash are brought up to date; the edit is cleared,
@@ -159,12 +160,12 @@ the whole editor, which is what is in the app now.
   away (`name.saving-k3x9ab.jpg`) and takes the original's name in one step,
   so a save that fails leaves the original as it was. A JPEG stays a JPEG
   and a PNG a PNG, enlarged or not; any other kind of file (HEIC, WebP, TIFF,
-  a camera's raw file) can only be saved as a copy, and Save says so.
+  a camera's raw file) can only be saved as a copy.
   Asked for by Mufaro on 2026-09-28: "we cannot just have save as copy".
 - Save does not wipe the old picture from the disk: what it held stays in
   freed space until the disk reuses it, as after any ordinary save.
-- Paste Edit onto photos in the library asks how to save them: Save As Copy,
-  Save Over Original, or Not Now.
+- Paste Edit onto photos in the library asks how to save them: Copies or
+  Originals, then Save or Cancel. The edit stays on them either way.
 - While a copy is being saved a bar says what is going on (Drawing the edit,
   Enlarging, Bringing it to size, Adding it to the library), how far along it
   is, and for how many seconds.
@@ -185,8 +186,9 @@ the whole editor, which is what is in the app now.
 | Ctrl+Shift+C, Ctrl+Shift+V | Copy Edit, Paste Edit |
 | Page Up, Page Down | Previous photo, next photo |
 | `[`, `]` | Smaller brush, larger brush |
-| Ctrl+S or Ctrl+Shift+S | Save As Copy |
-| P, F | Presets, filmstrip |
+| Ctrl+S | Save, as chosen beside it |
+| Ctrl+Shift+S | Save a copy |
+| P, F | Presets and back to Edit, filmstrip |
 | Ctrl+U | Auto |
 | W, V | Pick White Balance, Black And White |
 | Ctrl+[, Ctrl+] | Rotate left, rotate right |
@@ -269,7 +271,7 @@ as a copy saved from the editor does.
 | Save As Copy always, original untouched | Claude; told to Mufaro, not answered. Overruled 2026-09-28: he asked for Save over the original as well |
 | Save asks before it replaces the original; JPEG and PNG only | Claude; told to Mufaro |
 | The redesign: top bar, labelled tabs, one-row sliders, preset pictures, crop dial, removal list, Enhance preview | Mockup by Claude; Mufaro, 2026-10-01 ("that works") |
-| Ctrl+S saves a copy; Save Over Original has no key and sits in the Save menu | Claude, with the redesign; the safe save is the quick one |
+| Ctrl+S saves a copy; Save Over Original has no key and sits in the Save menu | Claude, with the redesign; the safe save is the quick one. Replaced 2026-12-31: one Save, the way chosen beside it (Mufaro, "build it") |
 | No Sharpen Faces in Enhance (in the mockup) | Claude: there is no face model in Parallx to run it |
 | The photo tab's Upscale button gives way to Edit Image; the library keeps Upscale | Claude; told to Mufaro, not answered |
 | One editor tab with a filmstrip, not a tab per photo | Claude |
