@@ -65,10 +65,10 @@ describe('Study XP', () => {
     expect(stXpOf()).toMatchObject({ xp: 0, level: 1, toNext: 300 });
   });
 
-  it('is a row of So far once any is earned, with what earned it in words', () => {
+  it('is a row of So Far once any is earned: the XP into this level of what it takes', () => {
     expect(stXpRow(stXpOf())).toBeNull();
     const x = stXpOf({ log: [row('2027-01-04', 'Problems', 120, 1), row('2027-01-05', 'Cards', 5, 3, 2)], marks: [], plan: plan() });
-    expect(stXpRow(x)).toEqual({ label: 'Level 1', figure: '39 XP, 261 to Level 2', part: 39 / 300, note: '1 problem worked, 2 cards kept, 1 full day' });
+    expect(stXpRow(x)).toEqual({ label: 'Level 1', figure: '39 of 300 XP', part: 39 / 300 });
     const soFar = { papers: 2, papersDone: 1, hours: 10, hoursDone: 4, xp: x };
     expect(stHomeSoFar(soFar).map((r: { label: string }) => r.label)).toEqual(['Papers', 'Hours', 'Level 1']);
     expect(stHomeSoFar({ ...soFar, xp: null }).map((r: { label: string }) => r.label)).toEqual(['Papers', 'Hours']);

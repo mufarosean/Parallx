@@ -3491,13 +3491,16 @@ planned above.
 
 Looked at in the real app, sample exam. The same fact shown two or three times, analysis, and instructions on the page. His December words for Home stay: the exam, week X of X, the phase, days to go, progress so far, today's work.
 
-- **Home**, drawn the same day ("Draw Study Home"), his word owed: https://claude.ai/artifact/HDY5rLtqi2turMKNhZUzUz
+- **Home**, drawn ("Draw Study Home") and built the same day ("Remove them & build"): https://claude.ai/artifact/HDY5rLtqi2turMKNhZUzUz
   - Gone: "h to spare", the day and hours beside Today, "Open <paper>", the drag instructions, the phase names under the weeks, the counts in the sidebar, the sentence under the level, the "Done for today" box (Today's own title says it), "Yours", the clock beside a task's minutes.
   - A task's row is as it was, grip, circle, words, minutes and its menu button (his words, of a picture of two rows: "I kind aliked this, without the yours thing or the little clock"). Right-click opens the same menu.
   - A task still moves to another day, dragged onto it or by its menu, with Undo (his words: "and the ability to move a task to a different day, w ejust don't need a sentecne explaining it").
-  - Unfinished tasks are rows like the others under Not Finished, with Today and Tomorrow the same width.
+  - Unfinished tasks are rows like the others under Not Finished, each with the day it is from. The drawing still had Today and Tomorrow buttons on them; he had them removed ("why do we have this?", "Remove them & build"): the menu moves them, or a drag.
   - An unfinished quiz is a door beside the others; New Quiz moves to a right-click on Problems.
   - The hours are "3.8 of 18 h": "3 h 50 min of 18 h" breaks the exam's name onto two lines.
+  - Moved, not lost: Replan… is in Home's More Actions (it stood in the "h to spare" line). Plan and Papers share the rows and the doors, so they lost "Yours", the clock and the drag sentence too.
+  - Found by the real-app run: a task that goes from one list to the other is in both for a moment, and its buttons had the same id in both, so its new row stopped halfway. Each list has ids of its own.
+  - Checked, hidden: Home 50 checks, Plan 49, Papers 52, starting a session 38, doors 28, XP, the keys and touch of the rows, the keyboard audit (all 0).
 - **Plan**, not drawn: the header's figures again, "h to spare" of the plan and of each week, the papers of a week whose days name them, the words beside the day, the drag instructions.
 - **Papers**, not drawn: the header's figures again, the state said twice, the row of attach and tie buttons (to a right-click), Attached (it repeats the doors; the recipe becomes one), the page count (to an Edit form).
 - Left alone: a question, the Study bar, the form that starts a session. The results page was not seen: `study-app-probe` stops at a photograph before it (page.screenshot, 30 s), alone too, in the cloud container; the cause is not found.

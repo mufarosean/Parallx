@@ -4,7 +4,7 @@
 //
 // One task a row: its tick, its words, its minutes (said as text, a field
 // only while he changes them), Start when its work can be opened, and More
-// Actions (Open, Change Minutes, Move Up, Move Down, Move to Today, Move to
+// Actions, by its button or a right-click (Open, Change Minutes, Move Up, Move Down, Move to Today, Move to
 // Tomorrow, Move to…, Remove). He puts the rows in his own order by the grip,
 // Alt+Arrow or the menu, and a task on another day by dragging its words onto
 // a day of a strip (any `.px-day-strip__day` inside `drops`), or by Move to….
@@ -98,12 +98,14 @@ function stHeadRedraw(head, draw) {
  * day strips are), state: () => ({ plan, papers, today, shown, tasks, has:
  * (task) => what stHomeCanOpen asks }) or null while nothing is read, say
  * (words for a screen reader), redraw (ask the page to draw again), later
- * (ms: ask it again after a while) }.
+ * (ms: ask it again after a while), carryList (where the tasks left from
+ * the days before are listed, when the page has them; then `state` gives them
+ * as `carried`) }.
  */
 function stTaskRows(ctx, o) {
   const ui = _api.ui;
   const block = (parent, className, more = {}) => ui.createBlock(parent, more.tag || 'div', { className, ...(more.text !== undefined ? { text: more.text } : {}), ...(more.attrs ? { attrs: more.attrs } : {}) });
-  const { card, list, formHost } = o;
+  const { card, list, formHost, carryList = null } = o;
   const key = ++_stTaskViewSeq;
   const run = (command, ...args) => void _api.commands.executeCommand(command, ...args);
   const rowsOf = () => Array.from(list.children).filter((n) => n.classList.contains('st-home__task'));
@@ -115,10 +117,6 @@ function stTaskRows(ctx, o) {
   /** A pointer is down on the card: its rows are not drawn over until it is let go, so the press lands on what it began on. */
   let held = false;
 
-  // How a task goes to another day, shown: no fact here waits for a pointer to hover.
-  const hint = block(null, 'st-home__hint', { text: 'Drag a task by its words onto a day to move it there, or use Move to… in its actions.' });
-  list.after(hint);
-  hint.hidden = true;
   const reorder = ui.makeReorderable(list, {
     rows: rowsOf,
     handle: (row) => row.querySelector('.st-home__grip'),
@@ -138,8 +136,8 @@ function stTaskRows(ctx, o) {
   const minutesButton = (taskId) => list.querySelector(`[data-st-key="min:${taskId}"]`);
   const sayMinutes = (button, minutes) => {
     const w = stHomeMinutesWords(minutes);
-    const label = button.querySelector('.px-btn__label');
-    if (label && label.textContent !== w.text) label.textContent = w.text;
+    const words = button.firstElementChild;
+    if (words && words.textContent !== w.text) words.textContent = w.text;
     button.setAttribute('aria-label', w.label);
   };
   /** Take the field away without reading it: its row is about to be drawn again. */
@@ -198,6 +196,49 @@ function stTaskRows(ctx, o) {
     return focusOn('add');
   };
 
+  /** One task's row in `host`. `from`: the day it was left on, for one from the days before: it stands where the minutes and Start would. */
+  const drawRow = (host, r, st, from = '') => {
+    const t = r.task;
+    // A task that goes from one list to the other is in both for a moment, and no two controls may share an id.
+    const ids = from ? 'study.home.left' : 'study.home';
+    const startKind = from ? '' : stHomeStartKind(r, stHomeCanOpen(t, st.has(t)));
+    const row = block(host, `st-home__task${r.done ? ' st-home__task--done' : ''}`, { attrs: { role: 'listitem', 'data-task-id': String(t.id), 'data-name': t.title } });
+    block(row, 'st-home__grip', { tag: 'span', attrs: { 'aria-hidden': 'true' } });
+    const tick = ui.createIconButton(row, { id: `${ids}.tick.${t.id}`, icon: r.done ? 'circle-check' : 'circle', title: t.title, size: 'sm', command: 'study.home.tickTask', args: [t.id] });
+    tick.setAttribute('aria-pressed', r.done ? 'true' : 'false');
+    tick.classList.add('st-home__tick');
+    tick.setAttribute('data-st-key', `tick:${t.id}`);
+    block(row, 'st-home__words', { tag: 'span', text: t.title });
+    if (from) block(row, 'st-home__from', { tag: 'span', text: from });
+    else {
+      // The minutes as text; pressing them (or Change Minutes in the row's menu) shows the field.
+      const mins = ui.createRecord(row, { id: `study.home.minutes.show.${t.id}`, label: stHomeMinutesWords(r.minutes).text, title: r.done ? `The minutes "${t.title}" took. Press to change them.` : `The minutes "${t.title}" is planned at. Press to change them.`, className: 'st-home__minsbtn', command: 'study.home.taskMinutes', args: [t.id, null, key] });
+      block(mins, '', { tag: 'span' });
+      mins.setAttribute('data-st-key', `min:${t.id}`);
+      sayMinutes(mins, r.minutes);
+    }
+    if (startKind) {
+      const go = ui.createButton(row, { id: `study.home.start.${t.id}`, label: 'Start', icon: 'play', kind: startKind, size: 'sm', title: `Start a session on "${t.title}": its material opens with the timer over it.`, command: 'study.home.openTask', args: [t.id] });
+      go.setAttribute('aria-label', `Start: ${t.title}`);
+      go.setAttribute('data-st-key', `start:${t.id}`);
+    }
+    const more = ui.createIconButton(row, { id: `${ids}.more.${t.id}`, icon: 'ellipsis', title: `More Actions: ${t.title}`, size: 'sm', command: 'study.home.taskMenu', args: [t.id, key] });
+    more.setAttribute('aria-haspopup', 'menu');
+    more.setAttribute('data-st-key', `more:${t.id}`);
+  };
+
+  /** The tasks left from the days before, each with its day. */
+  const drawCarried = (st) => {
+    const heldKey = carryList.contains(document.activeElement) ? focusKey() : '';
+    const at = heldKey ? [...carryList.children].findIndex((n) => n.contains(document.activeElement)) : -1;
+    carryList.replaceChildren();
+    for (const r of stHomeRows(st.carried)) drawRow(carryList, r, st, stHomeDayName(r.task.date, st.today));
+    if (!heldKey || focusOn(heldKey)) return;
+    const next = carryList.children[Math.min(at, carryList.children.length - 1)];
+    const to = next ? next.querySelector('.st-home__tick') : null;
+    if (to) to.focus(); else focusOn('add');
+  };
+
   const drawList = (st, rows) => {
     const heldKey = focusKey();
     const heldAt = heldRow();
@@ -205,41 +246,8 @@ function stTaskRows(ctx, o) {
     const open = editing ? { id: editing.id, focused: document.activeElement === editing.field.input } : null;
     dropMinutes();
     list.replaceChildren();
-    for (const r of rows) {
-      const t = r.task;
-      const startKind = stHomeStartKind(r, stHomeCanOpen(t, st.has(t)));
-      const start = startKind === 'primary';
-      const mine = stTaskMine(t);
-      const row = block(list, `st-home__task${r.done ? ' st-home__task--done' : ''}${start ? ' st-home__task--next' : ''}${mine ? ' st-home__task--mine' : ''}`, { attrs: { role: 'listitem', 'data-task-id': String(t.id), 'data-name': t.title } });
-      block(row, 'st-home__grip', { tag: 'span', attrs: { 'aria-hidden': 'true' } });
-      const tick = ui.createIconButton(row, { id: `study.home.tick.${t.id}`, icon: r.done ? 'circle-check' : 'circle', title: t.title, size: 'sm', command: 'study.home.tickTask', args: [t.id] });
-      tick.setAttribute('aria-pressed', r.done ? 'true' : 'false');
-      // His task is told apart from Study's in its name, as it is by sight.
-      if (mine) tick.setAttribute('aria-label', `${t.title}, placed by you`);
-      tick.classList.add('st-home__tick');
-      tick.setAttribute('data-st-key', `tick:${t.id}`);
-      block(row, 'st-home__words', { tag: 'span', text: t.title });
-      if (mine) {
-        const mark = block(row, 'st-home__mine', { tag: 'span', attrs: { 'aria-hidden': 'true' } });
-        stIconEl(mark, 'st-home__mineicon', 'pin', 12);
-        block(mark, 'st-home__minewords', { tag: 'span', text: 'Yours' });
-      }
-      // The minutes as text; pressing them (or Change Minutes in the row's menu) shows the field.
-      const mins = ui.createButton(row, { id: `study.home.minutes.show.${t.id}`, label: stHomeMinutesWords(r.minutes).text, icon: 'clock', kind: 'ghost', size: 'sm', title: r.done ? `The minutes "${t.title}" took. Press to change them.` : `The minutes "${t.title}" is planned at. Press to change them.`, command: 'study.home.taskMinutes', args: [t.id, null, key] });
-      mins.classList.add('st-home__minsbtn');
-      mins.setAttribute('data-st-key', `min:${t.id}`);
-      sayMinutes(mins, r.minutes);
-      if (startKind) {
-        const go = ui.createButton(row, { id: `study.home.start.${t.id}`, label: 'Start', icon: 'play', kind: startKind, size: 'sm', title: `Start a session on "${t.title}": its material opens with the timer over it.`, command: 'study.home.openTask', args: [t.id] });
-        go.setAttribute('aria-label', `Start: ${t.title}`);
-        go.setAttribute('data-st-key', `start:${t.id}`);
-      }
-      const more = ui.createIconButton(row, { id: `study.home.more.${t.id}`, icon: 'ellipsis', title: `More Actions: ${t.title}`, size: 'sm', command: 'study.home.taskMenu', args: [t.id, key] });
-      more.setAttribute('aria-haspopup', 'menu');
-      more.setAttribute('data-st-key', `more:${t.id}`);
-    }
+    for (const r of rows) drawRow(list, r, st);
     list.hidden = !rows.length;
-    hint.hidden = !rows.length;
     reorder.refresh();
     // The keys were on a row that went (moved to another day, removed): they go to its neighbour, never to the page.
     const back = () => focusOn(heldKey) || (heldAt >= 0 ? focusNeighbour(heldAt) : focusOn('add'));
@@ -266,6 +274,7 @@ function stTaskRows(ctx, o) {
     if (held) return;
     part('list', [st.shown, rows.map((r) => [r.task.id, r.task.title, r.done, stHomeStartKind(r, stHomeCanOpen(r.task, st.has(r.task)))])], () => { keys.delete('mins'); drawList(st, rows); });
     part('mins', rows.map((r) => [r.task.id, r.minutes]), () => drawMinutes(rows));
+    if (carryList) part('carried', [st.today, st.carried.map((t) => [t.id, t.title, t.date])], () => drawCarried(st));
   };
 
   // ── The form of Add Task ──
@@ -337,19 +346,17 @@ function stTaskRows(ctx, o) {
   };
 
   // ── The task menu ──
-  const menu = (taskId) => {
+  const menu = (taskId, at = null) => {
     const st = o.state();
-    const row = rowsOf().find((n) => n.getAttribute('data-task-id') === String(taskId));
-    const task = st ? st.tasks.find((t) => t.id === taskId) : null;
+    const row = [...rowsOf(), ...(carryList ? carryList.children : [])].find((n) => n.getAttribute('data-task-id') === String(taskId));
+    const left = !!st && (st.carried || []).some((t) => t.id === taskId);
+    const task = st ? [...st.tasks, ...(st.carried || [])].find((t) => t.id === taskId) : null;
     if (!row || !task) return false;
     const tomorrow = stPlanAddDays(st.today, 1);
     const items = [
       ...(stHomeCanOpen(task, st.has(task)) ? [{ label: 'Open', icon: 'arrow-up-right', onSelect: () => run('study.home.openTask', task.id, 'open') }] : []),
-      // After the menu has closed and given the keys back to its button.
-      { label: 'Change Minutes', icon: 'clock', onSelect: () => { setTimeout(() => { if (!ctx.disposed()) run('study.home.taskMinutes', task.id, null, key); }, 60); } },
-      { separator: true },
-      ...reorder.menuItems(row),
-      { separator: true },
+      // One left from another day is not in this day's order, nor are its minutes shown. The minutes wait until the menu has closed and given the keys back.
+      ...(left ? [] : [{ label: 'Change Minutes', icon: 'clock', onSelect: () => { setTimeout(() => { if (!ctx.disposed()) run('study.home.taskMinutes', task.id, null, key); }, 60); } }, { separator: true }, ...reorder.menuItems(row), { separator: true }]),
       ...(task.date !== st.today ? [{ label: 'Move to Today', icon: 'calendar-check', onSelect: () => run('study.home.moveTask', task.id, 'today') }] : []),
       ...(task.date !== tomorrow && tomorrow < st.plan.exam ? [{ label: 'Move to Tomorrow', icon: 'arrow-right', onSelect: () => run('study.home.moveTask', task.id, 'tomorrow') }] : []),
       { label: 'Move to…', icon: 'calendar', onSelect: () => run('study.home.moveTask', task.id) },
@@ -357,7 +364,7 @@ function stTaskRows(ctx, o) {
       { label: 'Remove', icon: 'trash-2', danger: true, onSelect: () => void stHomeRemoveTask(task.id) },
       ...(task.series ? [{ label: 'Remove This and Later Ones', icon: 'trash-2', danger: true, onSelect: () => void stHomeRemoveSeries(task.id) }] : []),
     ];
-    ui.showContextMenu(row.querySelector(`[data-st-key="more:${taskId}"]`) || row, items);
+    ui.showContextMenu(at || row.querySelector(`[data-st-key="more:${taskId}"]`) || row, items);
     return true;
   };
 
@@ -366,10 +373,11 @@ function stTaskRows(ctx, o) {
   // under the pointer is marked, and letting go there puts the task on it. By the keys and by touch: Move to… in the menu
   // (a finger holds a moment first, so the list still scrolls).
   const dayAt = (x, y) => { const n = document.elementFromPoint(x, y); const d = n && n.closest ? n.closest('.px-day-strip__day') : null; return d && o.drops.contains(d) ? d : null; };
-  const offPress = ui.onDragPress(list, (down) => {
+  const dragFrom = (host) => ui.onDragPress(host, (down) => {
     if (down.button) return;
     const row = down.target && down.target.closest ? down.target.closest('.st-home__task') : null;
-    if (!row || !list.contains(row) || down.target.closest('button, input, .st-home__grip, .px-number-field')) return;
+    // The grip of a row left from another day moves it too: that list has no order of its own.
+    if (!row || !host.contains(row) || down.target.closest(host === list ? 'button, input, .st-home__grip, .px-number-field' : 'button, input')) return;
     const taskId = Number(row.getAttribute('data-task-id'));
     const x0 = down.clientX; const y0 = down.clientY;
     let moving = false; let over = null;
@@ -398,6 +406,13 @@ function stTaskRows(ctx, o) {
     document.addEventListener('mousemove', onMove, true);
     document.addEventListener('mouseup', end, true);
   }, { hold: true });
+  const offPress = [list, carryList].filter(Boolean).map(dragFrom);
+  // A right-click on a row opens the menu of its button where it was pressed (from the keys, at the button).
+  const onMenu = (e) => {
+    const row = e.target.closest ? e.target.closest('.st-home__task') : null;
+    if (row && !e.target.closest('input') && menu(Number(row.getAttribute('data-task-id')), e.button === 2 ? { x: e.clientX, y: e.clientY } : null)) e.preventDefault();
+  };
+  card.addEventListener('contextmenu', onMenu);
 
   // A press on the card: its rows stay as they are until it is let go, then what waited is drawn.
   const onDown = () => { held = true; };
@@ -412,7 +427,7 @@ function stTaskRows(ctx, o) {
     closeForm,
     /** Everything is drawn again from nothing next time (another day, another plan). */
     reset: () => { keys.clear(); },
-    holds: (taskId) => { const st = o.state(); return !!st && st.tasks.some((t) => t.id === Number(taskId)); },
+    holds: (taskId) => { const st = o.state(); return !!st && [...st.tasks, ...(st.carried || [])].some((t) => t.id === Number(taskId)); },
     planId: () => { const st = o.state(); return st ? st.plan.id : 0; },
     shown: () => { const st = o.state(); return st ? st.shown : ''; },
     ready: () => !!o.state(),
@@ -422,7 +437,8 @@ function stTaskRows(ctx, o) {
       dropMinutes();
       closeForm(false);
       reorder.dispose();
-      offPress.dispose();
+      for (const d of offPress) d.dispose();
+      card.removeEventListener('contextmenu', onMenu);
       card.removeEventListener('pointerdown', onDown, true);
       document.removeEventListener('pointerup', onUp, true);
       document.removeEventListener('pointercancel', onUp, true);

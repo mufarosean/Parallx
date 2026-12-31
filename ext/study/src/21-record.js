@@ -532,6 +532,12 @@ async function stRecTaskMove(id, toDate) {
   return stRecTask(t.id);
 }
 
+/** Undo of a move: the task on the day, in the place and with the marks (who placed it, pinned, carried from) of `was`, its st_tasks row before; what he changed since stays. */
+async function stRecTaskMoveBack(was) {
+  await db.run('UPDATE st_tasks SET date = ?, ord = ?, placed_by = ?, pinned = ?, carried_from = ?, updated_at = ? WHERE id = ?', [was.date, was.ord, was.placed_by, was.pinned, was.carried_from, stNow(), was.id]);
+  stRecordChanged('tasks');
+}
+
 /** Remove a task, and its work-log row unless he changed that row. */
 async function stRecTaskRemove(id) {
   const t = await stRecTask(id);

@@ -21,10 +21,6 @@ const ST_CSS_PLAN = `
 }
 
 /* ── His own: a task he placed, said in words and by the pin, not by colour alone. ── */
-.st-home__mine { flex: none; display: inline-flex; align-items: center; gap: 2px; font-size: var(--px-text-xs); color: var(--px-text-secondary); }
-.st-home__mineicon { display: inline-flex; color: var(--px-accent-text); }
-.st-home__hint { font-size: var(--px-text-sm); color: var(--px-text-muted); }
-.st-home__weekdetail { color: var(--px-text-muted); font-weight: 400; }
 
 /* ── Plan: its settings, its phases named once over their weeks, a week's papers. ── */
 .st-plan__phases { display: grid; gap: var(--px-space-4); }

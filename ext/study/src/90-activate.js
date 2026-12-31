@@ -310,7 +310,7 @@ export const __testables = {
   ST_VIEWS, stSay, stPageParts, stViewNav, stStudyHead, stPageEmpty, stHomeNoneWords, stNewPlanPreview, stNewPlanOrdered, stNewPlanFormOf, stPlanWeekRows, stPlanWeekFill, stPlanSpareWords, stPlanSetting, stPlanOrigin, stPlanUndo, stPlanRemoveBreak, stPlanBreakPreview, stHomeMoveTask, registerCompanion,
   stRecDayOffToggle, stRecPlanCreate, stRecBreakAdd, stRecBreakRemove, stRecBreakKeep, stRecBreakRestore, stRecPlanSet, stPlanSettingsProblem, stProgressReady, stRecPinPaper, stRecReplanPreview, stRecReplanApply, stRecUndoOf, stRecReplanUndo,
   // 18-home-model, 61-paper-card, 61-home: Home, drawn from the record
-  stHomeDate, stHomeDayName, stHomeHours, stHomeNum, stHomePaperOfDay, stHomePapersOfDay, stHomeExamLine, stHomeWeekHours, stHomePhaseSpans, stHomeWeeks, stHomeStrip, stHomeDayLine, stHomeRows, stHomeStartKind, stHomeFrom, stHomeClosed, stHomeSoFar,
+  stHomeDate, stHomeDayName, stHomeHours, stHomeNum, stHomePaperOfDay, stHomePapersOfDay, stHomeExamLine, stHomeWeekHours, stHomeWeeks, stHomeStrip, stHomeRows, stHomeStartKind, stHomeSoFar,
   stHomeDraftTask, stHomeCardModel, stHomePlanSettled, stHomeCanOpen, stHomeHas, stHomeUnitsOf, stHomeOpenTaskNow, stHomeRemoveTask, stHomeMinutesWords, stWorkHolders, stWorkCanOpen, stWorkOpen, stPaperOpenTool, _stProgressProviders, stLandsOnHome, stIsStudyEditor, stPaperGroups, stPaperDoors, stPaperCardData, stPaperOpen, stPaperCard, stOpenHome,
   // 61-paper-card, 62-papers, 21-record: doors through the tools' own words, what they saved, and ties by hand
   stTiesLoad, stPaperGroupKeys, stPaperProvidersFor, stPaperOpenSaved, stPapersTieChoices, stPapersTie, stRecTies, stRecTieSet, stRecTieClear,

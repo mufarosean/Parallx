@@ -65,7 +65,7 @@ async function launch() {
   await page.waitForFunction(() => { try { return !!window.__parallx_workbench__._services.get({ id: 'ILanguageModelToolsService' }).getTool('study_results'); } catch { return false; } }, null, { timeout: 60000 });
   cdp = await page.context().newCDPSession(page);
   await run('study.openHome');
-  await page.waitForSelector('.st-home__task', { timeout: 30000 });
+  await page.waitForSelector('.st-home__task:not(.st-home__carried *)', { timeout: 30000 });
   await wait(1500);
 }
 const run = (id, ...args) => page.evaluate(({ id, args }) => window.__parallx_workbench__._services.get({ id: 'ICommandService' }).executeCommand(id, ...args), { id, args });
@@ -74,7 +74,8 @@ const wait = (ms) => page.waitForTimeout(ms);
 const shot = (name) => screenshot(app, page, path.join(shots, name), { keepFocus: true });
 
 const tasksDb = () => { const d = new DatabaseSync(path.join(workspace, '.parallx/extensions/study/data.db'), { readOnly: true }); try { return d.prepare('SELECT * FROM st_tasks').all(); } finally { d.close(); } };
-const rows = () => page.evaluate(() => Array.from(document.querySelectorAll('.st-home .st-home__task')).filter((r) => r.getClientRects().length).map((r) => r.getAttribute('data-name')));
+// The day's own rows: the tasks left from other days are a list of their own, below.
+const rows = () => page.evaluate(() => Array.from(document.querySelectorAll('.st-home .st-home__task:not(.st-home__carried *)')).filter((r) => r.getClientRects().length).map((r) => r.getAttribute('data-name')));
 const said = () => page.evaluate(() => Array.from(document.querySelectorAll('.st-home [role="status"], .st-home .px-visually-hidden[aria-live]')).map((n) => n.textContent.trim()).filter(Boolean));
 const strip = () => page.evaluate(() => Array.from(document.querySelectorAll('.st-home .px-day-strip button')).map((b) => ({ v: b.dataset.value, name: b.getAttribute('aria-label') || b.textContent.trim(), pressed: b.getAttribute('aria-pressed'), tab: b.tabIndex, focus: b === document.activeElement })));
 const dayWords = () => page.evaluate(() => (document.querySelector('.st-home__dayline')?.textContent || '').trim().replace(/\s+/g, ' '));
@@ -249,19 +250,19 @@ try {
   // 6. A mouse drag of a task: within the list, then onto another day of the strip.
   if ((await rows()).length < 3) { await run('study.home.addTask'); await wait(400); await page.keyboard.type('Mouse filler'); await page.keyboard.press('Enter'); await wait(800); }
   const m0 = await rows();
-  const g0 = await centre('.st-home__task .st-home__grip', 0); const gLast = await centre('.st-home__task', m0.length - 1);
+  const g0 = await centre('.st-home__task:not(.st-home__carried *) .st-home__grip', 0); const gLast = await centre('.st-home__task:not(.st-home__carried *)', m0.length - 1);
   await page.mouse.move(g0.x, g0.y); await page.mouse.down(); for (let i = 1; i <= 12; i++) { await page.mouse.move(g0.x, g0.y + ((gLast.y + 14 - g0.y) * i) / 12); await wait(30); }
   await shot('07-mouse-drag-mid.png');
   await page.mouse.up(); await wait(800);
   const m1 = await rows();
   check('6 a mouse drag of the first task\'s grip below the last puts it last, on the page and in the record', m1[m1.length - 1] === m0[0] && m1.length === m0.length, { before: m0, after: m1, record: tasksDb().filter((t) => t.date === today).map((t) => [t.title, pos(t)]), said: await said() });
   // A drag that does not start on the grip: the words of the row.
-  const wd = await centre('.st-home__task .st-home__words', 0);
+  const wd = await centre('.st-home__task:not(.st-home__carried *) .st-home__words', 0);
   await page.mouse.move(wd.x, wd.y); await page.mouse.down(); for (let i = 1; i <= 8; i++) { await page.mouse.move(wd.x, wd.y + i * 8); await wait(25); } await page.mouse.up(); await wait(500);
   note('a mouse drag started on a row\'s words (not its grip)', { before: m1, after: await rows() });
   // Onto another day.
   const m2 = await rows(); const st = await strip(); const target = st.findIndex((d) => d.v > today && !/off/i.test(d.name)); const tIdx = target >= 0 ? target : st.findIndex((d) => d.v !== today);
-  const g1 = await centre('.st-home__task .st-home__grip', 0); const dayAt = await centre('.st-home .px-day-strip button', tIdx);
+  const g1 = await centre('.st-home__task:not(.st-home__carried *) .st-home__grip', 0); const dayAt = await centre('.st-home .px-day-strip button', tIdx);
   const recBefore = JSON.stringify(tasksDb().map((t) => [t.title, t.date]));
   await page.mouse.move(g1.x, g1.y); await page.mouse.down(); for (let i = 1; i <= 14; i++) { await page.mouse.move(g1.x + ((dayAt.x - g1.x) * i) / 14, g1.y + ((dayAt.y - g1.y) * i) / 14); await wait(30); }
   await shot('08-mouse-drag-over-day.png');
@@ -276,13 +277,13 @@ try {
   // A first touch turns the app to its touch layout (rows grow): the places are measured after it.
   { const sf = await centre('.st-home__sofar'); await touch('touchStart', sf.x, sf.y); await touch('touchEnd'); await wait(500); }
   for (const hold of [0, 500, 0]) {
-    const t0 = await rows(); const tg = await centre('.st-home__task .st-home__grip', 0); const tl = await centre('.st-home__task', t0.length - 1);
+    const t0 = await rows(); const tg = await centre('.st-home__task:not(.st-home__carried *) .st-home__grip', 0); const tl = await centre('.st-home__task:not(.st-home__carried *)', t0.length - 1);
     const scroll0 = await page.evaluate(() => document.querySelector('.st-home').scrollTop);
     await finger(tg, 0, tl.y + 14 - tg.y, hold);
     const t1 = await rows();
     check(`7 a finger on the first task's grip${hold ? `, held ${hold} ms,` : ''} dragged below the last puts it last`, t1[t1.length - 1] === t0[0], { before: t0, after: t1, scrolled: (await page.evaluate(() => document.querySelector('.st-home').scrollTop)) - scroll0, pointer: await page.evaluate(() => window.__ptr.splice(0)), from: Math.round(tg.y), to: Math.round(tl.y + 14) });
   }
-  const gripBox = await page.evaluate(() => { const g = document.querySelector('.st-home__task .st-home__grip'); const r = g.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height), modality: document.documentElement.getAttribute('data-input-modality') || document.body.getAttribute('data-input-modality'), opacity: getComputedStyle(g).opacity, visibility: getComputedStyle(g).visibility }; });
+  const gripBox = await page.evaluate(() => { const g = document.querySelector('.st-home__task:not(.st-home__carried *) .st-home__grip'); const r = g.getBoundingClientRect(); return { w: Math.round(r.width), h: Math.round(r.height), modality: document.documentElement.getAttribute('data-input-modality') || document.body.getAttribute('data-input-modality'), opacity: getComputedStyle(g).opacity, visibility: getComputedStyle(g).visibility }; });
   note('the grip under a finger (size, shown)', gripBox);
   await shot('09-after-touch.png');
 

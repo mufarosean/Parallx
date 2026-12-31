@@ -1635,6 +1635,17 @@ async function keyMoveToDay(S, keys, date) {
   if (await S.formOpen()) { await S.page.keyboard.press('Enter'); await sleep(300); }
   return { ok: true, how: `Tab to "${r.at.name}", Enter, the arrows to "${at}", Enter, the arrows to "${on}", Enter` };
 }
+/** Home's own ⋯ (More Actions of its header): the names in it; with `pick`, that one pressed. */
+async function homeMore(S, pick = '') {
+  const at = await S.page.evaluate(() => { const b = [...document.querySelectorAll('.st-home__side [data-px-id="pageHeader.more"]')].find((n) => n.getClientRects().length); if (!b) return null; const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+  if (!at) return [];
+  await S.page.mouse.click(at.x, at.y); await sleep(400);
+  const items = await S.page.evaluate(() => [...document.querySelectorAll('.context-menu [role^="menuitem"]')].map((n) => { const b = n.getBoundingClientRect(); return { name: n.innerText.trim(), x: b.x + b.width / 2, y: b.y + b.height / 2 }; }));
+  const it = pick ? items.find((x) => x.name === pick) : null;
+  if (it) await S.page.mouse.click(it.x, it.y); else await S.page.keyboard.press('Escape');
+  await sleep(300);
+  return items.map((x) => x.name);
+}
 /** Drag a task's line onto a point with the mouse. */
 async function dragTask(S, keys, target) {
   const L = await hm(S, 'line', keys);
@@ -1826,8 +1837,9 @@ phase(1, 'Plan on a plan in the record: the weeks, the days, adding, moving, hou
   A4: 'this week open is seven days, Monday to Sunday, each a control named with its weekday and date; each says its hours (2 h, Saturday 3 h) or that it is off (Sunday); today is marked as today and no other day is',
   A5: 'a day pressed lists its tasks: today shows today\'s reading; next week\'s Tuesday shows Clark\'s reading and not today\'s',
   A6: 'next week\'s line says its hours (13 h) and how its planned work compares: "5 h to spare" (8 h of work)',
-  H1: 'Home says the hours to spare this week (a figure with "spare")',
-  H2: 'a task of 1200 minutes added to today on Home: Home says "over" and offers "Replan…"; the task removed, Home says what it said before',
+  // Home drawn again 2026-12-31 (docs/master-list/study.md, "The clutter"): the hours to spare are Plan's, Replan… is in Home's More Actions.
+  H1: 'Home says nothing of the hours to spare, nor explains how a task is moved; Replan… is in its More Actions',
+  H2: 'a task of 1200 minutes added to today on Home is in the record; Home\'s words stay as short; the task is removed from its menu',
   H3: 'today\'s reading dragged on Home onto another day of the strip: the record has it on that day, his and pinned (placed_by user, pinned 1), and Home shows it there, not on today',
   B1: 'Add Task on next week\'s Friday in Plan ("Zebra drill", 360 min): it is listed on that day; the record has it there, his and pinned, with its minutes',
   B2: 'the week\'s line follows: "1 h over" (14 h of work in 13 h)',
@@ -1863,7 +1875,8 @@ phase(1, 'Plan on a plan in the record: the weeks, the days, adding, moving, hou
   V2: 'Home has the same set, Home marked as the current one, Plan not',
   V3: 'by the keys alone from Home: Tab reaches the views with the focus shown, the arrows (or Tab) reach Plan, Enter shows Plan, marked current',
   S1: 'a task moved to another day (Move to…) is said in words, naming the day, in a live region that was there before',
-  M1: 'on Plan a task he moved is told apart from Study\'s by sight and in its spoken name ("placed by you", "pinned"); Study\'s is not',
+  // His word of 2026-12-31, of these rows: "I kind aliked this, without the yours thing". (They are pinned in the record as before.)
+  M1: 'on Plan a task he moved is a row like Study\'s: neither its look nor its name says whose it is',
   M3: 'on Plan a day whose hours he set and a day he put a paper on are told apart by sight and in their spoken names; a day of Study\'s is not',
   K4: 'the day-off control is named "Day off", in sentence case, and no "Day Off" is written on Plan',
   E4: 'Add Break… takes its first and last day in the kit\'s date field, set by its own route (the month, the date typed there): each then says its date',
@@ -2038,24 +2051,22 @@ phase(1, 'Plan on a plan in the record: the weeks, the days, adding, moving, hou
 
   // H. Home: spare hours, over, a drag onto the strip.
   await openHome(S, [kToday], 10_000);
-  let homeBefore = null;
   await check(c, 'H1', async () => {
-    homeBefore = spareSaid(await pageText(S));
-    return [!!homeBefore && homeBefore.hours > 0, homeBefore ? homeBefore.said : 'no figure with "spare" or "over" on Home'];
+    const t = await pageText(S);
+    const items = await homeMore(S);
+    return [!/\bto spare\b|\bnot ticked\b|drag a task/i.test(t) && items.includes('Replan…'), { moreActions: items, spare: (spareSaid(t) || { said: 'none' }).said }];
   });
   await check(c, 'H2', async () => {
     const r = await addTask(S, HIPPO, 1200);
     if (!r.ok) return [false, r.why];
     const row = await until(() => recTitled(ws, P.planId, HIPPO)[0] || null, 4000, 150);
-    const over = await until(async () => { const s = spareSaid(await pageText(S)); return s && s.hours < 0 ? s : null; }, 5000, 200);
-    const replan = (await hm(S, 'buttons', REPLAN, 'i')).find((b) => !b.disabled);
+    const quiet = !spareSaid(await pageText(S));
     await S.shot('1-home-over');
     const m = await taskMenu(S, K.hippo);
     const rm = m.items.find((i) => /^(remove|delete)\b/i.test(i.name) && !i.disabled);
-    if (rm) { await S.click(rm); await sleep(400); if (await S.formOpen()) { const yes = (await S.find('dialog', /^(remove|delete|yes|ok|confirm)\b/i, 'button')).find((h) => !h.disabled); if (yes) await S.click(yes); } } else await S.page.keyboard.press('Escape');
+    if (rm) { await S.click(rm); await sleep(400); } else await S.page.keyboard.press('Escape');
     const gone = await until(() => (recTitled(ws, P.planId, HIPPO).length === 0 ? true : null), 4000, 150);
-    const after = await until(async () => { const s = spareSaid(await pageText(S)); return s && homeBefore && near(s.hours, homeBefore.hours) ? s : null; }, 5000, 200);
-    return [!!row && row.minutes_planned === 1200 && !!over && !!replan && !!gone && !!after, { minutesInRecord: row ? row.minutes_planned : 'no such task in the record', saidWithIt: over ? over.said : (spareSaid(await pageText(S)) || { said: 'no figure' }).said, replanOffered: replan ? replan.name : 'no', removed: !!gone, saidAfter: after ? after.said : (spareSaid(await pageText(S)) || { said: 'no figure' }).said, saidBefore: homeBefore ? homeBefore.said : 'none' }];
+    return [!!row && row.minutes_planned === 1200 && quiet && !!gone, { minutesInRecord: row ? row.minutes_planned : 'no such task in the record', quiet, removed: !!gone }];
   });
   await check(c, 'H3', async () => {
     const week = weekOf(B);
@@ -2144,7 +2155,7 @@ phase(1, 'Plan on a plan in the record: the weeks, the days, adding, moving, hou
     const b = await planShowsOn(S, P, SEED.venter.keys, D.mon);
     const st = b.on ? await hm(S, 'whose', SEED.venter.keys) : null;
     if (!his || !st) return [false, { hisListed: a, studysListed: b }];
-    return [mineSaid(his) && mineSeen(his) && !mineSaid(st) && !mineSeen(st), { his, studys: st }];
+    return [!mineSaid(his) && !mineSeen(his) && !mineSaid(st) && !mineSeen(st), { his, studys: st }];
   });
   await check(c, 'C4', async () => {
     const d = drift();
@@ -2854,10 +2865,10 @@ function studyWrite(ws, fn) { const d = new DatabaseSync(studyFile(ws)); try { r
 
 phase(3, 'A late day of the week: the week\'s line from today on, a drop on a day gone by, his task told apart, Undo on Home, the order a replan keeps, the plan\'s settings, no day left (W, X2, M2, U1, O, T)', {
   '0.5': 'ground: the plan written with the app closed holds, by the record, 1 h over for the days of this week left (today on) and hours to spare over all seven days',
-  W1: 'Home\'s week line counts the hours left this week (today on) against the open work on those days: it says "1 h over" and offers "Replan…"',
+  W1: 'late in the week, 1 h over (today on): Plan\'s line for this week says "1 h over"',
   W2: 'Plan\'s line for this week says what the record gives from today on (over, with "Yak notes" added)',
   X2: 'a task dragged onto a day gone by (yesterday) stays where it was, and the refusal is said in words',
-  M2: 'a task he adds on Home ("Yak notes") is told apart from Study\'s by sight and in its spoken name; Study\'s reading of today is not',
+  M2: 'a task he adds on Home ("Yak notes") is a row like Study\'s: neither its look nor its name says whose it is (as M1)',
   U1: 'Replan… pressed on Home with Plan open in another tab: Undo is offered on Home (in Home\'s editor or a notice), and it puts every task back',
   O1: 'a replan keeps the order of the work: on each day that received a moved task, Study\'s tasks stand in the order they had before (by day, then their order), in the record and on Plan',
   O2: 'a replan leaves none of Study\'s open tasks on a day without hours, the exam day or after while a day with hours remains: the reading on the exam day goes to a day with hours before it',
@@ -2880,19 +2891,19 @@ phase(3, 'A late day of the week: the week\'s line from today on, a drop on a da
   const EXAM = /^exam( date)?\b/i;
   const dayField = (d) => new RegExp(`^(?=.*\\b${d}(?:${WEEKDAY_REST[d]})?\\b)(?!.*\\bwork\\b)`, 'i');
 
-  await openHome(S, [kToday], 10_000);
   await check(c, 'W1', async () => {
-    const said = await until(async () => { const s = spareSaid(await pageText(S)); return s && near(s.hours, -1) ? s : null; }, 4000, 200);
-    const replan = (await hm(S, 'buttons', REPLAN, 'i')).find((b) => !b.disabled);
-    await S.shot('3-home-late');
-    return [!!said && !!replan, { want: '1 h over (record, today on)', said: (said || spareSaid(await pageText(S)) || { said: 'no figure' }).said, replanOffered: replan ? replan.name : 'no' }];
+    await openPlan(S, P.M, 8000);
+    const said = await until(async () => { const m = /\b1 h over\b[^\n]{0,60}/i.exec(await pageText(S)); return m ? m[0] : null; }, 6000, 200);
+    await S.shot('3-plan-late');
+    return [!!said, { want: '1 h over (record, today on)', said: said || 'no "1 h over" on Plan' }];
   });
+  await openHome(S, [kToday], 10_000);
   await check(c, 'M2', async () => {
     const r = await addTask(S, 'Yak notes', 30);
     if (!r.ok) return [false, r.why];
     const his = await until(() => hm(S, 'whose', [fold('Yak notes')]), 3000, 150);
     const studys = await hm(S, 'whose', kToday);
-    const told = mineSaid(his) && mineSeen(his) && !mineSaid(studys) && !mineSeen(studys);
+    const told = !mineSaid(his) && !mineSeen(his) && !mineSaid(studys) && !mineSeen(studys);
     return [told, { his, studys }];
   });
   if (!(await openPlan(S, P.M, 10_000))) throw new Error('study.openPlan does not list the weeks of run 3');
@@ -2915,39 +2926,44 @@ phase(3, 'A late day of the week: the week\'s line from today on, a drop on a da
   await check(c, 'U1', async () => {
     const before = placedOf(tasks());
     const groupsNow = () => S.page.evaluate(() => Array.from(document.querySelectorAll('.editor-group')).map((g) => ({ tab: (g.querySelector('.tab.active, [role="tab"][aria-selected="true"]') || {}).textContent || '', plan: Array.from(g.querySelectorAll('*')).some((n) => /^week 1$/i.test((n.getAttribute('aria-label') || n.textContent || '').trim())), home: /\btoday\b/i.test(g.innerText || '') && /add task/i.test(g.innerText || '') })));
-    const steps = [];
-    await openPlan(S, P.M, 8000); steps.push({ plan: await groupsNow() });
-    await S.cmd('workbench.action.splitEditor'); await sleep(800); steps.push({ split: await groupsNow() });
-    await openHome(S, [kToday], 8000); await sleep(500); steps.push({ home: await groupsNow() });
+    await openHome(S, [kToday], 8000);
+    // Plan in a tab of its own: Ctrl+click on it in Study's column.
+    await S.page.evaluate(() => { if (![...document.querySelectorAll('[data-px-id^="study.side.plan."]')].some((n) => n.getClientRects().length)) document.querySelector('.activity-bar-item[data-icon-id="study-container"]')?.click(); });
+    await sleep(900);
+    const side = await S.page.evaluate(() => { const n = [...document.querySelectorAll('[data-px-id^="study.side.plan."]')].find((x) => x.getClientRects().length); if (!n) return null; const b = n.getBoundingClientRect(); return { x: b.x + 40, y: b.y + b.height / 2 }; });
+    if (side) { await S.page.keyboard.down('Control'); await S.page.mouse.click(side.x, side.y); await S.page.keyboard.up('Control'); }
+    await sleep(1500);
+    const tabs = () => S.page.evaluate(() => [...document.querySelectorAll('.ui-tab')].map((t) => { const b = t.getBoundingClientRect(); return { label: (t.querySelector('.ui-tab-label')?.textContent || '').trim(), active: t.classList.contains('ui-tab--active'), x: b.x + 30, y: b.y + b.height / 2 }; }));
+    const list = await tabs();
+    const homeTab = list.filter((t) => t.label === 'Home').pop();
+    if (list.length < 2 || !homeTab || homeTab.active) return [false, { setUp: 'Plan could not be kept open in another tab beside Home', tabs: list.map((t) => t.label) }];
+    await S.page.mouse.click(homeTab.x, homeTab.y); await sleep(700);
     const where = () => S.page.evaluate(() => {
-      const isPlan = (g) => !!g && Array.from(g.querySelectorAll('*')).some((n) => /^week 1$/i.test((n.getAttribute('aria-label') || n.textContent || '').trim()));
-      const shownN = (n) => { const r = n.getBoundingClientRect(); return r.width > 0 && r.height > 0; };
-      const groups = Array.from(document.querySelectorAll('.editor-group'));
-      const plan = groups.some(isPlan);
       const name = (n) => (n.getAttribute('aria-label') || n.textContent || '').trim();
-      const btns = Array.from(document.querySelectorAll('button, [role="button"]')).filter(shownN);
-      const home = (n) => { const g = n.closest('.editor-group'); return !!g && !isPlan(g); };
-      const r = (n) => { const b = n.getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2, name: name(n), toast: !!n.closest('.px-toast-region') }; };
-      const replan = btns.find((n) => /^replan\s*(…|\.\.\.)?$/i.test(name(n)) && home(n));
-      const undo = btns.find((n) => /^undo\b/i.test(name(n)) && (n.closest('.px-toast-region') || home(n)));
-      return { planInAnotherTab: plan, groups: groups.length, replan: replan ? r(replan) : null, undo: undo ? r(undo) : null };
+      const undo = [...document.querySelectorAll('button')].find((n) => n.getClientRects().length && /^undo\b/i.test(name(n)));
+      if (!undo) return { undo: null };
+      const b = undo.getBoundingClientRect();
+      return { undo: { x: b.x + b.width / 2, y: b.y + b.height / 2, name: name(undo), toast: !!undo.closest('.px-toast-region') } };
     });
-    const w = await where();
-    if (!w.planInAnotherTab) return [false, { setUp: 'Plan could not be kept open in another tab beside Home', steps }];
     let how = '';
-    if (w.replan) { await S.click(w.replan); how = 'Home\'s "Replan…"'; } else { S.run('study.plan.replan', { planId }); how = 'no "Replan…" on Home: study.plan.replan run from Home'; }
+    if ((await homeMore(S, 'Replan…')).includes('Replan…')) how = 'Replan… in Home\'s More Actions'; else return [false, { setUp: 'no Replan… in Home\'s More Actions' }];
     if (!(await until(() => S.formOpen(), 6000, 150))) return [false, { how, setUp: 'no preview came up' }];
     await sleep(500);
     const yes = await confirmReplan(S);
     if (!yes) { await S.page.keyboard.press('Escape'); return [false, { how, setUp: 'the preview has no button to confirm' }]; }
     const moved = await until(() => (same(placedOf(tasks()), before) ? null : true), 5000, 200);
     if (!moved) return [false, { how, setUp: 'the replan moved nothing' }];
-    const u = await until(async () => (await where()).undo, 4000, 200);
-    await S.shot('3-home-undo');
+    // The notice slides in: pressed once it stands still.
+    let was = null;
+    const u = await until(async () => { const n = (await where()).undo; const still = !!n && !!was && Math.abs(n.y - was.y) < 1; was = n; return still ? n : null; }, 6000, 300);
+    // Pressed before the photograph: one takes seconds here, and the notice stays only a few.
     if (u) { await S.click(u); await sleep(1000); }
+    await S.shot('3-home-undo');
     const back = u ? await until(() => (same(placedOf(tasks()), before) ? true : null), 5000, 200) : null;
+    const notBack = back ? [] : placedOf(tasks()).map((t, i) => ({ now: t, was: before[i] })).filter((x) => !same(x.now, x.was)).slice(0, 4);
+    const noticeNow = back ? '' : await S.page.evaluate(() => (document.querySelector('.px-toast-region')?.innerText || 'no notice') + ' | ' + [...document.querySelectorAll('[role="status"], [aria-live]')].map((n) => n.textContent).filter(Boolean).join(' / '));
     if (!back) await S.cmd('study.plan.undo', { planId });
-    return [!!u && !!back, { how, planInAnotherTab: true, undoOnHome: u ? `${u.name}${u.toast ? ' (a notice)' : ' (in Home\'s editor)'}` : 'none on Home', everyTaskBack: !!back }];
+    return [!!u && !!back, { how, planInAnotherTab: true, undoOnHome: u ? `${u.name}${u.toast ? ' (a notice)' : ' (in Home\'s editor)'}` : 'none on Home', everyTaskBack: !!back, ...(back ? {} : { notBack, noticeNow }) }];
   });
   // The second group closed: Plan and Home back to one editor.
   for (let k = 0; k < 6 && (await S.page.evaluate(() => document.querySelectorAll('.editor-group').length)) > 1; k++) { await S.cmd('workbench.action.focusSecondEditorGroup'); await sleep(200); await S.cmd('workbench.action.closeActiveEditor'); await sleep(400); }

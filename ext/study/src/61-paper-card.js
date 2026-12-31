@@ -60,7 +60,7 @@ function stPaperDoors(paper, files, providers = []) {
   if (guide) {
     const pages = Number(guide.pages) || Number(paper.guidePages) || 0;
     const at = Math.max(1, Math.min(pages || Infinity, Number(guide.pageReached) || 1));
-    out.push({ door: 'guide', ref: guide.id, label: 'Guide', icon: 'book-open', figure: pages ? `p. ${at} of ${pages}` : '', figureLabel: pages ? `page ${at} of ${pages}` : '', hint: `Open the guide of ${paper.name}${pages ? ` at page ${at}` : ''}.` });
+    out.push({ door: 'guide', ref: guide.id, label: 'Guide', icon: 'book-open', figure: pages ? `p. ${at}` : '', figureLabel: pages ? `page ${at} of ${pages}` : '', hint: `Open the guide of ${paper.name}${pages ? ` at page ${at}` : ''}.` });
   }
   const source = list.find((f) => f.kind === 'source' && f.path);
   if (source) out.push({ door: 'source', ref: source.id, label: 'Source', icon: 'file-text', figure: '', figureLabel: '', hint: `Open the source of ${paper.name}.` });
@@ -74,17 +74,13 @@ function stPaperDoors(paper, files, providers = []) {
     if (!total) continue;
     // The tool's own words for how much there is, when it gives them; else how many of them are done well.
     const own = typeof p.figure === 'string' ? p.figure.trim() : '';
-    // What the tool left open for the paper, each a button that says what it does and which one it is ("Resume: <name>, 2 of 4").
-    const saved = (Array.isArray(p.saved) ? p.saved : []).filter((x) => x && !x.done && String(x.id || '') && String(x.label || '').trim()).map((x) => {
-      const label = String(x.label).trim();
-      const detail = typeof x.detail === 'string' ? x.detail.trim() : '';
-      return { id: String(x.id), label, detail, action: `Resume: ${label}${detail ? `, ${detail}` : ''}` };
-    });
-    // The door carries on what was left open, so the tool's own action for something new (its newLabel) sits beside it while something is.
-    const make = saved.length && typeof p.newLabel === 'string' && p.newLabel.trim() ? p.newLabel.trim() : '';
+    // What the tool left open for the paper, each a button of its own beside the door ("Quiz 2 of 4").
+    const saved = (Array.isArray(p.saved) ? p.saved : []).filter((x) => x && !x.done && String(x.id || '') && String(x.label || '').trim()).map((x) => ({ id: String(x.id), label: String(x.label).trim(), detail: typeof x.detail === 'string' ? x.detail.trim() : '' }));
+    // The tool's own action for something new (its newLabel) is in the door's menu.
+    const make = typeof p.newLabel === 'string' ? p.newLabel.trim() : '';
     // A figure is shown as the tool wrote it; spoken, its middle dots are commas.
     const spoken = own.replace(/\s*·\s*/g, ', ');
-    out.push({ door: 'tool', ref: p.id, label: p.name, icon: 'square-pen', figure: own || `${counts[0]} of ${total}`, figureLabel: spoken || `${counts[0]} right of ${total}`, hint: `Open ${p.name.toLowerCase()} of ${paper.name}${saved.length ? ', going on with what you left open' : ''}.`, ...(saved.length ? { saved } : {}), ...(make ? { make } : {}) });
+    out.push({ door: 'tool', ref: p.id, label: p.name, icon: 'square-pen', figure: own || `${counts[0]} of ${total}`, figureLabel: spoken || `${counts[0]} right of ${total}`, hint: `Open ${p.name.toLowerCase()} of ${paper.name}${saved.length ? ', going on with what you left open' : ''}.`, ...(saved.length ? { saved, savedLabel: typeof p.savedLabel === 'string' ? p.savedLabel.trim() : '' } : {}), ...(make ? { make } : {}) });
   }
   return out;
 }
@@ -96,6 +92,7 @@ function stPaperProviders() {
     canOpen: typeof provider.openWork === 'function' || typeof provider.open === 'function',
     groups: groups || [],
     ...(typeof provider.openWork === 'function' && typeof provider.newLabel === 'string' ? { newLabel: provider.newLabel } : {}),
+    ...(typeof provider.savedLabel === 'string' ? { savedLabel: provider.savedLabel } : {}),
   }));
 }
 
@@ -261,11 +258,10 @@ async function stPaperOpen(paperId, door, ref = '', page = 0) {
 
 /**
  * Draw a paper in `host`: its name (a heading of `level`), a note after it
- * when one is given, "Open <paper>" with `open` (the paper on Papers), and
- * its doors. Returns { element, refresh(), dispose() }: it draws itself again
+ * when one is given, and its doors. Returns { element, refresh(), dispose() }: it draws itself again
  * when the record or a tool's report changes; refresh() asks for that now.
  */
-function stPaperCard(host, paperId, { level = 3, note = '', open = false } = {}) {
+function stPaperCard(host, paperId, { level = 3, note = '' } = {}) {
   const ui = _api.ui;
   const root = ui.createBlock(host, 'div', { className: 'st-paper', attrs: { 'data-paper-id': String(paperId) } });
   const head = ui.createBlock(root, 'div', { className: 'st-paper__head' });
@@ -277,7 +273,7 @@ function stPaperCard(host, paperId, { level = 3, note = '', open = false } = {})
     const mine = ++seq;
     const data = await stPaperCardData(paperId).catch(() => null);
     if (gone || mine !== seq || !data) return;
-    const key = JSON.stringify([data.paper.name, note, open, data.doors]);
+    const key = JSON.stringify([data.paper.name, note, data.doors]);
     if (key === shown) return;
     shown = key;
     // The door the focus was on keeps it.
@@ -286,10 +282,6 @@ function stPaperCard(host, paperId, { level = 3, note = '', open = false } = {})
     head.replaceChildren();
     ui.createBlock(head, 'span', { className: 'st-paper__name', text: data.paper.name, attrs: { role: 'heading', 'aria-level': String(level) } });
     if (note) ui.createBlock(head, 'span', { className: 'st-paper__note', text: note });
-    if (open) {
-      const b = ui.createButton(head, { id: `study.paper.${paperId}.papers`, label: `Open ${data.paper.name}`, icon: 'arrow-up-right', kind: 'ghost', size: 'sm', title: `Show ${data.paper.name} on Papers, with its files and notes.`, command: 'study.openPapers', args: [{ subjectId: data.paper.subjectId, paperId: data.paper.id }] });
-      b.classList.add('st-paper__open');
-    }
     doors.replaceChildren();
     doors.setAttribute('aria-label', `${data.paper.name}: ways in`);
     doors.hidden = !data.doors.length;
@@ -298,22 +290,22 @@ function stPaperCard(host, paperId, { level = 3, note = '', open = false } = {})
       b.element.classList.add('st-paper__door');
       b.element.setAttribute('data-door', `${d.door}:${d.ref}`);
       if (held === `${d.door}:${d.ref}`) b.element.focus();
-      // What the tool saved for the paper and left open (a quiz on it), each opened where it was left.
+      // What the tool saved for the paper and left open (a quiz on it): a door beside its own, opened where it was left.
       for (const sv of d.saved || []) {
         const key = `saved:${d.ref}:${sv.id}`;
-        const one = ui.createButton(doors, { id: `study.paper.${paperId}.saved.${d.ref}.${sv.id}`, label: sv.action, icon: 'rotate-ccw', kind: 'ghost', size: 'sm', title: `Go on with ${sv.label} where you left it${sv.detail ? ` (${sv.detail})` : ''}, in ${d.label.toLowerCase()}.`, command: 'study.paper.open', args: [paperId, 'saved', d.ref, sv.id] });
-        one.classList.add('st-paper__saved');
-        one.setAttribute('data-door', key);
-        if (held === key) one.focus();
+        const one = ui.createFigureButton(doors, { id: `study.paper.${paperId}.saved.${d.ref}.${sv.id}`, label: d.savedLabel || sv.label, icon: 'list-checks', size: 'sm', title: `Go on with ${sv.label} where you left it${sv.detail ? ` (${sv.detail})` : ''}, in ${d.label.toLowerCase()}.`, figure: sv.detail.split(',')[0], figureLabel: `${sv.label}${sv.detail ? `, ${sv.detail}` : ''}`, command: 'study.paper.open', args: [paperId, 'saved', d.ref, sv.id] });
+        one.element.classList.add('st-paper__door');
+        one.element.setAttribute('data-door', key);
+        if (held === key) one.element.focus();
       }
-      // Something new on the paper in the tool, in its own words, while its door carries on what was left open.
-      if (d.make) {
-        const key = `new:${d.ref}`;
-        const one = ui.createButton(doors, { id: `study.paper.${paperId}.new.${d.ref}`, label: d.make, icon: 'plus', kind: 'ghost', size: 'sm', title: `${d.make} on ${data.paper.name}, in ${d.label.toLowerCase()}.`, command: 'study.paper.open', args: [paperId, 'new', d.ref] });
-        one.classList.add('st-paper__saved');
-        one.setAttribute('data-door', key);
-        if (held === key) one.focus();
-      }
+      // Something new on the paper in the tool, in its own words: in the door's menu (right-click, press and hold, the menu key).
+      if (d.make) b.element.addEventListener('contextmenu', (e) => {
+        e.preventDefault();
+        ui.showContextMenu(e.button === 2 ? { x: e.clientX, y: e.clientY } : b.element, [
+          { label: 'Open', onSelect: () => void _api.commands.executeCommand('study.paper.open', paperId, d.door, d.ref) },
+          { label: d.make, onSelect: () => void _api.commands.executeCommand('study.paper.open', paperId, 'new', d.ref) },
+        ]);
+      });
     }
   };
   // The tools' reports are read once something shows them.

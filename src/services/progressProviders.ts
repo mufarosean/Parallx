@@ -110,6 +110,8 @@ export interface IProgressProvider {
    * beside that, so something new can still be started.
    */
   readonly newLabel?: string;
+  /** What one thing it saved is called on the button that opens it, beside the door: "Quiz". Without it, the thing's own name. */
+  readonly savedLabel?: string;
   /**
    * Take new items another tool made (cards of what a person got wrong
    * elsewhere) into a collection of the provider's named `into`, made when it is

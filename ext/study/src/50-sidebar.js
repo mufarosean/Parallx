@@ -293,8 +293,7 @@ function createSidebarView(container) {
 
   // A subject: its name opens Papers on it (62-papers.js), its actions are
   // behind More Actions and the context menu (62-new-subject.js), and its
-  // plan is the row under it. The count is its papers done of all of them,
-  // as Papers and Home's "So far" count them.
+  // plan is the row under it. Its papers done are in its tooltip: the page says them.
   const subjectRows = (host, s, count) => {
     const row = _api.ui.createBlock(host, 'div', { className: 'st-sb__subj' });
     row.dataset.subjectId = String(s.id);
@@ -303,7 +302,6 @@ function createSidebarView(container) {
       title: `Open ${s.name} on Papers${words ? `: ${words}` : ''}.`, command: 'study.openPapers', args: [{ subjectId: s.id }] });
     head.classList.add('st-sb__nav');
     stPlaceLink(head, { view: 'papers', subjectId: s.id }, { menu: false });
-    if (count && count.n) _api.ui.createBlock(head, 'span', { className: 'st-sb__r', text: `${count.done} of ${count.n}` });
     _api.ui.createIconButton(row, { id: `study.side.subject.${s.id}.more`, icon: 'ellipsis', title: 'More Actions', size: 'sm', command: 'study.subjectActions', args: [s.id] });
     row.addEventListener('contextmenu', (e) => {
       e.preventDefault();
@@ -314,7 +312,7 @@ function createSidebarView(container) {
   };
 
   // The subject's plan, under its name: the one whose exam has not passed and is soonest
-  // (29-plan-carry.js), its name and the days left; pressing it opens Plan (66-plan.js).
+  // (29-plan-carry.js), its name (the days left are on the page, and in its tooltip); pressing it opens Plan (66-plan.js).
   const planRow = (host, s) => {
     const { shown } = stPlansOfSubject(s.id);
     if (!shown) return;
@@ -326,7 +324,6 @@ function createSidebarView(container) {
       title: `Open the plan ${shown.plan.name}${exam}${words ? `: ${words}` : ''}.`, command: 'study.openPlan', args: [{ planId: shown.plan.id }] });
     btn.classList.add('st-sb__nav', 'st-sb__nav--plan');
     stPlaceLink(btn, { view: 'plan', planId: shown.plan.id });
-    if (words) _api.ui.createBlock(btn, 'span', { className: 'st-sb__r', text: words });
   };
 
   // ── Destructive flows, each behind the app's confirm modal ──

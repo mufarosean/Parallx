@@ -1,4 +1,4 @@
-// study-xp-probe.mjs — Study's XP on Home: a row of "So far" that says the level, the XP and
+// study-xp-probe.mjs — Study's XP on Home: a row of "So Far" that says the level, the XP and
 // what earned it, worked out from the subject's work log and the marks of its sessions.
 //
 // Boots the built app hidden with a new profile and workspace, turns Study on, writes a subject
@@ -106,10 +106,10 @@ try {
   await press('Create');
   const plan = must(await until(() => all('SELECT * FROM st_plans WHERE exam_date = ?', [EXAM])[0], 20000, 200), 'the plan in the record');
   await sleep(3000);
-  const soFar = () => page.evaluate(() => { const r = Array.from(document.querySelectorAll('[role="region"][aria-label="So far"]')).find((n) => n.getClientRects().length); return r ? (r.innerText || '').replace(/\s+/g, ' ').trim() : null; });
+  const soFar = () => page.evaluate(() => { const r = Array.from(document.querySelectorAll('[role="region"][aria-label="So Far"]')).find((n) => n.getClientRects().length); return r ? (r.innerText || '').replace(/\s+/g, ' ').trim() : null; });
   await page.evaluate(() => window.__parallx_workbench__._services.get({ id: 'ICommandService' }).executeCommand('study.openHome'));
-  const before = must(await until(async () => { const t = await soFar(); return t && /Papers/.test(t) ? t : null; }, 20000, 300), 'Home with So far');
-  check('1. with nothing earned, So far has no level row', !/Level \d|XP/.test(before), before);
+  const before = must(await until(async () => { const t = await soFar(); return t && /Papers/.test(t) ? t : null; }, 20000, 300), 'Home with So Far');
+  check('1. with nothing earned, So Far has no level row', !/Level \d|XP/.test(before), before);
   await close();
 
   // The work of the plan's first day: 12 problems in two hours, 31 of 40 cards kept, and a question missed then answered right.
@@ -129,16 +129,17 @@ try {
   must(await until(() => hasCommand('study.openHome'), 60000), 'study.openHome');
   await sleep(2500);
   await page.evaluate(() => window.__parallx_workbench__._services.get({ id: 'ICommandService' }).executeCommand('study.openHome'));
-  const after = must(await until(async () => { const t = await soFar(); return t && /Papers/.test(t) ? t : null; }, 20000, 300), 'Home with So far');
+  const after = must(await until(async () => { const t = await soFar(); return t && /Papers/.test(t) ? t : null; }, 20000, 300), 'Home with So Far');
   const withXp = await until(async () => { const t = await soFar(); return t && /XP/.test(t) ? t : null; }, 10000, 300);
   // 12 x 10 + 31 x 2 + 10 + 25 = 217.
-  check('2. So far says the level and the XP: 217 XP, 83 to Level 2', !!withXp && /Level 1\s+217 XP, 83 to Level 2/.test(withXp), withXp || after);
-  check('3. and what earned it, in words', !!withXp && withXp.includes('12 problems worked, 1 question turned from wrong to right, 31 cards kept, 1 full day'), withXp || after);
+  check('2. So Far says the level and the XP: 217 of 300 XP', !!withXp && /Level 1\s+217 of 300 XP/.test(withXp), withXp || after);
+  // What earned it was a sentence under the bar until Home was drawn again (2026-12-31).
+  check('3. with no sentence under it', !!withXp && !/problems worked|cards kept|full day/.test(withXp), withXp || after);
   check('4. the rows the probe wrote are still in the work log: Study removed none of them', all("SELECT id FROM st_work_log WHERE source = 'probe:xp'").length === 2, all('SELECT source, kind, items FROM st_work_log'));
-  await page.evaluate(() => { const r = document.querySelector('[role="region"][aria-label="So far"]'); if (r) r.scrollIntoView({ block: 'center' }); });
+  await page.evaluate(() => { const r = document.querySelector('[role="region"][aria-label="So Far"]'); if (r) r.scrollIntoView({ block: 'center' }); });
   await sleep(2500);
-  const fits = await page.evaluate(() => { const r = document.querySelector('[role="region"][aria-label="So far"]'); const b = r.getBoundingClientRect(); return { inside: Array.from(r.querySelectorAll('*')).every((n) => { const x = n.getBoundingClientRect(); return x.right <= b.right + 1 && x.left >= b.left - 1; }), right: Math.round(b.right), window: innerWidth }; });
-  check('4b. every line of So far is inside its box, and the box inside the window', fits.inside && fits.right <= fits.window, fits);
+  const fits = await page.evaluate(() => { const r = document.querySelector('[role="region"][aria-label="So Far"]'); const b = r.getBoundingClientRect(); return { inside: Array.from(r.querySelectorAll('*')).every((n) => { const x = n.getBoundingClientRect(); return x.right <= b.right + 1 && x.left >= b.left - 1; }), right: Math.round(b.right), window: innerWidth }; });
+  check('4b. every line of So Far is inside its box, and the box inside the window', fits.inside && fits.right <= fits.window, fits);
   await shot('1-so-far-with-xp');
   check('5. no error in the page', errors.length === 0, errors);
 } catch (e) {

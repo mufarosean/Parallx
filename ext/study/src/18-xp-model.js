@@ -60,15 +60,8 @@ function stXpOf({ log = [], marks = [], plan = null } = {}) {
   return { xp, level, into, toNext: ST_XP.level - into, parts };
 }
 
-/** XP as a row of "So far": { label, figure, part, note (what earned it, in words) }; null with none earned. */
+/** XP as a row of "So Far": { label, figure ("217 of 300 XP": into this level, of what it takes), part }; null with none earned. */
 function stXpRow(x) {
   if (!x || !(x.xp > 0)) return null;
-  const n = (count, one, many) => `${count} ${count === 1 ? one : many}`;
-  const from = [
-    x.parts.problems ? n(x.parts.problems, 'problem worked', 'problems worked') : '',
-    x.parts.turned ? n(x.parts.turned, 'question turned from wrong to right', 'questions turned from wrong to right') : '',
-    x.parts.cards ? n(x.parts.cards, 'card kept', 'cards kept') : '',
-    x.parts.fullDays ? n(x.parts.fullDays, 'full day', 'full days') : '',
-  ].filter(Boolean).join(', ');
-  return { label: `Level ${x.level}`, figure: `${x.xp} XP, ${x.toNext} to Level ${x.level + 1}`, part: x.into / ST_XP.level, note: from };
+  return { label: `Level ${x.level}`, figure: `${x.into} of ${ST_XP.level} XP`, part: x.into / ST_XP.level };
 }

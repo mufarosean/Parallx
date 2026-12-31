@@ -468,21 +468,13 @@ describe('New Plan…', () => {
 });
 
 describe('Home, with Plan beside it', () => {
-  it('says what the week has to spare, and offers Replan… only once it is over; Plan is one press away', async () => {
+  it('says nothing of the week to spare (Plan does), and Plan is one press away', async () => {
     const s = await study();
     const host = await s.mount('home', 1);
-    const line = () => text(host.querySelector('.st-home__weekwords'));
-    // Round two: the hours left this week (today on) against the work not ticked on those days, said in full.
-    expect(line()).toBe('4 h to spare this week · 6 h left, 2 h of work not ticked');
+    expect(text(host)).not.toMatch(/to spare|not ticked|Drag a task/);
+    // Replan… is in its More Actions, not on the page.
     expect(button(host, 'Replan…')).toBeNull();
     expect(nameOf(button(host, 'Plan')!)).toBe('Plan');
-    const big = await s.T.stRecTaskAdd(1, TODAY, { title: 'Long mock', kind: 'other', minutes: 1200 });
-    await waitFor(() => line().startsWith('16 h over this week'), 'the week over');
-    expect(line()).toBe('16 h over this week · 6 h left, 22 h of work not ticked');
-    expect(nameOf(button(host, 'Replan…')!)).toBe('Replan…');
-    await s.T.stRecTaskRemove(big.id);
-    await waitFor(() => line() === '4 h to spare this week · 6 h left, 2 h of work not ticked', 'the week as before');
-    expect(button(host, 'Replan…')).toBeNull();
     button(host, 'Plan')!.click();
     await waitFor(() => s.opened.length === 1, 'Plan asked for');
     expect(s.opened).toEqual(['plan-1']);
@@ -578,21 +570,17 @@ describe('Round two: one header, his own told apart, refusals and moves said', (
     expect(asked[0]).toEqual([1]);
   });
 
-  it('a task he placed is told apart from Study\'s by sight and by name', async () => {
+  it('a task he placed is a row like any other, and how it moves is not explained on the page', async () => {
     const s = await study();
     s.sql.prepare("UPDATE st_tasks SET placed_by = 'user' WHERE id = ?").run(s.ids.today2);
     const host = await s.mount('home', 1);
     const row = (id: number) => host.querySelector<HTMLElement>(`.st-home__task[data-task-id="${id}"]`)!;
     await waitFor(() => row(s.ids.today2), 'the rows');
-    expect(nameOf(row(s.ids.today2).querySelector('.st-home__tick')!)).toBe('Mack (1994): read pages 11 to 20, placed by you');
-    expect(text(row(s.ids.today2).querySelector('.st-home__mine'))).toBe('Yours');
-    expect(row(s.ids.today2).querySelector('.st-home__mine .st-home__mineicon')).not.toBeNull();
-    expect(row(s.ids.today2).querySelector('.st-home__mine')!.getAttribute('aria-hidden')).toBe('true');
+    expect(nameOf(row(s.ids.today2).querySelector('.st-home__tick')!)).toBe('Mack (1994): read pages 11 to 20');
+    expect(text(row(s.ids.today2))).not.toContain('Yours');
     expect(nameOf(row(s.ids.today).querySelector('.st-home__tick')!)).toBe('Mack (1994): read pages 1 to 10');
-    expect(row(s.ids.today).querySelector('.st-home__mine')).toBeNull();
-    // No fact waits for a hover: the task words carry no title, the way to move a task is shown.
     expect(row(s.ids.today).querySelector('.st-home__words')!.hasAttribute('title')).toBe(false);
-    expect(text(host.querySelector('.st-home__hint'))).toContain('Move to…');
+    expect(text(host)).not.toContain('Drag a task');
   });
 
   it('a move to a day that cannot take work is refused in words and moves nothing; a move is said, and the keys go to the row\'s neighbour', async () => {
@@ -610,7 +598,12 @@ describe('Round two: one header, his own told apart, refusals and moves said', (
     expect(await s.exec('study.home.moveTask', s.ids.today, 'tomorrow')).toBe(true);
     await waitFor(() => said(host) === 'Moved Mack (1994): read pages 1 to 10 to Thursday 7 January.', 'the move said');
     await waitFor(() => !host.querySelector(`[data-st-key="tick:${s.ids.today}"]`), 'the row gone from today');
+    expect(s.toasts.map((t) => t.message)).toEqual(['Moved to Tomorrow']);
     expect(document.activeElement).toBe(host.querySelector(`[data-st-key="tick:${s.ids.today2}"]`));
+    // Undo: the day, the place in it, and Study's own placing, as if it had not been moved.
+    await s.toasts[0].undo();
+    const plain = (list: Any[]) => list.map(({ updated_at: _u, ...t }) => t);
+    expect(plain(s.tasks())).toEqual(plain(before));
   });
 
   it('a day outside the plan takes no hours, no day off and no paper: each refused in words', async () => {
@@ -704,9 +697,9 @@ describe('Round two: one header, his own told apart, refusals and moves said', (
     plan.hidden = true;
     const home = await s.mount('home', 1);
     await s.T.stRecTaskAdd(1, TODAY, { title: 'Long mock', kind: 'other', minutes: 1200 });
-    const replan = await waitFor(() => button(home, 'Replan…'), 'Replan… on Home');
-    replan.focus();
-    replan.click();
+    // As Home's More Actions asks for it.
+    home.querySelector<HTMLElement>('button')!.focus();
+    void s.exec('study.plan.replan', { planId: 1, from: 'home' });
     const d = await waitFor(dialog, 'the preview');
     button(d, 'Replan')!.click();
     await waitFor(() => s.toasts.length === 1, 'Undo offered');

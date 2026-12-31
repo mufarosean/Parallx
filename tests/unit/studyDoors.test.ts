@@ -24,7 +24,7 @@ let live: Study | null = null;
 afterEach(() => { live?.stSubjectsReset(); live?._stProgressProviders.clear(); live = null; });
 
 /** A stand-in tool: its groups, its figure, what it saved, and every openWork it was asked. */
-function tool(id: string, displayName: string, groups: any[], { figure = null as null | ((g: readonly string[]) => string), saved = null as null | ((g: readonly string[]) => any[]), takes = ['items'], newLabel = '' } = {}) {
+function tool(id: string, displayName: string, groups: any[], { figure = null as null | ((g: readonly string[]) => string), saved = null as null | ((g: readonly string[]) => any[]), takes = ['items'], newLabel = '', savedLabel = '' } = {}) {
   const asked: any[] = [];
   const provider: any = {
     id, displayName, toolId: `x.${id}`, words: {}, groups: async () => groups, onDidChange: () => ({ dispose() {} }),
@@ -33,6 +33,7 @@ function tool(id: string, displayName: string, groups: any[], { figure = null as
   if (figure) provider.figure = async (g: readonly string[]) => figure(g);
   if (saved) provider.saved = async (g: readonly string[]) => saved(g);
   if (newLabel) provider.newLabel = newLabel;
+  if (savedLabel) provider.savedLabel = savedLabel;
   return { provider, asked, groups };
 }
 
@@ -124,20 +125,20 @@ describe('a door carries on what was left open', () => {
     expect(ws.asked.map((w: any) => w.what)).toEqual(['items', 'new']);
   });
 
-  it('lists each quiz left open by what its button does, telling them apart, with New Quiz beside them', async () => {
+  it('lists each quiz left open, telling them apart, with New Quiz for its menu whether one is open or not', async () => {
     const h = await harness();
-    const ws = tool('ws', 'Problems', QUIZ_GROUPS, { takes: ['new', 'saved'], newLabel: 'New Quiz', saved: () => [
+    const ws = tool('ws', 'Problems', QUIZ_GROUPS, { takes: ['new', 'saved'], newLabel: 'New Quiz', savedLabel: 'Quiz', saved: () => [
       { id: 'a', label: 'Mack (1994)', detail: '2 of 4, started 1 Dec, 09:00', done: false },
       { id: 'b', label: 'Mack (1994)', detail: '1 of 4, started 3 Dec, 10:00', done: false },
     ] });
     h.put(ws);
     const door = (await h.S.stPaperCardData(h.mack)).doors.find((d: any) => d.door === 'tool');
-    expect(door.saved.map((x: any) => x.action)).toEqual(['Resume: Mack (1994), 2 of 4, started 1 Dec, 09:00', 'Resume: Mack (1994), 1 of 4, started 3 Dec, 10:00']);
+    expect(door.saved.map((x: any) => [x.label, x.detail])).toEqual([['Mack (1994)', '2 of 4, started 1 Dec, 09:00'], ['Mack (1994)', '1 of 4, started 3 Dec, 10:00']]);
+    expect(door.savedLabel).toBe('Quiz');
     expect(door.make).toBe('New Quiz');
-    // Nothing left open: the door itself starts one, and no New Quiz beside it.
     const none = tool('ws', 'Problems', QUIZ_GROUPS, { takes: ['new'], newLabel: 'New Quiz', saved: () => [] });
     h.put(none);
-    expect((await h.S.stPaperCardData(h.mack)).doors.find((d: any) => d.door === 'tool').make).toBeUndefined();
+    expect((await h.S.stPaperCardData(h.mack)).doors.find((d: any) => d.door === 'tool').make).toBe('New Quiz');
   });
 
   it('is named with commas where the tool\'s figure has a middle dot; the figure shows as the tool wrote it', () => {
@@ -227,6 +228,7 @@ describe('Start on a day\'s tasks', () => {
       createBlock: (p: any, tag: string, o: any) => mk(p, tag, o),
       createButton: (p: any, o: any) => { const b = mk(p, 'button', { text: o.label }); b.id = o.id; return b; },
       createIconButton: (p: any, o: any) => { const b = mk(p, 'button'); b.id = o.id; return b; },
+      createRecord: (p: any, o: any) => { const b = mk(p, 'button'); b.id = o.id; return b; },
       makeReorderable: () => ({ refresh() {}, dispose() {} }), onDragPress: () => ({ dispose() {} }),
     };
     h.api.commands = { executeCommand: async () => undefined };

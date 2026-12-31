@@ -69,6 +69,7 @@ export function worksheetProgressProvider(deps: {
     words: WORKSHEET_PROGRESS_WORDS,
     workKinds: ['problems', 'quiz', 'exam'],
     newLabel: 'New Quiz',
+    savedLabel: 'Quiz',
     async groups() {
       return worksheetProgressGroups(await deps.listItems());
     },

@@ -965,7 +965,10 @@ function installHomeHelpers() {
     return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
   };
   const has = (name, keys) => { const f = fold(name); return Array.isArray(keys) && keys.length > 0 && keys.every((k) => f.includes(k)); };
-  const tickNodes = () => Array.from(scope().querySelectorAll(TICK)).filter(seenOf);
+  // (Home drawn again 2026-12-31, his word "Remove them & build": docs/master-list/study.md, "The clutter".)
+  // The day's tasks: those left from the days before are a list of their own, under Not Finished.
+  const LEFT = '.st-home__carried';
+  const tickNodes = () => Array.from(scope().querySelectorAll(TICK)).filter((n) => seenOf(n) && !n.closest(LEFT));
   const tickOf = (keys) => tickNodes().map((n) => ({ n, name: accName(n) })).filter((h) => has(h.name, keys)).sort((a, b) => a.name.length - b.name.length)[0] || null;
   const docIndex = (n) => { let i = 0; const w = document.createTreeWalker(document.body, NodeFilter.SHOW_ELEMENT); while (w.nextNode()) { i++; if (w.currentNode === n) return i; } return -1; };
   /** The words a person sees under `root`: hidden parts skipped, a field as its value. */
@@ -1062,15 +1065,9 @@ function installHomeHelpers() {
       const nodes = Array.from(scope().querySelectorAll('[role="img"], [role="list"], [role="progressbar"], [role="meter"], [role="group"], [role="figure"], ol, ul, [aria-label]')).filter((n) => shown(n) && !n.matches(CONTROLS));
       return nodes.map((n) => ({ n, name: accName(n) })).filter((h) => /\bweeks?\b/i.test(norm(h.n.getAttribute('aria-label')) || (h.n.getAttribute('aria-labelledby') ? h.name : ''))).map((h) => ({ name: h.name.slice(0, 120), role: h.n.getAttribute('role') || h.n.tagName.toLowerCase(), parts: h.n.children.length, items: h.n.querySelectorAll('[role="listitem"], li').length, max: h.n.getAttribute('aria-valuemax') || '', now: h.n.getAttribute('aria-valuenow') || '', current: h.n.querySelectorAll('[aria-current]').length }));
     },
-    /** The carried rows: around each "Move to Today", the block holding no second one and no heading. */
+    /** The tasks left from the days before: each row's words, and its More Actions. */
     carried() {
-      const btns = Array.from(scope().querySelectorAll(CLICK)).filter((n) => shown(n) && /^move to today\b/i.test(accName(n)));
-      return btns.map((b) => {
-        let row = b;
-        while (row.parentElement && row.parentElement !== scope() && btns.filter((x) => row.parentElement.contains(x)).length === 1 && !Array.from(row.parentElement.querySelectorAll(HEAD)).some(shown) && norm(row.parentElement.textContent).length < 420) row = row.parentElement;
-        const tm = Array.from(row.querySelectorAll(CLICK)).filter((n) => shown(n) && n !== b && /^(move to )?tomorrow\b/i.test(accName(n)))[0] || null;
-        return { text: seen(row).replace(/\n/g, ' · ').slice(0, 300), fold: fold(`${seen(row)} ${accName(b)}`), toToday: { name: accName(b), ...centre(b) }, tomorrow: tm ? { name: accName(tm), ...centre(tm) } : null };
-      });
+      return Array.from(scope().querySelectorAll(`${LEFT} [data-task-id]`)).filter(shown).map((row) => ({ text: seen(row).replace(/\n/g, ' · ').slice(0, 300), fold: fold(seen(row)), more: centre(row.querySelector('[aria-haspopup="menu"]')), grip: centre(row.querySelector('.st-home__grip')) }));
     },
     /** Where to click so that Tab starts on Home: a heading of the open editor. */
     start() {
@@ -1384,7 +1381,7 @@ phase(1, 'Home on a study day: landing, the exam line, the weeks, the strip, the
   B2: 'the exam line says "Week N of M" (N the plan\'s week from its start, M its weeks to the exam) and today\'s phase',
   B3: 'the exam line says the days to go ("25 days to go")',
   B4: 'the exam line says the hours this week, "0 of Y h … this week", Y the week\'s planned hours',
-  C1: 'a line of the weeks to the exam: something named for the weeks, a part for each week (or saying N of M), and every study phase of the plan named on Home',
+  C1: 'a line of the weeks to the exam: something named for the weeks, a part for each week (or saying N of M), and only today\'s phase named on Home (in the exam line)',
   C2: 'the week is a strip of seven days, Monday to Sunday, each a control named with its weekday and date; today\'s is marked; a study day says its hours, a day without hours that it is off; today and tomorrow name their paper',
   D1: 'today\'s paper is named as a heading (Mack (1994)) and has the doors Guide, Source, Notes and Problems',
   D2: 'the plan\'s task for today is a line with a tick (not ticked) and its time; every control on Home has a name a screen reader reads (kept: the old Home had it)',
@@ -1392,6 +1389,7 @@ phase(1, 'Home on a study day: landing, the exam line, the weeks, the strip, the
   D4: 'the Source door opens Mack\'s source file (Mack 1994.pdf), not the guide',
   D5: 'the Notes door opens Mack\'s page in the subject\'s Notes',
   D6: 'the Problems door opens Worksheets on a problem (its sheet with the rating), leaving Home behind',
+  D8: 'nothing explains or repeats itself: no clock, no "Yours", no sentence on dragging, no "Open Mack (1994)"; a right-click on a task opens its menu, and on Problems offers New Quiz',
   D7: 'Worksheets turned off: the Problems door goes from Home at once, the other doors stay; turned on, it is back',
   E1: 'Add Task adds a task he names to today: it is a line with a tick, not ticked',
   E2: 'Add Task twice more: each task is on today once, after the plan\'s task, in the order added',
@@ -1408,7 +1406,7 @@ phase(1, 'Home on a study day: landing, the exam line, the weeks, the strip, the
   H2: '"So far" is on Home with its figures: the papers (k of 5) and the hours (x of y)',
   I1: 'the app closed and opened: what he placed is as he left it (the order, the tick and its 30 minutes, the 40 minutes, the task on tomorrow, the removed one gone)',
   I2: 'and after Study is turned off and on',
-  J1: 'while a task of today is not ticked Home does not say the day is done; the last one ticked, it says "Done for today" with a line for tomorrow naming tomorrow\'s paper',
+  J1: 'while a task of today is not ticked Home does not say the day is done; the last one ticked, its name is "Done for Today", said once, with nothing under it',
   J2: 'the closed day is still closed after the app is closed and opened',
   Z1: 'nothing Home did touched the canvas: no page went to the Trash or was deleted, and the plan\'s Days hold the Tasks New Plan wrote (kept: the old Home wrote none either)',
 }, async (S, c, ctx) => {
@@ -1499,7 +1497,7 @@ phase(1, 'Home on a study day: landing, the exam line, the weeks, the strip, the
     const missing = phases.filter((n) => !t.includes(n.toLowerCase()));
     const lines = await hm(S, 'weeksLine');
     const fits = lines.find((l) => Ms.includes(l.parts) || Ms.includes(l.items) || Ms.includes(Number(l.max)) || Ms.some((m) => new RegExp(`\\b${N}\\s+of\\s+${m}\\b`).test(l.name)));
-    return [!!fits && phases.length > 0 && missing.length === 0, { weeks: Ms, line: fits || (lines.length ? lines.slice(0, 3) : 'nothing on Home is named for the weeks'), phases, phasesNotNamed: missing }];
+    return [!!fits && phases.length > 1 && phases.slice(1).filter((n) => !/^(notes|problems)$/i.test(n)).every((n) => missing.includes(n)), /* Notes and Problems are doors of the paper too */ { weeks: Ms, line: fits || (lines.length ? lines.slice(0, 3) : 'nothing on Home is named for the weeks'), phases, phasesNotNamed: missing }];
   });
   const stripNow = () => hm(S, 'days', week);
   await check(c, 'C2', async () => {
@@ -1564,6 +1562,16 @@ phase(1, 'Home on a study day: landing, the exam line, the weeks, the strip, the
     return [ok, { door: d.name, problemShown: !!on, active: on || (await hm(S, 'active')) }];
   });
   await back();
+  await check(c, 'D8', async () => {
+    const t = await homeText(S);
+    const at = (sel) => S.page.evaluate((sel) => { const n = [...document.querySelectorAll(sel)].find((x) => x.getClientRects().length); if (!n) return null; const b = n.getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2, icons: n.querySelectorAll('svg').length }; }, sel);
+    const menuAt = async (p) => { if (!p) return []; await S.page.mouse.click(p.x, p.y, { button: 'right' }); await sleep(400); const m = await S.page.evaluate(() => [...document.querySelectorAll('.context-menu [role^="menuitem"]')].map((n) => n.innerText.trim())); await S.page.keyboard.press('Escape'); await sleep(250); return m; };
+    const mins = await at('.st-home__minsbtn');
+    const task = await menuAt(await at('.st-home__task .st-home__words'));
+    const problems = await menuAt(await at('.st-paper__door[data-door^="tool:"]'));
+    const said = ['Yours', 'Drag a task', 'to spare', `Open ${mack.name}`].filter((w) => t.includes(w));
+    return [!said.length && !!mins && mins.icons === 0 && task.includes('Move to Tomorrow') && task.includes('Move to…') && problems.includes('New Quiz'), { said, minutesIcons: mins ? mins.icons : 'no minutes', task, problems }];
+  });
   await check(c, 'D7', async () => {
     const d0 = await doorsOn(S);
     if (!d0.Problems) return [false, `no Problems door to begin with (${doorsWords(d0)})`];
@@ -1699,7 +1707,7 @@ phase(1, 'Home on a study day: landing, the exam line, the weeks, the strip, the
   await check(c, 'H2', async () => {
     const t = await homeText(S);
     const sofar = (await hm(S, 'text')).split('\n').some((l) => /^so far:?$/i.test(l.trim()));
-    const papers = new RegExp(`\\b(\\d+) of ${PAPERS.length} papers\\b`, 'i').exec(t);
+    const papers = new RegExp(`\\bpapers\\s+(\\d+) of ${PAPERS.length}\\b`, 'i').exec(t);
     const hours = /\bhours?\b[^a-z]{0,6}(\d+(?:\.\d+)?)\s*of\s*(\d+(?:\.\d+)?)/i.exec(t);
     return [sofar && !!papers && !!hours, { soFar: sofar, papers: papers ? papers[0] : 'no "k of 5 papers"', hours: hours ? hours[0] : 'no "Hours x of y"' }];
   });
@@ -1740,8 +1748,8 @@ phase(1, 'Home on a study day: landing, the exam line, the weeks, the strip, the
     const closed = await until(async () => (DONE.test(await homeText(S)) ? true : null), 5000, 200);
     await S.shot('1-closed');
     const lines = (await hm(S, 'text')).split('\n').filter((l) => /\btomorrow\b/i.test(l));
-    const names = lines.some((l) => (tmTasks.length ? fold(l).includes(firstWord(tmTasks[0].paper)) : /\b(off|rest)\b/i.test(l)));
-    return [!early && !!closed && names, { saidBeforeAllTicked: early, doneForToday: !!closed, tomorrowLines: lines.map((l) => l.slice(0, 120)).slice(0, 4), tomorrowInPlan: dayRow(ws, p, tomorrow)?.tasks }];
+    const once = ((await hm(S, 'text')).match(/done for today/gi) || []).length === 1;
+    return [!early && !!closed && once && !lines.length, { saidBeforeAllTicked: early, doneForToday: !!closed, tomorrowLines: lines.map((l) => l.slice(0, 120)).slice(0, 4), tomorrowInPlan: dayRow(ws, p, tomorrow)?.tasks }];
   });
   await check(c, 'J2', async () => {
     await restart(S);
@@ -1764,9 +1772,9 @@ phase(2, 'The next day: an old tick carried in, doors only where something is be
   K2: 'on E, the paper has its Guide and Notes doors and no Source and no Problems door: nothing is behind them',
   K3: 'on E, Add Task adds "Zebra drill"; it is left undone',
   '0.4': 'ground: in Pacific/Kiritimati today (L) is after E, and the plan\'s first task of L is a reading starting after page 1',
-  L1: 'on L, the two tasks left undone on E (the plan\'s and the one he added) are a carried row each, marked with E\'s day, each with Move to Today and Tomorrow; today\'s own tasks are listed, and the task ticked on E is not carried',
+  L1: 'on L, the two tasks left undone on E (the plan\'s and the one he added) are a row each under Not Finished, marked with E\'s day, with Move to Today and Move to Tomorrow in the menu; today\'s own tasks are listed, and the task ticked on E is not carried',
   L2: 'Start (or Open) on today\'s first task, a reading from a later page, opens that paper\'s guide at that page (kept: the old Home\'s Open did)',
-  L3: 'Move to Today on the carried reading: it is among today\'s tasks, its carried row is gone (kept: the old Home had it)',
+  L3: 'the carried reading dragged by its grip onto today in the strip: it is among today\'s tasks, its carried row is gone (kept: the old Home had it)',
   L4: 'Tomorrow on the carried "Zebra drill": its row is gone, it is not among today\'s tasks, the record has it on tomorrow',
   L5: 'after the app is closed and opened both stay where he put them: nothing is carried again',
 }, async (S, c, ctx) => {
@@ -1808,15 +1816,26 @@ phase(2, 'The next day: an old tick carried in, doors only where something is be
   await check(c, '0.4', async () => [L > E && !!next && next.kind === 'read' && next.from > 1, { E, L, tasksOfL: lTasks.map((t) => t.words) }]);
   await openHome(S, lTasks.map((t) => t.keys), 12_000);
   await S.shot('2-home-L');
+  /** The menu of a task left from another day, read and closed; with `pick`, that item pressed. */
+  const carriedMenu = async (r, pick = '') => {
+    await S.page.mouse.click(r.more.x, r.more.y); await sleep(400);
+    const items = await S.page.evaluate(() => [...document.querySelectorAll('.context-menu [role^="menuitem"]')].map((n) => { const b = n.getBoundingClientRect(); return { name: n.innerText.trim(), x: b.x + b.width / 2, y: b.y + b.height / 2 }; }));
+    const at = pick ? items.find((i) => i.name === pick) : null;
+    if (at) await S.page.mouse.click(at.x, at.y); else await S.page.keyboard.press('Escape');
+    await sleep(300);
+    return items.map((i) => i.name);
+  };
   const rowOf = async (keys) => (await hm(S, 'carried')).find((r) => keys.every((k) => r.fold.includes(k))) || null;
   const named = Object.fromEntries([...lTasks.map((t, i) => [`L${i + 1}`, t.keys]), ['carriedReading', eOther.keys], ['Zebra', K.zebra]]);
   await check(c, 'L1', async () => {
     const marks = dayMarks(E, L);
     const rows = { reading: await rowOf(eOther.keys), zebra: await rowOf(K.zebra), tickedOnE: await rowOf(eMack.keys) };
-    const good = (r) => !!r && !!r.tomorrow && marks.some((re) => re.test(r.text));
+    const inMenu = async (r) => (r ? carriedMenu(r) : []);
+    const menus = [await inMenu(rows.reading), await inMenu(rows.zebra)];
+    const good = (r) => !!r && marks.some((re) => re.test(r.text)) && menus.every((m) => m.includes('Move to Today') && m.includes('Move to Tomorrow'));
     const todays = await orderOf(S, named);
     const ok = good(rows.reading) && good(rows.zebra) && !rows.tickedOnE && lTasks.every((_, i) => todays.includes(`L${i + 1}`));
-    return [ok, { carriedReading: rows.reading ? { row: rows.reading.text.slice(0, 120), tomorrow: !!rows.reading.tomorrow } : 'no row with Move to Today', carriedZebra: rows.zebra ? { row: rows.zebra.text.slice(0, 120), tomorrow: !!rows.zebra.tomorrow } : 'no row with Move to Today', tickedOnECarried: !!rows.tickedOnE, todaysTasks: todays }];
+    return [ok, { carriedReading: rows.reading ? { row: rows.reading.text.slice(0, 120), menu: menus[0] } : 'no row', carriedZebra: rows.zebra ? { row: rows.zebra.text.slice(0, 120), menu: menus[1] } : 'no row', tickedOnECarried: !!rows.tickedOnE, todaysTasks: todays }];
   });
   await check(c, 'L2', async () => {
     if (!next || next.kind !== 'read') return [false, 'no reading first today (0.4)'];
@@ -1835,19 +1854,21 @@ phase(2, 'The next day: an old tick carried in, doors only where something is be
   await check(c, 'L3', async () => {
     const r = await rowOf(eOther.keys);
     if (!r) return [false, 'no carried row for the reading'];
-    await S.page.mouse.click(r.toToday.x, r.toToday.y);
+    const day = await S.page.evaluate(() => { const n = document.querySelector('.st-home__striphost .px-day-strip__day[aria-current], .st-home__striphost .px-day-strip__day--today'); const b = n && n.getBoundingClientRect(); return b ? { x: b.x + b.width / 2, y: b.y + b.height / 2 } : null; });
+    if (!day) return [false, 'today is not marked on the strip'];
+    await S.page.mouse.move(r.grip.x, r.grip.y); await S.page.mouse.down(); await S.page.mouse.move(r.grip.x + 20, r.grip.y - 20, { steps: 4 }); await S.page.mouse.move(day.x, day.y, { steps: 10 }); await sleep(150); await S.page.mouse.up();
     const on = await until(async () => ((await tickOf(S, eOther.keys)) && !(await rowOf(eOther.keys)) ? true : null), 5000, 150);
-    return [!!on, { pressed: r.toToday.name, amongTodays: !!(await tickOf(S, eOther.keys)), rowGone: !(await rowOf(eOther.keys)), todaysTasks: await orderOf(S, named) }];
+    return [!!on, { dragged: 'onto today', amongTodays: !!(await tickOf(S, eOther.keys)), rowGone: !(await rowOf(eOther.keys)), todaysTasks: await orderOf(S, named) }];
   });
   const tomorrow = addDays(L, 1);
   await check(c, 'L4', async () => {
     const r = await rowOf(K.zebra);
-    if (!r || !r.tomorrow) return [false, r ? 'the carried row has no Tomorrow control' : 'no carried row for "Zebra drill"'];
-    await S.page.mouse.click(r.tomorrow.x, r.tomorrow.y);
+    if (!r) return [false, 'no carried row for "Zebra drill"'];
+    await carriedMenu(r, 'Move to Tomorrow');
     const gone = await until(async () => (!(await rowOf(K.zebra)) && !(await tickOf(S, K.zebra)) ? true : null), 5000, 150);
     const rec = await until(() => { const t = recordTitled(ws, ZEBRA); return t && t.length === 1 && t[0].date === tomorrow ? true : null; }, 4000, 150);
     const t = recordTitled(ws, ZEBRA);
-    return [!!gone && !!rec, { pressed: r.tomorrow.name, rowGone: !(await rowOf(K.zebra)), amongTodays: !!(await tickOf(S, K.zebra)), record: t === null ? 'Study keeps no st_tasks table' : t.map((x) => x.date), want: tomorrow }];
+    return [!!gone && !!rec, { pressed: 'Move to Tomorrow', rowGone: !(await rowOf(K.zebra)), amongTodays: !!(await tickOf(S, K.zebra)), record: t === null ? 'Study keeps no st_tasks table' : t.map((x) => x.date), want: tomorrow }];
   });
   const placed = async () => ({ todays: await orderOf(S, named), carriedRows: (await hm(S, 'carried')).length, zebraOn: (recordTitled(ws, ZEBRA) || []).map((x) => x.date).join(',') || 'none' });
   const wantPlaced = (s) => s.todays.includes('carriedReading') && !s.todays.includes('Zebra') && s.carriedRows === 0 && s.zebraOn === tomorrow;

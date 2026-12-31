@@ -67,45 +67,17 @@ function stHomeExamLine(plan, today, hoursWeek) {
   };
 }
 
-/** The hours of this week as the page says them: "50 min of 12 h", "1 h 30 min of 12 h", "0 h of 12 h" (`hoursWeek`: { done, planned } in hours, and `minutes` done when known: hours rounded to hundredths lose a minute, 8.52 min read "8 min"). */
+/** The hours of this week as the page says them: "0.8 of 12 h", "3.8 of 18 h" (`hoursWeek`: { done, planned } in hours, and `minutes` done when known). Tenths: written out ("3 h 50 min of 18 h") they pushed the exam's name onto two lines. */
 function stHomeWeekHours(hoursWeek) {
   const exact = hoursWeek ? Number(hoursWeek.minutes) : NaN;
   const minutes = Math.round(Number.isFinite(exact) ? exact : (Number(hoursWeek && hoursWeek.done) || 0) * 60);
-  return `${minutes > 0 ? stWorkTimeWords(minutes) : '0 h'} of ${stHomeNum(hoursWeek ? hoursWeek.planned : 0)} h`;
+  return `${stHomeNum(Math.round(minutes / 6) / 10)} of ${stHomeNum(hoursWeek ? hoursWeek.planned : 0)} h`;
 }
 
 /** A task's minutes as its row says them: { text ("45 min"), label (what the button is called: "45 minutes, change") }. */
 function stHomeMinutesWords(minutes) {
   const m = Math.max(0, Math.round(Number(minutes) || 0));
   return { text: `${m} min`, label: `${m} ${m === 1 ? 'minute' : 'minutes'}, change` };
-}
-
-/**
- * Where the phases' names go under the line of weeks (`w`: what stHomeWeeks
- * gives): [{ from (the first week, 1 first), span (how many weeks), now (the
- * current phase is one of them), phases: [{ name, now }] }] in the order of
- * the weeks, so a name sits under its own weeks. A phase that is no week's
- * own (shorter than a week, inside another's) is named beside the phase of
- * the week `fallback(name)` says it starts in, under that week when it is
- * nobody's.
- */
-function stHomePhaseSpans(w, fallback = () => 1) {
-  const weeks = w.weeks || [];
-  const cells = [];
-  const late = [];
-  for (const p of w.phases || []) {
-    const mine = weeks.map((wk, i) => (wk.phase === p.name ? i + 1 : 0)).filter(Boolean);
-    if (mine.length) cells.push({ from: mine[0], span: mine[mine.length - 1] - mine[0] + 1, now: !!p.now, phases: [{ name: p.name, now: !!p.now }] });
-    else late.push(p);
-  }
-  for (const p of late) {
-    const at = Math.max(1, Math.min(weeks.length || 1, Number(fallback(p.name)) || 1));
-    let cell = cells.find((c) => at >= c.from && at < c.from + c.span);
-    if (!cell) { cell = { from: at, span: 1, now: false, phases: [] }; cells.push(cell); }
-    cell.phases.push({ name: p.name, now: !!p.now });
-    cell.now = cell.now || !!p.now;
-  }
-  return cells.sort((x, y) => x.from - y.from);
 }
 
 /**
@@ -161,18 +133,6 @@ function stHomeStrip(plan, today, tasksByDate, paperName, { of = today, numbered
   });
 }
 
-/** A day's line under its name: "Saturday · 3 h planned · 50 min done", a day off said so. */
-function stHomeDayLine(eff, tasks, today) {
-  const parts = [];
-  if (Math.abs(stPlanDaysBetween(today, eff.date)) < 2) parts.push(ST_PLAN_WEEKDAY_NAMES[stPlanWeekdayIndex(eff.date)]);
-  else parts.push(stHomeDate(eff.date));
-  if (eff.off) parts.push(eff.breakName ? `Day off, ${eff.breakName}` : 'Day off');
-  else parts.push(`${stHomeHours(eff.hours)} planned`);
-  const done = (tasks || []).filter(stDayTaskDone).reduce((a, t) => a + stDayMinutesOf(t), 0);
-  if (done > 0) parts.push(`${stWorkTimeWords(done)} done`);
-  return parts.join(' · ');
-}
-
 /**
  * A day's tasks as rows, in their order: [{ task, done, minutes (what the
  * field holds: what it took once ticked, else what it is planned at), next
@@ -194,33 +154,6 @@ function stHomeStartKind(row, canOpen) {
   return row.next ? 'primary' : 'secondary';
 }
 
-/** The mark of a carried task: "From yesterday", "From Friday", "From 27 November". */
-function stHomeFrom(date, today) {
-  const name = stHomeDayName(date, today);
-  return `From ${name === 'Yesterday' ? 'yesterday' : name}`;
-}
-
-/**
- * The closed day: { done ("3 tasks, 1 h 15 min"), tomorrow ("Tomorrow: Mack
- * (1994), 3 h planned") }. Tomorrow is the day after today; when it is off
- * the line says so and names the next day with hours.
- */
-function stHomeClosed(plan, today, tasksToday, tasksByDate, paperName) {
-  const minutes = (tasksToday || []).reduce((a, t) => a + (stDayTaskDone(t) ? stDayMinutesOf(t) : 0), 0);
-  const n = (tasksToday || []).length;
-  const done = `${n} ${n === 1 ? 'task' : 'tasks'}${minutes > 0 ? `, ${stWorkTimeWords(minutes)}` : ''}`;
-  const dayWords = (date) => {
-    const eff = stDayEffective(plan, date);
-    const paper = paperName(stHomePaperOfDay(eff, tasksByDate.get(date) || []));
-    return [paper, `${stHomeHours(eff.hours)} planned`].filter(Boolean).join(', ');
-  };
-  const next = stPlanAddDays(today, 1);
-  if (next >= plan.exam) return { done, tomorrow: next === plan.exam ? 'Tomorrow: the exam.' : '' };
-  if (stDayEffective(plan, next).hours > 0) return { done, tomorrow: `Tomorrow: ${dayWords(next)}` };
-  const after = stDayNextStudyDay(plan, next);
-  return { done, tomorrow: `Tomorrow: a day off.${after ? ` Next: ${stHomeDayName(after, today)}, ${dayWords(after)}` : ''}` };
-}
-
 /**
  * "So far" as rows: [{ label, figure, part (0 to 1) }]: the papers done of
  * the subject's, the hours done of the plan's, a row for each tool that
@@ -231,9 +164,9 @@ function stHomeSoFar(soFar, tools = []) {
   if (!soFar) return [];
   const part = (a, b) => (b > 0 ? Math.min(1, a / b) : 0);
   return [
-    { label: 'Papers', figure: `${soFar.papersDone} of ${soFar.papers} papers`, part: part(soFar.papersDone, soFar.papers) },
-    { label: 'Hours', figure: `${stHomeNum(soFar.hoursDone)} of ${stHomeNum(soFar.hours)}`, part: part(soFar.hoursDone, soFar.hours) },
-    ...tools.filter((t) => t && t.tried > 0).map((t) => ({ label: `${t.name} right`, figure: `${t.good} of ${t.tried} tried`, part: part(t.good, t.tried) })),
+    { label: 'Papers', figure: `${soFar.papersDone} of ${soFar.papers}`, part: part(soFar.papersDone, soFar.papers) },
+    { label: 'Hours', figure: `${stHomeNum(Math.round((Number(soFar.hoursDone) || 0) * 10) / 10)} of ${stHomeNum(soFar.hours)}`, part: part(soFar.hoursDone, soFar.hours) },
+    ...tools.filter((t) => t && t.tried > 0).map((t) => ({ label: `${t.name} right`, figure: `${t.good} of ${t.tried}`, part: part(t.good, t.tried) })),
     ...[stXpRow(soFar.xp)].filter(Boolean),
   ];
 }

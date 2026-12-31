@@ -1176,7 +1176,7 @@ function installPapersHelpers() {
       return [...new Set(nodes.map(accName).filter((n) => /—|\.\.\./.test(n)))].slice(0, 8);
     },
     pdfPage() { const i = Array.from(document.querySelectorAll('input[aria-label="Page number"]')).find(shown); return i ? i.value : null; },
-    rating: () => Array.from(document.querySelectorAll('[role="radiogroup"][aria-label="Rate this problem"] [role="radio"]')).filter(shown).length,
+    rating: () => Array.from(document.querySelectorAll('[role="radiogroup"][aria-label="Rate this problem"] [role="radio"], .ws-exam-chip')).filter(shown).length, // while a quiz is open its problem says when the rating comes instead
     /** The editor in front, with everything that names what it shows. */
     active() {
       const es = window.__parallx_workbench__._services.get({ id: 'IEditorService' });
@@ -1761,9 +1761,9 @@ async function confirmExport(S) {
   await sleep(2500);
   return { ok: true, pressed: yes.name };
 }
-/** Home's "k of n papers", or null. */
+/** Home's "Papers k of n", or null. */
 async function homePapersDone(S) {
-  const m = /(\d+)\s+of\s+(\d+)\s+papers\b/i.exec(await pageText(S));
+  const m = /\bpapers\s+(\d+)\s+of\s+(\d+)\b/i.exec(await pageText(S));
   return m ? { done: Number(m[1]), of: Number(m[2]) } : null;
 }
 /** Tabs as an older build saved them, written into the workspace's saved state with the app closed. */
@@ -1799,7 +1799,7 @@ phase(1, 'Papers on a subject and a plan in the record: the list, a paper and it
   A3: 'each paper says where it stands: Venter (1998) done, Clark (2003) in progress, Mack (1994), Goldfarb (2010) and Brehm et al. (2007) not started',
   A4: 'a paper says when it is planned: Mack (1994) today; Brehm et al. (2007) the day its reading lies on',
   A5: 'from Home, the control named "Papers" pressed shows Papers',
-  A6: 'from Home, "Open Mack (1994)" on today\'s paper shows Papers with that paper open',
+  A6: 'from Home, Papers is one press away and opens on today\'s paper',
   A7: 'Papers is a place of Study\'s one tab: after Home, Papers, Plan, Papers and Papers again there is one Study tab',
   B1: 'Mack (1994) opened: its name is a heading and it has the doors Guide, Source and Problems, the same doors Home shows for it',
   B2: 'the Guide door opens the guide\'s file at the page the record says he reached (12)',
@@ -1929,8 +1929,8 @@ phase(1, 'Papers on a subject and a plan in the record: the list, a paper and it
   await check(c, 'A6', async () => {
     await openHome(S, [kToday], 8000);
     const mack = PAPERS[0].name;
-    const btn = (await S.find(PANE, new RegExp(`^open\\s+${esc(mack)}$`, 'i'), PRESS)).find((h) => !h.disabled);
-    if (!btn) return [false, `no control named "Open ${mack}" on Home`];
+    const btn = (await S.find(PANE, /^papers$/i, PRESS)).find((h) => !h.disabled);
+    if (!btn) return [false, 'no Papers on Home'];
     await S.click(btn);
     const on = await onPapers(S, 6000);
     const names = N();

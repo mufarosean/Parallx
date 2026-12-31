@@ -207,14 +207,14 @@ describe('a plan the record holds', () => {
 
 describe('words on Home', () => {
   const { T } = record();
-  it('the hours of the week are whole hours and minutes, never a fraction', () => {
-    expect(T.stHomeWeekHours({ done: 0.83, planned: 12 })).toBe('50 min of 12 h');
-    expect(T.stHomeWeekHours({ done: 1.5, planned: 12 })).toBe('1 h 30 min of 12 h');
-    expect(T.stHomeWeekHours({ done: 2, planned: 12 })).toBe('2 h of 12 h');
-    expect(T.stHomeWeekHours({ done: 0, planned: 9.5 })).toBe('0 h of 9.5 h');
-    expect(T.stHomeWeekHours(null)).toBe('0 h of 0 h');
-    // The minutes done, when given, are said as they are: 8.52 min is 0.14 h, which read back as 8.
-    expect(T.stHomeWeekHours({ done: 0.14, minutes: 8.52, planned: 14 })).toBe('9 min of 14 h');
+  it('the hours of the week are said in tenths, short enough beside the exam\'s name', () => {
+    expect(T.stHomeWeekHours({ done: 0.83, planned: 12 })).toBe('0.8 of 12 h');
+    expect(T.stHomeWeekHours({ done: 1.5, planned: 12 })).toBe('1.5 of 12 h');
+    expect(T.stHomeWeekHours({ done: 2, planned: 12 })).toBe('2 of 12 h');
+    expect(T.stHomeWeekHours({ done: 0, planned: 9.5 })).toBe('0 of 9.5 h');
+    expect(T.stHomeWeekHours(null)).toBe('0 of 0 h');
+    // The minutes done, when given, are what is counted.
+    expect(T.stHomeWeekHours({ done: 3.83, minutes: 230, planned: 18 })).toBe('3.8 of 18 h');
   });
 
   it('a row\'s minutes are text, and the button that changes them is named for them', () => {
@@ -223,19 +223,6 @@ describe('words on Home', () => {
     expect(T.stHomeMinutesWords(null)).toEqual({ text: '0 min', label: '0 minutes, change' });
   });
 
-  it('each phase\'s name sits under its own weeks of the line', () => {
-    const w = {
-      weeks: [{ phase: 'Reading' }, { phase: 'Reading' }, { phase: 'Reading' }, { phase: 'Problems' }, { phase: '' }],
-      phases: [{ name: 'Reading', weeks: 3, now: true }, { name: 'Problems', weeks: 1, now: false }, { name: 'Review', weeks: 1, now: false }],
-    };
-    expect(T.stHomePhaseSpans(w, (name: string) => (name === 'Review' ? 4 : 1))).toEqual([
-      { from: 1, span: 3, now: true, phases: [{ name: 'Reading', now: true }] },
-      // A phase that is no week's own is named beside the phase of the week it starts in.
-      { from: 4, span: 1, now: false, phases: [{ name: 'Problems', now: false }, { name: 'Review', now: false }] },
-    ]);
-    // In a week that is nobody's, it has the place under that week to itself.
-    expect(T.stHomePhaseSpans(w, () => 5)[2]).toEqual({ from: 5, span: 1, now: false, phases: [{ name: 'Review', now: false }] });
-  });
 });
 
 describe('a task the import took from its tick or its move alone', () => {

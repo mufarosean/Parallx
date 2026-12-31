@@ -33,9 +33,6 @@ describe('dates and days in words', () => {
     expect(T.stHomeDayName('2027-01-06', '2027-01-07')).toBe('Yesterday');
     expect(T.stHomeDayName('2027-01-04', '2027-01-07')).toBe('Monday');
     expect(T.stHomeDayName('2027-01-21', '2027-01-07')).toBe('21 January');
-    expect(T.stHomeFrom('2027-01-06', '2027-01-07')).toBe('From yesterday');
-    expect(T.stHomeFrom('2027-01-04', '2027-01-07')).toBe('From Monday');
-    expect(T.stHomeFrom('2026-12-20', '2027-01-07')).toBe('From 20 December');
   });
 });
 
@@ -106,14 +103,6 @@ describe('a day\'s paper', () => {
 });
 
 describe('a day\'s line and rows', () => {
-  it('says the weekday, the hours planned and what is done', () => {
-    const eff = T.stDayEffective(plan(), '2027-01-07');
-    expect(T.stHomeDayLine(eff, [], '2027-01-07')).toBe('Thursday · 3 h planned');
-    expect(T.stHomeDayLine(eff, [task(1, '2027-01-07', { doneAt: 1, minutesDone: 50 })], '2027-01-07')).toBe('Thursday · 3 h planned · 50 min done');
-    expect(T.stHomeDayLine(T.stDayEffective(plan(), '2027-01-08'), [], '2027-01-07')).toBe('Friday · Day off');
-    expect(T.stHomeDayLine(T.stDayEffective(plan(), '2027-01-14'), [], '2027-01-07')).toBe('14 January · Day off, Trip');
-  });
-
   it('rows are in his order, each with the minutes its field holds, the first not ticked the next one', () => {
     const rows = T.stHomeRows([task(2, 'd', { ord: 1, doneAt: 9, minutesDone: 12 }), task(1, 'd', { ord: 3 }), task(3, 'd', { ord: 2, minutesPlanned: 45 })]);
     expect(rows.map((r: any) => [r.task.id, r.done, r.minutes, r.next])).toEqual([[2, true, 12, false], [3, false, 45, true], [1, false, 30, false]]);
@@ -121,29 +110,13 @@ describe('a day\'s line and rows', () => {
   });
 });
 
-describe('the closed day', () => {
-  it('says what was done and names tomorrow\'s paper and hours', () => {
-    const tasks = by([task(1, '2027-01-06', { doneAt: 1, minutesDone: 60 }), task(2, '2027-01-06', { doneAt: 2, minutesDone: 15 }), task(3, '2027-01-07', { paperId: 7 })]);
-    expect(T.stHomeClosed(plan(), '2027-01-06', tasks.get('2027-01-06'), tasks, paperName)).toEqual({ done: '2 tasks, 1 h 15 min', tomorrow: 'Tomorrow: Mack (1994), 3 h planned' });
-  });
-
-  it('a day off tomorrow is said, with the next day that has hours', () => {
-    const tasks = by([task(1, '2027-01-07', { doneAt: 1, minutesDone: 0 }), task(3, '2027-01-09', { paperId: 8 })]);
-    expect(T.stHomeClosed(plan(), '2027-01-07', tasks.get('2027-01-07'), tasks, paperName)).toEqual({ done: '1 task', tomorrow: 'Tomorrow: a day off. Next: Saturday, Venter (1998), 4 h planned' });
-  });
-
-  it('the day before the exam says the exam', () => {
-    expect(T.stHomeClosed(plan(), '2027-01-31', [], new Map(), paperName).tomorrow).toBe('Tomorrow: the exam.');
-  });
-});
-
 describe('so far', () => {
   it('has the papers, the hours and a row for each tool that reports work tried', () => {
     const rows = T.stHomeSoFar({ papers: 5, papersDone: 1, hours: 75, hoursDone: 0.5, tasks: 20, tasksDone: 2 }, [{ name: 'Problems', good: 14, tried: 22 }, { name: 'Cards', good: 0, tried: 0 }]);
     expect(rows).toEqual([
-      { label: 'Papers', figure: '1 of 5 papers', part: 0.2 },
+      { label: 'Papers', figure: '1 of 5', part: 0.2 },
       { label: 'Hours', figure: '0.5 of 75', part: 0.5 / 75 },
-      { label: 'Problems right', figure: '14 of 22 tried', part: 14 / 22 },
+      { label: 'Problems right', figure: '14 of 22', part: 14 / 22 },
     ]);
     expect(T.stHomeSoFar(null)).toEqual([]);
   });
@@ -178,7 +151,7 @@ describe('a paper\'s doors', () => {
 
   it('are Guide at the page reached, Source, Notes and a door for each tool that holds its work', () => {
     const d = T.stPaperDoors(paper, [guide, source], [problems]);
-    expect(d.map((x: any) => [x.door, x.label, x.figure])).toEqual([['guide', 'Guide', 'p. 11 of 40'], ['source', 'Source', ''], ['notes', 'Notes', ''], ['tool', 'Problems', '1 of 4']]);
+    expect(d.map((x: any) => [x.door, x.label, x.figure])).toEqual([['guide', 'Guide', 'p. 11'], ['source', 'Source', ''], ['notes', 'Notes', ''], ['tool', 'Problems', '1 of 4']]);
     expect(d[0].figureLabel).toBe('page 11 of 40');
     expect(d[3]).toMatchObject({ ref: 'ws', figureLabel: '1 right of 4' });
   });
@@ -186,7 +159,7 @@ describe('a paper\'s doors', () => {
   it('a door is there only while something is behind it', () => {
     const bare = { ...paper, notesPageId: '' };
     expect(T.stPaperDoors(bare, [], [])).toEqual([]);
-    expect(T.stPaperDoors(bare, [{ ...guide, pages: 0, pageReached: 0 }], []).map((x: any) => [x.door, x.figure])).toEqual([['guide', 'p. 1 of 40']]);
+    expect(T.stPaperDoors(bare, [{ ...guide, pages: 0, pageReached: 0 }], []).map((x: any) => [x.door, x.figure])).toEqual([['guide', 'p. 1']]);
     // The tool turned off is no longer in the list; one that holds none of the paper's work, or cannot open it, has no door.
     expect(T.stPaperDoors(paper, [guide], []).map((x: any) => x.door)).toEqual(['guide', 'notes']);
     expect(T.stPaperDoors(paper, [], [{ ...problems, groups: [problems.groups[1]] }]).map((x: any) => x.door)).toEqual(['notes']);

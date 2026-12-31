@@ -1301,6 +1301,8 @@ export interface ProgressProvider {
   saved?(groups: readonly string[]): Promise<{ id: string; label: string; detail?: string; done: boolean }[]>;
   /** The action, in your words and Title Case, that starts something new on a door's groups (openWork({ what: 'new' })): "New Quiz". */
   readonly newLabel?: string;
+  /** What one saved thing is called on the button that opens it, beside the door: "Quiz". Without it, the thing's own name. */
+  readonly savedLabel?: string;
   /** Take new items another tool made into a collection of yours named `into` (made when missing); resolve how many were taken. Handed only to a provider that names their kind in `workKinds`. */
   addItems?(into: string, items: readonly { readonly prompt: string; readonly answer: string; readonly tags?: readonly string[]; readonly [more: string]: unknown }[]): Promise<number>;
   /** Where `addItems` puts them, as a person reads it after "to": "My Decks". */

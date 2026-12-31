@@ -853,14 +853,14 @@ async function main() {
       return [!!p, { pageReached: pageReached(ws, seed.fid.mackGuide) }];
     });
     let homeWeek = '';
-    await check('S5.5', 'Home shows the reading ticked and the week line "<those minutes> min of"', async () => {
+    await check('S5.5', 'Home shows the reading ticked and the hours of the week hold those minutes (in tenths of an hour)', async () => {
       const t = recTask(ws, seed.tid.mack);
       const text = must(await openHome(S), 'Home');
       const tick = await S.sb('ticked', TASK.mack.title, TODAY_TITLES);
       const m = t && t.minutes_done !== null ? Math.round(t.minutes_done) : -1;
-      homeWeek = (text.match(/\b\d+ min of \d+ h\b|\b\d+ h(?: \d+ min)? of \d+ h\b/) || [''])[0];
+      homeWeek = (text.match(/\b\d+(?:\.\d+)? of \d+(?:\.\d+)? h\b/) || [''])[0];
       await S.shot('home-after-done');
-      return [tick === true && new RegExp(`\\b${m} min of\\b`).test(text), { ticked: tick, weekLine: homeWeek, minutesDone: t ? t.minutes_done : null }];
+      return [tick === true && m >= 0 && homeWeek.startsWith(`${Math.round(m / 6) / 10} of `), { ticked: tick, weekLine: homeWeek, minutesDone: t ? t.minutes_done : null }];
     });
 
     // ── S6 and S9: Clark, closed ──
