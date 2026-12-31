@@ -16285,7 +16285,7 @@ const ST_CSS_CAMPAIGN = `
 .st-plan__weekphases .st-plan__phase + *, .st-plan__weekphases .st-plan__phaseword + * { margin-left: var(--px-space-3); }
 .st-camp__row { display: grid; grid-template-columns: 88px minmax(0, 1fr); align-items: center; gap: var(--px-space-3); }
 .st-camp__cell { display: flex; align-items: center; gap: var(--px-space-3); min-width: 0; }
-.st-camp__cell > .ui-dropdown, .st-camp__cell > .px-input, .st-camp__cell > .ui-input { flex: 1; min-width: 0; }
+.st-camp__cell > .ui-dropdown, .st-camp__cell > .ui-input-box { flex: 1; min-width: 0; }
 .st-camp__cover { font-size: var(--px-text-sm); color: var(--px-text-muted); }
 @container (max-width: 420px) { .st-camp__row { grid-template-columns: 1fr; gap: var(--px-space-1); } }
 `;
@@ -22967,8 +22967,7 @@ async function stNewPlanAsk(subject, filled = null) {
   const today = stPlanToday();
   const ask = { subjectId: subject.id, dialog: null, fields: {}, inputs: {}, days: {}, off: [], offSeq: 0, order: [], reorder: null, material: null, why: null, busy: false, update: () => {}, say: () => {} };
   ask.dialog = ui.showDialog({
-    id: 'study.newPlan', title: 'New Plan', form: true, wide: true,
-    description: `For ${subject.name}. Study lays its guides, problems and practice exams on your days, from the start to the day before the exam, in the order of the papers below. The plan is shown under the form as it would be made.`,
+    id: 'study.newPlan', title: `New Plan for ${subject.name}`, form: true, wide: true,
     primary: { label: 'Create', icon: 'plus', command: 'study.newPlan', args: ['confirm'] },
     onClose: () => { if (_stNewPlanAsk === ask) _stNewPlanAsk = null; if (ask.reorder) ask.reorder.dispose(); for (const r of ask.off) r.dispose(); clearTimeout(ask.timer); },
   });
@@ -23001,13 +23000,13 @@ async function stNewPlanAsk(subject, filled = null) {
     ask.inputs[key] = ask.fields[key].element;
   }
   const off = block(form, 'st-ask__offbox', { attrs: { role: 'group', 'aria-label': 'Time off' } });
-  block(off, 'st-ask__label', { text: 'Time off: days with no study, a trip, a holiday' });
+  block(off, 'st-ask__label', { text: 'Time off' });
   ask.offList = block(off, 'st-ask__offs');
   ask.offNone = block(off, 'st-ask__none', { text: 'None.' });
   ask.addOff = ui.createButton(off, { id: 'study.newPlan.addOff', label: 'Add Time Off', icon: 'plus', kind: 'ghost', size: 'sm', title: 'A first and a last day with no study.', command: 'study.newPlan', args: ['addOff'] });
   for (const b of stNewPlanTimeOff(had.timeOff)) stNewPlanOffRow(ask, b);
   ask.paperBox = block(form, 'st-ask__paperbox', { attrs: { role: 'group', 'aria-label': 'Order of the papers' } });
-  block(ask.paperBox, 'st-ask__label', { text: 'Order of the papers: drag one by its grip, or press Alt with Up or Down' });
+  block(ask.paperBox, 'st-ask__label', { text: 'Order of the papers' });
   ask.paperList = block(ask.paperBox, 'st-ask__papers', { attrs: { role: 'list', 'aria-label': 'Papers, in the order the plan takes them' } });
   ask.paperBox.hidden = true;
   ask.why = block(body, 'st-ask__why', { attrs: { role: 'alert' } });

@@ -8,7 +8,7 @@ const ST_CSS_CAMPAIGN = `
 .st-plan__weekphases .st-plan__phase + *, .st-plan__weekphases .st-plan__phaseword + * { margin-left: var(--px-space-3); }
 .st-camp__row { display: grid; grid-template-columns: 88px minmax(0, 1fr); align-items: center; gap: var(--px-space-3); }
 .st-camp__cell { display: flex; align-items: center; gap: var(--px-space-3); min-width: 0; }
-.st-camp__cell > .ui-dropdown, .st-camp__cell > .px-input, .st-camp__cell > .ui-input { flex: 1; min-width: 0; }
+.st-camp__cell > .ui-dropdown, .st-camp__cell > .ui-input-box { flex: 1; min-width: 0; }
 .st-camp__cover { font-size: var(--px-text-sm); color: var(--px-text-muted); }
 @container (max-width: 420px) { .st-camp__row { grid-template-columns: 1fr; gap: var(--px-space-1); } }
 `;
