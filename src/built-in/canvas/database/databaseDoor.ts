@@ -24,6 +24,10 @@ import { withDerivedValues } from './rowCompute.js';
 import { FormulaError, formulaValue } from './formula.js';
 import { loadRelatedDatabases, relationConfig, setRelationValue } from './relations.js';
 import { rollupValue } from './rollups.js';
+import { createRowFromTemplate, createTemplate, listTemplates, type ITemplatePages } from './templates.js';
+import { encodeCanvasContentFromDoc } from '../contentSchema.js';
+import { storeImageSrc } from '../imageStore.js';
+import { markdownToTiptapJson } from '../markdownImport.js';
 
 /** The title column: every database has it, first, and it is the row's page title. */
 const TITLE_COLUMN: CanvasDatabaseColumn = Object.freeze({ id: TITLE_KEY, name: 'Name', type: 'title', config: Object.freeze({}) });
@@ -92,6 +96,13 @@ export function openDatabaseDoor(db: DatabaseDataService, pages: ICanvasDataServ
 }
 
 export function createDatabaseDoor(db: DatabaseDataService, pages: ICanvasDataService, openPage: (pageId: string) => Promise<void> | void): CanvasDatabasesHost {
+  /** What templates.ts reads and writes a template's page through. */
+  const templatePages: ITemplatePages = {
+    getPage: (pageId) => pages.getPage(pageId),
+    updatePage: async (pageId, patch) => { await pages.updatePage(pageId, patch); },
+    createPage: async (parentId, title) => (await pages.createPage(parentId, title)).id,
+  };
+
   /** The database's properties; an id that is no database is said so. */
   async function propsOf(databaseId: string): Promise<IDatabaseProperty[]> {
     await db.ensureIdsLoaded();
@@ -159,12 +170,19 @@ export function createDatabaseDoor(db: DatabaseDataService, pages: ICanvasDataSe
     return out;
   };
 
-  async function addRow(toolId: string, databaseId: string, row: { title: string; values?: Readonly<Record<string, unknown>> }): Promise<CanvasDatabaseRow> {
+  async function addRow(toolId: string, databaseId: string, row: { title: string; values?: Readonly<Record<string, unknown>>; templateId?: string }): Promise<CanvasDatabaseRow> {
     const props = await propsOf(databaseId);
     const { cells, title } = byId(toolId, props, row?.values);
     const synced = Object.keys(cells).filter((id) => isSynced(props.find((p) => p.id === id)));
     const plain = Object.fromEntries(Object.entries(cells).filter(([id]) => !synced.includes(id)));
-    const made = await db.addRow(databaseId, String(row?.title ?? title ?? '').trim() || 'Untitled', plain, toolId);
+    const name = String(row?.title ?? title ?? '').trim() || 'Untitled';
+    if (row?.templateId) {
+      if (!(await listTemplates(db, templatePages, databaseId)).some((t) => t.id === row.templateId)) throw new Error(`This database has no template ${row.templateId}.`);
+      const pageId = await createRowFromTemplate(db, templatePages, databaseId, row.templateId, plain, name);
+      for (const id of synced) await setRelationValue(db, databaseId, pageId, props.find((p) => p.id === id)!, cells[id], toolId);
+      return { pageId, title: name, values: byName(props, await db.getRowValues(databaseId, pageId)) };
+    }
+    const made = await db.addRow(databaseId, name, plain, toolId);
     for (const id of synced) await setRelationValue(db, databaseId, made.pageId, props.find((p) => p.id === id)!, cells[id], toolId);
     return { pageId: made.pageId, title: made.title, values: byName(props, { ...made.values, ...Object.fromEntries(synced.map((id) => [id, cells[id]])) }) };
   }
@@ -272,6 +290,25 @@ export function createDatabaseDoor(db: DatabaseDataService, pages: ICanvasDataSe
     },
 
     addRow,
+
+    async listTemplates(databaseId) {
+      await propsOf(databaseId);
+      return listTemplates(db, templatePages, databaseId);
+    },
+
+    async addTemplate(databaseId, template) {
+      await propsOf(databaseId);
+      const title = String(template?.title ?? '').trim();
+      if (!title) throw new Error('A template needs a title.');
+      const id = await createTemplate(db, templatePages, databaseId, title);
+      const patch: Parameters<ITemplatePages['updatePage']>[1] = {
+        ...(template.icon ? { icon: String(template.icon) } : {}),
+        ...(template.coverUrl ? { coverUrl: await storeImageSrc(String(template.coverUrl)) } : {}),
+        ...(template.markdown ? { content: encodeCanvasContentFromDoc(markdownToTiptapJson(String(template.markdown)) as never).storedContent } : {}),
+      };
+      if (Object.keys(patch).length) await templatePages.updatePage(id, patch);
+      return { id };
+    },
 
     async updateRow(toolId, databaseId, pageId, patch) {
       const props = await propsOf(databaseId);

@@ -41,10 +41,12 @@ export const SCREENS = [
   ['seed:plans'], ...['Compose', 'Photo', 'Values', 'Colour', 'Transfer', 'beforeAfter', 'notes', 'myPaints', 'board'].map((t) => [`seed:plan.${t}`]),
   // Colour Study: its home, a sheet on the wheel, the mix bench, My Paints, and a sheet with a plan's picture.
   ['seed:colour'], ...['sheet', 'bench', 'paints', 'picture'].map((t) => [`seed:colour.${t}`]),
+  // Habits: its four views with habits in them, a habit's form, and its Settings.
+  ...['day', 'week', 'month', 'year', 'form'].map((v) => [`seed:habits.${v}`]), ['ext:habits.settings'],
   // Study's bar over a PDF (Start pressed on Home), last so its session runs under no other screen.
   ['seed:study.bar'],
 ];
-export const EXTS = ['parallx.workspace-graph', 'parallx.budget', 'parallx-community.flashcards', 'parallx.concept-lab', 'parallx-community.media-organizer', 'parallx-community.creations-ai', 'parallx.browser', 'parallx-community.study'];
+export const EXTS = ['parallx.workspace-graph', 'parallx.budget', 'parallx-community.flashcards', 'parallx.concept-lab', 'parallx-community.media-organizer', 'parallx-community.creations-ai', 'parallx.browser', 'parallx.habits', 'parallx-community.study'];
 
 /** A new app folder and workspace with the files the screens need; `name` keeps two probes apart. */
 export async function auditWorkspace(name) {

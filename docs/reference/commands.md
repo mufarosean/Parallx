@@ -298,6 +298,10 @@ Every command the app and its tools register, with the tool that owns it (`core`
 | `flashcards.stats` | Show Progress & Stats | flashcards | Flashcards |  |  |
 | `flashcards.study` | Study Due Cards | flashcards | Flashcards |  |  |
 | `flashcards.studyTag` | Study One Tag | flashcards | Flashcards |  |  |
+| `habits.addHabit` | Add Habit… | habits | Habits |  |  |
+| `habits.cashOut` | Cash Out… | habits | Habits |  |  |
+| `habits.open` | Open Habits | habits | Habits |  |  |
+| `habits.settings` | Habits Settings | habits | Habits |  |  |
 | `home.ask` | Home: Send to Chat | home |  |  |  |
 | `home.keepName` | Home: Keep Name | home |  |  |  |
 | `home.open` | Home: Open Home | home |  |  |  |

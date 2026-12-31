@@ -85,7 +85,10 @@ export interface CanvasDatabasesApi {
   listRows(databaseId: string): Promise<readonly CanvasDatabaseRow[]>;
   /** One row, also while it is in the Trash (then `trashed: true`); null when the page is no row of the database. */
   getRow(databaseId: string, pageId: string): Promise<CanvasDatabaseRowFound | null>;
-  addRow(databaseId: string, row: { title: string; values?: Readonly<Record<string, unknown>> }): Promise<CanvasDatabaseRow>;
+  /** `templateId` (listTemplates): the row starts from that template, the given title and values winning. */
+  addRow(databaseId: string, row: { title: string; values?: Readonly<Record<string, unknown>>; templateId?: string }): Promise<CanvasDatabaseRow>;
+  listTemplates(databaseId: string): Promise<readonly CanvasDatabaseTemplate[]>;
+  addTemplate(databaseId: string, template: CanvasDatabaseTemplateSpec): Promise<{ readonly id: string }>;
   updateRow(databaseId: string, pageId: string, patch: { title?: string; values?: Readonly<Record<string, unknown>> }): Promise<void>;
   removeRow(databaseId: string, pageId: string): Promise<void>;
   /** Many rows added in one transaction, with one change event (no `pageId`); returned in order. */
@@ -103,6 +106,11 @@ export interface CanvasDatabasesApi {
  * the host stamps that id on the columns the tool keeps, and lets only that
  * tool write them.
  */
+/** A new-row template of a database: a page whose title, icon, cover, content and values a row starts from. */
+export interface CanvasDatabaseTemplate { readonly id: string; readonly title: string; readonly icon: string | null; readonly isDefault: boolean }
+/** `markdown` is its content, `coverUrl` an http(s) or data URL (a data URL is stored as a file of the workspace). */
+export interface CanvasDatabaseTemplateSpec { readonly title: string; readonly markdown?: string; readonly icon?: string; readonly coverUrl?: string }
+
 export interface CanvasDatabasesHost {
   list(): Promise<readonly { readonly id: string; readonly title: string }[]>;
   get(databaseId: string): Promise<CanvasDatabaseInfo | null>;
@@ -111,7 +119,9 @@ export interface CanvasDatabasesHost {
   ensureColumns(toolId: string, databaseId: string, columns: readonly CanvasDatabaseColumnSpec[]): Promise<readonly CanvasDatabaseColumn[]>;
   listRows(databaseId: string): Promise<readonly CanvasDatabaseRow[]>;
   getRow(databaseId: string, pageId: string): Promise<CanvasDatabaseRowFound | null>;
-  addRow(toolId: string, databaseId: string, row: { title: string; values?: Readonly<Record<string, unknown>> }): Promise<CanvasDatabaseRow>;
+  addRow(toolId: string, databaseId: string, row: { title: string; values?: Readonly<Record<string, unknown>>; templateId?: string }): Promise<CanvasDatabaseRow>;
+  listTemplates(databaseId: string): Promise<readonly CanvasDatabaseTemplate[]>;
+  addTemplate(databaseId: string, template: CanvasDatabaseTemplateSpec): Promise<{ readonly id: string }>;
   updateRow(toolId: string, databaseId: string, pageId: string, patch: { title?: string; values?: Readonly<Record<string, unknown>> }): Promise<void>;
   removeRow(databaseId: string, pageId: string): Promise<void>;
   addRows(toolId: string, databaseId: string, rows: readonly { title: string; values?: Readonly<Record<string, unknown>> }[]): Promise<readonly CanvasDatabaseRow[]>;
@@ -167,7 +177,9 @@ export function createCanvasDatabasesApi(toolId: string, subscriptions: IDisposa
     ensureColumns: (databaseId: string, columns: readonly CanvasDatabaseColumnSpec[]) => host().then((h) => h.ensureColumns(toolId, String(databaseId), columns)),
     listRows: (databaseId: string) => host().then((h) => h.listRows(String(databaseId))),
     getRow: (databaseId: string, pageId: string) => host().then((h) => h.getRow(String(databaseId), String(pageId))),
-    addRow: (databaseId: string, row: { title: string; values?: Readonly<Record<string, unknown>> }) => host().then((h) => h.addRow(toolId, String(databaseId), row)),
+    addRow: (databaseId: string, row: { title: string; values?: Readonly<Record<string, unknown>>; templateId?: string }) => host().then((h) => h.addRow(toolId, String(databaseId), row)),
+    listTemplates: (databaseId: string) => host().then((h) => h.listTemplates(String(databaseId))),
+    addTemplate: (databaseId: string, template: CanvasDatabaseTemplateSpec) => host().then((h) => h.addTemplate(String(databaseId), template)),
     updateRow: (databaseId: string, pageId: string, patch: { title?: string; values?: Readonly<Record<string, unknown>> }) => host().then((h) => h.updateRow(toolId, String(databaseId), String(pageId), patch)),
     removeRow: (databaseId: string, pageId: string) => host().then((h) => h.removeRow(String(databaseId), String(pageId))),
     addRows: (databaseId: string, rows: readonly { title: string; values?: Readonly<Record<string, unknown>> }[]) => host().then((h) => h.addRows(toolId, String(databaseId), rows)),

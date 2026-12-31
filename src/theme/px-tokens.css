@@ -405,6 +405,33 @@
   --px-stock-ink-soft:    var(--px-text-secondary); /* secondary text               */
   --px-stock-ink-faint:   var(--px-text-muted);    /* hints, counts, sources        */
   --px-stock-shadow:      var(--px-edge-light), var(--px-shadow-md);  /* its lift off the page */
+
+  /* ── Tier 3 · Component — Habits ────────────────────────────────────────
+     A habit's own color, by the name stored with it (red, green, blue: used
+     as rgb(var(--px-habits-teal))), and the ink on it. Then the Day view's
+     sky: a picture, the same in every mode, that goes from night through
+     dusk to day as the day's habits are done. */
+  --px-habits-amber:      255, 176, 46;
+  --px-habits-orange:     255, 134, 66;
+  --px-habits-red:        255, 93, 93;
+  --px-habits-pink:       255, 111, 181;
+  --px-habits-violet:     155, 123, 255;
+  --px-habits-blue:       63, 162, 255;
+  --px-habits-teal:       37, 197, 197;
+  --px-habits-green:      47, 208, 138;
+  --px-habits-lime:       163, 213, 60;
+  --px-habits-ink:        #0b0d12;
+  --px-habits-night:      linear-gradient(#0c1130, #2b2f6b 70%, #5a3f7d);
+  --px-habits-dusk:       linear-gradient(#3a3f8f, #a8487e 60%, #ff9d6b);
+  --px-habits-day:        linear-gradient(#2a6fc4, #5f9fdc 55%, #ffd58a);
+  --px-habits-sun:        radial-gradient(#fff6cf 20%, #ffd56b 62%, #ffb84a);
+  --px-habits-glow:       rgba(255, 196, 106, 0.6);
+  --px-habits-gold:       #ffd56b;
+  --px-habits-hill-far:   rgba(28, 35, 80, 0.75);
+  --px-habits-hill-near:  #0f1536;
+  --px-habits-glass:      rgba(10, 15, 42, 0.6);   /* a ring and the buttons, on the sky */
+  --px-habits-sky-ink:    #ffffff;
+  --px-habits-sky-line:   rgba(255, 255, 255, 0.2);
 }
 
 /* ============================================================================
