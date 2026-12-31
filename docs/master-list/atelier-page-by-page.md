@@ -153,6 +153,35 @@ Mock-up: https://claude.ai/artifact/TM4aRcd5e2Ph1iiPk34479
   photo itself is what is picked, only facts that differ. Apple's, Google's and
   digiKam's help could not be opened from here.
 
+## Painting Plans (drawn 2026-12-31, "Draw Painting Plans"; his word owed)
+
+Mock-up: https://claude.ai/artifact/Dm3xEdgH7HkSEiW9KYypoc
+
+The five steps and their tools stay as he approved them in October
+(`docs/PAINTING_PLANS_FLOW.md`); only what is said twice or explained goes.
+
+- **The list:** a picture, its name and canvas size. Open Board, Rename… and
+  Delete… are in the ⋯ of the plan in use, and on a right-click. New Plan… opens a
+  dialog of photos; it used to push the plans down the page.
+- **Sliders** are one line (name, slider, value), as in Photo and the image editor.
+- **Photo** has the image editor's tabs, with Presets first.
+- **Values:** the Light and Shadow list shows only while Light and shadow only is on.
+- **Colour:** My Paints… and Pin to Board are in the palette's ⋯.
+- **Transfer:** its three export buttons go; they are Export's.
+- **Export** is With Grid (a tick), Save to Library, Export…, Print…: four rows for six.
+- **Variations:** the strip shows once there is one; before that, a Variation button
+  in the picture's corner, with Start Over in its ⋯. The picture takes the room.
+- **100% and Fit** show only while the picture is zoomed.
+- **Goes:** every explaining sentence (into tooltips where it is needed), headings that
+  repeat what is under them, the canvas size in the bar, ".jpg" in a plan's name; on
+  the list, the date, "0 variations" and the colour dots.
+- **New in the drawing, his to say:** Add… under Process, which picks progress photos
+  here; today a sentence says to go and do it from the library.
+- Not drawn, and to be left but for their sentences: the board, My Paints, a palette
+  row opened, Masks, Remove and Enhance.
+- Rests on his rules and the image and clip editors as he approved them; no other
+  product was read for this one.
+
 ## Buttons that say a phrase (his rule, 2026-12-31)
 
 His words, of the icons put on Tag Review's buttons: "I never made a rule
