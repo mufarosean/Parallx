@@ -135,6 +135,12 @@
 // On baf21af0 after this (Linux, 126 s): 49 checks, 49 ok (ground 5 of 5,
 // kept 8 of 8, the rest 36 of 36). No check changed what it holds Home to.
 //
+// Re-based on 31 December 2026 (Study is the whole study tool): New Subject is
+// one form that finds the syllabus and the materials by itself; the problems
+// are Study's own, so the Problems door opens Questions on the paper's (D6)
+// and stays with Worksheets off (D7, which was "the door goes"); run 2's
+// second task of the day is put there, as each paper has days of its own now.
+//
 // How it runs. Two workspaces, each made once by the app itself through its
 // own sheets (New Subject… from a syllabus and a folder of Rising Fellow
 // files, a scripted model standing in for the owner's to read the syllabus:
@@ -143,16 +149,14 @@
 //
 //   full (run 1, America/Chicago, today B). Mack (1994) is the first paper,
 //        its guide 240 pages, with a source file (Papers/Mack 1994.pdf) and
-//        four problems in Worksheets (written into Worksheets' own table with
-//        the app closed, under its key for the paper). The plan starts B-3,
+//        four problems (written into Study's record with the app closed). The plan starts B-3,
 //        exam B+25, three hours a day, none on the weekday of B-2. Today's
 //        Tasks, as New Plan wrote them, are one reading of Mack from page 1;
 //        tomorrow's are Mack's too.
-//   bare (run 2, Pacific/Pago_Pago, today E). Mack's guide is three pages, no
-//        paper has a source file, Worksheets holds no problem. Before the
-//        plan is made, with the app closed, one tick is written the old way
-//        (st_task_marks: plan 1, E, "read|Mack (1994)"). The plan starts E,
-//        exam E+30: E's Tasks are Mack's reading and a reading of Venter.
+//   bare (run 2, Pacific/Pago_Pago, today E). Mack's guide is 40 pages, no
+//        paper has a source file, Study holds no problem. The plan starts E,
+//        exam E+30; with the app closed Mack's reading of E is ticked and
+//        Venter's first reading is put on E, so E has two tasks.
 //        The run then opens the app in Pacific/Kiritimati, 25 hours on in
 //        local dates: today is L, after E. (Linux and macOS; Windows keeps
 //        its own zone, so run 2 fails there at 0.4.)
@@ -321,6 +325,7 @@ import fs from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
+import { addProblems, setUpSubject } from './study-setup-steps.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const OUT = path.resolve(process.argv[2] ?? path.join(REPO, 'test-results', 'study-home-record-acceptance'));
@@ -384,12 +389,12 @@ const BASE_PAPERS = [
   { name: 'Brehm et al. (2007)', title: 'Enterprise Risk Analysis for Property and Liability Insurance Companies', authors: 'Brehm', year: 2007, section: 2, guide: `${RF}/Study Guides/Brehm Study Guide.pdf` },
 ];
 // full: Mack's guide is long (today and tomorrow are Mack's alone), Mack has a source file and
-//       problems in Worksheets. bare: Mack's guide is three pages (the first day holds a second
-//       paper's reading too), no paper has a source file and Worksheets holds no problem.
+//       problems in Worksheets. bare: Mack's guide takes more than a day (the second day's reading starts
+//       at a later page) and Venter's first reading is put on the first day too, no paper has a source file and Worksheets holds no problem.
 const VARIANTS = {
   // Mack's guide is long, so the days around today are all Mack's: New Plan gives the reading a share of the plan's days, and a short guide would end on today with two more papers behind it.
   full: { pages: [240, 7, 9, 6, 10], source: { file: `${RF}/Papers/Mack 1994.pdf`, pages: 5 }, problems: 4, zone: 'America/Chicago', startBack: 3, examOn: 25 },
-  bare: { pages: [3, 7, 9, 6, 10], source: null, problems: 0, zone: 'Pacific/Pago_Pago', startBack: 0, examOn: 30 },
+  bare: { pages: [40, 7, 9, 6, 10], source: null, problems: 0, zone: 'Pacific/Pago_Pago', startBack: 0, examOn: 30 },
   // old: the plan written the old way, into the canvas, with the app closed (run 3).
   old: { pages: [3, 7, 9, 6, 10], source: null, problems: 0, zone: 'America/Chicago', startBack: 3, examOn: 25, oldPlan: true },
 };
@@ -400,8 +405,6 @@ const EXAMS = [`${RF}/Practice Exams/Practice Exam 1.pdf`, `${RF}/Practice Exams
 const CARDS = `${RF}/Exam 7 Flashcards.pdf`;
 const MARKER = 'Spring 2027 sitting';
 const SYLLABUS_FILE = 'Exam 7 Syllabus 2027.md';
-// Worksheets' problems of Mack (1994): its own key for the paper, which it labels "Mack (1994)".
-const WS_PAPER = 'mack1994';
 function syllabusText() {
   const lines = ['# Exam 7 Syllabus', '', `Content outline for the ${MARKER}. Candidates are responsible for the readings below.`, ''];
   SECTIONS.forEach((s, i) => {
@@ -805,68 +808,10 @@ function makeSession({ dir, workspace }, zone = ZONE) {
 
 // ── Steps a person takes (Study as the pieces before left it) ───────────────
 const MENU_ITEMS = '[role="menuitem"], [role="menuitemradio"], [role="option"], .parallx-quickpick-row';
-const NEXT = /^(next|continue)\b/i;
-/** Point a control at `abs`: type it, pick the option named like `option`, or answer the system dialog. */
-async function pointAt(S, ctl, abs, option, dialogPaths) {
-  await S.answerSystemDialog(dialogPaths);
-  if ((ctl.tag === 'INPUT' || ctl.tag === 'TEXTAREA') && ctl.type !== 'file') {
-    await S.click(ctl); await S.page.keyboard.press('Control+A'); await S.page.keyboard.type(abs); await S.page.keyboard.press('Tab');
-    return 'typed';
-  }
-  if (ctl.tag === 'SELECT') {
-    const label = (ctl.options || []).find((o) => option.test(o));
-    if (!label) return `not offered: ${JSON.stringify(ctl.options).slice(0, 200)}`;
-    await S.page.selectOption('[data-probe-field]', { label });
-    return 'selected';
-  }
-  await S.click(ctl);
-  await sleep(600);
-  const items = await S.find('body', /./, MENU_ITEMS);
-  if (items.length) {
-    const hit = await S.press('body', option, MENU_ITEMS);
-    if (hit) { await sleep(300); return `picked ${hit.name}`; }
-    const browse = await S.press('body', /browse|choose|other|folder…|file…|\.\.\.|…/i, MENU_ITEMS);
-    if (browse) { await sleep(600); return `menu: ${browse.name}`; }
-    await S.page.keyboard.press('Escape');
-    return `not offered: ${items.map((i) => i.name).slice(0, 12).join(' / ')}`;
-  }
-  return 'clicked (system dialog)';
-}
-async function findOrAdvance(S, finder) {
-  for (let i = 0; i < 3; i++) {
-    const got = await finder();
-    if (got) return got;
-    const next = (await S.find('form', NEXT, 'button')).find((h) => !h.disabled);
-    if (!next || i === 2) return null;
-    await S.click(next);
-    await sleep(900);
-  }
-  return null;
-}
-const SYLLABUS = /syllabus/i;
-const MATERIALS = /material|folder/i;
 /** New Subject from the syllabus with the Rising Fellow folder, as piece 1 does it. */
 async function makeSubject(S) {
-  must(await S.hasCommand('study.newSubject'), 'the command study.newSubject');
-  S.run('study.newSubject');
-  must(await until(() => S.formOpen(), 8000), 'the New Subject sheet after study.newSubject');
-  await sleep(500);
-  const abs = path.join(S.workspace, 'Exam 7', SYLLABUS_FILE);
-  const chosen = await findOrAdvance(S, async () => { const ctl = await S.control(SYLLABUS); return ctl ? pointAt(S, ctl, abs, new RegExp(esc(noExt(SYLLABUS_FILE)), 'i'), [abs]) : null; });
-  must(chosen && !/^not offered/.test(chosen), `the syllabus chosen in New Subject (${chosen || 'no Syllabus control'})`);
-  must(await until(async () => { const t = (await S.seen('form')).toLowerCase(); return [PAPERS[0], PAPERS[PAPERS.length - 1]].every((p) => t.includes(p.name.toLowerCase())); }, 20_000, 200), 'the papers read from the syllabus in New Subject');
-  const mat = must(await findOrAdvance(S, () => S.control(MATERIALS, SYLLABUS)), 'the materials folder control in New Subject');
-  const absRF = path.join(S.workspace, RF);
-  const how = await pointAt(S, mat, absRF, new RegExp(`${esc(RF)}$|^Rising Fellow$`, 'i'), [absRF]);
-  must(await until(async () => fold(await S.seen('form')).includes(fold(noExt(base(EXAMS[0])))), 10_000, 200), `the materials placed in New Subject (${how})`);
-  await S.shot('base-new-subject');
-  for (let step = 0; step < 4 && (await S.formOpen()); step++) {
-    const create = (await S.find('form', /^create( subject)?\b/i, 'button')).find((h) => !h.disabled) || (await S.find('form', NEXT, 'button')).find((h) => !h.disabled);
-    must(create, `Create in New Subject (it shows: ${norm(await S.formText()).slice(0, 160)})`);
-    await S.click(create);
-    await until(async () => !(await S.formOpen()), 8000);
-    await sleep(400);
-  }
+  // New Subject is one form (31 December 2026): the folder is chosen, and it finds the syllabus and the rest by itself.
+  await setUpSubject(S.page, { folder: 'Exam 7', papers: PAPERS.map((p) => p.name), beforeCreate: () => S.shot('base-new-subject') });
   must(await until(() => { const s = subjectOf(S.workspace); return s.rec && s.papers.length === PAPERS.length ? s : null; }, 20_000, 200), `the subject and its ${PAPERS.length} papers in Study's record, made by Create`);
   await sleep(1500);
 }
@@ -878,7 +823,9 @@ async function makeNotesPage(S, name) {
   const ctl = new RegExp(`^${esc(name)}`);
   must(await until(async () => (await S.find('editor', ctl, PAPER_CTL)).length > 0, 10_000, 150), `${name} on Papers`);
   await S.press('editor', ctl, PAPER_CTL);
-  const make = must(await until(async () => (await S.find('editor', /^make notes page\b/i, 'button, [role="button"], [role="menuitem"]')).find((h) => !h.disabled) || null, 6000, 150), `Make Notes Page on ${name}`);
+  // On a paper that holds files, Make Notes Page is in its More Actions.
+  must(await until(() => S.press('editor', new RegExp(`^More Actions for ${esc(name)}$`), 'button'), 6000, 150), `More Actions for ${name} on Papers`);
+  const make = must(await until(async () => (await S.find('body', /^make notes page\b/i, '[role="menuitem"]')).find((h) => !h.disabled) || null, 6000, 150), `Make Notes Page in ${name}'s More Actions`);
   await S.click(make);
   const id = must(await until(() => notesPageOf(S.workspace, subjectOf(S.workspace), name) || null, 10_000, 150), `${name}'s notes page in Study's record`);
   must(await until(() => coreAll(S.workspace, 'SELECT id FROM pages WHERE id = ? AND is_archived = 0', [id]).length === 1, 10_000, 150), `${name}'s notes page in the canvas`);
@@ -1373,7 +1320,7 @@ const onStudyHome = (S, keys) => until(async () => { const a = await hm(S, 'acti
 const setTool = async (S, id, on) => S.page.evaluate(async ({ id, on }) => { try { await window.__parallx_workbench__._services.get({ id: 'IToolEnablementService' }).setEnablement(id, on); return true; } catch (e) { return String(e); } }, { id, on });
 
 phase(1, 'Home on a study day: landing, the exam line, the weeks, the strip, the paper and its doors, the tasks changed in place, the day closing, a restart (A to J)', 'full', {
-  '0.1': 'ground: the app made the subject (its five papers in Study\'s record, Mack (1994) with a notes page made on Papers and holding its guide and its source file), Worksheets holds four problems of Mack (1994), and New Plan made "Spring Block" with its phases',
+  '0.1': 'ground: the app made the subject (its five papers in Study\'s record, Mack (1994) with a notes page made on Papers and holding its guide and its source file), Study holds four problems of Mack (1994), and New Plan made "Spring Block" with its phases',
   '0.2': 'ground: the plan as New Plan wrote it: today is a study day whose Tasks are one reading of Mack (1994), and tomorrow holds Tasks',
   A1: 'the Study icon of the activity bar pressed: Home is in front, in a tab, with today\'s task on it',
   A2: 'the app Home\'s Study card still leads to Study\'s Home with today\'s task (kept: the old Home had it)',
@@ -1389,9 +1336,9 @@ phase(1, 'Home on a study day: landing, the exam line, the weeks, the strip, the
   D3: 'the Guide door opens Mack\'s guide PDF in the editor, at a page',
   D4: 'the Source door opens Mack\'s source file (Mack 1994.pdf), not the guide',
   D5: 'the Notes door opens Mack\'s page in the subject\'s Notes',
-  D6: 'the Problems door opens Worksheets on a problem (its sheet with the rating), leaving Home behind',
+  D6: 'the Problems door opens Questions on this paper\'s problems (its four and no other), where New Quiz… makes a quiz of them',
   D8: 'nothing explains or repeats itself: no clock, no "Yours", no sentence on dragging, no "Open Mack (1994)"; a right-click on a task opens its menu, and on Problems offers New Quiz',
-  D7: 'Worksheets turned off: the Problems door goes from Home at once, the other doors stay; turned on, it is back',
+  D7: 'Worksheets turned off: Home keeps every door, Problems too (the problems are Study\'s own), and Problems still lists them; turned on, the same',
   E1: 'Add Task adds a task he names to today: it is a line with a tick, not ticked',
   E2: 'Add Task twice more: each task is on today once, after the plan\'s task, in the order added',
   F1: 'Tab reaches the plan task\'s tick and Space ticks it; Study\'s own record has it done (st_tasks, today, done) and no old tick row was written',
@@ -1427,7 +1374,7 @@ phase(1, 'Home on a study day: landing, the exam line, the weeks, the strip, the
     const notesAlive = !!mackNotes && coreAll(ws, 'SELECT id FROM pages WHERE id = ? AND is_archived = 0', [mackNotes]).length === 1;
     const units = unitsIn(ws, p);
     const mat = units[0] ? units[0].material : '';
-    const problems = coreAll(ws, 'SELECT COUNT(*) AS n FROM ws_items WHERE paper = ?', [WS_PAPER])[0]?.n ?? 0;
+    const problems = (studyAll(ws, "SELECT COUNT(*) AS n FROM st_questions q JOIN st_papers p ON p.id = q.paper_id WHERE q.format = 'sheet' AND p.name = ?", [mack.name]) || [])[0]?.n ?? 0;
     const phases = phasesIn(ws, p).map((r) => `${r.name} (${r.work})`);
     const ok = same(units.map((u) => u.name), PAPERS.map((x) => x.name)) && notesAlive && mat.includes(base(mack.guide)) && mat.includes(base(V.source.file)) && problems === V.problems && phases.length > 0;
     return [ok, { papers: units.map((u) => u.name), mackNotesPage: mackNotes || 'none', notesAlive, mackHoldsGuide: mat.includes(base(mack.guide)), mackHoldsSource: mat.includes(base(V.source.file)), problems, phases, days: daysIn(ws, p).length }];
@@ -1553,15 +1500,19 @@ phase(1, 'Home on a study day: landing, the exam line, the weeks, the strip, the
     return [!!a, { door: d.name, notesPage: pageRow ? pageRow.pageId : 'none', active: a || (await hm(S, 'active')) }];
   });
   await back();
+  /** What Questions lists on screen: the problems' names. */
+  const listed = () => S.page.evaluate(() => [...document.querySelectorAll('[data-px-id^="study.questions.more."]')].filter((n) => n.getClientRects().length).map((n) => (n.getAttribute('aria-label') || '').replace(/^More Actions: /, '')));
+  const macks = Array.from({ length: V.problems }, (_, i) => `RF Mack 1994 - ${i + 1}`);
   await check(c, 'D6', async () => {
-    const had = await hm(S, 'rating');
     const d = await pressDoor(S, 'Problems');
     if (!d) return [false, `no Problems door (${doorsWords(await doorsOn(S))})`];
-    const on = await until(async () => ((await hm(S, 'rating')) > 0 ? hm(S, 'active') : null), 40_000, 250);
+    const on = await until(async () => same([...(await listed())].sort(), macks), 10_000, 200);
+    const rows = await listed();
     await S.shot('1-door-problems');
-    const ok = had === 0 && !!on && !on.id.startsWith(STUDY);
-    if (on) { await S.cmd('workbench.action.closeActiveEditor'); await sleep(400); }
-    return [ok, { door: d.name, problemShown: !!on, active: on || (await hm(S, 'active')) }];
+    await S.press('editor', /^New Quiz…$/, 'button');
+    const from = await until(() => S.page.evaluate(() => { const n = [...document.querySelectorAll('.st-quiz .st-quiz__cell')].find((x) => x.getClientRects().length); return n ? n.textContent.trim() : null; }), 5000, 150);
+    await S.page.keyboard.press('Escape'); await sleep(400);
+    return [!!on && !!from && new RegExp(`^${V.problems}\\b`).test(from), { door: d.name, listed: rows, quizFrom: from || 'no New Quiz dialog', active: await hm(S, 'active') }];
   });
   await back();
   await check(c, 'D8', async () => {
@@ -1570,19 +1521,22 @@ phase(1, 'Home on a study day: landing, the exam line, the weeks, the strip, the
     const menuAt = async (p) => { if (!p) return []; await S.page.mouse.click(p.x, p.y, { button: 'right' }); await sleep(400); const m = await S.page.evaluate(() => [...document.querySelectorAll('.context-menu [role^="menuitem"]')].map((n) => n.innerText.trim())); await S.page.keyboard.press('Escape'); await sleep(250); return m; };
     const mins = await at('.st-home__minsbtn');
     const task = await menuAt(await at('.st-home__task .st-home__words'));
-    const problems = await menuAt(await at('.st-paper__door[data-door^="tool:"]'));
+    const problems = await menuAt(await at('.st-paper__door[data-door^="problem"]'));
     const said = ['Yours', 'Drag a task', 'to spare', `Open ${mack.name}`].filter((w) => t.includes(w));
-    return [!said.length && !!mins && mins.icons === 0 && task.includes('Move to Tomorrow') && task.includes('Move to…') && problems.includes('New Quiz'), { said, minutesIcons: mins ? mins.icons : 'no minutes', task, problems }];
+    return [!said.length && !!mins && mins.icons === 0 && task.includes('Move to Tomorrow') && task.includes('Move to…') && problems.some((x) => /^New Quiz/.test(x)), { said, minutesIcons: mins ? mins.icons : 'no minutes', task, problems }];
   });
   await check(c, 'D7', async () => {
     const d0 = await doorsOn(S);
     if (!d0.Problems) return [false, `no Problems door to begin with (${doorsWords(d0)})`];
     const off = await setTool(S, WS_TOOL, false);
-    const gone = await until(async () => { const d = await doorsOn(S); return !d.Problems && d.Guide && d.Notes ? d : null; }, 6000, 150);
+    await sleep(2500);
     const dOff = await doorsOn(S);
+    await pressDoor(S, 'Problems');
+    const still = await until(async () => same([...(await listed())].sort(), macks), 10_000, 200);
     const on = await setTool(S, WS_TOOL, true);
-    const backAgain = await until(async () => (await doorsOn(S)).Problems, 15_000, 200);
-    return [off === true && on === true && !!gone && !!backAgain, { whileOff: doorsWords(dOff), backWhenOn: !!backAgain }];
+    await back();
+    const dOn = await doorsOn(S);
+    return [off === true && on === true && DOORS.every((k) => dOff[k] && dOn[k]) && !!still, { whileOff: doorsWords(dOff), listedWhileOff: !!still, backOn: doorsWords(dOn) }];
   });
   if (await setTool(S, WS_TOOL, true) !== true) console.log('   note: Worksheets could not be turned back on');
   await back();
@@ -1769,7 +1723,7 @@ phase(1, 'Home on a study day: landing, the exam line, the weeks, the strip, the
 });
 
 phase(2, 'The next day: an old tick carried in, doors only where something is behind them, the carried row, Start at the page, the plan\'s databases in the Trash (K to N)', 'bare', {
-  '0.3': 'ground: in Pacific/Pago_Pago today (E) the plan holds a reading of Mack (1994) and a second task; Mack\'s reading stands ticked in Study\'s record (written with the app closed); no paper has a source file and Worksheets holds no problem',
+  '0.3': 'ground: in Pacific/Pago_Pago today (E) the plan holds a reading of Mack (1994) and a second task; Mack\'s reading stands ticked in Study\'s record (written with the app closed); no paper has a source file and Study holds no problem',
   K1: 'on E, the reading ticked before the run (in Study\'s record, the app closed) shows ticked on Home and the other task not',
   K2: 'on E, the paper has its Guide and Notes doors and no Source and no Problems door: nothing is behind them',
   K3: 'on E, Add Task adds "Zebra drill"; it is left undone',
@@ -1790,7 +1744,7 @@ phase(2, 'The next day: an old tick carried in, doors only where something is be
   await check(c, '0.3', async () => {
     const done = (recordTasks(ws, E) || []).filter((x) => Number(x.done_at) > 0).map((x) => x.title);
     const mats = unitsIn(ws, p).map((u) => u.material).join(' ');
-    const problems = coreAll(ws, 'SELECT COUNT(*) AS n FROM ws_items')[0]?.n ?? 0;
+    const problems = (studyAll(ws, "SELECT COUNT(*) AS n FROM st_questions WHERE format = 'sheet'") || [])[0]?.n ?? 0;
     return [!!eMack && !!eOther && done.length === 1 && done[0] === eMack.words && !/(^|\s)source:/.test(mats) && problems === 0, { E, tasks: eTasks.map((t) => t.words), tickedInRecord: done, problems }];
   });
   if (!eMack || !eOther) throw new Error(`today (${E}) has not Mack's reading and a second task: "${dayRow(ws, p, E)?.tasks}"`);
@@ -1884,13 +1838,12 @@ phase(2, 'The next day: an old tick carried in, doors only where something is be
 });
 
 // ── The workspaces the runs start from: made by the app, once each ──────────
-/** Worksheets' problems of one paper, written into the table Worksheets made, with the app closed. */
+/** Study's problems of one paper, written into its record with the app closed. */
 function seedProblems(ws, n) {
-  const d = new DatabaseSync(coreFile(ws));
-  const sheet = (title) => JSON.stringify({ id: 'wb', sheetOrder: ['s1'], appVersion: '0.1', sheets: { s1: { id: 's1', name: 'Sheet1', rowCount: 40, columnCount: 12, cellData: { 0: { 0: { v: title } }, 2: { 1: { v: 'Given the following information:' } }, 4: { 1: { v: 'Accident Year' }, 2: { v: 'Reported' } }, 5: { 1: { v: 2021 }, 2: { v: 1200 } }, 7: { 1: { v: 'Question: estimate the ultimate loss.' } } } } } });
+  const d = new DatabaseSync(studyFile(ws));
   try {
-    const ins = d.prepare("INSERT INTO ws_items (title, question_md, created_at, sheet_json, paper, source, kind, quadrant, sheet_name, source_label) VALUES (?, '', ?, ?, ?, 'rf', 'quant', 1, ?, 'Probe workbook')");
-    for (let i = 1; i <= n; i++) { const title = `RF Mack 1994 - ${i}`; ins.run(title, Date.now() - (40 + i) * DAY_MS, sheet(title), WS_PAPER, title); }
+    const paperId = Number(d.prepare('SELECT id FROM st_papers WHERE name = ? AND removed = 0').get(PAPERS[0].name).id);
+    addProblems(d, Array.from({ length: n }, (_, i) => ({ paperId, title: `RF Mack 1994 - ${i + 1}` })));
   } finally { d.close(); }
 }
 /** A tick made before the run, in Study's record, with the app closed: Mack's reading of `date`, 12 minutes. */
@@ -1899,6 +1852,9 @@ function seedTick(ws, date) {
   try {
     const r = d.prepare("UPDATE st_tasks SET done_at = ?, done_on = ?, minutes_done = 12 WHERE date = ? AND kind = 'read' AND title LIKE ?").run(Date.now(), date, date, `Read ${PAPERS[0].name}%`);
     if (Number(r.changes) !== 1) throw new Error(`the tick made before: ${r.changes} readings of ${PAPERS[0].name} on ${date} in st_tasks, not one`);
+    // A new plan gives each paper days of its own, so the day's second task is Venter's first reading, brought forward.
+    const v = d.prepare("UPDATE st_tasks SET date = ?, ord = ord + 1000 WHERE id = (SELECT id FROM st_tasks WHERE kind = 'read' AND title LIKE ? ORDER BY date, ord LIMIT 1)").run(date, `Read ${PAPERS[1].name}%`);
+    if (Number(v.changes) !== 1) throw new Error(`no reading of ${PAPERS[1].name} to put on ${date}`);
   } finally { d.close(); }
 }
 const BASE_WORKSPACE = path.join(OUT, 'runs', 'workspace');
@@ -1917,14 +1873,13 @@ async function baseOf(kind) {
     // Three hours a day, none on the weekday of two days back (a day off in every week).
     const off = weekdayOf(addDays(day, -2));
     PERSONAL = Object.fromEntries(WEEKDAYS.map((d) => [d, d === off ? 0 : 3]));
+    await makeSubject(S);
     if (V.problems) {
-      must(await until(() => coreAll(ws, "SELECT COUNT(*) AS n FROM sqlite_master WHERE name = 'ws_items'")[0]?.n === 1, 30_000, 250), 'Worksheets\' table of problems in the workspace file');
       await sleep(1200);
       await S.close();
       seedProblems(ws, V.problems);
       await S.open();
     }
-    await makeSubject(S);
     if (!V.oldPlan) await makeNotesPage(S, PAPERS[0].name);
     const start = addDays(day, -V.startBack); const exam = addDays(day, V.examOn);
     if (V.oldPlan) {

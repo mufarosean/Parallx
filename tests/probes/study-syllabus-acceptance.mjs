@@ -116,6 +116,13 @@
 // reads the subject's papers from Study's record (st_papers by ord) where it
 // read the Units database's rows.
 //
+// Re-based on 31 December 2026: New Subject is one form that finds the syllabus
+// and the materials in the folder. Gone with the old sheet: the Syllabus control
+// (A1), the sections and links on the sheet (A4, A5: C1 reads both in Study's
+// record), the files named on the sheet (B1, B2: C2 reads them in the record)
+// and Try Again (the files stand in for a syllabus that cannot be read; A6, A7).
+// F1 is new: a workbook with no problems does not stop Create.
+//
 // Not checked here: a PDF syllabus read through Docling, a real model's
 // reading, piece 2-5 of the request (importing problems and cards, the plan).
 import { _electron as electron } from 'playwright';
@@ -123,7 +130,9 @@ import path from 'node:path';
 import fs from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { createRequire } from 'node:module';
 import { DatabaseSync } from 'node:sqlite';
+import { chooseInForm, createFromForm, formFound, formLists, openSubjectForm, subjectFormOpen, subjectFormText, typeFormField } from './study-setup-steps.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const OUT = path.resolve(process.argv[2] ?? path.join(REPO, 'test-results', 'study-syllabus-acceptance'));
@@ -137,7 +146,6 @@ const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const norm = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 const fold = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
 const esc = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
-const noExt = (f) => f.replace(/\.[a-z0-9]+$/i, '');
 async function until(fn, ms = 5000, step = 100) {
   const end = Date.now() + ms;
   for (;;) {
@@ -147,10 +155,6 @@ async function until(fn, ms = 5000, step = 100) {
     if (Date.now() >= end) return null;
     await sleep(step);
   }
-}
-function must(value, what) {
-  if (!value) throw new Error(`could not find ${what}`);
-  return value;
 }
 
 // ── The checks ────────────────────────────────────────────────────────────────
@@ -220,26 +224,30 @@ const WHOLE = [
 // Not placeable by name: one is Brehm's source (he assigns it), one he leaves out.
 const ASSIGN = { file: `${SP}/Enterprise Risk Analysis - ERA 2.2.pdf`, to: 'Brehm et al. (2007)' };
 const LEAVE = `${RF}/Welcome to Rising Fellow.pdf`;
-const KIND_RE = { Guide: /\bguides?\b/i, Recipes: /\brecipes?\b/i, Source: /\b(source|paper)s?\b/i };
-const ALL_KIND_WORDS = /\b(guides?|recipes?|sources?|papers?|problems?|workbooks?|cookbooks?|flash ?cards?|cards|practice)\b/gi;
 
 // The old way, no syllabus.
+const EMPTY = 'Exam 9';
 const FLAT = 'GLM Readings';
-const FLAT_UNITS = ['01 Introduction', '02 Link Functions', '03 Deviance'];
+const FLAT_UNITS = ['Hastie (1990)', 'McCullagh and Nelder (1989)', 'Wedderburn (1974)'];
 
 async function makeFixtures() {
   const dir = path.join(OUT, 'fixtures');
   await fs.rm(dir, { recursive: true, force: true });
   const put = async (rel, body) => { const f = path.join(dir, rel); await fs.mkdir(path.dirname(f), { recursive: true }); await fs.writeFile(f, body); };
   const pdf = '%PDF-1.4\n% a stand-in, never opened\n';
+  // Create reads the workbooks of problems: a real one of a single problem.
+  const XLSX = createRequire(import.meta.url)('xlsx');
+  const book = (sheets) => { const wb = XLSX.utils.book_new(); for (const [name, rows] of sheets) XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet(rows), name); return XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' }); };
+  const workbook = book([['Item 1', [['Mack 1994: project the ultimate loss.'], ['Loss', 100], ['Factor', 1.25]]], ['Answer 1', [['Ultimate = Loss x Factor'], ['Ultimate', 125]]]]);
   await put(`Exam 7/${SYLLABUS_FILE}`, syllabusText());
   for (const kinds of Object.values(PLACED)) for (const f of Object.values(kinds)) await put(f, pdf);
-  for (const w of WHOLE) await put(w.file, w.file.endsWith('.pdf') ? pdf : 'PK\u0003\u0004 a stand-in workbook\n');
+  for (const w of WHOLE) await put(w.file, w.file.endsWith('.pdf') ? pdf : workbook);
   await put(ASSIGN.file, pdf);
   await put(LEAVE, pdf);
-  await put(`${FLAT}/01 Introduction.md`, '# Introduction\n');
-  await put(`${FLAT}/02 Link Functions.md`, '# Link functions\n');
-  await put(`${FLAT}/03 Deviance.txt`, 'Deviance.\n');
+  for (const n of ['Hastie 1990', 'McCullagh and Nelder 1989', 'Wedderburn 1974']) await put(`${FLAT}/${n}.pdf`, pdf);
+  // A workbook that is named for problems and holds none.
+  await put(`${EMPTY}/Mack 1994 Study Guide.pdf`, pdf);
+  await put(`${EMPTY}/Problems Workbook.xlsx`, book([['Contents', [['Contents'], ['Mack 1994']]]]));
   return dir;
 }
 
@@ -291,7 +299,6 @@ function materialWords(v) {
 }
 function safeDecode(s) { try { return decodeURIComponent(s); } catch { return s; } }
 const isPaper = (title, p) => fold(title).includes(fold(p.name)) || fold(title).includes(fold(p.title));
-const holdsFile = (words, rel) => fold(words).includes(fold(noExt(path.basename(rel))));
 function fingerprint(ws, ids) {
   return JSON.stringify(ids.filter(Boolean).map((id) => ({ page: coreAll(ws, 'SELECT title, parent_id, is_archived FROM pages WHERE id = ?', [id])[0] ?? null, cols: columns(ws, id).map((c) => [c.id, c.name, c.type]), rows: rowsOf(ws, id).map((r) => [r.pageId, r.title, r.sort, Object.entries(r.values).sort().map(([k, v]) => [k, JSON.stringify(v)])]) })));
 }
@@ -566,114 +573,7 @@ function makeSession({ dir, workspace }) {
 }
 
 // ── Steps a person takes ─────────────────────────────────────────────────────
-const MENU_ITEMS = '[role="menuitem"], [role="menuitemradio"], [role="option"], .parallx-quickpick-row';
-/** Point `ctl` (from S.control) at `abs`: type it, pick the option named like `option`, or answer the system dialog with `dialogPaths`. */
-async function pointAt(S, ctl, abs, option, dialogPaths) {
-  await S.answerSystemDialog(dialogPaths);
-  if ((ctl.tag === 'INPUT' || ctl.tag === 'TEXTAREA') && ctl.type !== 'file') {
-    await S.click(ctl); await S.page.keyboard.press('Control+A'); await S.page.keyboard.type(abs); await S.page.keyboard.press('Tab');
-    return 'typed';
-  }
-  if (ctl.tag === 'SELECT') {
-    const label = (ctl.options || []).find((o) => option.test(o));
-    if (!label) return `not offered: ${JSON.stringify(ctl.options).slice(0, 200)}`;
-    await S.page.selectOption('[data-probe-field]', { label });
-    return 'selected';
-  }
-  await S.click(ctl);
-  await sleep(600);
-  const items = await S.find('body', /./, MENU_ITEMS);
-  if (items.length) {
-    const hit = await S.press('body', option, MENU_ITEMS);
-    if (hit) { await sleep(300); return `picked ${hit.name}`; }
-    // A menu with a Browse / Choose entry goes to the system dialog.
-    const browse = await S.press('body', /browse|choose|other|folder…|file…|\.\.\.|…/i, MENU_ITEMS);
-    if (browse) { await sleep(600); return `menu: ${browse.name}`; }
-    await S.page.keyboard.press('Escape');
-    return `not offered: ${items.map((i) => i.name).slice(0, 12).join(' / ')}`;
-  }
-  return 'clicked (system dialog)';
-}
-const NEXT = /^(next|continue)\b/i;
-/** Find a control; when the sheet has another step, press Next / Continue (at most twice) and look again. */
-async function findOrAdvance(S, finder) {
-  for (let i = 0; i < 3; i++) {
-    const got = await finder();
-    if (got) return got;
-    const next = (await S.find('form', NEXT, 'button')).find((h) => !h.disabled);
-    if (!next || i === 2) return null;
-    await S.click(next);
-    await sleep(900);
-  }
-  return null;
-}
-async function openNewSubject(S) {
-  if (!(await S.hasCommand('study.newSubject'))) throw new Error('there is no command study.newSubject');
-  S.run('study.newSubject');
-  must(await until(() => S.formOpen(), 8000), 'the New Subject sheet after study.newSubject');
-  await sleep(500);
-}
-const SYLLABUS = /syllabus/i;
-const MATERIALS = /material|folder/i;
-async function chooseSyllabus(S) {
-  const ctl = await S.control(SYLLABUS, null, 'syllabus');
-  if (!ctl) return { ok: false, why: 'no control named Syllabus in the sheet' };
-  const how = await pointAt(S, ctl, path.join(S.workspace, 'Exam 7', SYLLABUS_FILE), new RegExp(esc(noExt(SYLLABUS_FILE)), 'i'), [path.join(S.workspace, 'Exam 7', SYLLABUS_FILE)]);
-  return { ok: !/^not offered/.test(how), how, ctl };
-}
 const syllabusCalls = async (S) => (await S.calls()).filter((c) => c.kind === 'syllabus');
-/** The sheet's words once the papers are shown (the first paper's and the last's), or null. */
-const papersShown = async (S, ms) => until(async () => { const t = await S.seen('form'); return [PAPERS[0], PAPERS[PAPERS.length - 1]].every((p) => labelIn(t, p)) ? t : null; }, ms, 200);
-/** How a paper is named in `text`: its name when shown, else its title. */
-function labelIn(text, p) {
-  const t = text.toLowerCase();
-  if (t.includes(p.name.toLowerCase())) return p.name;
-  if (t.includes(p.title.toLowerCase())) return p.title;
-  return null;
-}
-/** Each paper's words in the sheet: from each place its label is to the next label of any paper. */
-function segmentsOf(text) {
-  const t = text.toLowerCase();
-  const hits = [];
-  for (const p of PAPERS) {
-    const label = labelIn(text, p);
-    if (!label) continue;
-    let i = -1;
-    while ((i = t.indexOf(label.toLowerCase(), i + 1)) >= 0) hits.push({ p: p.name, at: i });
-  }
-  hits.sort((a, b) => a.at - b.at);
-  const out = Object.fromEntries(PAPERS.map((p) => [p.name, []]));
-  hits.forEach((h, k) => out[h.p].push(text.slice(h.at, k + 1 < hits.length ? hits[k + 1].at : text.length)));
-  return out;
-}
-const ALL_FILES = [...Object.values(PLACED).flatMap((k) => Object.values(k)), ...WHOLE.map((w) => w.file), ASSIGN.file, LEAVE];
-/** The kind word shown for `rel` in `text`: on its line, else the nearest before it; file names aside. */
-function kindShown(text, rel) {
-  const lower = text.toLowerCase();
-  const names = ALL_FILES.flatMap((f) => [path.basename(f), noExt(path.basename(f))]).sort((a, b) => b.length - a.length);
-  const strip = (s) => { let x = s.toLowerCase(); for (const n of names) x = x.split(n.toLowerCase()).join(' '); return x; };
-  const want = noExt(path.basename(rel)).toLowerCase();
-  const at = lower.indexOf(want);
-  if (at < 0) return null;
-  const lineStart = text.lastIndexOf('\n', at) + 1;
-  const lineEnd = text.indexOf('\n', at) < 0 ? text.length : text.indexOf('\n', at);
-  const line = strip(text.slice(lineStart, lineEnd));
-  const onLine = line.match(ALL_KIND_WORDS);
-  if (onLine) return onLine.join(' ');
-  const before = strip(text.slice(0, lineStart)).match(ALL_KIND_WORDS);
-  return before ? before[before.length - 1] : '';
-}
-async function pressCreate(S) {
-  for (let step = 0; step < 4; step++) {
-    if (!(await S.formOpen())) return true;
-    const create = (await S.find('form', /^create( subject)?\b/i, 'button')).find((h) => !h.disabled) || (await S.find('form', NEXT, 'button')).find((h) => !h.disabled);
-    if (!create) return false;
-    await S.click(create);
-    await until(async () => !(await S.formOpen()), 8000);
-    await sleep(400);
-  }
-  return !(await S.formOpen());
-}
 const sidebarShown = (S) => S.page.evaluate(() => { const sb = window.__ap.scopeEl('sidebar'); return !!sb && window.__ap.shown(sb) && /(^|\n)\s*Subjects\b/.test(sb.innerText); });
 async function showStudySidebar(S) {
   if (await sidebarShown(S)) return true;
@@ -716,195 +616,161 @@ function studyAll(ws, sql, params = []) {
 const PHASES = [];
 const phase = (n, title, checks, fn) => PHASES.push({ n, title, checks, fn });
 
-phase(1, 'From the syllabus to the subject', {
-  A1: 'New Subject has a control named Syllabus that takes a file of the workspace',
-  A2: 'choosing the syllabus sends its text to the model',
+/** What the form shows, as one line of words, for a message. */
+const formSays = async (S) => (await subjectFormText(S.page)).slice(0, 300);
+const nameNow = (S) => S.page.locator('[data-px-id="study.subject.name"]').locator('visible=true').first().evaluate((n) => (n.tagName === 'INPUT' ? n : n.querySelector('input')).value);
+const NAMES = PAPERS.map((p) => p.name);
+const rowsOfForm = async (S) => ((await formFound(S.page))?.rows || []).map((r) => r.name);
+/** A subject as Study's record holds it: its papers in order, and its files ("<paper or ''>|<kind>|<path>"). */
+function recorded(ws, name) {
+  const sub = (studyAll(ws, 'SELECT id, name FROM st_subjects WHERE name = ?', [name]) || [])[0] || null;
+  const papers = sub ? studyAll(ws, 'SELECT id, name, section, source_url FROM st_papers WHERE subject_id = ? AND removed = 0 ORDER BY ord, id', [sub.id]) || [] : [];
+  const at = new Map(papers.map((p) => [Number(p.id), p.name]));
+  const files = sub ? (studyAll(ws, 'SELECT paper_id, kind, path FROM st_paper_files WHERE subject_id = ?', [sub.id]) || []).map((f) => ({ paper: at.get(Number(f.paper_id)) || '', kind: f.kind, path: String(f.path).replace(/\\/g, '/') })) : [];
+  return { sub, papers, files };
+}
+const subjectsMade = (ws) => (studyAll(ws, 'SELECT COUNT(*) AS n FROM st_subjects') || [])[0]?.n ?? 0;
+
+phase(1, 'From the folder to the subject', {
+  A2: 'the folder chosen, the syllabus in it is found and its text sent to the model, with nothing else to press',
   A3: 'the name field shows the subject\'s name from the model\'s reading, and can be edited',
-  A4: 'the papers are shown grouped by section, every section and paper in the syllabus\'s order, before anything is made',
-  A5: 'each paper with a link in the syllabus shows that link',
-  B1: 'given two folders, each paper shows its Guide, Recipes and Source file, under its own name and kind, and no other paper\'s',
-  B2: 'the whole exam shows its Problems Workbook, Cookbooks, Flashcards and three Practice exams, each under its kind',
-  B3: 'the files it could not place are listed, each with a control to assign it',
-  B4: 'a file assigned to a paper is shown with that paper',
-  E1: 'Tab from the sheet\'s start reaches the name field, the syllabus and materials controls, each unplaced file\'s control and Create',
-  E2: 'every control of the sheet has a name a screen reader reads',
+  A4: 'every paper of the syllabus is a row, in the syllabus\'s order, before anything is made',
+  B1: 'each paper\'s row says it has its Guide and its Source where the folder holds them, and not where it does not',
+  B2: 'the whole exam\'s line counts its problems workbook and cookbooks, its flashcards and its three practice exams',
+  B3: 'the files it could not place are listed, each with a control that asks which paper, and no other file is',
+  B4: 'a file given to a paper is on that paper\'s row and asked about no more; one left out is asked about no more',
+  E1: 'Tab from the form\'s start reaches the folder, the name, each unplaced file\'s control and Create',
+  E2: 'every control of the form has a name a screen reader reads',
+  C1: 'Create makes the subject under the name he typed, its papers in the syllabus\'s order, each with its section and the link the syllabus gives it',
+  C2: 'and every file is in the record where it belongs: each paper\'s Guide, Recipes and Source under that paper and no other, the one he placed too, the whole exam\'s under none, the one he left out nowhere',
 }, async (S, c) => {
   const ws = S.workspace;
-  await openNewSubject(S);
-  // A. The syllabus.
+  await openSubjectForm(S.page);
   const before = counts(ws);
-  const chosen = await findOrAdvance(S, async () => ((await S.control(SYLLABUS)) ? chooseSyllabus(S) : null));
-  c('A1', !!chosen && chosen.ok, chosen ? { how: chosen.how, control: chosen.ctl && { tag: chosen.ctl.tag, label: chosen.ctl.label } } : { sheet: norm(await S.seen('form')).slice(0, 300) });
-  if (!chosen || !chosen.ok) { await S.shot('A-no-syllabus-control'); return; }
+  await chooseInForm(S.page, 'study.subject.folder', 'Exam 7');
   const called = await until(async () => (await syllabusCalls(S)).length > 0, 20_000);
   c('A2', !!called, { calls: await S.calls() });
-  const shownText = await papersShown(S, 20_000);
+  const found = await formLists(S.page, NAMES);
   await S.shot('A-syllabus-read');
-  const nameField = await S.control(/^(subject )?name\b/i, SYLLABUS, 'name');
-  c('A3', !!nameField && nameField.value === SUBJECT_FROM_SYLLABUS && !nameField.disabled && (nameField.tag === 'INPUT' || nameField.tag === 'TEXTAREA'), nameField ? { value: nameField.value, tag: nameField.tag, disabled: nameField.disabled } : 'no Name field');
-  const text = shownText || (await S.seen('form'));
-  const lower = text.toLowerCase();
-  const secAt = SECTIONS.map((s) => lower.indexOf(s.toLowerCase()));
-  const orderBad = [];
-  if (secAt.some((x) => x < 0)) orderBad.push(`sections missing: ${SECTIONS.filter((s, i) => secAt[i] < 0).join(', ')}`);
-  if (!secAt.every((x, i) => i === 0 || x > secAt[i - 1])) orderBad.push(`sections out of order: ${secAt}`);
-  let last = -1;
-  for (const p of PAPERS) {
-    const label = labelIn(text, p);
-    const at = label ? lower.indexOf(label.toLowerCase(), secAt[p.section]) : -1;
-    const end = p.section + 1 < SECTIONS.length ? secAt[p.section + 1] : Infinity;
-    if (at < 0) orderBad.push(`${p.name}: not shown`);
-    else if (at < secAt[p.section] || at > end) orderBad.push(`${p.name}: not under ${SECTIONS[p.section]}`);
-    else if (at < last) orderBad.push(`${p.name}: out of order`);
-    if (at >= 0) last = at;
-  }
-  const madeEarly = counts(ws);
-  c('A4', !!shownText && orderBad.length === 0 && madeEarly.pages === before.pages && madeEarly.databases === before.databases, { problems: orderBad, before, now: madeEarly, sheet: shownText ? undefined : norm(text).slice(0, 300) });
-  const hrefs = await S.page.evaluate(() => window.__ap.links());
-  const linkBad = PAPERS.filter((p) => p.link && !hrefs.includes(p.link) && !text.includes(p.link)).map((p) => p.name);
-  c('A5', !!shownText && linkBad.length === 0, { missing: linkBad, links: hrefs });
-  if (!shownText) return;
+  const early = counts(ws);
+  c('A4', !!found && early.pages === before.pages && early.databases === before.databases && subjectsMade(ws) === 0, { listed: await rowsOfForm(S), subjectsMade: subjectsMade(ws), form: found ? undefined : await formSays(S) });
+  if (!found) return;
+  const read = await nameNow(S);
+  await typeFormField(S.page, 'study.subject.name', 'My Exam 7');
+  c('A3', read === SUBJECT_FROM_SYLLABUS && (await nameNow(S)) === 'My Exam 7', { fromTheSyllabus: read, typed: await nameNow(S) });
 
-  // B. The materials: two folders.
-  const absRF = path.join(ws, RF); const absSP = path.join(ws, SP);
-  const mat = must(await findOrAdvance(S, () => S.control(MATERIALS, SYLLABUS, 'materials')), 'a control named Material or Folder in the sheet');
-  const how1 = await pointAt(S, mat, absRF, new RegExp(`${esc(RF)}$|^Rising Fellow$`, 'i'), [absRF, absSP]);
-  await sleep(1500);
-  let how2 = 'one dialog gave both';
-  const sourceShown = async () => holdsFile(await S.seen('form'), PLACED['Mack (1994)'].Source);
-  if (!(await sourceShown())) {
-    const more = (await S.find('form', /\b(add|another|more)\b.*\b(folder|material)s?|\b(folder|material)s?\b.*\b(add|another|more)\b/i, 'button')).find((h) => !h.disabled);
-    if (more) {
-      await S.answerSystemDialog([absSP]);
-      await S.click(more); await sleep(700);
-      const menu = await S.find('body', new RegExp(`${esc(SP)}$|^Source Papers$`, 'i'), MENU_ITEMS);
-      if (menu.length) { await S.click(menu[0]); how2 = `add: ${more.name} → ${menu[0].name}`; } else {
-        const empty = await S.page.evaluate(() => Array.from(document.querySelectorAll('[data-probe-field]')).length);
-        const second = await S.control(MATERIALS, SYLLABUS, 'materials2');
-        how2 = second && empty ? `add: ${more.name} → ${await pointAt(S, second, absSP, new RegExp(`${esc(SP)}$|^Source Papers$`, 'i'), [absSP])}` : `add: ${more.name} (system dialog)`;
-      }
-    } else {
-      how2 = `no second folder control; the same control again: ${await pointAt(S, await S.control(MATERIALS, SYLLABUS, 'materials'), absSP, new RegExp(`${esc(SP)}$|^Source Papers$`, 'i'), [absSP])}`;
-    }
-  }
-  await until(sourceShown, 8000, 200);
-  await sleep(600);
-  const mText = await S.seen('form');
-  await S.shot('B-materials-placed');
-  console.log(`   materials: ${how1}; ${how2}`);
-  const segs = segmentsOf(mText);
-  const placedBad = [];
-  for (const [paper, kinds] of Object.entries(PLACED)) {
-    for (const [kind, rel] of Object.entries(kinds)) {
-      const mine = segs[paper].find((s) => holdsFile(s, rel));
-      if (!mine) { placedBad.push(`${paper}: ${path.basename(rel)} not shown with it`); continue; }
-      const k = kindShown(mine, rel);
-      if (!KIND_RE[kind].test(k || '')) placedBad.push(`${paper}: ${path.basename(rel)} shown as "${k}", not ${kind}`);
-      for (const [other, os] of Object.entries(segs)) if (other !== paper && os.some((s) => holdsFile(s, rel))) placedBad.push(`${path.basename(rel)} also shown with ${other}`);
-    }
-  }
-  c('B1', placedBad.length === 0, placedBad.length ? placedBad : undefined);
-  const wholeBad = WHOLE.map((w) => { if (!holdsFile(mText, w.file)) return `${path.basename(w.file)} not shown`; const k = kindShown(mText, w.file); return w.re.test(k || '') ? null : `${path.basename(w.file)} shown as "${k}", not ${w.kind}`; }).filter(Boolean);
-  c('B2', wholeBad.length === 0, wholeBad.length ? wholeBad : undefined);
-  const unplaced = [ASSIGN.file, LEAVE].map((f) => noExt(path.basename(f)));
-  const aCtl = holdsFile(mText, ASSIGN.file) ? await S.rowControl(unplaced[0], [unplaced[1], ...PAPERS.map((p) => p.name)], 'assign-era') : null;
-  const lCtl = holdsFile(mText, LEAVE) ? await S.rowControl(unplaced[1], [unplaced[0], ...PAPERS.map((p) => p.name)], 'assign-welcome') : null;
-  c('B3', !!aCtl && !!lCtl, { era: holdsFile(mText, ASSIGN.file) ? (aCtl ? aCtl.name || aCtl.tag : 'shown, no control on its row') : 'not shown', welcome: holdsFile(mText, LEAVE) ? (lCtl ? lCtl.name || lCtl.tag : 'shown, no control on its row') : 'not shown' });
+  // B. What was found.
+  const wrong = found.rows.filter((r) => r.guide !== !!PLACED[r.name].Guide || r.source !== !!PLACED[r.name].Source).map((r) => ({ paper: r.name, guide: r.guide, source: r.source }));
+  c('B1', wrong.length === 0, wrong.length ? wrong : undefined);
+  const count = (re) => Number((re.exec(found.whole) || [])[1]) || 0;
+  c('B2', count(/(\d+) practice exams?/) === 3 && count(/(\d+) workbooks? of problems/) === 3 && count(/(\d+) sets? of flashcards/) === 1, found.whole);
+  const asked = [ASSIGN.file, LEAVE].map((f) => path.basename(f));
+  const place = (rel) => `study.subject.place.${rel}`;
+  const isUp = (id) => S.page.locator(`[data-px-id="${id}"]`).locator('visible=true').count();
+  c('B3', JSON.stringify([...found.asked].sort()) === JSON.stringify([...asked].sort()) && (await isUp(place(ASSIGN.file))) === 1 && (await isUp(place(LEAVE))) === 1, { asked: found.asked });
 
-  // E. Keyboard and names, on the sheet as it is now.
-  const createBtn = await S.control(/^create( subject)?$/i, null, 'create');
-  const marks = await S.page.evaluate(() => window.__ap.marked());
+  // E. Keyboard and names, on the form as it is now.
   await S.page.evaluate(() => window.__ap.focusSheetStart());
   const reached = new Set();
   for (let i = 0; i < 160; i++) {
     await S.page.keyboard.press('Tab');
-    const f = await S.page.evaluate(() => window.__ap.focused());
-    for (const m of f.marks.split(' ').filter(Boolean)) reached.add(m);
+    const f = await S.page.evaluate(() => { const a = document.activeElement; const ids = []; for (let n = a; n && n !== document.body; n = n.parentElement) { const id = n.getAttribute('data-px-id'); if (id) ids.push(id); } return { ids, inForm: !!a && !!a.closest('[role="dialog"]') }; });
+    for (const id of f.ids) reached.add(id);
     if (!f.inForm) break;
   }
-  const wantReach = ['name', 'syllabus', 'materials', 'assign-era', 'assign-welcome', 'create'];
-  c('E1', wantReach.every((m) => reached.has(m)) && !!createBtn, { notReached: wantReach.filter((m) => !reached.has(m)), marked: marks.map((m) => m.marks) });
+  const want = ['study.subject.folder', 'study.subject.name', place(ASSIGN.file), place(LEAVE), 'study.subject.confirm'];
+  c('E1', want.every((id) => reached.has(id)), { notReached: want.filter((id) => !reached.has(id)) });
   const unnamed = await S.page.evaluate(() => window.__ap.unnamed());
-  const namelessNew = marks.filter((m) => !m.name).map((m) => m.marks);
-  c('E2', Array.isArray(unnamed) && unnamed.length === 0 && namelessNew.length === 0 && marks.length >= 5, { unnamed, namelessNew, marked: marks.length });
+  c('E2', Array.isArray(unnamed) && unnamed.length === 0, { unnamed });
 
-  // Assign the left-over source to Brehm; leave the welcome letter out.
-  let assigned = 'no control';
-  if (aCtl) {
-    const ctl = must(await S.rowControl(unplaced[0], [unplaced[1], ...PAPERS.map((p) => p.name)]), 'the control on the unplaced file\'s row');
-    if (ctl.tag === 'SELECT') {
-      const label = (ctl.options || []).find((o) => /brehm/i.test(o));
-      if (label) { await S.page.selectOption('[data-probe-field]', { label }); assigned = `selected ${label}`; } else assigned = `not offered: ${ctl.options}`;
-    } else {
-      await S.click(ctl); await sleep(600);
-      const hit = (await S.press('body', /brehm/i, MENU_ITEMS)) || (await S.press('form', /brehm/i, '[role="radio"], [role="option"], input[type="radio"], label, button'));
-      assigned = hit ? `picked ${hit.name}` : 'Brehm not offered';
-      if (!hit) await S.page.keyboard.press('Escape');
-    }
-    await sleep(800);
-  }
-  const aText = await S.seen('form');
-  const brehmSeg = segmentsOf(aText)[ASSIGN.to];
-  const nowCtl = aCtl ? await S.rowControl(unplaced[0], [unplaced[1]]) : null;
-  c('B4', brehmSeg.some((s) => holdsFile(s, ASSIGN.file)) || (!!nowCtl && /brehm/i.test(nowCtl.value || '')), { assigned, rowShows: nowCtl ? nowCtl.value : null });
+  // The left-over source is Brehm's; the welcome letter is left out.
+  await chooseInForm(S.page, place(ASSIGN.file), ASSIGN.to);
+  await until(async () => (await formFound(S.page)).rows.find((r) => r.name === ASSIGN.to)?.source, 6000);
+  await chooseInForm(S.page, place(LEAVE), 'Leave out');
+  await until(async () => !(await formFound(S.page)).asked.length, 6000);
+  const now = await formFound(S.page);
+  c('B4', now.rows.find((r) => r.name === ASSIGN.to)?.source === true && now.asked.length === 0 && JSON.stringify(now.rows.map((r) => r.name)) === JSON.stringify(NAMES), { brehm: now.rows.find((r) => r.name === ASSIGN.to), stillAsked: now.asked, papers: now.rows.map((r) => r.name) });
   await S.shot('B-assigned');
 
-  // Create, and what it makes (C, the half of D that read the canvas): retired with piece 3, see the top.
+  // C. Create, and what is in Study's record.
+  await createFromForm(S.page, 90_000);
+  await until(() => recorded(ws, 'My Exam 7').files.length > 0, 10_000);
+  await sleep(1000);
+  const made = recorded(ws, 'My Exam 7');
+  const bad = PAPERS.filter((p, i) => { const r = made.papers[i]; return !r || r.name !== p.name || r.section !== SECTIONS[p.section] || r.source_url !== p.link; }).map((p) => p.name);
+  c('C1', !!made.sub && subjectsMade(ws) === 1 && made.papers.length === PAPERS.length && !bad.length, { subjects: subjectsMade(ws), bad, papers: made.papers.map((p) => [p.name, p.section, p.source_url]) });
+  const KINDS = { Guide: 'guide', Recipes: 'recipes', Source: 'source' };
+  const wantFiles = [...Object.entries(PLACED).flatMap(([paper, kinds]) => Object.entries(kinds).map(([k, rel]) => `${paper}|${KINDS[k]}|${rel}`)), `${ASSIGN.to}|source|${ASSIGN.file}`,
+    ...WHOLE.map((w) => `|${{ 'Problems Workbook': 'problems', Cookbook: 'recipes', Flashcards: 'cards', 'Practice exams': 'exam' }[w.kind]}|${w.file}`)].sort();
+  const have = made.files.map((f) => `${f.paper}|${f.kind}|${f.path}`).sort();
+  c('C2', JSON.stringify(have) === JSON.stringify(wantFiles), { missing: wantFiles.filter((x) => !have.includes(x)), extra: have.filter((x) => !wantFiles.includes(x)) });
 });
 
-phase(2, 'A reply that cannot be used, Try Again, and Escape', {
-  A6: 'a reply that cannot be used: a plain sentence and a Try Again button, and nothing is made',
-  A7: 'Try Again reads the syllabus again and shows its papers',
-  E3: 'Escape, with the focus in the syllabus control, closes the sheet and makes nothing',
+phase(2, 'A reply that cannot be used, and Escape', {
+  A6: 'a reply that cannot be used: the form goes on with the papers the files name, the raw reply is not shown, and nothing is made',
+  A7: 'the folder chosen again reads the syllabus again and shows its papers',
+  E3: 'Escape, with the focus in the form, closes it and makes nothing',
 }, async (S, c) => {
   const ws = S.workspace;
   await S.setMode('bad');
-  await openNewSubject(S);
+  await openSubjectForm(S.page);
   const before = counts(ws);
-  const sheetBefore = await S.seen('form');
-  const chosen = await findOrAdvance(S, async () => ((await S.control(SYLLABUS)) ? chooseSyllabus(S) : null));
-  must(chosen && chosen.ok, 'a control named Syllabus that takes the file');
+  await chooseInForm(S.page, 'study.subject.folder', 'Exam 7');
   const called = await until(async () => (await syllabusCalls(S)).length > 0, 20_000);
-  const retry = await until(async () => (await S.find('form', /^try again$/i, 'button')).find((h) => !h.disabled), 15_000);
-  await sleep(500);
-  const after = await S.seen('form');
-  const oldLines = new Set(sheetBefore.split('\n'));
-  const sentence = after.split('\n').filter((l) => !oldLines.has(l) && /[a-z]{3,}.*[.!?]$/i.test(l) && l.split(' ').length >= 4).find((l) => !/[{}]|json|error:|undefined|\bat\s+\S+\s*\(/i.test(l));
-  const made = counts(ws);
+  await sleep(1500);
+  const rows = await rowsOfForm(S);
+  const text = await subjectFormText(S.page);
   await S.shot('A-reply-unusable');
-  c('A6', !!called && !!retry && !!sentence && made.pages === before.pages && made.databases === before.databases && !after.includes(BAD_REPLY), { modelCalled: !!called, tryAgain: !!retry, sentence: sentence || null, rawReplyShown: after.includes(BAD_REPLY), before, now: made });
-  if (!retry) return;
+  c('A6', !!called && ['Mack', 'Venter', 'Clark', 'Siewert', 'Goldfarb', 'Brehm', 'Teng'].every((n) => rows.filter((r) => r.startsWith(n)).length === 1) && !text.includes(BAD_REPLY) && subjectsMade(ws) === 0, { modelCalled: !!called, papers: rows, rawReplyShown: text.includes(BAD_REPLY) });
   await S.setMode('good');
   const n0 = (await syllabusCalls(S)).length;
-  await S.click(retry);
+  await chooseInForm(S.page, 'study.subject.folder', FLAT);
+  await sleep(800);
+  await chooseInForm(S.page, 'study.subject.folder', 'Exam 7');
   const again = await until(async () => (await syllabusCalls(S)).length > n0, 20_000);
-  const shown = await papersShown(S, 20_000);
-  const nameField = await S.control(/^(subject )?name\b/i, SYLLABUS);
-  c('A7', !!again && !!shown && !!nameField && nameField.value === SUBJECT_FROM_SYLLABUS, { calledAgain: !!again, papersShown: !!shown, name: nameField ? nameField.value : null });
-  const focused = await S.page.evaluate(() => window.__ap.focusMarked('syllabus')) || (await (async () => { await S.control(SYLLABUS, null, 'syllabus-2'); return S.page.evaluate(() => window.__ap.focusMarked('syllabus-2')); })());
+  const shown = await formLists(S.page, NAMES);
+  c('A7', !!again && !!shown && (await nameNow(S)) === SUBJECT_FROM_SYLLABUS, { calledAgain: !!again, papers: await rowsOfForm(S), name: await nameNow(S) });
+  await S.page.locator('[data-px-id="study.subject.name"]').locator('visible=true').first().click();
   await S.page.keyboard.press('Escape');
-  const gone = await until(async () => !(await S.formOpen()), 3000);
+  const gone = await until(async () => !(await subjectFormOpen(S.page)), 3000);
   await sleep(800);
   const end = counts(ws);
-  c('E3', !!focused && !!gone && end.pages === before.pages && end.databases === before.databases, { focusedSyllabus: !!focused, closed: !!gone, before, now: end });
+  c('E3', !!gone && subjectsMade(ws) === 0 && end.pages === before.pages && end.databases === before.databases, { closed: !!gone, subjects: subjectsMade(ws), before, now: end });
 });
 
-phase(3, 'No syllabus, as today', {
-  D1: 'with no syllabus, a name and a sources folder still make a subject with one unit per file, in name order',
+phase(3, 'No syllabus', {
+  D1: 'with no syllabus, a name and a folder still make a subject with a paper for each its files name, in name order, and no request to the model',
 }, async (S, c) => {
   const ws = S.workspace;
-  await openNewSubject(S);
-  const nameField = must(await S.control(/^(subject )?name\b/i, SYLLABUS), 'the Name field');
-  await S.click(nameField); await S.page.keyboard.press('Control+A'); await S.page.keyboard.type('GLMs');
-  const folder = must(await S.control(/sources?\b|folder|material/i, SYLLABUS), 'a sources folder control');
-  const how = await pointAt(S, folder, path.join(ws, FLAT), new RegExp(`^${esc(FLAT)}$`, 'i'), [path.join(ws, FLAT)]);
-  await sleep(800);
-  const closed = await pressCreate(S);
-  // Read from Study's record since piece 3 (New Subject writes no canvas page): the subject's papers in order.
-  const recPapers = () => (studyAll(ws, "SELECT p.name FROM st_papers p JOIN st_subjects s ON s.id = p.subject_id WHERE s.name = 'GLMs' AND p.removed = 0 ORDER BY p.ord, p.id") || []).map((r) => r.name);
-  const units = (await until(() => { const u = recPapers(); return u.length >= FLAT_UNITS.length ? u : null; }, 15_000, 200)) || recPapers();
+  await openSubjectForm(S.page);
+  // The folder it proposes has a syllabus, which it reads: what is asked of the model after the choice is what counts.
+  await until(async () => (await syllabusCalls(S)).length > 0, 10_000);
+  const n0 = (await syllabusCalls(S)).length;
+  await chooseInForm(S.page, 'study.subject.folder', FLAT);
+  const found = await formLists(S.page, FLAT_UNITS, 10_000);
+  await typeFormField(S.page, 'study.subject.name', 'GLMs');
+  await createFromForm(S.page);
+  await until(() => recorded(ws, 'GLMs').papers.length > 0, 8000);
+  const units = recorded(ws, 'GLMs').papers.map((p) => p.name);
   await S.shot('D-no-syllabus');
-  c('D1', closed && JSON.stringify(units) === JSON.stringify(FLAT_UNITS) && (await syllabusCalls(S)).length === 0, { how, closed, units, syllabusCalls: (await syllabusCalls(S)).length });
+  c('D1', !!found && JSON.stringify(units) === JSON.stringify(FLAT_UNITS) && (await syllabusCalls(S)).length === n0, { listed: !!found, units, syllabusCallsBefore: n0, after: (await syllabusCalls(S)).length });
+});
+
+phase(4, 'A workbook with no problems in it', {
+  F1: 'a workbook of the folder in which no problem is found does not stop Create: the form closes, with the subject made once',
+}, async (S, c) => {
+  const ws = S.workspace;
+  await openSubjectForm(S.page);
+  await chooseInForm(S.page, 'study.subject.folder', EMPTY);
+  await formLists(S.page, ['Mack (1994)'], 10_000);
+  await typeFormField(S.page, 'study.subject.name', 'Exam 9');
+  let said = '';
+  await createFromForm(S.page, 12_000).catch((e) => { said = String(e.message).slice(-120); });
+  const first = subjectsMade(ws);
+  // Pressed once more, as he would.
+  if (said) await createFromForm(S.page, 12_000).catch(() => {});
+  await S.shot('F-no-problems');
+  c('F1', !said && subjectsMade(ws) === 1, { stayedSaying: said || 'no', subjectsAfterTheFirst: first, subjectsAfterPressingAgain: subjectsMade(ws) });
 });
 
 async function main() {

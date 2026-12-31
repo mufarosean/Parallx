@@ -73,6 +73,15 @@
 //    0  is not in the request: the ground the other checks stand on. Its
 //       checks pass before the build and must go on passing.
 //
+// Re-based on 31 December 2026 (Study is the whole study tool). Problems,
+// their recipes and quizzes are Study's own: the Problems door opens Questions,
+// a recipe is found by its name there (D4.1; the Recipes door, D1.3, is gone),
+// New Quiz… is in the paper's menu (D2.2), and Worksheets off takes no door
+// (D6.3, D6.4). A quiz left open is no longer shown on its paper (the owner's
+// side dropped it: D3.1, D3.2 and the quiz of D8.1): it is in Study's sidebar,
+// where D3.3 and D3.4 resume it. What is said above of a saved quiz, Recipes
+// and Worksheets' own quizzes is the request as it was.
+//
 // How it runs. A scripted model stands in for the owner's to read the
 // syllabus in New Subject (the plumbing only). Planner is turned off;
 // Flashcards and Worksheets are turned on. The zone is America/Chicago. A
@@ -187,6 +196,7 @@ import fs from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
+import { addProblems, setUpSubject } from './study-setup-steps.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const OUT = path.resolve(process.argv[2] ?? path.join(REPO, 'test-results', 'study-doors-acceptance'));
@@ -199,7 +209,6 @@ const ONLY = (() => {
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const norm = (s) => String(s ?? '').replace(/\s+/g, ' ').trim();
 const fold = (s) => String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, '');
-const esc = (s) => String(s).replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 const noExt = (f) => f.replace(/\.[a-z0-9]+$/i, '');
 const base = (rel) => path.basename(rel);
 const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
@@ -309,7 +318,6 @@ const SOURCE = { file: `${RF}/Papers/Mack 1994.pdf`, pages: 5 };
 /** Files outside the materials folder, for him to attach. */
 const EXTRA = { guide: { file: 'Exam 7/Extras/Friedland Notes.pdf', pages: 8 }, source: { file: 'Exam 7/Extras/Venter Original Paper.pdf', pages: 4 } };
 const WS_TOOL = 'parallx.worksheet';
-const WS_PAPER = 'mack1994';
 const PROBLEMS = 4;
 const REACHED = 12;
 async function makeFixtures() {
@@ -797,74 +805,14 @@ function makeSession({ dir, workspace }, zone = ZONE) {
 const setTool = async (S, id, on) => S.page.evaluate(async ({ id, on }) => { try { await window.__parallx_workbench__._services.get({ id: 'IToolEnablementService' }).setEnablement(id, on); return true; } catch (e) { return String(e); } }, { id, on });
 // ── Steps a person takes (New Subject, as the pieces before left it) ────────
 const MENU_ITEMS = '[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="option"], .parallx-quickpick-row';
-const NEXT = /^(next|continue)\b/i;
-/** Point a control at `abs`: type it, pick the option named like `option`, or answer the system dialog. */
-async function pointAt(S, ctl, abs, option, dialogPaths) {
-  await S.answerSystemDialog(dialogPaths);
-  if ((ctl.tag === 'INPUT' || ctl.tag === 'TEXTAREA') && ctl.type !== 'file') {
-    await S.click(ctl); await S.page.keyboard.press('Control+A'); await S.page.keyboard.type(abs); await S.page.keyboard.press('Tab');
-    return 'typed';
-  }
-  if (ctl.tag === 'SELECT') {
-    const label = (ctl.options || []).find((o) => option.test(o));
-    if (!label) return `not offered: ${JSON.stringify(ctl.options).slice(0, 200)}`;
-    await S.page.selectOption('[data-probe-field]', { label });
-    return 'selected';
-  }
-  await S.click(ctl);
-  await sleep(600);
-  const items = await S.find('body', /./, MENU_ITEMS);
-  if (items.length) {
-    const hit = await S.press('body', option, MENU_ITEMS);
-    if (hit) { await sleep(300); return `picked ${hit.name}`; }
-    const browse = await S.press('body', /browse|choose|other|folder…|file…|\.\.\.|…/i, MENU_ITEMS);
-    if (browse) { await sleep(600); return `menu: ${browse.name}`; }
-    await S.page.keyboard.press('Escape');
-    return `not offered: ${items.map((i) => i.name).slice(0, 12).join(' / ')}`;
-  }
-  return 'clicked (system dialog)';
-}
-async function findOrAdvance(S, finder) {
-  for (let i = 0; i < 3; i++) {
-    const got = await finder();
-    if (got) return got;
-    const next = (await S.find('form', NEXT, 'button')).find((h) => !h.disabled);
-    if (!next || i === 2) return null;
-    await S.click(next);
-    await sleep(900);
-  }
-  return null;
-}
-const SYLLABUS = /syllabus/i;
-const MATERIALS = /material|folder/i;
 /**
  * New Subject from the syllabus with the Rising Fellow folder. `open` brings
  * the sheet up (the command when not given); `onRead` is told once the papers
  * read from the syllabus show in the sheet; `beforeCreate` just before Create.
  */
 async function makeSubject(S, { open = null, onRead = null, beforeCreate = null } = {}) {
-  if (open) await open();
-  else { must(await S.hasCommand('study.newSubject'), 'the command study.newSubject'); S.run('study.newSubject'); }
-  must(await until(() => S.formOpen(), 8000), 'the New Subject sheet');
-  await sleep(500);
-  const abs = path.join(S.workspace, 'Exam 7', SYLLABUS_FILE);
-  const chosen = await findOrAdvance(S, async () => { const ctl = await S.control(SYLLABUS); return ctl ? pointAt(S, ctl, abs, new RegExp(esc(noExt(SYLLABUS_FILE)), 'i'), [abs]) : null; });
-  must(chosen && !/^not offered/.test(chosen), `the syllabus chosen in New Subject (${chosen || 'no Syllabus control'})`);
-  const read = await until(async () => { const t = (await S.seen('form')).toLowerCase(); return PAPERS.every((p) => t.includes(p.name.toLowerCase())); }, 20_000, 200);
-  if (onRead) await onRead(!!read);
-  must(read, 'the papers read from the syllabus in New Subject');
-  const mat = must(await findOrAdvance(S, () => S.control(MATERIALS, SYLLABUS)), 'the materials folder control in New Subject');
-  const absRF = path.join(S.workspace, RF);
-  const how = await pointAt(S, mat, absRF, new RegExp(`${esc(RF)}$|^Rising Fellow$`, 'i'), [absRF]);
-  must(await until(async () => fold(await S.seen('form')).includes(fold(noExt(base(EXAMS[0])))), 10_000, 200), `the materials placed in New Subject (${how})`);
-  if (beforeCreate) await beforeCreate();
-  for (let step = 0; step < 4 && (await S.formOpen()); step++) {
-    const create = (await S.find('form', /^create( subject)?\b/i, 'button')).find((h) => !h.disabled) || (await S.find('form', NEXT, 'button')).find((h) => !h.disabled);
-    must(create, `Create in New Subject (it shows: ${norm(await S.formText()).slice(0, 160)})`);
-    await S.click(create);
-    await until(async () => !(await S.formOpen()), 8000);
-    await sleep(400);
-  }
+  // New Subject is one form (31 December 2026): the folder is chosen, and it finds the syllabus and the rest by itself.
+  await setUpSubject(S.page, { open, folder: 'Exam 7', papers: PAPERS.map((p) => p.name), onRead: onRead && ((found) => onRead(!!found)), beforeCreate });
   must(await until(() => (recPapers(S.workspace).length === PAPERS.length ? true : null), 40_000, 250), `the subject's ${PAPERS.length} papers in Study's record (st_papers)`);
   await sleep(1500);
 }
@@ -947,7 +895,6 @@ const FC_TOOL = 'parallx-community.flashcards';
 const MACK = PAPERS[0].name; const VENTER = PAPERS[1].name; const CLARK = PAPERS[2].name; const GOLDFARB = PAPERS[3].name; const BREHM = PAPERS[4].name;
 const ALL_NAMES = PAPERS.map((p) => p.name);
 const QUIZ_NAME = 'Chain Ladder Drill';
-const MIXED = 'Mixed Review';
 const TIE_GROUP = 'Valuation Basics';
 const MACK_RECIPES = ['MSE Calculation', 'Variance of Reserves'];
 const CLARK_RECIPE = 'LDF Curve Fit';
@@ -996,40 +943,21 @@ function seedCards(ws) {
     });
   } finally { d.close(); }
 }
-/** Worksheets' problems, written into the table Worksheets made, with the app closed: a recipe named in the sheet as a workbook names it. */
+/** Study's problems, written into its record with the app closed, three of Mack's and one of Clark's with a recipe. */
 function seedProblems2(ws) {
-  const d = new DatabaseSync(coreFile(ws));
-  const sheet = (title, recipe) => {
-    const cells = { 0: { 0: { v: title } }, 2: { 1: { v: 'Given the following information:' } }, 4: { 1: { v: 'Accident Year' }, 2: { v: 'Reported' } }, 5: { 1: { v: 2021 }, 2: { v: 1200 } }, 7: { 1: { v: 'Question: estimate the ultimate loss.' } } };
-    if (recipe) { cells[12] = { 1: { v: 'Recipe' } }; cells[13] = { 1: { v: recipe } }; }
-    return JSON.stringify({ id: 'wb', sheetOrder: ['s1'], appVersion: '0.1', sheets: { s1: { id: 's1', name: 'Sheet1', rowCount: 40, columnCount: 12, cellData: cells } } });
-  };
+  const d = new DatabaseSync(studyFile(ws));
   const list = [
-    ['RF Mack 1994 - 1', 'mack1994', `Mack 1994 - ${MACK_RECIPES[0]}`],
-    ['RF Mack 1994 - 2', 'mack1994', `Mack 1994 - ${MACK_RECIPES[0]}`],
-    ['RF Mack 1994 - 3', 'mack1994', `Mack 1994 - ${MACK_RECIPES[1]}`],
-    ['RF Mack 1994 - 4', 'mack1994', ''],
-    ['RF Clark - 1', 'clark', `Clark - ${CLARK_RECIPE}`],
-    ['RF Clark - 2', 'clark', ''],
-    ['RF Clark - 3', 'clark', ''],
+    ['RF Mack 1994 - 1', MACK, MACK_RECIPES[0]], ['RF Mack 1994 - 2', MACK, MACK_RECIPES[0]], ['RF Mack 1994 - 3', MACK, MACK_RECIPES[1]], ['RF Mack 1994 - 4', MACK, ''],
+    ['RF Clark - 1', CLARK, CLARK_RECIPE], ['RF Clark - 2', CLARK, ''], ['RF Clark - 3', CLARK, ''],
   ];
   try {
-    const ins = d.prepare("INSERT INTO ws_items (title, question_md, created_at, sheet_json, paper, source, kind, quadrant, sheet_name, source_label) VALUES (?, '', ?, ?, ?, 'rf', 'quant', 1, ?, 'Probe workbook')");
-    list.forEach(([title, paper, recipe], i) => ins.run(title, Date.now() - (40 + i) * DAY_MS, sheet(title, recipe), paper, title));
+    const paper = (name) => Number(d.prepare('SELECT id FROM st_papers WHERE name = ? AND removed = 0').get(name).id);
+    const ids = addProblems(d, list.map(([title, name]) => ({ title, paperId: paper(name) })));
+    list.forEach(([, , recipe], i) => { if (recipe) d.prepare('UPDATE st_sheets SET recipe = ? WHERE question_id = ?').run(recipe, ids[i]); });
   } finally { d.close(); }
 }
-const wsItems = (ws) => coreAll(ws, 'SELECT id, title, paper, recipe, recipe_paper FROM ws_items ORDER BY id');
-/** A saved quiz of two papers' problems, open at its second, written with the app closed. */
-function seedMixedQuiz(ws) {
-  const items = wsItems(ws);
-  const m = items.find((r) => r.paper === 'mack1994'); const c = items.find((r) => r.paper === 'clark');
-  const d = new DatabaseSync(coreFile(ws));
-  try {
-    const t = Date.now() - 2 * DAY_MS;
-    d.prepare("INSERT INTO ws_quiz_session (id, name, item_ids, position, skipped, marked, started_at, touched_at, finished_at) VALUES ('probe-mixed', ?, ?, 1, '[]', '[]', ?, ?, NULL)").run(MIXED, JSON.stringify([Number(m.id), Number(c.id)]), t, t);
-  } finally { d.close(); }
-}
-const quizRows = (ws) => coreAll(ws, 'SELECT * FROM ws_quiz_session ORDER BY started_at');
+const problemsOf = (ws) => studyAll(ws, "SELECT q.id, q.stem AS title, p.name AS paper, s.recipe FROM st_questions q JOIN st_sheets s ON s.question_id = q.id JOIN st_papers p ON p.id = q.paper_id ORDER BY q.id") || [];
+const quizRows = (ws) => studyAll(ws, 'SELECT * FROM st_sessions ORDER BY started_at') || [];
 
 /** The plan, as the Papers probe writes it, with today's reading of Mack and a Flashcards task. */
 const SEED2 = {
@@ -1133,15 +1061,12 @@ function installDoorHelpers() {
       const field = Array.from(root.querySelectorAll('input[type="text"], input[type="search"], input:not([type])')).find(shown);
       return { kind: qp ? 'quickpick' : menu ? 'menu' : 'dialog', items: [...new Set(items)].slice(0, 40), active: act ? accName(act) : '', field: !!field, fieldFocused: !!field && document.activeElement === field };
     },
-    /** Worksheets' quiz in front: its bar ("<name> · k of n") and its problems, each titled with the problem's title. */
+    /** Study's quiz in front, a problem of it on its sheet: "<name> · k of n" and the problem's title. */
     quiz() {
-      const g = Array.from(document.querySelectorAll('[role="group"][aria-label="Problems in this quiz"]')).find(shown);
-      if (!g) return null;
-      const bar = g.parentElement ? norm(g.parentElement.textContent) : '';
-      const titles = Array.from(g.querySelectorAll('button')).map((b) => norm(b.getAttribute('title')).replace(/:.*$/, ''));
-      const current = Array.from(g.querySelectorAll('button')).findIndex((b) => b.getAttribute('aria-current') === 'step') + 1;
-      const pos = /([^·]+?)\s*·\s*(\d+) of (\d+)/.exec(bar);
-      return { bar: bar.slice(0, 160), name: pos ? norm(pos[1]) : '', at: pos ? Number(pos[2]) : 0, of: pos ? Number(pos[3]) : 0, titles, current };
+      const bar = Array.from(document.querySelectorAll('.st-sess-tb__scope')).filter(shown).map((n) => norm(n.textContent)).pop() || '';
+      const title = Array.from(document.querySelectorAll('.st-problem__title')).filter(shown).map((n) => norm(n.textContent)).pop() || '';
+      const pos = /^(.*?)\s*·\s*(\d+) of (\d+)$/.exec(bar);
+      return pos && title ? { bar: bar.slice(0, 160), name: norm(pos[1]), at: Number(pos[2]), of: Number(pos[3]), title } : null;
     },
   };
   return true;
@@ -1252,84 +1177,45 @@ function tieRows(ws, paperId) {
   if (!rows) return { table: false, rows: [] };
   return { table: true, rows: rows.filter((r) => Object.values(r).some((v) => fold(v).includes(fold(TIE_GROUP))) && Object.values(r).some((v) => Number(v) === paperId)) };
 }
-/** A saved item of a paper: a control naming it while that paper is open (in its blocks, else on the page), or an item of a menu behind one of its doors. */
-async function savedOn(S, paper, label, { blockOnly = false } = {}) {
-  await needPapers(S);
-  await closeMenus(S);
-  const st = await openPaper(S, paper);
-  if (!st.row) return { found: false, how: 'the paper is not on Papers' };
-  const inBlock = (await pp(S, 'buttons', paper, liveNames(S.workspace))).find((b) => fold(b.name).includes(fold(label)));
-  if (inBlock) return { found: true, how: `"${inBlock.name}" in the paper's block`, x: inBlock.x, y: inBlock.y, kind: 'control' };
-  if (!blockOnly) {
-    const onPage = (await dd(S, 'controls', label)).filter((c) => !fold(c.name).includes(fold(paper)) || fold(label).includes(fold(paper)));
-    if (onPage.length) return { found: true, how: `"${onPage[0].name}" on Papers`, x: onPage[0].x, y: onPage[0].y, kind: 'control' };
-  }
-  for (const d of (st.doors || []).filter((x) => x.popup)) {
-    await S.page.mouse.click(d.x, d.y);
-    await sleep(500);
-    const items = await S.find('body', /./, MENU_ITEMS);
-    const hit = items.find((i) => fold(i.name).includes(fold(label)));
-    if (hit) return { found: true, how: `"${hit.name}" in the menu of "${d.name}"`, x: hit.x, y: hit.y, kind: 'menu', door: d };
-    await closeMenus(S);
-  }
-  return { found: false, how: `no control and no door's menu names "${label}"` };
-}
-/** Worksheets' quiz in front, once its bar shows. */
-const quizInFront = (S, ms = 10000) => until(async () => { const q = await dd(S, 'quiz'); return q && q.of > 0 ? q : null; }, ms, 200);
-/** A new quiz on a paper from Papers: "New Quiz" (a control or a door's menu item), else the Problems door. */
+/** Study's quiz in front, once its bar shows, with the problems its session holds. */
+const quizInFront = (S, ms = 10000) => until(async () => {
+  const q = await dd(S, 'quiz');
+  if (!q || !(q.of > 0)) return null;
+  const row = quizRows(S.workspace).filter((r) => norm(r.name) === q.name).pop();
+  const titles = row ? (studyAll(S.workspace, 'SELECT q.stem FROM st_session_items i JOIN st_questions q ON q.id = i.question_id WHERE i.session_id = ? ORDER BY i.ord', [row.id]) || []).map((r) => r.stem) : [];
+  return { ...q, id: row ? Number(row.id) : 0, titles };
+}, ms, 200);
+/** A new quiz on a paper from Papers: New Quiz… in the paper's More Actions, its Start pressed. */
 async function newQuizOn(S, paper) {
   await needPapers(S);
   await closeMenus(S);
-  const st = await openPaper(S, paper);
-  let route = '';
-  const btn = (await pp(S, 'buttons', paper, liveNames(S.workspace))).find((b) => /^new quiz\b/i.test(b.name)) || (await dd(S, 'controls', 'New Quiz')).find((c) => /^new quiz\b/i.test(c.name));
-  if (btn) { await S.page.mouse.click(btn.x, btn.y); route = `"${btn.name}"`; }
-  if (!route) {
-    for (const d of (st.doors || []).filter((x) => x.popup)) {
-      await S.page.mouse.click(d.x, d.y);
-      await sleep(500);
-      const hit = (await S.find('body', /^new quiz\b/i, MENU_ITEMS))[0];
-      if (hit) { await S.click(hit); route = `"${hit.name}" in the menu of "${d.name}"`; break; }
-      await closeMenus(S);
-    }
-  }
-  if (!route) {
-    const p = doorFor((st.doors || []).map((d) => ({ ...d, word: doorWord(d.name) })), 'problems');
-    if (!p) return { route: 'no New Quiz and no Problems door on the paper', quiz: null, named: false };
-    await S.page.mouse.click(p.x, p.y);
-    route = `the Problems door "${p.name}" (no control named New Quiz)`;
-  }
-  await sleep(900);
-  // A name asked for: given.
-  let named = false;
-  const pk = await dd(S, 'picker');
-  if (pk && pk.field) {
-    if (!pk.fieldFocused) await S.page.keyboard.press('Tab');
-    await S.page.keyboard.press('Control+A');
-    await S.page.keyboard.type(QUIZ_NAME);
-    await S.page.keyboard.press('Enter');
-    named = true;
-    await sleep(900);
-  }
-  let quiz = await quizInFront(S, 5000);
-  if (!quiz) {
-    // A builder in front with the paper's problems: started.
-    const start = (await dd(S, 'controls', 'Start')).find((c) => /^start\b/i.test(c.name));
-    if (start) { await S.page.mouse.click(start.x, start.y); route += `, then "${start.name}"`; quiz = await quizInFront(S, 8000); }
-  }
-  return { route, quiz, named };
-}
-/** The quiz in front renamed in Worksheets' own Quizzes list (its row's More menu, Rename…). */
-async function renameQuiz(S, from, to) {
-  S.run('worksheet.quizzes');
-  await sleep(1500);
-  const more = (await dd(S, 'controls', `More actions for ${from}`))[0];
-  if (!more) return 'no "More actions for" the quiz in Worksheets\' Quizzes';
+  await openPaper(S, paper);
+  const more = (await dd(S, 'controls', `More Actions for ${paper}`))[0];
+  if (!more) return { route: `no More Actions for ${paper}`, quiz: null };
   await S.page.mouse.click(more.x, more.y);
+  await sleep(500);
+  const hit = (await S.find('body', /^new quiz\b/i, MENU_ITEMS))[0];
+  if (!hit) { await closeMenus(S); return { route: `no New Quiz… in "${more.name}"`, quiz: null }; }
+  await S.click(hit);
+  const start = await until(async () => (await S.find('body', /^start$/i, '[data-px-id="study.newQuiz.confirm"]'))[0] || null, 5000, 150);
+  if (!start) return { route: `"${hit.name}", and no Start`, quiz: null };
+  await S.click(start);
+  return { route: `"${hit.name}" in "${more.name}", then "${start.name}"`, quiz: await quizInFront(S, 12000) };
+}
+/** Study's sidebar shown. */
+async function showSidebar(S) {
+  if (!(await S.page.locator('.st-sb').locator('visible=true').count())) { await S.page.locator('.activity-bar-item[data-icon-id="study-container"]').first().click(); await sleep(1500); }
+}
+/** The quiz renamed from its row in Study's sidebar (a right-click, Rename…). */
+async function renameQuiz(S, id, to) {
+  await showSidebar(S);
+  const row = await S.page.evaluate((id) => { const n = [...document.querySelectorAll(`.st-sb__it--session[data-session-id="${id}"]`)].find((x) => x.getClientRects().length); if (!n) return null; n.scrollIntoView({ block: 'center' }); const r = n.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }, id);
+  if (!row) return 'no row of the quiz in Study\'s sidebar';
+  await S.page.mouse.click(row.x, row.y, { button: 'right' });
   await sleep(400);
   const r = await takeItem(S, /^rename/i, 'Rename');
   if (!r.ok) return `no Rename… in its menu: ${JSON.stringify(r.seen)}`;
-  await sleep(300);
+  await sleep(400);
   await S.page.keyboard.press('Control+A');
   await S.page.keyboard.insertText(to);
   await S.page.keyboard.press('Enter');
@@ -1347,32 +1233,29 @@ async function setAppearance(S, m) {
 
 // ── The run ─────────────────────────────────────────────────────────────────
 const CHECKS = {
-  '0.1': 'ground: the app made the subject (five papers in Study\'s record); Worksheets holds four problems of Mack and three of Clark and read their recipes from the sheets (three of Mack, one of Clark); Flashcards holds the nine cards',
-  '0.2': 'ground: the tools report through the progress seam today: Flashcards a group "Mack (1994)" of 4 cards, Worksheets a group "Mack (1994)" of 4 problems',
+  '0.1': 'ground: the app made the subject (five papers in Study\'s record); Study holds four problems of Mack and three of Clark, with their recipes (three of Mack\'s, one of Clark\'s); Flashcards holds the nine cards',
+  '0.2': 'ground: Flashcards reports through the progress seam a group "Mack (1994)" of 4 cards',
   '0.4': 'ground: Flashcards\' own Study over all its cards shows first the card due longest (the loose one), so a door that opened the whole deck would show a card that is not Mack\'s',
   '0.3': 'ground: Papers shows the five papers, and Mack opened shows its Guide door (as piece 3 left it)',
   'D1.1': 'Mack on Papers: a door named "Problems…" whose figure counts Mack\'s 4 problems',
   'D1.2': 'Mack on Papers: a door named "Cards…" or "Flashcards…" (Flashcards\' work), whose figure counts Mack\'s cards (4 in all, 2 due, 1 new or 3 due and new), not the deck\'s 9',
-  'D1.3': 'Mack on Papers: a door named "Recipes…" whose figure counts Mack\'s recipes (2, or 3 problems with one)',
-  'D1.4': 'a paper with none of a tool\'s work (Venter) has no Problems, Cards or Recipes door',
-  'D1.5': 'Home\'s paper of today (Mack) shows the same tool doors as Papers: Problems, Cards (or Flashcards) and Recipes',
+  'D1.4': 'a paper with none of a tool\'s work (Venter) has no Problems and no Cards door',
+  'D1.5': 'Home\'s paper of today (Mack) shows the same doors as Papers: Problems and Cards (or Flashcards)',
   'D2.1': 'Mack\'s Cards door, reached by Tab and pressed with Enter, opens Flashcards on Mack\'s cards only (the card shown is Mack\'s; the deck\'s own queue would show another\'s first)',
-  'D2.2': 'a new quiz on Mack from its paper on Papers ("New Quiz", or the Problems door) opens a Worksheets quiz of Mack\'s four problems and no other',
-  'D3.1': 'that quiz, moved to its problem 2 and named "Chain Ladder Drill", is listed under Mack on Papers',
-  'D3.2': 'it is listed under no other paper, and the quiz of two papers ("Mixed Review") is not listed under Mack',
-  'D3.3': 'pressed from Mack, it resumes in Worksheets at problem 2 of 4',
-  'D3.4': 'after a restart it is still listed under Mack only and still resumes at problem 2 of 4',
-  'D4.1': 'Mack\'s Recipes door, pressed, shows Mack\'s two recipes by name (on Papers or in what it opens), and Mack\'s door does not name Clark\'s recipe',
+  'D2.2': 'New Quiz… on Mack, in its More Actions on Papers, opens a quiz of Mack\'s four problems and no other',
+  'D3.3': 'that quiz, left at its second problem and named "Chain Ladder Drill", is one row of Study\'s sidebar, and pressed it resumes at problem 2 of 4',
+  'D3.4': 'after a restart it is still there once and still resumes at problem 2 of 4',
+  'D4.1': 'Mack\'s Problems door, and a recipe\'s name typed in Questions\' search: the problems of that recipe and no other, for each of Mack\'s two',
   'D5.1': '"Tie to…", reached by Tab and worked by the keys alone, ties the group "Valuation Basics" to Goldfarb (2010): the tie is in Study\'s record (st_paper_ties) and Goldfarb shows a Cards door counting its 2 cards',
   'D5.2': 'Goldfarb\'s Cards door opens Flashcards on the Valuation Basics cards only',
   'D5.3': 'after a restart the tie is still in the record and Goldfarb still shows its Cards door',
-  'D6.1': 'Flashcards turned off: Mack\'s Cards door goes from the Papers already open within 5 s, with no restart; Problems and Recipes stay',
+  'D6.1': 'Flashcards turned off: Mack\'s Cards door goes from the Papers already open within 5 s, with no restart; Problems stays',
   'D6.2': 'Flashcards turned on again: the Cards door comes back, with its figure, on the same Papers',
-  'D6.3': 'Worksheets turned off: Mack\'s Problems and Recipes doors and the saved quiz go within 5 s; the Cards door stays',
-  'D6.4': 'Worksheets turned on again: Problems, Recipes and the saved quiz come back',
+  'D6.3': 'Worksheets turned off: every door of Mack stays, Problems too (the problems are Study\'s own)',
+  'D6.4': 'Worksheets turned on again: the same doors',
   'D7.1': 'Home: the Flashcards task "Cards of Mack (1994)" has a Start control on its line',
   'D7.2': 'that Start, reached by Tab and pressed with Enter, opens Flashcards on Mack\'s cards only',
-  'D8.1': 'keys: from Mack\'s control on Papers, Tab reaches Mack\'s Guide, Source, Problems, Cards (or Flashcards) and Recipes doors and the saved quiz, each named beginning with its word (the quiz by its name), with the focus shown on each',
+  'D8.1': 'keys: from Mack\'s control on Papers, Tab reaches Mack\'s Guide, Source, Problems and Cards (or Flashcards) doors, each named beginning with its word, with the focus shown on each',
   'D9': 'Study\'s bundled code names no Flashcards or Worksheets command beyond flashcards.addCards and worksheet.newCoverageQuizzes, and neither tool\'s id',
 };
 // Checks that hold on the app as it was: ground, or behaviour that is not new. Filled from the first run (see the header).
@@ -1390,16 +1273,15 @@ async function makeBase() {
   try {
     await S.open();
     const ws = S.workspace;
-    must(await until(() => coreAll(ws, "SELECT COUNT(*) AS n FROM sqlite_master WHERE name = 'ws_items'")[0]?.n === 1, 30_000, 250), 'Worksheets\' table of problems in the workspace file');
     must(await until(() => (fcAll(ws, "SELECT COUNT(*) AS n FROM sqlite_master WHERE name = 'fc_cards'") || [])[0]?.n === 1, 30_000, 250), 'Flashcards\' table of cards in its file');
     await sleep(1200);
     await S.close();
-    seedProblems2(ws);
     seedCards(ws);
     await S.open();
     await makeSubject(S);
-    await until(() => wsItems(ws).filter((r) => r.recipe).length >= 4, 15_000, 300);
     await sleep(2000);
+    await S.close();
+    seedProblems2(ws);
   } finally {
     await S.close();
   }
@@ -1416,9 +1298,9 @@ async function run(S, c, ctx) {
   const names = () => liveNames(ws);
 
   await check(c, '0.1', async () => {
-    const papers = liveNames(ws); const items = wsItems(ws); const cards = fcAll(ws, 'SELECT COUNT(*) AS n FROM fc_cards')?.[0]?.n ?? -1;
-    const mack = items.filter((r) => r.paper === 'mack1994'); const clark = items.filter((r) => r.paper === 'clark');
-    const rec = { mack: mack.filter((r) => r.recipe).map((r) => `${r.recipe}/${r.recipe_paper}`), clark: clark.filter((r) => r.recipe).map((r) => `${r.recipe}/${r.recipe_paper}`) };
+    const papers = liveNames(ws); const items = problemsOf(ws); const cards = fcAll(ws, 'SELECT COUNT(*) AS n FROM fc_cards')?.[0]?.n ?? -1;
+    const mack = items.filter((r) => r.paper === MACK); const clark = items.filter((r) => r.paper === CLARK);
+    const rec = { mack: mack.filter((r) => r.recipe).map((r) => r.recipe), clark: clark.filter((r) => r.recipe).map((r) => r.recipe) };
     const ok = same(papers, ALL_NAMES) && mack.length === 4 && clark.length === 3 && rec.mack.length === 3 && rec.clark.length === 1 && cards === CARDS_SEED.length;
     return [ok, { papers, mack: mack.length, clark: clark.length, recipes: rec, cards }];
   });
@@ -1429,8 +1311,8 @@ async function run(S, c, ctx) {
       for (const p of reg.list()) out[p.id] = (await p.groups()).map((g) => `${g.label}:${g.total}`);
       return out;
     });
-    const fc = Object.entries(got).find(([id]) => /flashcards/i.test(id)); const wsp = Object.entries(got).find(([id]) => /worksheet/i.test(id) && (got[id] || []).some((g) => /mack/i.test(g)));
-    return [!!fc && fc[1].includes(`${MACK}:4`) && !!wsp && wsp[1].includes(`${MACK}:4`), got];
+    const fc = Object.entries(got).find(([id]) => /flashcards/i.test(id));
+    return [!!fc && fc[1].includes(`${MACK}:4`), got];
   });
   await check(c, '0.3', async () => {
     const shown = await openPapers(S, 10000);
@@ -1452,15 +1334,14 @@ async function run(S, c, ctx) {
   await S.shot('papers-mack-doors-dark');
   await check(c, 'D1.1', async () => { const d = doorFor(mackDoors, 'problems'); return [!!d && d.nums.includes(4), d ? { door: d.name, words: d.text, nums: d.nums } : doorList(mackDoors)]; });
   await check(c, 'D1.2', async () => { const d = doorFor(mackDoors, 'cards'); return [!!d && d.nums.some((n) => MACK_CARD_NUMS.includes(n)) && !d.nums.includes(9), d ? { door: d.name, words: d.text, nums: d.nums } : doorList(mackDoors)]; });
-  await check(c, 'D1.3', async () => { const d = doorFor(mackDoors, 'recipes'); return [!!d && d.nums.some((n) => n === 2 || n === 3), d ? { door: d.name, words: d.text, nums: d.nums } : doorList(mackDoors)]; });
-  await check(c, 'D1.4', async () => { const ds = await doorsOf(S, VENTER); const bad = ds.filter((d) => ['problems', 'cards', 'recipes'].includes(d.word)); return [bad.length === 0, doorList(ds)]; });
+  await check(c, 'D1.4', async () => { const ds = await doorsOf(S, VENTER); const bad = ds.filter((d) => ['problems', 'cards'].includes(d.word)); return [bad.length === 0, doorList(ds)]; });
   await check(c, 'D1.5', async () => {
     S.run('study.openHome');
     await sleep(1500);
     const ds = await until(async () => { const x = (await dd(S, 'doors', DOOR_RE.source, 'i')).map((d) => ({ ...d, word: doorWord(d.name) })); return x.length ? x : null; }, 6000, 200) || [];
     await S.shot('home-doors');
     const words = new Set(ds.map((d) => d.word));
-    return [['problems', 'cards', 'recipes'].every((w) => words.has(w)), doorList(ds.filter((d) => d.word))];
+    return [['problems', 'cards'].every((w) => words.has(w)), doorList(ds.filter((d) => d.word))];
   });
 
   // D2.1: the Cards door by the keys.
@@ -1483,58 +1364,46 @@ async function run(S, c, ctx) {
     const ok = !!q && q.of === 4 && q.titles.length === 4 && q.titles.every((t) => /^RF Mack 1994 - \d$/.test(t));
     return [ok, { route: quizMade.route, quiz: q }];
   });
-  let saved = null;
-  await check(c, 'D3.1', async () => {
+  /** The quiz's row in Study's sidebar pressed: how many rows name it, and the quiz it opens. */
+  const resume = async () => {
+    await showSidebar(S);
+    const rows = await until(async () => { const r = await S.page.evaluate((name) => [...document.querySelectorAll('.st-sb__it--session')].filter((n) => n.getClientRects().length && n.textContent.includes(name)).map((n) => { n.scrollIntoView({ block: 'center' }); const b = n.getBoundingClientRect(); return { x: b.x + b.width / 2, y: b.y + b.height / 2 }; }), QUIZ_NAME); return r.length ? r : null; }, 6000, 200) || [];
+    if (!rows.length) return [false, `no row names "${QUIZ_NAME}" in Study's sidebar`];
+    await S.page.mouse.click(rows[0].x, rows[0].y);
+    const q = await quizInFront(S, 10000);
+    return [rows.length === 1 && !!q && q.name === QUIZ_NAME && q.at === 2 && q.of === 4, { rows: rows.length, quiz: q }];
+  };
+  await check(c, 'D3.3', async () => {
     if (!quizMade || !quizMade.quiz) return [false, 'no quiz was opened on Mack'];
-    const next = (await dd(S, 'controls', 'Next Problem'))[0];
-    if (!next) return [false, 'no Next Problem in the quiz'];
-    await S.page.mouse.click(next.x, next.y);
+    // The first rated and Next: it stands at its second.
+    await S.page.locator('.st-problem__rate [data-value="easy"]').locator('visible=true').first().click();
+    await sleep(700);
+    await S.page.locator('[data-px-id="study.session.next"]').locator('visible=true').first().click();
     const at2 = await until(async () => { const q = await dd(S, 'quiz'); return q && q.at === 2 ? q : null; }, 6000, 200);
     if (!at2) return [false, `the quiz did not move to problem 2: ${JSON.stringify(await dd(S, 'quiz'))}`];
-    if (!quizMade.named || at2.name !== QUIZ_NAME) {
-      const r = await renameQuiz(S, at2.name, QUIZ_NAME);
-      if (r !== 'renamed') return [false, `naming the quiz: ${r}`];
-    }
-    const row = await until(() => quizRows(ws).find((q) => q.name === QUIZ_NAME), 5000, 200);
-    if (!row) return [false, `Worksheets holds no quiz named "${QUIZ_NAME}": ${JSON.stringify(quizRows(ws).map((q) => q.name))}`];
+    const r = await renameQuiz(S, quizMade.quiz.id, QUIZ_NAME);
+    if (r !== 'renamed') return [false, `naming the quiz: ${r}`];
+    if (!(await until(() => quizRows(ws).find((q) => q.name === QUIZ_NAME), 5000, 200))) return [false, `Study holds no quiz named "${QUIZ_NAME}"`];
     S.run('study.openPapers');
     await sleep(900);
-    saved = await savedOn(S, MACK, QUIZ_NAME);
-    await S.shot('papers-mack-saved-quiz');
-    return [saved.found, saved.how];
+    return resume();
   });
-  await check(c, 'D3.2', async () => {
-    if (!saved || !saved.found) return [false, 'not listed under Mack, so nothing to compare'];
-    const elsewhere = [];
-    for (const p of [VENTER, CLARK, GOLDFARB, BREHM]) { const s = await savedOn(S, p, QUIZ_NAME); if (s.found) elsewhere.push(`${p}: ${s.how}`); }
-    const mixed = await savedOn(S, MACK, MIXED, { blockOnly: true });
-    return [elsewhere.length === 0 && !mixed.found, { elsewhere, mixedUnderMack: mixed.found ? mixed.how : 'no' }];
-  });
-  const resume = async () => {
-    const s = await savedOn(S, MACK, QUIZ_NAME);
-    if (!s.found) return [false, `not listed under Mack: ${s.how}`];
-    await S.page.mouse.click(s.x, s.y);
-    const q = await quizInFront(S, 8000);
-    return [!!q && q.name === QUIZ_NAME && q.at === 2 && q.of === 4, { pressed: s.how, quiz: q }];
-  };
-  await check(c, 'D3.3', resume);
 
-  // D4: recipes.
+  // D4: recipes are what Study's own problems name: Questions finds them.
   await check(c, 'D4.1', async () => {
     const ds = await doorsOf(S, MACK);
-    const d = doorFor(ds, 'recipes');
-    if (!d) return [false, `no Recipes door: ${doorList(ds)}`];
-    const before = await pp(S, 'says', MACK, names());
+    const d = doorFor(ds, 'problems');
+    if (!d) return [false, `no Problems door: ${doorList(ds)}`];
     await S.page.mouse.click(d.x, d.y);
-    await sleep(1500);
-    const menu = (await S.find('body', /./, MENU_ITEMS)).map((i) => i.name).join(' · ');
-    const after = `${await dd(S, 'text')} · ${menu} · ${await pp(S, 'says', MACK, names()).catch(() => '')}`;
-    await S.shot('recipes-door-opened');
-    await closeMenus(S);
-    const all = `${before} · ${after}`;
-    const named = MACK_RECIPES.filter((r) => after.includes(r));
-    const clarkOnMack = `${before} · ${menu}`.includes(CLARK_RECIPE);
-    return [named.length === MACK_RECIPES.length && !clarkOnMack, { door: d.name, named, clarkOnMack, text: after.slice(0, 300), seenBefore: all.length }];
+    const listed = () => S.page.evaluate(() => [...document.querySelectorAll('[data-px-id^="study.questions.more."]')].filter((n) => n.getClientRects().length).map((n) => (n.getAttribute('aria-label') || '').replace(/^More Actions: /, '')).sort());
+    await until(async () => (await listed()).length === 4, 8000, 200);
+    const field = S.page.locator('.st-qs__search input, input.st-qs__search').locator('visible=true').first();
+    const got = {};
+    for (const recipe of MACK_RECIPES) { await field.click(); await S.page.keyboard.press('Control+A'); await S.page.keyboard.type(recipe); await sleep(900); got[recipe] = await listed(); }
+    await S.shot('questions-by-recipe');
+    await S.page.keyboard.press('Control+A'); await S.page.keyboard.press('Delete'); await sleep(500);
+    const want = Object.fromEntries(MACK_RECIPES.map((r) => [r, problemsOf(ws).filter((x) => x.paper === MACK && x.recipe === r).map((x) => x.title).sort()]));
+    return [same(got, want), { got, want }];
   });
 
   // D5: Tie to… by the keys.
@@ -1568,7 +1437,7 @@ async function run(S, c, ctx) {
     const ds = await waitDoors(MACK, (x) => !doorFor(x, 'cards'), 5000);
     await S.shot('papers-flashcards-off');
     const now = ds || await doorsNow(MACK);
-    return [!!ds && !!doorFor(now, 'problems') && !!doorFor(now, 'recipes'), doorList(now)];
+    return [!!ds && !!doorFor(now, 'problems'), doorList(now)];
   });
   await check(c, 'D6.2', async () => {
     const r = await setTool(S, FC_TOOL, true);
@@ -1579,21 +1448,21 @@ async function run(S, c, ctx) {
   await check(c, 'D6.3', async () => {
     await doorsOf(S, MACK);
     const before = await doorsNow(MACK);
-    if (!doorFor(before, 'problems') || !doorFor(before, 'recipes')) return [false, `not there to begin with: ${doorList(before)}`];
+    if (!doorFor(before, 'problems') || !doorFor(before, 'cards')) return [false, `not there to begin with: ${doorList(before)}`];
     const r = await setTool(S, WS_TOOL, false);
     if (r !== true) return [false, `Worksheets could not be turned off: ${r}`];
-    const ds = await waitDoors(MACK, (x) => !doorFor(x, 'problems') && !doorFor(x, 'recipes'), 5000);
-    const quizLeft = (await pp(S, 'buttons', MACK, names())).some((b) => fold(b.name).includes(fold(QUIZ_NAME))) || (await dd(S, 'controls', QUIZ_NAME)).length > 0;
+    await sleep(3000);
     await S.shot('papers-worksheets-off');
-    const now = ds || await doorsNow(MACK);
-    return [!!ds && !quizLeft && !!doorFor(now, 'cards'), { doors: doorList(now), quizStillListed: quizLeft }];
+    const now = await doorsNow(MACK);
+    return [same(now.map((d) => d.word).sort(), before.map((d) => d.word).sort()), { before: doorList(before), now: doorList(now) }];
   });
   await check(c, 'D6.4', async () => {
+    const before = await doorsNow(MACK);
     const r = await setTool(S, WS_TOOL, true);
     if (r !== true) return [false, `Worksheets could not be turned on: ${r}`];
-    const ds = await waitDoors(MACK, (x) => !!doorFor(x, 'problems') && !!doorFor(x, 'recipes'), 20000);
-    const s = ds ? await savedOn(S, MACK, QUIZ_NAME) : { found: false };
-    return [!!ds && s.found, { doors: doorList(ds || await doorsNow(MACK)), quiz: s.how || 'not looked for' }];
+    await sleep(3000);
+    const now = await doorsNow(MACK);
+    return [!!doorFor(now, 'problems') && same(now.map((d) => d.word).sort(), before.map((d) => d.word).sort()), doorList(now)];
   });
 
   // D7: Home's Flashcards task.
@@ -1628,12 +1497,11 @@ async function run(S, c, ctx) {
     const seen = [];
     await tabTo(S, () => false, { max: 70, seen });
     const inPane = seen.filter((f) => f.inPane);
-    const want = ['guide', 'source', 'problems', 'cards', 'recipes'];
+    const want = ['guide', 'source', 'problems', 'cards'];
     const reached = Object.fromEntries(want.map((w) => [w, inPane.find((f) => doorWord(f.name) === w) || null]));
-    const quiz = inPane.find((f) => fold(f.name).includes(fold(QUIZ_NAME))) || null;
-    const missing = [...want.filter((w) => !reached[w]), ...(quiz ? [] : ['the saved quiz'])];
-    const noRing = [...Object.values(reached), quiz].filter((f) => f && !f.ring).map((f) => f.name);
-    return [missing.length === 0 && noRing.length === 0, { missing, noRing, reached: [...Object.values(reached), quiz].filter(Boolean).map((f) => f.name) }];
+    const missing = want.filter((w) => !reached[w]);
+    const noRing = Object.values(reached).filter((f) => f && !f.ring).map((f) => f.name);
+    return [missing.length === 0 && noRing.length === 0, { missing, noRing, reached: Object.values(reached).filter(Boolean).map((f) => f.name) }];
   });
   await check(c, 'D9', async () => {
     const src = await fs.readFile(path.join(REPO, 'ext', 'study', 'main.js'), 'utf8');
@@ -1647,14 +1515,7 @@ async function run(S, c, ctx) {
 
   // After a restart.
   await restart(S);
-  await check(c, 'D3.4', async () => {
-    const under = await savedOn(S, MACK, QUIZ_NAME);
-    const elsewhere = [];
-    for (const p of [VENTER, CLARK]) { const s = await savedOn(S, p, QUIZ_NAME); if (s.found) elsewhere.push(p); }
-    if (!under.found || elsewhere.length) return [false, { underMack: under.how, elsewhere }];
-    const [ok, got] = await resume();
-    return [ok, got];
-  });
+  await check(c, 'D3.4', resume);
   await check(c, 'D5.3', async () => {
     const rec = tieRows(ws, ids[GOLDFARB]);
     const ds = await doorsOf(S, GOLDFARB);
@@ -1675,7 +1536,6 @@ async function main() {
     const snap = await makeBase();
     const root = await newRoot('run', snap, BASE_WORKSPACE);
     const seed = seedPlan2(root.workspace, todayIn(ZONE));
-    seedMixedQuiz(root.workspace);
     S = makeSession(root, ZONE);
     await openApp(S);
     await run(S, c, { seed });

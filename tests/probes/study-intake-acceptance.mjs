@@ -84,6 +84,12 @@
 // New Subject is waited for in Study's record (st_subjects), where it was
 // waited for as a canvas page, which New Subject no longer makes.
 //
+// Re-based on 31 December 2026 (Study is the whole study tool): problems are
+// Study's own, so Create itself reads the workbook and the cookbook into
+// Questions (B1, C1) where Worksheets' import was offered next to them, and
+// Worksheets has no import (its B1, C1, E3, D1's "its actions leave" and D2
+// are gone). Flashcards' import next to its PDF stays as it was.
+//
 // Not checked here: a real model's reading of the syllabus, a real Rising
 // Fellow workbook's problems or the owner's real cards PDF (the stand-ins
 // prove the files reach the tools' imports, not what the imports make of
@@ -97,6 +103,7 @@ import { fileURLToPath } from 'node:url';
 import { createRequire } from 'node:module';
 import { execFileSync } from 'node:child_process';
 import { DatabaseSync } from 'node:sqlite';
+import { setUpSubject } from './study-setup-steps.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const OUT = path.resolve(process.argv[2] ?? path.join(REPO, 'test-results', 'study-intake-acceptance'));
@@ -125,19 +132,18 @@ function must(value, what) {
 
 // ── The checks ────────────────────────────────────────────────────────────────
 const CHECKS = {
-  B1: 'next to the .xlsx problems workbook and the .xlsx cookbook, Study offers Worksheets\' import',
+  B1: 'Create brings the problems of the .xlsx problems workbook and of the .xlsx cookbook into Study\'s own questions, each on the paper it names, and no file offers an import into Worksheets',
   B2: 'next to the flashcards PDF, Study offers Flashcards\' import',
-  C1: 'choosing Worksheets\' action next to the problems workbook opens Worksheets\' Import Workbook with that workbook read (its name and what was found, or Worksheets\' own message)',
+  C1: 'both are listed on Questions, and one pressed opens on its sheet with what the workbook holds',
   C2: 'choosing Flashcards\' action next to the flashcards PDF opens Flashcards\' import with that PDF loaded (its name and its pages, or Flashcards\' own message)',
-  E1: 'each action is reached by Tab from the start of Study\'s view',
-  E2: 'each action has a name a screen reader reads',
-  E3: 'Enter on the cookbook\'s Worksheets action opens Worksheets\' import with the cookbook read (and not the workbook read before)',
-  D1: 'Worksheets off: its actions leave Study\'s view without a restart, Flashcards\' stay',
-  D2: 'Worksheets on again: its actions are back',
-  D3: 'Flashcards off: its action leaves Study\'s view without a restart, Worksheets\' stay; on again, it is back',
-  D4: 'Study off: nothing of Study shows and its commands are gone; Worksheets\' import and Flashcards still work; Study on again: the files and both tools\' actions are back',
+  E1: 'the action is reached by Tab from the start of Study\'s view',
+  E2: 'the action has a name a screen reader reads',
+  E3: 'by the keys alone (its door\'s menu, the item, Enter) it opens Flashcards\' import with that PDF loaded',
+  D1: 'Worksheets off: the files and Flashcards\' action stay in Study\'s view, and the problems stay in its record',
+  D3: 'Flashcards off: its action leaves Study\'s view without a restart, the files stay; on again, it is back',
+  D4: 'Study off: nothing of Study shows and its commands are gone; Flashcards still works; Study on again: the files and the action are back',
   D5: 'in the code: the core holds a registry for these actions (src/services/fileActions.ts and its bridge), and that code names no Worksheets, Flashcards or Study',
-  F1: 'after the app is closed and opened, Study\'s view still shows the files with Worksheets\' and Flashcards\' actions',
+  F1: 'after the app is closed and opened, Study\'s view still shows the files with Flashcards\' action, and the problems are still in the record',
   F2: 'no page errors',
 };
 const results = [];
@@ -217,12 +223,11 @@ function makePdf(pages) {
   out += `trailer\n<< /Size ${objs.length} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`;
   return out;
 }
-/** A real workbook: an Item sheet and its Answer sheet. */
-function makeXlsx(question, answer) {
+/** A real workbook of one problem, as his are: a sheet named for its paper, the question on the left, "Solution ->" on the right. */
+function makeXlsx(sheet, question, answer) {
   const XLSX = createRequire(import.meta.url)('xlsx');
   const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([[question], ['Loss', 100], ['Factor', 1.25]]), 'Item 1');
-  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([[answer], ['Ultimate', { f: 'B2*B3', v: 125 }]]), 'Answer 1');
+  XLSX.utils.book_append_sheet(wb, XLSX.utils.aoa_to_sheet([[question, '', '', '', 'Solution ->'], ['Loss', 100, '', '', answer], ['Factor', 1.25, '', '', 'Ultimate', { f: 'B2*B3', v: 125 }]]), sheet);
   return XLSX.write(wb, { type: 'buffer', bookType: 'xlsx' });
 }
 
@@ -232,8 +237,8 @@ async function makeFixtures() {
   const put = async (rel, body) => { const f = path.join(dir, rel); await fs.mkdir(path.dirname(f), { recursive: true }); await fs.writeFile(f, body); };
   await put(`Exam 7/${SYLLABUS_FILE}`, syllabusText());
   for (const f of PAPER_FILES) await put(f, makePdf([noExt(base(f))]));
-  await put(F.workbook, makeXlsx('Mack 1994: project the ultimate loss.', 'Ultimate = Loss x Factor'));
-  await put(F.cookbook, makeXlsx('Clark 2003: the LDF method by recipe.', 'Apply the growth curve'));
+  await put(F.workbook, makeXlsx('mack1994.1', 'Mack 1994: project the ultimate loss.', 'Ultimate = Loss x Factor'));
+  await put(F.cookbook, makeXlsx('clark2003.1', 'Clark 2003: the LDF method by recipe.', 'Apply the growth curve'));
   await put(F.cookbookPdf, makePdf(['Exam 7 Cookbook', 'Recipes by paper']));
   await put(F.cards, makePdf(['What does Mack 1994 estimate?', 'The standard error of the chain ladder reserve.']));
   for (const f of [F.exam1, F.exam2, F.exam3]) await put(f, makePdf([noExt(base(f)), 'Question 1']));
@@ -550,81 +555,6 @@ function makeSession({ dir, workspace }) {
 }
 
 // ── Steps a person takes ─────────────────────────────────────────────────────
-const MENU_ITEMS = '[role="menuitem"], [role="menuitemradio"], [role="option"], .parallx-quickpick-row';
-/** Point `ctl` (from S.control) at `abs`: type it, pick the option named like `option`, or answer the system dialog with `dialogPaths`. */
-async function pointAt(S, ctl, abs, option, dialogPaths) {
-  await S.answerSystemDialog(dialogPaths);
-  if ((ctl.tag === 'INPUT' || ctl.tag === 'TEXTAREA') && ctl.type !== 'file') {
-    await S.click(ctl); await S.page.keyboard.press('Control+A'); await S.page.keyboard.type(abs); await S.page.keyboard.press('Tab');
-    return 'typed';
-  }
-  if (ctl.tag === 'SELECT') {
-    const label = (ctl.options || []).find((o) => option.test(o));
-    if (!label) return `not offered: ${JSON.stringify(ctl.options).slice(0, 200)}`;
-    await S.page.selectOption('[data-probe-field]', { label });
-    return 'selected';
-  }
-  await S.click(ctl);
-  await sleep(600);
-  const items = await S.find('body', /./, MENU_ITEMS);
-  if (items.length) {
-    const hit = await S.press('body', option, MENU_ITEMS);
-    if (hit) { await sleep(300); return `picked ${hit.name}`; }
-    // A menu with a Browse / Choose entry goes to the system dialog.
-    const browse = await S.press('body', /browse|choose|other|folder…|file…|\.\.\.|…/i, MENU_ITEMS);
-    if (browse) { await sleep(600); return `menu: ${browse.name}`; }
-    await S.page.keyboard.press('Escape');
-    return `not offered: ${items.map((i) => i.name).slice(0, 12).join(' / ')}`;
-  }
-  return 'clicked (system dialog)';
-}
-const NEXT = /^(next|continue)\b/i;
-/** Find a control; when the sheet has another step, press Next / Continue (at most twice) and look again. */
-async function findOrAdvance(S, finder) {
-  for (let i = 0; i < 3; i++) {
-    const got = await finder();
-    if (got) return got;
-    const next = (await S.find('form', NEXT, 'button')).find((h) => !h.disabled);
-    if (!next || i === 2) return null;
-    await S.click(next);
-    await sleep(900);
-  }
-  return null;
-}
-async function openNewSubject(S) {
-  if (!(await S.hasCommand('study.newSubject'))) throw new Error('there is no command study.newSubject');
-  S.run('study.newSubject');
-  must(await until(() => S.formOpen(), 8000), 'the New Subject sheet after study.newSubject');
-  await sleep(500);
-}
-const SYLLABUS = /syllabus/i;
-const MATERIALS = /material|folder/i;
-async function chooseSyllabus(S) {
-  const ctl = await S.control(SYLLABUS, null, 'syllabus');
-  if (!ctl) return { ok: false, why: 'no control named Syllabus in the sheet' };
-  const how = await pointAt(S, ctl, path.join(S.workspace, 'Exam 7', SYLLABUS_FILE), new RegExp(esc(noExt(SYLLABUS_FILE)), 'i'), [path.join(S.workspace, 'Exam 7', SYLLABUS_FILE)]);
-  return { ok: !/^not offered/.test(how), how, ctl };
-}
-/** The sheet's words once the papers are shown (the first paper's and the last's), or null. */
-const papersShown = async (S, ms) => until(async () => { const t = await S.seen('form'); return [PAPERS[0], PAPERS[PAPERS.length - 1]].every((p) => labelIn(t, p)) ? t : null; }, ms, 200);
-/** How a paper is named in `text`: its name when shown, else its title. */
-function labelIn(text, p) {
-  const t = text.toLowerCase();
-  if (t.includes(p.name.toLowerCase())) return p.name;
-  if (t.includes(p.title.toLowerCase())) return p.title;
-  return null;
-}
-async function pressCreate(S) {
-  for (let step = 0; step < 4; step++) {
-    if (!(await S.formOpen())) return true;
-    const create = (await S.find('form', /^create( subject)?\b/i, 'button')).find((h) => !h.disabled) || (await S.find('form', NEXT, 'button')).find((h) => !h.disabled);
-    if (!create) return false;
-    await S.click(create);
-    await until(async () => !(await S.formOpen()), 8000);
-    await sleep(400);
-  }
-  return !(await S.formOpen());
-}
 const sidebarShown = (S) => S.page.evaluate(() => { const sb = window.__ap.scopeEl('sidebar'); return !!sb && window.__ap.shown(sb) && /(^|\n)\s*Subjects\b/.test(sb.innerText); });
 async function showStudySidebar(S) {
   if (await sidebarShown(S)) return true;
@@ -716,10 +646,7 @@ const isFc = (name) => { const s = strip(name); return IMPORT.test(s) && FC_WORD
 const holdsName = (text, rel) => fold(text).includes(fold(noExt(base(rel))));
 
 const studyText = (S) => S.page.evaluate(() => window.__ai.studyText());
-const wsImport = (S) => S.page.evaluate(() => window.__ai.paneText('.ws-pane', 'Import Workbook'));
 const fcImport = (S) => S.page.evaluate(() => window.__ai.paneText('.fc-view', 'Deck File'));
-/** Worksheets' import has read the file: its name, and what it found or its own message. */
-const wsRead = (t, rel) => fold(t).includes(fold(base(rel))) && /\b\d+\s+(sheets?|problems?|items?)\b|could not|needs the desktop/i.test(strip(t));
 /** Flashcards' import has loaded the PDF: its name and its pages (or cards). */
 const fcRead = (t, rel) => fold(t).includes(fold(base(rel))) && /\b\d+\s+(pages?|cards?)\b/i.test(strip(t));
 
@@ -741,6 +668,14 @@ async function rowActions(S, rel) {
     for (const it of await S.page.evaluate(() => window.__ai.menuItems())) if (!before.has(it.name)) actions.push({ via: 'menu', i: x.i, name: it.name });
     await S.page.keyboard.press('Escape'); await sleep(300);
   }
+  // A door's own actions are on its right-click (Shift+F10 by the keys).
+  for (const x of r.controls.filter((y) => !y.popup).slice(0, 2)) {
+    const cur = (await readRow(S, rel)).controls[x.i];
+    if (!cur) continue;
+    await S.page.mouse.click(cur.x, cur.y, { button: 'right' }); await sleep(500);
+    for (const it of await S.page.evaluate(() => window.__ai.menuItems())) actions.push({ via: 'context', i: x.i, name: it.name });
+    await S.page.keyboard.press('Escape'); await sleep(300);
+  }
   return { found: r.found, actions };
 }
 /** Every whole-exam file's row: found, and its Worksheets and Flashcards actions. */
@@ -757,7 +692,7 @@ const sayActs = (acts, rels = WHOLE) => Object.fromEntries(rels.map((r) => [base
 async function invoke(S, rel, action) {
   const cur = (await readRow(S, rel)).controls[action.i];
   if (!cur) return false;
-  await S.click(cur);
+  if (action.via === 'context') await S.page.mouse.click(cur.x, cur.y, { button: 'right' }); else await S.click(cur);
   if (action.via === 'direct') return true;
   await sleep(500);
   const item = (await S.page.evaluate(() => window.__ai.menuItems())).find((it) => it.name === action.name);
@@ -788,7 +723,6 @@ async function pollView(S, ok, ms = 8000) {
     await sleep(800);
   }
 }
-const wsOn = (acts) => [F.workbook, F.cookbook].every((f) => acts[f].ws.length > 0);
 const wsNone = (acts) => WHOLE.every((f) => acts[f].ws.length === 0);
 const fcOn = (acts) => acts[F.cards].fc.length > 0;
 const fcNone = (acts) => WHOLE.every((f) => acts[f].fc.length === 0);
@@ -796,18 +730,17 @@ const filesShown = (text) => WHOLE.every((f) => holdsName(text, f));
 
 // ── Making the subject, as piece 1 does it ───────────────────────────────────
 async function makeSubject(S) {
-  await openNewSubject(S);
-  const chosen = await findOrAdvance(S, async () => ((await S.control(SYLLABUS)) ? chooseSyllabus(S) : null));
-  must(chosen && chosen.ok, `the syllabus chosen in New Subject (${chosen ? chosen.how : 'no Syllabus control'})`);
-  must(await papersShown(S, 20_000), 'the papers read from the syllabus in New Subject');
-  const mat = must(await findOrAdvance(S, () => S.control(MATERIALS, SYLLABUS, 'materials')), 'the materials folder control in New Subject');
-  const absRF = path.join(S.workspace, RF);
-  const how = await pointAt(S, mat, absRF, new RegExp(`${esc(RF)}$|^Rising Fellow$`, 'i'), [absRF]);
-  must(await until(async () => holdsName(await S.seen('form'), F.workbook), 10_000, 200), `the materials placed in New Subject (${how})`);
-  await S.shot('new-subject');
-  must(await pressCreate(S), 'Create in New Subject');
+  // New Subject is one form (31 December 2026): the folder is chosen, and it finds the syllabus and the rest by itself.
+  await setUpSubject(S.page, { folder: 'Exam 7', papers: PAPERS.map((p) => p.name), beforeCreate: () => S.shot('new-subject') });
   must(await until(() => subjectInRecord(S.workspace, SUBJECT_FROM_SYLLABUS), 20_000, 200), 'the subject in Study\'s record made by Create');
   await sleep(1500);
+}
+/** The problems in Study's record: [{ title, paper, file }]. */
+function problemsIn(ws) {
+  const file = path.join(ws, '.parallx', 'extensions', 'study', 'data.db');
+  if (!existsSync(file)) return [];
+  const d = new DatabaseSync(file, { readOnly: true });
+  try { return d.prepare("SELECT q.stem AS title, COALESCE(p.name, '') AS paper, q.source_uri AS file, s.workbook FROM st_questions q JOIN st_sheets s ON s.question_id = q.id LEFT JOIN st_papers p ON p.id = q.paper_id WHERE q.hidden = 0 ORDER BY p.ord, q.id").all(); } finally { d.close(); }
 }
 
 // ── The checks in the app ────────────────────────────────────────────────────
@@ -820,16 +753,24 @@ async function inTheApp(S) {
   // B. The tools' actions next to the files.
   const acts = await allActions(S);
   await S.shot('B-actions');
-  c('B1', wsOn(acts), sayActs(acts, [F.workbook, F.cookbook]));
+  const brought = problemsIn(S.workspace);
+  const ofFile = (rel) => brought.filter((x) => decodeURIComponent(String(x.file)).replace(/\\/g, '/').endsWith(rel));
+  const heldBy = (rel, paper, words) => ofFile(rel).length === 1 && ofFile(rel)[0].paper === paper && String(ofFile(rel)[0].workbook).includes(words);
+  c('B1', brought.length === 2 && heldBy(F.workbook, 'Mack (1994)', 'project the ultimate loss') && heldBy(F.cookbook, 'Clark (2003)', 'LDF method by recipe') && wsNone(acts), { problems: brought.map((x) => [x.title, x.paper, x.file]), importsOffered: WHOLE.filter((f) => acts[f].ws.length) });
   c('B2', fcOn(acts), sayActs(acts, [F.cards]));
 
-  // C. Each action opens its tool's own import with the file.
-  if (acts[F.workbook].ws.length) {
-    await invoke(S, F.workbook, acts[F.workbook].ws[0]);
-    const t = (await until(async () => { const x = await wsImport(S); return wsRead(x, F.workbook) ? x : null; }, 15_000, 250)) || (await wsImport(S));
-    await S.shot('C-worksheets-import');
-    c('C1', wsRead(t, F.workbook), { action: acts[F.workbook].ws[0].name, importView: norm(t).slice(0, 400) || 'Worksheets\' Import Workbook not on screen' });
-  } else c('C1', false, 'no Worksheets action next to the workbook');
+  // C. The problems, and the action's import with the file.
+  S.run('study.openQuestions');
+  const rows = () => S.page.locator('.st-qs__row').locator('visible=true');
+  await until(async () => (await rows().count()) === 2, 10_000, 200);
+  const listed = await rows().allInnerTexts();
+  let opened = '';
+  if (listed.length) {
+    await rows().first().locator('.st-qs__open').click();
+    opened = await until(() => S.page.evaluate(() => { const n = [...document.querySelectorAll('.st-problem__sheet .ws-pane__sheet')].filter((x) => x.getClientRects().length).pop(); const snap = n && n.__wsHost && n.__wsHost.getSnapshot(); return snap ? JSON.stringify(snap.sheets[snap.sheetOrder[0]].cellData) : null; }), 20_000, 300) || '';
+  }
+  await S.shot('C-problem-on-its-sheet');
+  c('C1', listed.length === 2 && listed.some((t) => t.includes('Mack (1994)')) && listed.some((t) => t.includes('Clark (2003)')) && /project the ultimate loss|LDF method by recipe/.test(opened), { listed: listed.map(norm), sheet: opened.slice(0, 200) });
   if (acts[F.cards].fc.length) {
     await openSubjectView(S);
     await invoke(S, F.cards, acts[F.cards].fc[0]);
@@ -841,7 +782,7 @@ async function inTheApp(S) {
   // E. Keyboard and names.
   await openSubjectView(S);
   const want = [];
-  for (const [rel, kind] of [[F.workbook, 'ws'], [F.cookbook, 'ws'], [F.cards, 'fc']]) {
+  for (const [rel, kind] of [[F.cards, 'fc']]) {
     const a = (await rowActions(S, rel)).actions.find((x) => (kind === 'ws' ? isWs(x.name) : isFc(x.name)));
     const as = `${kind}:${fold(base(rel))}`;
     if (a && (await markAction(S, rel, a, as))) want.push({ rel, as, a });
@@ -854,78 +795,77 @@ async function inTheApp(S) {
       for (const m of f.marks.split(' ').filter(Boolean)) reached.add(m);
     }
   }
-  c('E1', want.length === 3 && want.every((w) => reached.has(w.as)), { marked: want.map((w) => w.as), notReached: want.filter((w) => !reached.has(w.as)).map((w) => w.as) });
+  c('E1', want.length === 1 && want.every((w) => reached.has(w.as)), { marked: want.map((w) => w.as), notReached: want.filter((w) => !reached.has(w.as)).map((w) => w.as) });
   const marked = (await S.page.evaluate(() => window.__ap.marked())).filter((m) => /\b(ws|fc):/.test(m.marks));
-  c('E2', want.length === 3 && marked.length >= 3 && marked.every((m) => !!m.name && m.tabbable), marked.map((m) => ({ mark: m.marks, name: m.name, tabbable: m.tabbable })));
-  const ck = want.find((w) => w.rel === F.cookbook);
+  c('E2', want.length === 1 && marked.length >= 1 && marked.every((m) => !!m.name && m.tabbable), marked.map((m) => ({ mark: m.marks, name: m.name, tabbable: m.tabbable })));
+  const ck = want[0];
   if (ck) {
     await openSubjectView(S);
-    await markAction(S, F.cookbook, ck.a, 'enter-cookbook');
+    // The import opened before is closed, so what is read is what Enter opens.
+    await S.cmd('workbench.action.closeAllEditors'); await sleep(600);
+    await openSubjectView(S);
+    await markAction(S, F.cards, ck.a, 'enter-cards');
     let on = false;
     if (await S.page.evaluate(() => window.__ai.focusStudyStart())) {
       for (let i = 0; i < 300 && !on; i++) {
         await S.page.keyboard.press('Tab');
-        on = (await S.page.evaluate(() => window.__ap.focused())).marks.split(' ').includes('enter-cookbook');
+        on = (await S.page.evaluate(() => window.__ap.focused())).marks.split(' ').includes('enter-cards');
       }
     }
     let how = on ? 'Enter' : 'not reached by Tab';
     if (on) {
-      await S.page.keyboard.press('Enter');
-      if (ck.a.via === 'menu') {
+      await S.page.keyboard.press(ck.a.via === 'context' ? 'Shift+F10' : 'Enter');
+      if (ck.a.via !== 'direct') {
         await sleep(500);
         let hit = false;
         for (let k = 0; k < 15 && !hit; k++) {
-          hit = isWs(await S.page.evaluate(() => window.__ai.activeName()));
+          hit = isFc(await S.page.evaluate(() => window.__ai.activeName()));
           if (!hit) await S.page.keyboard.press('ArrowDown');
         }
-        how = hit ? 'Enter, the menu item, Enter' : 'Enter: the menu item was not reached by the arrows';
+        how = hit ? 'its menu by the keys, the item, Enter' : 'the menu item was not reached by the arrows';
         if (hit) await S.page.keyboard.press('Enter');
       }
     }
-    const t = (await until(async () => { const x = await wsImport(S); return wsRead(x, F.cookbook) && !holdsName(x, F.workbook) ? x : null; }, 15_000, 250)) || (await wsImport(S));
-    await S.shot('E-enter-cookbook');
-    c('E3', on && wsRead(t, F.cookbook) && !holdsName(t, F.workbook), { how, importView: norm(t).slice(0, 300) || 'Worksheets\' Import Workbook not on screen' });
-  } else c('E3', false, 'no Worksheets action next to the cookbook');
+    const t = (await until(async () => { const x = await fcImport(S); return fcRead(x, F.cards) ? x : null; }, 15_000, 250)) || (await fcImport(S));
+    await S.shot('E-enter-cards');
+    c('E3', on && fcRead(t, F.cards), { how, importView: norm(t).slice(0, 300) || 'Flashcards\' import not on screen' });
+  } else c('E3', false, 'no Flashcards action next to the flashcards PDF');
 
   // D. A tool that is off adds nothing.
   must((await setTool(S.page, TOOL.worksheets, false)) === true, 'Worksheets turned off');
   await sleep(600);
-  const wsOff = await pollView(S, (a, t) => wsNone(a) && fcOn(a) && filesShown(t));
+  const wsOff = await pollView(S, (a, t) => fcOn(a) && filesShown(t));
   await S.shot('D-worksheets-off');
-  c('D1', wsOff.ok, { worksheetsActionsLeft: sayActs(wsOff.acts, WHOLE.filter((f) => wsOff.acts[f].ws.length)), flashcardsStays: fcOn(wsOff.acts), filesShown: filesShown(wsOff.text) });
+  c('D1', wsOff.ok && problemsIn(S.workspace).length === 2, { flashcardsStays: fcOn(wsOff.acts), filesShown: filesShown(wsOff.text), problems: problemsIn(S.workspace).length });
   must((await setTool(S.page, TOOL.worksheets, true)) === true, 'Worksheets turned on again');
-  await until(() => hasCmd(S.page, 'worksheet.importExcel'), 20_000, 200);
-  const wsBack = await pollView(S, (a) => wsOn(a) && fcOn(a));
-  c('D2', wsBack.ok, sayActs(wsBack.acts, [F.workbook, F.cookbook, F.cards]));
+  await sleep(1000);
 
   must((await setTool(S.page, TOOL.flashcards, false)) === true, 'Flashcards turned off');
   await sleep(600);
-  const fcOff = await pollView(S, (a, t) => fcNone(a) && wsOn(a) && filesShown(t));
+  const fcOff = await pollView(S, (a, t) => fcNone(a) && filesShown(t));
   await S.shot('D-flashcards-off');
   must((await setTool(S.page, TOOL.flashcards, true)) === true, 'Flashcards turned on again');
   await until(() => hasCmd(S.page, 'flashcards.open'), 20_000, 200);
-  const fcBack = await pollView(S, (a) => fcOn(a) && wsOn(a));
-  c('D3', fcOff.ok && fcBack.ok, { off: { flashcardsActionsLeft: sayActs(fcOff.acts, WHOLE.filter((f) => fcOff.acts[f].fc.length)), worksheetsStay: wsOn(fcOff.acts), filesShown: filesShown(fcOff.text) }, back: fcOn(fcBack.acts) });
+  const fcBack = await pollView(S, (a) => fcOn(a));
+  c('D3', fcOff.ok && fcBack.ok, { off: { flashcardsActionsLeft: sayActs(fcOff.acts, WHOLE.filter((f) => fcOff.acts[f].fc.length)), filesShown: filesShown(fcOff.text) }, back: fcOn(fcBack.acts) });
 
   must((await setTool(S.page, TOOL.study, false)) === true, 'Study turned off');
   await sleep(2500);
   const studyLeft = await S.page.evaluate(() => window.__ai.studyShown());
   const studyCmd = await hasCmd(S.page, 'study.openSubject');
-  S.run('worksheet.importExcel', path.join(S.workspace, F.workbook));
-  const wsAlone = (await until(async () => { const x = await wsImport(S); return wsRead(x, F.workbook) ? x : null; }, 15_000, 250)) || '';
   S.run('flashcards.open');
   const fcAlone = !!(await until(async () => (await S.page.evaluate(() => window.__ai.paneText('.fc-view', ''))).trim().length > 0, 10_000, 250));
   await S.shot('D-study-off');
   must((await setTool(S.page, TOOL.study, true)) === true, 'Study turned on again');
   await waitStudy(S.page);
-  const studyBack = await pollView(S, (a, t) => filesShown(t) && wsOn(a) && fcOn(a), 12_000);
-  c('D4', studyLeft === 0 && !studyCmd && !!wsAlone && fcAlone && studyBack.ok, { studyStillShown: studyLeft, studyCommandsLeft: studyCmd, worksheetsImportAlone: !!wsAlone, flashcardsAlone: fcAlone, back: { files: filesShown(studyBack.text), ...sayActs(studyBack.acts, [F.workbook, F.cookbook, F.cards]) } });
+  const studyBack = await pollView(S, (a, t) => filesShown(t) && fcOn(a), 12_000);
+  c('D4', studyLeft === 0 && !studyCmd && fcAlone && studyBack.ok, { studyStillShown: studyLeft, studyCommandsLeft: studyCmd, flashcardsAlone: fcAlone, back: { files: filesShown(studyBack.text), ...sayActs(studyBack.acts, [F.cards]) } });
 
   // F. Closed and opened.
   await S.relaunch();
-  const again = await pollView(S, (a, t) => filesShown(t) && wsOn(a) && fcOn(a), 12_000);
+  const again = await pollView(S, (a, t) => filesShown(t) && fcOn(a), 12_000);
   await S.shot('F-after-relaunch');
-  c('F1', again.ok, { files: filesShown(again.text), ...sayActs(again.acts, [F.workbook, F.cookbook, F.cards]) });
+  c('F1', again.ok && problemsIn(S.workspace).length === 2, { problems: problemsIn(S.workspace).length, files: filesShown(again.text), ...sayActs(again.acts, [F.cards]) });
 }
 
 // ── D5: the registry, in the code ────────────────────────────────────────────

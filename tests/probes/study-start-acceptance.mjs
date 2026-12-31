@@ -75,12 +75,12 @@
 //       minutes (S6.4, a guard: Study's reading clock, 32-work.js, already
 //       logs time with a paper's PDF showing); Clark's guide's page reached
 //       is 2 (S6.5).
-//   S7  A problems task, "3 problems on Mack (1994)": Start opens the tool's
-//       work with the bar naming it (S7.1); the quiz completed (an open one takes no
-//       rating), one problem rated (Worksheets'
-//       "Rate this problem", Easy) and the bar counts it, "1 of 3" or "1
-//       done" (S7.2); Stop (a control beginning "Stop") ends it: the bar
-//       goes and the task is not ticked (S7.3).
+//   S7  A problems task, "3 problems on Mack (1994)", is a quiz in Study
+//       since 31 December 2026: Start opens it under the task's name with
+//       three of Mack's problems and no bar over it, as it keeps its own time
+//       (S7.1); one rated Easy, it is at "2 of 3" (S7.2); its tab closed, the
+//       task is not ticked and Start opens the same quiz where he left it
+//       (S7.3); all rated, the task is ticked by itself (S7.4).
 //   S8  Keys: the bar, or the group it is, has a name (S8.1); from the PDF's
 //       tab, Tab reaches a control in the bar (S8.2); its controls, each
 //       reached by Tab, are named and include Pause, Stop and Done (S8.3);
@@ -106,10 +106,9 @@
 // How it runs. Zone America/Chicago. One workspace with three PDFs written
 // by the probe (Mack's guide, 20 pages; Mack's paper, 8; Clark's summary, 6)
 // and a Markdown file. First launch: Study and Worksheets on, Planner off,
-// so each makes its tables; closed. Then, with the app closed, four Mack
-// problems and two Clark problems written into Worksheets' ws_items (paper
-// keys mack1994, clark), and Study's record as the other Study probes write
-// it: subject "CAS Exam 7 (2027)", papers Mack (1994), Venter (1998), Clark
+// so Study makes its tables; closed. Then, with the app closed, Study's
+// record as the other Study probes write it, four problems on Mack and two on
+// Clark among it: subject "CAS Exam 7 (2027)", papers Mack (1994), Venter (1998), Clark
 // (2003); Mack's guide and source and Clark's guide as its files; a plan
 // "Spring Block" of two hours a day with today's tasks "Read Mack (1994),
 // pages 3 to 17" (90 min), "3 problems on Mack (1994)" (45 min, count 3)
@@ -209,6 +208,7 @@ import fs from 'node:fs/promises';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
+import { addProblems } from './study-setup-steps.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const OUT = path.resolve(process.argv[2] ?? path.join(REPO, 'test-results', 'study-start-acceptance'));
@@ -306,7 +306,6 @@ function makePdf(pages) {
 }
 
 // ── Files ────────────────────────────────────────────────────────────────────
-const coreFile = (ws) => path.join(ws, '.parallx', 'data.db');
 const studyFile = (ws) => path.join(ws, '.parallx', 'extensions', 'study', 'data.db');
 function allOf(file, sql, params = []) {
   if (!existsSync(file)) return null;
@@ -314,20 +313,9 @@ function allOf(file, sql, params = []) {
   try { return d.prepare(sql).all(...params); } catch { return null; } finally { d.close(); }
 }
 const studyAll = (ws, sql, params) => allOf(studyFile(ws), sql, params);
-const coreAll = (ws, sql, params) => allOf(coreFile(ws), sql, params) || [];
 const recTask = (ws, id) => { const r = (studyAll(ws, 'SELECT id, date, kind, title, done_at, minutes_done, minutes_planned FROM st_tasks WHERE id = ?', [id]) || [])[0]; return r ? { ...r, done_at: Number(r.done_at) || 0, minutes_done: r.minutes_done === null ? null : Number(r.minutes_done) } : null; };
 const logMinutes = (ws, paperId, day) => (studyAll(ws, 'SELECT minutes FROM st_work_log WHERE paper_id = ? AND day = ?', [paperId, day]) || []).reduce((a, r) => a + (Number(r.minutes) || 0), 0);
 const pageReached = (ws, fileId) => Number((studyAll(ws, 'SELECT page_reached FROM st_paper_files WHERE id = ?', [fileId]) || [])[0]?.page_reached) || 0;
-
-function seedProblems(ws) {
-  const d = new DatabaseSync(coreFile(ws));
-  const sheet = (title) => JSON.stringify({ id: 'wb', sheetOrder: ['s1'], appVersion: '0.1', sheets: { s1: { id: 's1', name: 'Sheet1', rowCount: 40, columnCount: 12, cellData: { 0: { 0: { v: title } }, 2: { 1: { v: 'Given the following information:' } }, 4: { 1: { v: 'Accident Year' }, 2: { v: 'Reported' } }, 5: { 1: { v: 2021 }, 2: { v: 1200 } }, 7: { 1: { v: 'Question: estimate the ultimate loss.' } } } } } });
-  const list = [['RF Mack 1994 - 1', 'mack1994'], ['RF Mack 1994 - 2', 'mack1994'], ['RF Mack 1994 - 3', 'mack1994'], ['RF Mack 1994 - 4', 'mack1994'], ['RF Clark - 1', 'clark'], ['RF Clark - 2', 'clark']];
-  try {
-    const ins = d.prepare("INSERT INTO ws_items (title, question_md, created_at, sheet_json, paper, source, kind, quadrant, sheet_name, source_label) VALUES (?, '', ?, ?, ?, 'rf', 'quant', 1, ?, 'Probe workbook')");
-    list.forEach(([title, paper], i) => ins.run(title, Date.now() - (40 + i) * DAY_MS, sheet(title), paper, title));
-  } finally { d.close(); }
-}
 
 function seedStudy(ws) {
   const d = new DatabaseSync(studyFile(ws));
@@ -350,6 +338,8 @@ function seedStudy(ws) {
     const tid = {};
     let ord = 0;
     for (const [k, t] of Object.entries(TASK)) tid[k] = Number(ins.run(planId, t.date, pid[t.paper], t.kind, t.title, t.from, t.to, t.count, t.minutes, ++ord, phase, now).lastInsertRowid);
+    // The problems a task draws on are Study's own (31 December 2026): four on Mack, two on Clark.
+    addProblems(d, [...[1, 2, 3, 4].map((n) => ({ paperId: pid[0], title: `RF Mack 1994 - ${n}` })), ...[1, 2].map((n) => ({ paperId: pid[2], title: `RF Clark - ${n}` }))]);
     return { sid, planId, pid, fid, tid };
   } finally { d.close(); }
 }
@@ -493,9 +483,9 @@ function installHelpers() {
       const b = barOf(words);
       return { name: accName(a), tag: a.tagName, inBar: !!b && b.contains(a), ring: focusRing(a) };
     },
+    /** Easy, among a problem's ratings. */
     rateEasy() {
-      const g = Array.from(document.querySelectorAll('[role="radiogroup"][aria-label="Rate this problem"]')).find(shown);
-      const e = g && Array.from(g.querySelectorAll('[role="radio"], button')).find((n) => /^easy$/i.test(accName(n)));
+      const e = Array.from(document.querySelectorAll('.st-problem__rate [data-value="easy"]')).find(shown);
       return e ? centre(e) : null;
     },
   };
@@ -637,11 +627,9 @@ async function main() {
   try {
     // First launch: each tool makes its tables.
     await S.open();
-    must(await until(() => coreAll(ws, "SELECT COUNT(*) AS n FROM sqlite_master WHERE name = 'ws_items'")[0]?.n === 1, 30_000, 250), 'Worksheets\' table of problems');
     must(await until(() => (studyAll(ws, "SELECT COUNT(*) AS n FROM sqlite_master WHERE name = 'st_tasks'") || [])[0]?.n === 1, 30_000, 250), 'Study\'s record');
     await sleep(1200);
     await S.close();
-    seedProblems(ws);
     seed = seedStudy(ws);
     await S.open();
 
@@ -924,35 +912,62 @@ async function main() {
     // ── S7: a problems task ──
     await pressStart(S, TASK.probs.title);
     await sleep(2500);
-    await check('S7.1', 'Start on "3 problems on Mack (1994)": the tool\'s work opens with a bar naming the task', async () => {
-      const b = await until(() => bar(S, W.probs), 10_000, 200);
-      await S.shot('bar-on-problems');
-      return [!!b && !b.studyTab, b ? { text: b.text.slice(0, 200), active: await S.sb('active') } : { active: await S.sb('active') }];
-    });
-    await check('S7.2', 'one problem rated Easy: the bar counts it ("1 of 3" or "1 done")', async () => {
-      const b0 = must(await bar(S, W.probs), 'the bar');
-      const DONE1 = /\b1 of 3\b|\b1 (?:problems? )?(?:done|rated|worked)\b/i;
-      must(!DONE1.test(b0.text), `the bar not yet at one done (it says ${b0.text.slice(0, 120)})`);
-      // A quiz still open takes no rating (Worksheets' exam conditions): Complete Quiz on its summary first, then rate.
-      const vis = (css) => S.page.locator(css).locator('visible=true').first();
-      for (let i = 0; i < 3; i++) { await vis('[data-px-id="worksheet.run.next"]').click(); await sleep(700); }
-      await vis('button:has-text("Complete Quiz")').click(); await sleep(700);
-      const sure = S.page.locator('.parallx-modal-btn--primary, .parallx-modal-btn--danger, .parallx-notification-action-btn--primary').locator('visible=true').first();
-      if (await sure.isVisible().catch(() => false)) await sure.click();
-      await sleep(900);
-      await vis('.ws-list__time').click();
-      const e = must(await until(() => S.sb('rateEasy'), 6000, 200), 'Easy in "Rate this problem"');
+    // The task is a quiz of Study's own (31 December 2026): it keeps its own time, so no Study bar is over it, and finished it ticks its task.
+    const quizOf = () => (studyAll(ws, 'SELECT id, finished_at FROM st_sessions WHERE work_key = ?', [`task:${seed.tid.probs}`]) || [])[0] || null;
+    const itemsOf = (id) => studyAll(ws, 'SELECT i.chosen, i.answered_at, q.format, q.paper_id FROM st_session_items i JOIN st_questions q ON q.id = i.question_id WHERE i.session_id = ? ORDER BY i.ord', [id]) || [];
+    const vis = (css) => S.page.locator(css).locator('visible=true').first();
+    const scopeLine = () => vis('.st-sess-tb__scope').innerText({ timeout: 2000 }).then(norm).catch(() => '');
+    const problem = () => vis('.st-problem__title').innerText({ timeout: 2000 }).then(norm).catch(() => '');
+    const rateEasy = async () => {
+      const e = must(await until(() => S.sb('rateEasy'), 8000, 200), 'Easy among the problem\'s ratings');
       await S.page.mouse.click(e.x, e.y);
-      const b1 = await until(async () => { const x = await bar(S, W.probs); return x && DONE1.test(x.text) ? x : null; }, 6000, 200);
-      return [!!b1, (b1 || (await bar(S, W.probs)))?.text?.slice(0, 200) || 'no bar'];
+      await sleep(700);
+    };
+    let first = '';
+    await check('S7.1', 'Start on "3 problems on Mack (1994)": a quiz of three of Mack\'s problems opens under the task\'s name, on the first one\'s sheet, with no bar over it (it keeps its own time)', async () => {
+      const line = await until(async () => { const l = await scopeLine(); return l.includes(TASK.probs.title) ? l : null; }, 12_000, 200);
+      first = await until(problem, 8000, 200) || '';
+      await until(async () => (await S.page.locator('.st-problem__sheet canvas').locator('visible=true').count()) > 0, 10_000, 200);
+      const sheet = await S.page.locator('.st-problem__sheet canvas').locator('visible=true').count();
+      await S.shot('quiz-of-problems');
+      const q = must(quizOf(), 'the quiz in the record, made for the task');
+      const items = itemsOf(q.id);
+      const b = await bar(S, W.probs);
+      return [!!line && /\b1 of 3\b/.test(line) && !!first && sheet > 0 && !b && items.length === 3 && items.every((i) => i.format === 'sheet' && Number(i.paper_id) === seed.pid[0]), { line, first, sheet, bar: !!b, items }];
     });
-    await check('S7.3', 'Stop ends it: the bar goes and the task is not ticked', async () => {
-      const b = must(await bar(S, W.probs), 'the bar');
-      const s = must(b.controls.find((c) => /^stop\b/i.test(c.name)), 'Stop on the bar');
-      await S.page.mouse.click(s.x, s.y);
-      const gone = await until(async () => !(await bar(S, W.probs)), 4000, 200);
+    await check('S7.2', 'one problem rated Easy and Next: the quiz counts it (its second of three)', async () => {
+      await rateEasy();
+      await vis('[data-px-id="study.session.next"]').click();
+      const line = await until(async () => { const l = await scopeLine(); return /\b2 of 3\b/.test(l) ? l : null; }, 6000, 200);
+      const items = itemsOf(must(quizOf(), 'the quiz').id);
+      return [!!line && items.filter((i) => i.chosen === 'easy').length === 1, { line: line || await scopeLine(), items }];
+    });
+    await check('S7.3', 'its tab closed: the task is not ticked, and Start opens the same quiz where he left it', async () => {
+      const q = must(quizOf(), 'the quiz');
+      const at = must(await until(problem, 5000, 200), 'the second problem');
+      const tab = must((await S.sb('tabs')).find((t) => t.active), 'the quiz\'s tab');
+      await S.page.mouse.move(tab.x, tab.y);
+      await sleep(200);
+      const c = must((await S.sb('tabs')).find((t) => t.active), 'the quiz\'s tab');
+      if (c.close) await S.page.mouse.click(c.close.x, c.close.y); else await S.page.keyboard.press('Control+W');
+      const gone = await until(async () => !(await scopeLine()), 5000, 200);
       const t = recTask(ws, seed.tid.probs);
-      return [!!gone && !!t && !t.done_at, { gone: !!gone, ticked: !!t?.done_at }];
+      await pressStart(S, TASK.probs.title);
+      const line = await until(async () => { const l = await scopeLine(); return /\b2 of 3\b/.test(l) ? l : null; }, 10_000, 200);
+      const again = await until(problem, 8000, 200);
+      const all = studyAll(ws, 'SELECT COUNT(*) AS n FROM st_sessions') || [];
+      return [!!gone && !!t && !t.done_at && !!line && again === at && at !== first && quizOf()?.id === q.id, { gone: !!gone, ticked: !!t?.done_at, line, was: at, now: again, sessions: all[0]?.n }];
+    });
+    await check('S7.4', 'the other two rated: the quiz ends and the task is ticked by itself, with minutes', async () => {
+      for (let i = 0; i < 2; i++) {
+        await until(problem, 8000, 200);
+        await rateEasy();
+        await vis('[data-px-id="study.session.next"]').click();
+        await sleep(1200);
+      }
+      const t = await until(() => { const x = recTask(ws, seed.tid.probs); return x && x.done_at ? x : null; }, 6000, 200);
+      const q = quizOf();
+      return [!!t && t.minutes_done >= 1 && !!q && Number(q.finished_at) > 0, { task: t || recTask(ws, seed.tid.probs), finished: q?.finished_at }];
     });
 
     // ── Light, then S10: Study off with a bar showing ──

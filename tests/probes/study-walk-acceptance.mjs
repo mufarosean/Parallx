@@ -25,8 +25,8 @@
 // bank again (Questions and its columns), so the "bank" workspace is the
 // subject made through the New Subject sheet from the bank, read back from
 // Study's record (st_subjects, st_papers made from the bank's Paper column,
-// st_questions). A unit's tab is the paper on Papers; "Study…" on it is the
-// paper's More Actions › Study… there; the minutes a session logged are its
+// st_questions). A unit's tab is the paper on Papers; "New Quiz…" on it is the
+// paper's More Actions › New Quiz… there; the minutes a session logged are its
 // row in Study's work log (st_work_log, source study:session); 6.5's "another
 // tab" is Papers. No check changed what it holds the app to. Papers' Retires
 // list retires phases 3, 4, 8 and checks 9.2 to 9.4 with the unit tab; phase
@@ -273,6 +273,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
 import { createHash } from 'node:crypto';
+import { setUpSubject } from './study-setup-steps.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const OUT = path.resolve(process.argv[2] ?? path.join(REPO, 'test-results', 'study-walk-acceptance'));
@@ -1018,7 +1019,7 @@ function installWalkHelpers() {
       const a = document.activeElement;
       if (!a || a === document.body) return null;
       const f = Array.from(document.querySelectorAll('[role="dialog"], [role="alertdialog"], .parallx-modal-box, .st-sheet')).filter(shown).pop();
-      return { tag: a.tagName, type: a.getAttribute('type') || '', role: a.getAttribute('role') || '', name: window.__ap.accName(a), inForm: !!f && f.contains(a), isForm: a === f };
+      return { tag: a.tagName, type: a.getAttribute('type') || '', role: a.getAttribute('role') || '', name: window.__ap.accName(a), inForm: !!f && (f.contains(a) || (a.contains(f) && a !== document.body)), isForm: a === f };
     },
   };
   return true;
@@ -1231,38 +1232,15 @@ async function rowMenu(S, name, under = null) {
 // "Add a materials folder" (shown as "Materials"), a folder chosen there added as a chip. Found by either name, as
 // study-syllabus-acceptance finds it; what is asked of it is unchanged (by its verifier, 2026-12-03).
 const F = { name: /^(subject )?name\b/i, questions: /^questions?\b/i, folder: /sources?\b|folder|material/i };
-const CONFIRM = [/^(create|create subject|new subject|add subject)\b/i, /^(continue|next)\b/i, /^(done|ok|save|use|adopt|confirm|finish)\b/i];
-async function pressConfirm(S) {
-  for (const re of CONFIRM) {
-    const hit = (await S.find('form', re, 'button')).find((h) => !h.disabled && !/add a column|browse|choose|cancel/i.test(h.name));
-    if (hit) { await S.click(hit); return hit; }
-  }
-  return null;
-}
-async function chooseIn(S, re, option) {
-  const f = await S.field(re);
-  if (!f) return { ok: false, why: 'no such field' };
-  if (f.tag === 'SELECT') {
-    const label = (f.options || []).find((o) => option.test(o));
-    if (!label) return { ok: false, why: 'not offered', offered: f.options };
-    await S.page.selectOption('[data-probe-field]', { label });
-    return { ok: true };
-  }
-  await S.click(f);
-  await sleep(400);
-  const hit = await S.press('body', option, MENU_ITEMS);
-  if (!hit) { await S.page.keyboard.press('Escape'); return { ok: false, why: 'not offered' }; }
-  await sleep(300);
-  return { ok: true };
-}
 function subjectOf(ws, name) {
   const page = pagesTitled(ws, name).filter((p) => !p.is_archived)[0] || null;
   const under = page ? databases(ws, page.id) : [];
   const named = (t) => under.find((d) => low(d.title) === t.toLowerCase()) || null;
   return { page, under, units: named('Units'), log: named('Work Log') };
 }
-const sheetOpen = (S) => S.has('root', '.st-sheet');
-const pressStart = async (S) => (await S.press('root', /./, '[data-px-id="study.setup.start"]')) || (await S.press('root', /^(make questions and )?start\b/i, 'button'));
+// A paper's and a subject's "Study…" sheet is New Quiz… since 31 December 2026: a dialog, its Start its primary button.
+const sheetOpen = (S) => S.page.evaluate(() => Array.from(document.querySelectorAll('.st-quiz')).some(window.__ap.shown));
+const pressStart = (S) => S.press('body', /^Start$/, '[data-px-id="study.newQuiz.confirm"]');
 const answerable = (card) => !!card && !!card.stem && (card.options > 0 || !!card.field);
 const waitCard = (S, ms = 15_000) => until(async () => { const c = await S.card(); return answerable(c) ? c : null; }, ms, 100);
 async function waitVerdict(S, ms = 8000) {
@@ -1646,23 +1624,7 @@ async function writeFiles(ws) {
 
 /** New Subject…, as a person fills it in: the name, a sources folder and a questions database, each when given. */
 async function makeSubject(S, { name, questions = null, folder = null }) {
-  S.run('study.newSubject');
-  must(await until(() => S.formOpen(), 6000), 'the New Subject sheet after study.newSubject');
-  await sleep(400);
-  const nameField = must(await S.field(F.name), 'the Name field of the New Subject sheet');
-  await S.click(nameField); await S.page.keyboard.press('Control+A'); await S.page.keyboard.type(name);
-  if (folder) { const r = await chooseIn(S, F.folder, exact(folder)); if (!r.ok) throw new Error(`"${folder}" could not be chosen as the Sources folder: ${JSON.stringify(r)}`); }
-  if (questions) { const r = await chooseIn(S, F.questions, exact(questions)); if (!r.ok) throw new Error(`"${questions}" could not be chosen as the Questions: ${JSON.stringify(r)}`); }
-  await sleep(300);
-  let mapped = false;
-  for (let step = 0; step < 4; step++) {
-    if (!(await S.formOpen())) break;
-    if (questions && !mapped && (await S.field(/^answer\b/i))) mapped = true;
-    must(await pressConfirm(S), `a button to confirm the New Subject sheet (it shows: ${norm(await S.formText()).slice(0, 160)})`);
-    await until(async () => !(await S.formOpen()) || (questions && !mapped && (await S.field(/^answer\b/i))), 8000);
-    await sleep(300);
-  }
-  if (await S.formOpen()) throw new Error(`the New Subject sheet did not close: ${norm(await S.formText()).slice(0, 200)}`);
+  await setUpSubject(S.page, { folder: folder || '', name, ...(questions ? { questions } : {}) });
 }
 /** The subject's page with Units and Work Log under it, once its Units rows have stopped changing. */
 async function settledSubject(S, name, ms = 20_000) {
@@ -1677,24 +1639,24 @@ const unitHolds = (ws, unitsDb, unit, key) => holds(materialOf(ws, unitsDb, unit
 const pageId = (ws, title) => pagesTitled(ws, title).filter((p) => !p.is_archived)[0]?.id || null;
 
 // A session, as a person runs one.
-/** The unit's tab, "Study…" on it, the setup sheet. */
+/** The unit's tab, "New Quiz…" on it, the setup sheet. */
 async function openSetup(S, unit) {
   if (RECORD) {
-    // Re-based (piece 3): "Study…" is in the paper's More Actions on Papers.
+    // Re-based (piece 3): "New Quiz…" is in the paper's More Actions on Papers.
     await openUnit(S, unit);
     must(await S.press('pane', new RegExp(`^More Actions for ${esc(unit)}$`)), `"More Actions for ${unit}" on Papers`);
     await sleep(400);
-    if (!(await S.press('body', /^Study…$/, '[role="menuitem"]'))) {
+    if (!(await S.press('body', /^New Quiz…$/, '[role="menuitem"]'))) {
       const seen = await S.page.evaluate(() => Array.from(document.querySelectorAll('[role="menu"] [role="menuitem"], .parallx-quickpick-row, [role="dialog"]')).filter((n) => n.getClientRects().length).map((n) => (n.textContent || '').trim().slice(0, 40)));
-      throw new Error(`not found: "Study…" in ${unit}'s More Actions on Papers; on screen: ${JSON.stringify(seen.slice(0, 16))}`);
+      throw new Error(`not found: "New Quiz…" in ${unit}'s More Actions on Papers; on screen: ${JSON.stringify(seen.slice(0, 16))}`);
     }
-    must(await until(() => sheetOpen(S), 6000), 'the setup sheet after "Study…"');
+    must(await until(() => sheetOpen(S), 6000), 'the setup sheet after "New Quiz…"');
     await sleep(500);
     return;
   }
   if (!(await showTab(S, tabTitle(unit)))) await openUnit(S, unit);
-  must(await S.press('pane', /^Study…$/), `"Study…" on the tab "${tabTitle(unit)}"`);
-  must(await until(() => sheetOpen(S), 6000), 'the setup sheet after "Study…"');
+  must(await S.press('pane', /^New Quiz…$/), `"New Quiz…" on the tab "${tabTitle(unit)}"`);
+  must(await until(() => sheetOpen(S), 6000), 'the setup sheet after "New Quiz…"');
   await sleep(500);
 }
 /** A session over a unit, started with the mouse: the first question on screen. */
@@ -1969,14 +1931,14 @@ async function check(c, id, fn) {
 /** The subject's More Actions menu of a unit's row, opened with the mouse: its items. */
 const unitMenu = (S, unit) => rowMenu(S, unit, SUBJECT);
 const sheetGone = (S) => until(async () => !(await sheetOpen(S)), 4000);
-async function cancelSheet(S) { if (await sheetOpen(S)) { (await S.press('root', /^Cancel$/, '.st-sheet__acts button')) || (await S.page.keyboard.press('Escape')); await sheetGone(S); await sleep(300); } }
+async function cancelSheet(S) { if (await sheetOpen(S)) { await S.page.keyboard.press('Escape'); await sheetGone(S); await sleep(300); } }
 
 phase(0, 'The ground the checks stand on (the app as it is today; none of it is new)', 'plan', {
   '0.1': 'the app runs in the zone the probe asked for, and gives today as a local date',
   '0.2': 'the seed as the app shows it: the subject and its five units in the sidebar, their questions counted in Units, Mack also called Chain Ladder, the eleven files on disk',
   '0.3': 'the plan made through the sheet with a start nine days back: 30 days, the nine past ones worked out by the rules like the rest, none Edited, today\'s row marked, one phase "Start to exam"',
   '0.4': 'a Week row added through the chat\'s tool: the days from today on follow, in Days and in the tab',
-  '0.5': 'a session over a unit: "Study…" on its tab, the setup sheet, Start, a typed answer graded, the results; the Work Log has its row',
+  '0.5': 'a session over a unit: "New Quiz…" on its tab, the setup sheet, Start, a typed answer graded, the results; the Work Log has its row',
   '0.6': 'the page\'s clock can be moved: a minute passes in well under a minute, and six minutes at the desk (a key each minute) are logged as 6 to 8',
   '0.7': 'Find Matches… lists the exact names for their units, unticked; a row is ticked with the keys (Tab into the list, the arrows, Space); closed without Attach Selected, nothing is attached',
   '0.8': 'a unit\'s row put in the Trash with its tab open: the tab says so and can be closed',
@@ -2077,7 +2039,7 @@ phase(0, 'The ground the checks stand on (the app as it is today; none of it is 
     const got = {};
     const more = await keysToUnitMore(S, 'Venter');
     got.moreActionsReached = !!more && more.hasRing;
-    if (more) { await S.page.keyboard.press('Enter'); await sleep(400); got.byKeysItem = await arrowTo(S, /^Study…$/); if (got.byKeysItem) await S.page.keyboard.press('Enter'); }
+    if (more) { await S.page.keyboard.press('Enter'); await sleep(400); got.byKeysItem = await arrowTo(S, /^New Quiz…$/); if (got.byKeysItem) await S.page.keyboard.press('Enter'); }
     got.byKeys = !!more && !!(await until(() => sheetOpen(S), 4000));
     await cancelSheet(S);
     // By finger: a tap on the row's More Actions, a tap on the item.
@@ -2089,7 +2051,7 @@ phase(0, 'The ground the checks stand on (the app as it is today; none of it is 
     await S.page.mouse.move(700, 600);
     if (btn && Math.abs(btn.y - again.y) <= 14) {
       await S.tap(btn); await sleep(500);
-      const item = (await S.find('body', /^Study…$/, '[role="menuitem"]'))[0];
+      const item = (await S.find('body', /^New Quiz…$/, '[role="menuitem"]'))[0];
       if (item) { await S.tap(item); got.byFinger = !!(await until(() => sheetOpen(S), 4000)); } else got.byFinger = 'the menu did not open under the finger';
     } else got.byFinger = 'no More Actions beside the row';
     await cancelSheet(S);
@@ -2405,12 +2367,12 @@ phase(6, 'Study\'s clock leaves out idle time (on the page\'s clock, moved by th
 
 phase(8, 'Enter starts', 'bank', {
   '8.1': 'the setup sheet opened with the mouse, the focus in the sheet and on no button: Enter starts the session',
-  '8.2': 'by the keys alone: Enter on the unit tab\'s "Study…" opens the sheet, Enter again starts',
-  '8.3': 'the subject\'s own sheet (More Actions, Study…): Enter starts there too, and a second time after that session was ended',
+  '8.2': 'by the keys alone: Enter on the paper\'s "New Quiz…" opens the sheet, Enter again starts',
+  '8.3': 'the subject\'s own sheet (More Actions, New Quiz…): Enter starts there too, and a second time after that session was ended',
 }, async (S, c) => {
   /** The focus put in the sheet but on no control: a press on its title. What has the focus then. */
   const focusInSheet = async () => {
-    const title = await S.page.evaluate(() => { const s = Array.from(document.querySelectorAll('.st-sheet')).find(window.__ap.shown); const h = s && s.querySelector('.st-sheet__title, h1, h2, h3'); if (!h) return null; const r = h.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+    const title = await S.page.evaluate(() => { const s = Array.from(document.querySelectorAll('.st-quiz')).find(window.__ap.shown)?.closest('[role="dialog"]'); const h = s && (s.querySelector('h1, h2, h3, .px-dialog__title') || document.getElementById(s.getAttribute('aria-labelledby'))); if (!h) return null; const r = h.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
     if (title) await S.click(title);
     await sleep(200);
     return S.focusIs();
@@ -2423,34 +2385,35 @@ phase(8, 'Enter starts', 'bank', {
     await S.page.keyboard.press('Enter');
     const r = await started();
     await S.shot('08-after-enter');
-    if (r.card) await endSession(S); else await cancelSheet(S);
+    if (r.card) await endSession(S);
+    await cancelSheet(S);
     return [r.card && r.sheetGone, { focusWasOn: `${f.tag}${f.role ? `[${f.role}]` : ''} ${f.name}`, ...r }];
   });
   await check(c, '8.2', async () => {
     if (RECORD) {
-      // Re-based (piece 3): by the keys alone on Papers: from the paper's heading, Tab to its More Actions, Enter, the arrows to "Study…", Enter; then Enter in the sheet.
+      // Re-based (piece 3): by the keys alone on Papers: from the paper's heading, Tab to its More Actions, Enter, the arrows to "New Quiz…", Enter; then Enter in the sheet.
       await openUnit(S, 'Clark');
       const head = (await S.find('pane', /^Clark$/, '.st-paper__name'))[0] || must(await S.textPoint('pane', 'Clark'), 'Clark\'s heading on Papers');
       await S.click(head);
       const on = must(await tabTo(S, /^More Actions for Clark$/, 30), '"More Actions for Clark" on Papers, reached by Tab');
       await S.page.keyboard.press('Enter');
       await sleep(400);
-      must(await arrowTo(S, /^Study…$/), '"Study…" in Clark\'s More Actions, reached by the arrows');
+      must(await arrowTo(S, /^New Quiz…$/), '"New Quiz…" in Clark\'s More Actions, reached by the arrows');
       await S.page.keyboard.press('Enter');
-      must(await until(() => sheetOpen(S), 6000), 'the setup sheet after Enter on "Study…"');
+      must(await until(() => sheetOpen(S), 6000), 'the setup sheet after Enter on "New Quiz…"');
       await sleep(600);
       const f = await S.focusIs();
       await S.page.keyboard.press('Enter');
       const r = await started();
       if (r.card) await endSession(S); else await cancelSheet(S);
-      return [r.card && r.sheetGone, { reached: `${on.name} › Study…`, focusInTheSheetWasOn: f ? `${f.tag}${f.role ? `[${f.role}]` : ''} ${f.name}` : 'nothing', ...r }];
+      return [r.card && r.sheetGone, { reached: `${on.name} › New Quiz…`, focusInTheSheetWasOn: f ? `${f.tag}${f.role ? `[${f.role}]` : ''} ${f.name}` : 'nothing', ...r }];
     }
     if (!(await showTab(S, tabTitle('Clark')))) await openUnit(S, 'Clark');
     const head = must(await S.textPoint('pane', tabTitle('Clark')), 'the title on the unit\'s tab');
     await S.click(head);
-    const on = must(await tabTo(S, /^Study…$/, 30), '"Study…" on the unit\'s tab, reached by Tab');
+    const on = must(await tabTo(S, /^New Quiz…$/, 30), '"New Quiz…" on the unit\'s tab, reached by Tab');
     await S.page.keyboard.press('Enter');
-    must(await until(() => sheetOpen(S), 6000), 'the setup sheet after Enter on "Study…"');
+    must(await until(() => sheetOpen(S), 6000), 'the setup sheet after Enter on "New Quiz…"');
     await sleep(600);
     const f = await S.focusIs();
     await S.page.keyboard.press('Enter');
@@ -2462,10 +2425,10 @@ phase(8, 'Enter starts', 'bank', {
     const out = [];
     for (let i = 0; i < 2; i++) {
       const items = must(await rowMenu(S, SUBJECT), 'the subject\'s More Actions menu');
-      await S.click(must(items.find((x) => /^Study…$/.test(x.name)), '"Study…" in the subject\'s More Actions'));
+      await S.click(must(items.find((x) => /^New Quiz…$/.test(x.name)), '"New Quiz…" in the subject\'s More Actions'));
       must(await until(() => sheetOpen(S), 6000), 'the subject\'s setup sheet');
       await sleep(500);
-      const f = await focusInSheet();
+      const f = await S.focusIs(); // where the focus lands as it opens (8.1 is the press on its title)
       must(f && f.inForm && f.tag !== 'BUTTON' && f.tag !== 'TEXTAREA', `the focus in the sheet and on no button (it is on ${f ? `${f.tag} ${f.name}` : 'nothing'})`);
       await S.page.keyboard.press('Enter');
       const r = await started();

@@ -132,6 +132,10 @@ async function launch() {
       text: () => norm((Array.from(document.querySelectorAll('.editor-pane-container')).find(shown) || document.body).innerText),
       /** A visible button whose name starts with `word`, outside any dialog: { x, y, title }. */
       button(word) { const b = buttons().find((n) => !n.closest('[role="dialog"]') && name(n).toLowerCase().startsWith(word.toLowerCase())); return b ? { ...centre(b), title: b.getAttribute('title') || '', name: name(b) } : null; },
+      /** The More Actions… of the page in front (its header's). */
+      headerMore() { const b = Array.from(document.querySelectorAll('.px-page-header__actions button, .st-home__side button')).filter(shown).find((n) => /^More Actions/.test(name(n))); return b ? centre(b) : null; },
+      /** A visible menu item whose words start with `word`: { x, y }. */
+      menuItem(word) { const m = Array.from(document.querySelectorAll('[role="menuitem"]')).filter(shown).find((n) => name(n).toLowerCase().startsWith(word.toLowerCase())); return m ? centre(m) : null; },
       /** Start in the row of Home that holds `title` and none of the other `titles`. */
       startOf(title, titles) {
         for (const n of buttons()) {
@@ -269,15 +273,15 @@ try {
     ck('N2 Stop after three minutes on notes logs them on Mack today', added >= 2 && added <= 4.2 && onMack >= 2 && onMack <= 4.2 && !(await sf('bar')), { addedToTheDay: added, addedOnMack: onMack });
   });
 
-  // 1. Replan… with nothing to move: a modal he can always leave, focus back where it came from.
-  const R = ['R1 Replan… with nothing to move opens a dialog whose one control is Close', 'R2 Tab and Shift+Tab stay inside the dialog', 'R3 Escape closes it and focus is back on Replan…', 'R4 opened again by Enter, Enter on Close closes it and focus is back on Replan…', 'R5 opened a third time, Space on Close closes it and focus is back on Replan…'];
+  // 1. Replan… with nothing to move: a modal he can always leave, focus back where it came from. It is in Plan's More Actions since 31 December 2026.
+  const R = ['R1 Replan… with nothing to move opens a dialog whose one control is Close', 'R2 Tab and Shift+Tab stay inside the dialog', 'R3 Escape closes it and focus is back on Plan\'s More Actions…, where Replan… is', 'R4 opened again by the keys, Enter on Close closes it and focus is back on More Actions…', 'R5 opened a third time, Space on Close closes it and focus is back on More Actions…'];
   await step(R, async () => {
     await run('study.openPlan', { planId: seed.planId });
-    const btn = must(await until(() => sf('button', 'Replan…'), 15000), 'Replan… on Plan');
-    await click(btn);
+    await click(must(await until(() => sf('headerMore'), 15000), 'More Actions… on Plan'));
+    await click(must(await until(() => sf('menuItem', 'Replan…'), 5000), 'Replan… in Plan\'s More Actions…'));
     const open = () => until(async () => { const d = await sf('dialog'); return d.open && d.focusInside ? d : null; }, 5000);
     const closed = async () => { const gone = await until(async () => !(await sf('dialog')).open, 3000); await sleep(300); const d = await sf('dialog'); return { closed: !!gone, focus: d.focus }; };
-    const back = (r) => r.closed && /^Replan…/.test(r.focus);
+    const back = (r) => r.closed && /^More Actions/.test(r.focus);
     const toClose = async () => { for (let i = 0; i < 4 && !/^Close/.test((await sf('dialog')).focus); i++) await page.keyboard.press('Tab'); return (await sf('dialog')).focus; };
     let d = must(await open(), 'the Replan dialog with the focus in it');
     await shot('replan-nothing');
@@ -289,7 +293,11 @@ try {
     let r = await closed();
     ck(R[2], back(r), r);
     for (const [i, key] of [[3, 'Enter'], [4, 'Space']]) {
-      if ((await sf('dialog')).open || !/^Replan…/.test((await sf('dialog')).focus)) throw new Error('the dialog is still open, or focus is not on Replan…');
+      if ((await sf('dialog')).open || !/^More Actions/.test((await sf('dialog')).focus)) throw new Error('the dialog is still open, or focus is not on More Actions…');
+      await page.keyboard.press('Enter');
+      must(await until(() => sf('menuItem', 'Replan…'), 5000), `the menu by the keys (${key})`);
+      for (let k = 0; k < 12 && !/^Replan…/.test((await sf('dialog')).focus); k++) { if (k) await page.keyboard.press('ArrowDown'); await sleep(80); }
+      if (!/^Replan…/.test((await sf('dialog')).focus)) throw new Error('Replan… is not reached by the arrow keys');
       await page.keyboard.press('Enter');
       d = must(await open(), `the dialog again (${key})`);
       const on = await toClose();

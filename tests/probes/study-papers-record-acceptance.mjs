@@ -95,7 +95,7 @@
 //     syllabus of five papers in three sections and the Rising Fellow folder,
 //     with a guide for each paper, Papers/Mack 1994.pdf as Mack's source, a
 //     recipe, three practice exams and a flashcards file; four problems of
-//     Mack written into Worksheets' own table with the app closed. Copied,
+//     Mack written into Study's record with the app closed. Copied,
 //     and with the app closed a plan is written into Study's record; today B,
 //     W the Monday of B's week). "Spring Block", start W-7, exam W+46, two
 //     hours every day. Tasks, all Study's:
@@ -387,6 +387,7 @@ import fs from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
+import { addProblems, setUpSubject } from './study-setup-steps.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const OUT = path.resolve(process.argv[2] ?? path.join(REPO, 'test-results', 'study-plan-record-acceptance'));
@@ -509,7 +510,6 @@ const SOURCE = { file: `${RF}/Papers/Mack 1994.pdf`, pages: 5 };
 /** Files outside the materials folder, for him to attach. */
 const EXTRA = { guide: { file: 'Exam 7/Extras/Friedland Notes.pdf', pages: 8 }, source: { file: 'Exam 7/Extras/Venter Original Paper.pdf', pages: 4 } };
 const WS_TOOL = 'parallx.worksheet';
-const WS_PAPER = 'mack1994';
 const PROBLEMS = 4;
 const REACHED = 12;
 async function makeFixtures() {
@@ -1291,87 +1291,29 @@ const setTool = async (S, id, on) => S.page.evaluate(async ({ id, on }) => { try
 
 // ── Steps a person takes (New Subject, as the pieces before left it) ────────
 const MENU_ITEMS = '[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="option"], .parallx-quickpick-row';
-const NEXT = /^(next|continue)\b/i;
-/** Point a control at `abs`: type it, pick the option named like `option`, or answer the system dialog. */
-async function pointAt(S, ctl, abs, option, dialogPaths) {
-  await S.answerSystemDialog(dialogPaths);
-  if ((ctl.tag === 'INPUT' || ctl.tag === 'TEXTAREA') && ctl.type !== 'file') {
-    await S.click(ctl); await S.page.keyboard.press('Control+A'); await S.page.keyboard.type(abs); await S.page.keyboard.press('Tab');
-    return 'typed';
-  }
-  if (ctl.tag === 'SELECT') {
-    const label = (ctl.options || []).find((o) => option.test(o));
-    if (!label) return `not offered: ${JSON.stringify(ctl.options).slice(0, 200)}`;
-    await S.page.selectOption('[data-probe-field]', { label });
-    return 'selected';
-  }
-  await S.click(ctl);
-  await sleep(600);
-  const items = await S.find('body', /./, MENU_ITEMS);
-  if (items.length) {
-    const hit = await S.press('body', option, MENU_ITEMS);
-    if (hit) { await sleep(300); return `picked ${hit.name}`; }
-    const browse = await S.press('body', /browse|choose|other|folder…|file…|\.\.\.|…/i, MENU_ITEMS);
-    if (browse) { await sleep(600); return `menu: ${browse.name}`; }
-    await S.page.keyboard.press('Escape');
-    return `not offered: ${items.map((i) => i.name).slice(0, 12).join(' / ')}`;
-  }
-  return 'clicked (system dialog)';
-}
-async function findOrAdvance(S, finder) {
-  for (let i = 0; i < 3; i++) {
-    const got = await finder();
-    if (got) return got;
-    const next = (await S.find('form', NEXT, 'button')).find((h) => !h.disabled);
-    if (!next || i === 2) return null;
-    await S.click(next);
-    await sleep(900);
-  }
-  return null;
-}
-const SYLLABUS = /syllabus/i;
-const MATERIALS = /material|folder/i;
 /**
  * New Subject from the syllabus with the Rising Fellow folder. `open` brings
  * the sheet up (the command when not given); `onRead` is told once the papers
  * read from the syllabus show in the sheet; `beforeCreate` just before Create.
  */
 async function makeSubject(S, { open = null, onRead = null, beforeCreate = null } = {}) {
-  if (open) await open();
-  else { must(await S.hasCommand('study.newSubject'), 'the command study.newSubject'); S.run('study.newSubject'); }
-  must(await until(() => S.formOpen(), 8000), 'the New Subject sheet');
-  await sleep(500);
-  const abs = path.join(S.workspace, 'Exam 7', SYLLABUS_FILE);
-  const chosen = await findOrAdvance(S, async () => { const ctl = await S.control(SYLLABUS); return ctl ? pointAt(S, ctl, abs, new RegExp(esc(noExt(SYLLABUS_FILE)), 'i'), [abs]) : null; });
-  must(chosen && !/^not offered/.test(chosen), `the syllabus chosen in New Subject (${chosen || 'no Syllabus control'})`);
-  const read = await until(async () => { const t = (await S.seen('form')).toLowerCase(); return PAPERS.every((p) => t.includes(p.name.toLowerCase())); }, 20_000, 200);
-  if (onRead) await onRead(!!read);
-  must(read, 'the papers read from the syllabus in New Subject');
-  const mat = must(await findOrAdvance(S, () => S.control(MATERIALS, SYLLABUS)), 'the materials folder control in New Subject');
-  const absRF = path.join(S.workspace, RF);
-  const how = await pointAt(S, mat, absRF, new RegExp(`${esc(RF)}$|^Rising Fellow$`, 'i'), [absRF]);
-  must(await until(async () => fold(await S.seen('form')).includes(fold(noExt(base(EXAMS[0])))), 10_000, 200), `the materials placed in New Subject (${how})`);
-  if (beforeCreate) await beforeCreate();
-  for (let step = 0; step < 4 && (await S.formOpen()); step++) {
-    const create = (await S.find('form', /^create( subject)?\b/i, 'button')).find((h) => !h.disabled) || (await S.find('form', NEXT, 'button')).find((h) => !h.disabled);
-    must(create, `Create in New Subject (it shows: ${norm(await S.formText()).slice(0, 160)})`);
-    await S.click(create);
-    await until(async () => !(await S.formOpen()), 8000);
-    await sleep(400);
-  }
+  // New Subject is one form (31 December 2026): the folder is chosen, and it finds the syllabus and the rest by itself.
+  await setUpSubject(S.page, { open, folder: 'Exam 7', papers: PAPERS.map((p) => p.name), onRead: onRead && ((found) => onRead(!!found)), beforeCreate });
   must(await until(() => (recPapers(S.workspace).length === PAPERS.length ? true : null), 40_000, 250), `the subject's ${PAPERS.length} papers in Study's record (st_papers)`);
   await sleep(1500);
 }
 
-/** Worksheets' problems of one paper, written into the table Worksheets made, with the app closed. */
+/** Study's problems of Mack, written into its record with the app closed. */
 function seedProblems(ws, n) {
-  const d = new DatabaseSync(coreFile(ws));
-  const sheet = (title) => JSON.stringify({ id: 'wb', sheetOrder: ['s1'], appVersion: '0.1', sheets: { s1: { id: 's1', name: 'Sheet1', rowCount: 40, columnCount: 12, cellData: { 0: { 0: { v: title } }, 2: { 1: { v: 'Given the following information:' } }, 4: { 1: { v: 'Accident Year' }, 2: { v: 'Reported' } }, 5: { 1: { v: 2021 }, 2: { v: 1200 } }, 7: { 1: { v: 'Question: estimate the ultimate loss.' } } } } } });
+  const d = new DatabaseSync(studyFile(ws));
   try {
-    const ins = d.prepare("INSERT INTO ws_items (title, question_md, created_at, sheet_json, paper, source, kind, quadrant, sheet_name, source_label) VALUES (?, '', ?, ?, ?, 'rf', 'quant', 1, ?, 'Probe workbook')");
-    for (let i = 1; i <= n; i++) { const title = `RF Mack 1994 - ${i}`; ins.run(title, Date.now() - (40 + i) * DAY_MS, sheet(title), WS_PAPER, title); }
+    const paperId = Number(d.prepare('SELECT id FROM st_papers WHERE name = ? AND removed = 0').get(PAPERS[0].name).id);
+    addProblems(d, Array.from({ length: n }, (_, i) => ({ paperId, title: `RF Mack 1994 - ${i + 1}` })));
   } finally { d.close(); }
 }
+/** What Questions lists on screen: its rows' names, in alphabetical order. */
+const listedQuestions = (S) => S.page.evaluate(() => [...document.querySelectorAll('[data-px-id^="study.questions.more."]')].filter((n) => n.getClientRects().length).map((n) => (n.getAttribute('aria-label') || '').replace(/^More Actions: /, '')).sort());
+const MACKS = Array.from({ length: PROBLEMS }, (_, i) => `RF Mack 1994 - ${i + 1}`);
 
 async function typeOver(S, text) {
   await S.page.keyboard.press('Control+A');
@@ -1801,7 +1743,7 @@ const FRIEDLAND = 'Friedland (2010)'; const QUOKKA = 'Quokka (2015)'; const CLAR
 const SMALL_WORDS = /^(a|an|the|and|or|of|to|in|on|at|for|by|as|with|from|into|its|et|al)$/i;
 
 phase(1, 'Papers on a subject and a plan in the record: the list, a paper and its doors, one record with Home and Plan, a paper added, changed, removed and moved, Export to a Database…, the old views gone, the keys, a restart (A to K, O, R, T, W, X, Z)', {
-  '0.1': 'ground: the app made the subject; Study\'s record holds its five papers in the syllabus\'s order, Mack\'s guide and source files and the page reached (12); Worksheets holds four problems of Mack',
+  '0.1': 'ground: the app made the subject; Study\'s record holds its five papers in the syllabus\'s order, Mack\'s guide and source files and the page reached (12); and four problems of Mack',
   '0.2': 'ground: the plan written into Study\'s record with the app closed is the one Home shows (today\'s reading of Mack, with its tick)',
   A1: 'study.openPapers puts Papers in front, in Study\'s editor, named "Papers": every paper of the subject is a control there, in the syllabus\'s order',
   A2: 'the papers are under their sections: each section\'s title from the syllabus is written before its papers, in the syllabus\'s order',
@@ -1813,8 +1755,8 @@ phase(1, 'Papers on a subject and a plan in the record: the list, a paper and it
   B1: 'Mack (1994) opened: its name is a heading and it has the doors Guide, Source and Problems, the same doors Home shows for it',
   B2: 'the Guide door opens the guide\'s file at the page the record says he reached (12)',
   B3: 'the Source door opens the source file',
-  B4: 'the Problems door opens Worksheets on a problem of the paper, leaving Study behind',
-  B5: 'Worksheets turned off: the Problems door goes from Papers at once and the others stay; turned on, it is back',
+  B4: 'the Problems door opens Questions on the paper\'s problems: its four and no other',
+  B5: 'Worksheets turned off: every door of the paper stays, Problems too (the problems are Study\'s own), and Problems still lists them; turned on, the same',
   B6: 'Brehm et al. (2007) has its Guide door; Source, Notes and Problems, with nothing behind them, are absent or say so; none is dead (a door that is there and does not say so does something when pressed)',
   W1: 'the whole exam\'s files are named on Papers (a practice exam, the flashcards file) and a practice exam pressed opens its file',
   T1: 'today\'s reading of Mack ticked on Home: Study\'s record has the tick and Papers no longer says Mack is not started (in progress or done)',
@@ -1836,13 +1778,13 @@ phase(1, 'Papers on a subject and a plan in the record: the list, a paper and it
   X2: 'Export confirmed: the canvas has the papers database, with one row for each paper of the subject and no other row; beside it only the plan\'s database, the subject having a plan',
   X3: 'Export again: no second database, each paper still one row',
   X4: 'a paper added ("Quokka (2015)"), Export again: still one database, with one row more, for that paper',
-  O1: 'the old views\' commands (study.openSubject, study.openProgress, study.openUnit) are each either gone or put Papers (or Home) in Study\'s one tab: no canvas page, no second Study tab, no tab named Progress',
+  O1: 'the old views\' commands (study.openSubject, study.openProgress, study.openUnit) open Study\'s one tab on what they name (Papers, and Progress for Progress): no canvas page, no second Study tab',
   O2: 'in Study\'s sidebar nothing is named Progress, and the subject\'s row pressed (where there is one) shows Papers or Home in Study\'s one tab',
   K1: 'every control on Papers has a name a screen reader reads; no label is in capitals, holds an em dash or three dots for "…"; "Add Paper…" is in its More Actions',
   K2: 'by the keys alone: Tab reaches a paper, the arrows (or Tab) another, Enter opens it; Tab then reaches its Guide door and Enter opens the file; the focus is shown at each stop',
   K4: 'a paper\'s menu is in Title Case, without an em dash or three dots, and offers to rename, to remove and to move the paper',
   R1: 'after the app is closed and opened Papers is as he left it: the record the same; the names, the order, where each stands, Friedland\'s Guide door and Brehm\'s Notes door',
-  O3: 'tabs an older build saved on a subject\'s Progress and on a unit come back as one Study tab showing Papers or Home; no tab is named Progress',
+  O3: 'tabs an older build saved on a subject\'s Progress and on a unit come back as one Study tab showing Papers, Home or Progress, its place',
   R2: 'Study turned off: its commands are gone and Papers with them; turned on: Papers opens as he left it',
   Z1: 'over the whole run the canvas gained only what he asked for (the notes page and the exported database with its rows); nothing was put in the Trash or deleted',
 }, async (S, c, ctx) => {
@@ -1872,7 +1814,7 @@ phase(1, 'Papers on a subject and a plan in the record: the list, a paper and it
   await check(c, '0.1', async () => {
     const names = N();
     const g = filesOf(ws, ID.mack, 'guide'); const s = filesOf(ws, ID.mack, 'source');
-    const problems = coreAll(ws, 'SELECT COUNT(*) AS n FROM ws_items WHERE paper = ?', [WS_PAPER])[0]?.n ?? 0;
+    const problems = (studyAll(ws, "SELECT COUNT(*) AS n FROM st_questions WHERE format = 'sheet' AND paper_id = ?", [ID.mack]) || [])[0]?.n ?? 0;
     const ok = same(names, PAPERS.map((p) => p.name)) && g.some((f) => samePath(f.path, PAPERS[0].guide) && f.page_reached === REACHED) && s.some((f) => samePath(f.path, SOURCE.file)) && problems === PROBLEMS;
     return [ok, { papers: names, mackGuide: g.map((f) => `${f.path} (reached ${f.page_reached})`), mackSource: s.map((f) => f.path), problems }];
   });
@@ -1987,24 +1929,27 @@ phase(1, 'Papers on a subject and a plan in the record: the list, a paper and it
   await back().catch(() => {});
   await check(c, 'B4', async () => {
     await papers();
-    const had = await pp(S, 'rating');
     const r = await pressDoor(S, mack.name, 'problems');
     if (!r.door) return [false, `no Problems door on ${mack.name} (${doorWords(r.doors)})`];
-    const on = await until(async () => ((await pp(S, 'rating')) > 0 ? pp(S, 'active') : null), 40_000, 250);
+    const on = await until(async () => same(await listedQuestions(S), MACKS), 10_000, 200);
     await S.shot('1-door-problems');
-    return [had === 0 && !!on && !on.id.startsWith(STUDY), { door: r.door.name, problemShown: !!on, active: on || (await pp(S, 'active')) }];
+    return [!!on, { door: r.door.name, listed: await listedQuestions(S), active: await pp(S, 'active') }];
   });
   await back().catch(() => {});
   await check(c, 'B5', async () => {
     await papers();
     const d0 = (await openPaper(S, mack.name)).doors;
     if (!d0.some((d) => d.door === 'problems')) return [false, `no Problems door to begin with (${doorWords(d0)})`];
+    const words = (d) => d.map((x) => x.door).sort();
     const off = await setTool(S, WS_TOOL, false);
-    const gone = await until(async () => { const d = await pp(S, 'doors', mack.name, N()); return !d.some((x) => x.door === 'problems') && d.some((x) => x.door === 'guide') && d.some((x) => x.door === 'source') ? d : null; }, 6000, 150);
+    await sleep(2500);
     const whileOff = await pp(S, 'doors', mack.name, N());
+    await pressDoor(S, mack.name, 'problems');
+    const still = await until(async () => same(await listedQuestions(S), MACKS), 10_000, 200);
     const on = await setTool(S, WS_TOOL, true);
-    const backAgain = await until(async () => (await pp(S, 'doors', mack.name, N())).some((x) => x.door === 'problems'), 15_000, 200);
-    return [off === true && on === true && !!gone && !!backAgain, { whileOff: doorWords(whileOff), backWhenOn: !!backAgain }];
+    await papers();
+    const after = (await openPaper(S, mack.name)).doors;
+    return [off === true && on === true && same(words(whileOff), words(d0)) && same(words(after), words(d0)) && !!still, { before: doorWords(d0), whileOff: doorWords(whileOff), listedWhileOff: !!still, backOn: doorWords(after) }];
   });
   if ((await setTool(S, WS_TOOL, true)) !== true) console.log('   note: Worksheets could not be turned back on');
   await check(c, 'B6', async () => {
@@ -2340,9 +2285,11 @@ phase(1, 'Papers on a subject and a plan in the record: the list, a paper and it
     const tabs = await pp(S, 'tabs');
     const isPapers = !!(await onPapers(S, 1500));
     const isHome = !isPapers && !!a && a.id.startsWith(STUDY) && !!(await tickOf(S, SEED.mackB.keys).catch(() => null) || (await hm(S, 'buttons', '^add (a )?task\\b', 'i')).length);
-    return { papers: isPapers, home: isHome, studyTabs: tabs.filter((t) => t.id.startsWith(`${STUDY}:`)).length, progressTab: tabs.some((t) => /\bprogress\b/i.test(t.label)), active: a ? `${a.id} ${a.tabs.join(',')}` : 'none' };
+    // Progress is one of Study's places since 31 December 2026: in Study's one tab, its own switch saying so.
+    const isProgress = !isPapers && !!a && a.id.endsWith(':study-place:main') && await S.page.evaluate(() => [...document.querySelectorAll('[data-px-id="study.view.progress"][aria-current="page"]')].some((x) => x.getClientRects().length));
+    return { papers: isPapers, home: isHome, progress: isProgress, studyTabs: tabs.filter((t) => t.id.startsWith(`${STUDY}:`)).length, progressTab: tabs.some((t) => /\bprogress\b/i.test(t.label)), active: a ? `${a.id} ${a.tabs.join(',')}` : 'none' };
   };
-  const landedRight = (l) => (l.papers || l.home) && l.studyTabs === 1 && !l.progressTab;
+  const landedRight = (l) => (l.papers || l.home || l.progress) && l.studyTabs === 1 && (l.progress || !l.progressTab);
   await check(c, 'O1', async () => {
     await papers();
     const out = {};
@@ -2357,7 +2304,7 @@ phase(1, 'Papers on a subject and a plan in the record: the list, a paper and it
       const l = await landed();
       const diff = canvasDiff(pagesBefore, canvasState(ws));
       out[id] = l.papers ? 'opens Papers' : { ...l, canvas: diff };
-      if (!landedRight(l) || !diff.ok) ok = false;
+      if (!landedRight(l) || !diff.ok || (id === 'study.openProgress') !== l.progress) ok = false;
       if (l.papers) papersSeen = true;
       if (await S.formOpen()) { await S.page.keyboard.press('Escape'); await sleep(200); }
     }
@@ -2572,14 +2519,11 @@ async function baseOf() {
   try {
     await S.open();
     const ws = S.workspace;
-    must(await until(() => coreAll(ws, "SELECT COUNT(*) AS n FROM sqlite_master WHERE name = 'ws_items'")[0]?.n === 1, 30_000, 250), 'Worksheets\' table of problems in the workspace file');
-    await sleep(1200);
+    await makeSubject(S);
+    console.log(`[probe] the base workspace was made by the app (zone ${ZONE}, today ${(await S.today()).date}): the subject "${SUBJECT}" from the syllabus, its papers in Study's record: ${recPapers(ws).map((p) => p.name).join(', ')}; ${PROBLEMS} problems of Mack`);
+    await sleep(2000);
     await S.close();
     seedProblems(ws, PROBLEMS);
-    await S.open();
-    await makeSubject(S);
-    console.log(`[probe] the base workspace was made by the app (zone ${ZONE}, today ${(await S.today()).date}): the subject "${SUBJECT}" from the syllabus, its papers in Study's record: ${recPapers(ws).map((p) => p.name).join(', ')}; ${PROBLEMS} problems of Mack in Worksheets`);
-    await sleep(2000);
   } catch (err) {
     b.failed = `the base workspace: ${String((err && err.message) || err).split('\n')[0].slice(0, 280)}`;
     if (S.page) await S.shot('base-stopped');

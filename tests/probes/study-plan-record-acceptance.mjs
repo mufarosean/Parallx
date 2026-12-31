@@ -196,8 +196,8 @@
 //     ticked, replanned from Plan (O1, O2) and undone, the plan's settings
 //     (T1 to T3), then with the app closed a break over every day from today
 //     to the day before the exam, and Replan… (O3).
-//   run 4 (no plan; Worksheets turned on, its table made, the app closed,
-//     four problems of Mack (1994) written into ws_items). The app opened
+//   run 4 (no plan; the app closed, four problems of Mack (1994) written
+//     into Study's record). The app opened
 //     and, as soon as Study's command is there, the palette: "New Plan",
 //     Enter, the form filled as in run 2, Create (N16).
 //
@@ -431,6 +431,7 @@ import fs from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { DatabaseSync } from 'node:sqlite';
+import { addProblems, setUpSubject } from './study-setup-steps.mjs';
 
 const REPO = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..', '..');
 const OUT = path.resolve(process.argv[2] ?? path.join(REPO, 'test-results', 'study-plan-record-acceptance'));
@@ -1346,32 +1347,6 @@ function makeSession({ dir, workspace }, zone = ZONE) {
 // ── Steps a person takes (New Subject, as the pieces before left it) ────────
 const MENU_ITEMS = '[role="menuitem"], [role="menuitemradio"], [role="menuitemcheckbox"], [role="option"], .parallx-quickpick-row';
 const NEXT = /^(next|continue)\b/i;
-/** Point a control at `abs`: type it, pick the option named like `option`, or answer the system dialog. */
-async function pointAt(S, ctl, abs, option, dialogPaths) {
-  await S.answerSystemDialog(dialogPaths);
-  if ((ctl.tag === 'INPUT' || ctl.tag === 'TEXTAREA') && ctl.type !== 'file') {
-    await S.click(ctl); await S.page.keyboard.press('Control+A'); await S.page.keyboard.type(abs); await S.page.keyboard.press('Tab');
-    return 'typed';
-  }
-  if (ctl.tag === 'SELECT') {
-    const label = (ctl.options || []).find((o) => option.test(o));
-    if (!label) return `not offered: ${JSON.stringify(ctl.options).slice(0, 200)}`;
-    await S.page.selectOption('[data-probe-field]', { label });
-    return 'selected';
-  }
-  await S.click(ctl);
-  await sleep(600);
-  const items = await S.find('body', /./, MENU_ITEMS);
-  if (items.length) {
-    const hit = await S.press('body', option, MENU_ITEMS);
-    if (hit) { await sleep(300); return `picked ${hit.name}`; }
-    const browse = await S.press('body', /browse|choose|other|folder…|file…|\.\.\.|…/i, MENU_ITEMS);
-    if (browse) { await sleep(600); return `menu: ${browse.name}`; }
-    await S.page.keyboard.press('Escape');
-    return `not offered: ${items.map((i) => i.name).slice(0, 12).join(' / ')}`;
-  }
-  return 'clicked (system dialog)';
-}
 async function findOrAdvance(S, finder) {
   for (let i = 0; i < 3; i++) {
     const got = await finder();
@@ -1383,29 +1358,10 @@ async function findOrAdvance(S, finder) {
   }
   return null;
 }
-const SYLLABUS = /syllabus/i;
-const MATERIALS = /material|folder/i;
 /** New Subject from the syllabus with the Rising Fellow folder. */
 async function makeSubject(S) {
-  must(await S.hasCommand('study.newSubject'), 'the command study.newSubject');
-  S.run('study.newSubject');
-  must(await until(() => S.formOpen(), 8000), 'the New Subject sheet after study.newSubject');
-  await sleep(500);
-  const abs = path.join(S.workspace, 'Exam 7', SYLLABUS_FILE);
-  const chosen = await findOrAdvance(S, async () => { const ctl = await S.control(SYLLABUS); return ctl ? pointAt(S, ctl, abs, new RegExp(esc(noExt(SYLLABUS_FILE)), 'i'), [abs]) : null; });
-  must(chosen && !/^not offered/.test(chosen), `the syllabus chosen in New Subject (${chosen || 'no Syllabus control'})`);
-  must(await until(async () => { const t = (await S.seen('form')).toLowerCase(); return [PAPERS[0], PAPERS[PAPERS.length - 1]].every((p) => t.includes(p.name.toLowerCase())); }, 20_000, 200), 'the papers read from the syllabus in New Subject');
-  const mat = must(await findOrAdvance(S, () => S.control(MATERIALS, SYLLABUS)), 'the materials folder control in New Subject');
-  const absRF = path.join(S.workspace, RF);
-  const how = await pointAt(S, mat, absRF, new RegExp(`${esc(RF)}$|^Rising Fellow$`, 'i'), [absRF]);
-  must(await until(async () => fold(await S.seen('form')).includes(fold(noExt(base(EXAMS[0])))), 10_000, 200), `the materials placed in New Subject (${how})`);
-  for (let step = 0; step < 4 && (await S.formOpen()); step++) {
-    const create = (await S.find('form', /^create( subject)?\b/i, 'button')).find((h) => !h.disabled) || (await S.find('form', NEXT, 'button')).find((h) => !h.disabled);
-    must(create, `Create in New Subject (it shows: ${norm(await S.formText()).slice(0, 160)})`);
-    await S.click(create);
-    await until(async () => !(await S.formOpen()), 8000);
-    await sleep(400);
-  }
+  // New Subject is one form (31 December 2026): the folder is chosen, and it finds the syllabus and the rest by itself.
+  await setUpSubject(S.page, { folder: 'Exam 7', papers: PAPERS.map((p) => p.name) });
   must(await until(() => (recPapers(S.workspace).length === PAPERS.length ? true : null), 40_000, 250), `the subject's ${PAPERS.length} papers in Study's record (st_papers)`);
   await sleep(1500);
 }
@@ -3105,34 +3061,22 @@ phase(3, 'A late day of the week: the week\'s line from today on, a drop on a da
   });
 });
 
-// ── Run 4: New Plan… as the first thing opened, with a tool holding problems ─
-const WS_TOOL = 'parallx.worksheet';
-phase(4, 'New Plan… from the palette right after launch, Worksheets holding problems for Mack (N16)', {
-  '0.6': 'ground: Worksheets is on and holds four problems for Mack (1994) (ws_items), and there is no plan',
+// ── Run 4: New Plan… as the first thing opened, with problems in Study ──────
+phase(4, 'New Plan… from the palette right after launch, with problems for Mack (N16)', {
+  '0.6': 'ground: Study holds four problems of Mack (1994), and there is no plan',
   N16: 'New Plan… run from the command palette as the first thing after launch, filled and created: the plan\'s phases include problems (a phase of problems, mixed or hard ones)',
 }, async (S, c) => {
   const ws = S.workspace;
-  // Worksheets turned on once, its table made, then four problems written with the app closed.
-  const on = await S.page.evaluate(async (id) => { try { await window.__parallx_workbench__._services.get({ id: 'IToolEnablementService' }).setEnablement(id, true); return true; } catch (e) { return String(e); } }, WS_TOOL);
-  if (on !== true) throw new Error(`Worksheets could not be turned on: ${on}`);
-  await until(() => (coreAll(ws, "SELECT name FROM sqlite_master WHERE name = 'ws_items'").length ? true : null), 20_000, 250);
+  // Four problems of Mack written into Study's record with the app closed.
   await sleep(1500);
   await S.close();
-  {
-    const d = new DatabaseSync(coreFile(ws));
-    try {
-      const sheet = (title) => JSON.stringify({ id: 'wb', sheetOrder: ['s1'], appVersion: '0.1', sheets: { s1: { id: 's1', name: 'Sheet1', rowCount: 40, columnCount: 12, cellData: { 0: { 0: { v: title } }, 2: { 1: { v: 'Given the following information:' } }, 7: { 1: { v: 'Question: estimate the ultimate loss.' } } } } } });
-      const ins = d.prepare("INSERT INTO ws_items (title, question_md, created_at, sheet_json, paper, source, kind, quadrant, sheet_name, source_label) VALUES (?, '', ?, ?, 'mack1994', 'rf', 'quant', 1, ?, 'Probe workbook')");
-      for (let i = 1; i <= 4; i++) { const t = `RF Mack 1994 - ${i}`; ins.run(t, Date.now() - (40 + i) * DAY_MS, sheet(t), t); }
-    } finally { d.close(); }
-  }
+  { const d = new DatabaseSync(studyFile(ws)); try { const paperId = Number(d.prepare('SELECT id FROM st_papers WHERE name = ? AND removed = 0').get(PAPERS[0].name).id); addProblems(d, [1, 2, 3, 4].map((i) => ({ paperId, title: `RF Mack 1994 - ${i}` }))); } finally { d.close(); } }
   // Opened as he opens it: the palette is used as soon as the workbench is up.
   await S.open(true);
   const B = todayIn(S.zone);
   await S.page.waitForFunction(() => { try { return window.__parallx_workbench__._services.get({ id: 'ICommandService' }).hasCommand('study.newPlan'); } catch { return false; } }, null, { timeout: 60_000 });
-  const wsOn = await S.page.evaluate((id) => window.__parallx_workbench__._services.get({ id: 'IToolEnablementService' }).isEnabled(id), WS_TOOL);
-  const problems = coreAll(ws, "SELECT COUNT(*) AS n FROM ws_items WHERE paper = 'mack1994'")[0]?.n ?? 0;
-  await check(c, '0.6', async () => [wsOn && problems === 4 && recPlans(ws).length === 0, { worksheetsOn: wsOn, problemsForMack: problems, plans: recPlans(ws).length }]);
+  const problems = (studyAll(ws, "SELECT COUNT(*) AS n FROM st_questions q JOIN st_papers p ON p.id = q.paper_id WHERE q.format = 'sheet' AND p.name = ?", [PAPERS[0].name]) || [])[0]?.n ?? 0;
+  await check(c, '0.6', async () => [problems === 4 && recPlans(ws).length === 0, { problemsForMack: problems, plans: recPlans(ws).length }]);
   await check(c, 'N16', async () => {
     await S.page.keyboard.press('Control+Shift+P');
     await sleep(500);

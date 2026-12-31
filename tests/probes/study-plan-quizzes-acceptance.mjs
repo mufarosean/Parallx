@@ -1,21 +1,23 @@
-// @acceptance: New Plan… lays a coverage-quizzes phase, second to last, when a tool that holds quizzes is on
-// Written from the request alone, before the build, by a verifier that builds
-// none of it. The builder does not edit this file: a wrong check is reported.
+// @acceptance: New Plan… lays a coverage-quizzes phase, second to last, over a subject's problems
 //
 // The request (docs/master-list/study.md, piece 5): "Coverage quizzes. About 15
 // quizzes of randomized problems that together cover the whole bank ... placed
-// in the second-to-last phase and worked in Worksheets' quizzes". The record
-// says the New Plan of 2026-12-07 has "No Quizzes phase". When built:
-//   1  Worksheets on (it holds quizzes), a subject with pages, problems and
-//      practice exams: New Plan… makes a quizzes phase after the problem
-//      phases and directly before the practice exams; the preview shows it.
+// in the second-to-last phase". Re-based on 31 December 2026: problems and
+// quizzes are Study's own, so the series is sized by the problems and the
+// day's hours, and no other tool being on or off changes it.
+//   1  A subject with pages, 40 problems and practice exams: New Plan… makes a
+//      quizzes phase after the problem phases and directly before the practice
+//      exams; the preview shows it.
 //   2  Its days carry "Coverage quiz k of N", each k once, in order, one a day
-//      while the phase has the days; N is Worksheets' series, 15 with none.
-//   3  Worksheets off: no such phase or task; practice exams still last.
-//   4  Home, on the day of such a task: Start opens that very quiz.
+//      while the phase has the days; N makes each fit a two-hour day (4 of 10).
+//   3  Few problems (8, on another subject) make no such phase or task;
+//      practice exams still last. The first subject planned again with
+//      Worksheets off has its series all the same.
+//   4  Home, on the day of such a task: Start opens that very quiz, in Study,
+//      and the whole series together holds every problem once.
 //   5  ext/study/main.js names no `worksheet.` or `flashcards.` command.
 //   6  A plan with no quiz phase is unchanged by being opened.
-//   0  is the ground the others stand on, and holds before the build.
+//   0  is the ground the others stand on.
 //
 //   node scripts/build.mjs && xvfb-run -a node tests/probes/study-plan-quizzes-acceptance.mjs [outDir]
 import fs from 'node:fs/promises';
@@ -24,6 +26,7 @@ import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import { _electron as electron } from 'playwright';
 import { screenshot } from './scene.mjs';
+import { addProblems } from './study-setup-steps.mjs';
 
 const repo = path.resolve(import.meta.dirname, '../..');
 const root = path.resolve(process.argv[2] ?? path.join(repo, 'test-results', 'study-plan-quizzes-acceptance'));
@@ -40,7 +43,7 @@ const env = { ...process.env, PARALLX_TEST_MODE: '1', PARALLX_RENDERER_PORT: '0'
 delete env.ELECTRON_RUN_AS_NODE;
 delete env.PARALLX_SHOW_WINDOW; // hidden, always
 
-const STUDY = 'parallx-community.study'; const WS_TOOL = 'parallx.worksheet';
+const STUDY = 'parallx-community.study'; const WS_TOOL = 'parallx.worksheet'; const WS_COMMAND = 'worksheet.newSheet';
 const problems = []; const errors = [];
 const check = (name, ok, got) => { console.log(`${ok ? '  ok ' : ' FAIL'} ${name}${ok ? '' : `: ${JSON.stringify(got)}`}`); if (!ok) problems.push(name.split(':')[0]); };
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
@@ -49,8 +52,7 @@ const must = (v, what) => { if (!v) throw new Error(`not found: ${what}`); retur
 const addDays = (s, n) => new Date(Date.parse(`${s}T00:00:00Z`) + n * 86400000).toISOString().slice(0, 10);
 const TODAY = new Date().toISOString().slice(0, 10);
 
-// ── The two files, read as the app left them ────────────────────────────────
-const coreFile = path.join(workspace, '.parallx', 'data.db');
+// ── Study's file, read as the app left it ────────────────────────────────
 const studyFile = path.join(workspace, '.parallx', 'extensions', 'study', 'data.db');
 function all(file, sql, params = []) {
   if (!existsSync(file)) return [];
@@ -65,7 +67,6 @@ const isQuizPhase = (p) => /quiz/i.test(`${p.work} ${p.name}`);
 const isProblemPhase = (p) => /problem|mixed|hard/i.test(`${p.work} ${p.name}`);
 const isExamPhase = (p) => /practice exam/i.test(`${p.work} ${p.name}`);
 const said = (ph) => ph.map((p) => `${p.name} (${p.work}) ${p.start_date}..${p.end_date}`);
-const seriesOf = () => all(coreFile, 'SELECT id, name, item_ids FROM ws_quiz_session').map((r) => ({ ...r, m: /^Coverage (\d+) of (\d+)$/.exec(String(r.name).trim()) })).filter((r) => r.m).map((r) => ({ k: Number(r.m[1]), N: Number(r.m[2]), ids: JSON.parse(r.item_ids).map(Number) }));
 const snapshot = (id) => JSON.stringify({ plan: all(studyFile, 'SELECT * FROM st_plans WHERE id = ?', [id]), phases: phasesOf(id), tasks: tasksOf(id), days: all(studyFile, 'SELECT * FROM st_plan_days WHERE plan_id = ? ORDER BY date', [id]), breaks: all(studyFile, 'SELECT * FROM st_plan_breaks WHERE plan_id = ? ORDER BY id', [id]) });
 
 // ── The app ─────────────────────────────────────────────────────────────────
@@ -101,8 +102,8 @@ const shot = async (name) => { if (!(await screenshot(app, page, path.join(shots
 const previewText = () => page.evaluate(() => (document.querySelector('.st-ask__preview')?.innerText || '').replace(/\s+/g, ' '));
 
 /** New Plan… filled as a person fills it (name, 2 h every day, the exam date) and created. Returns the plan's row and what the preview said. */
-async function newPlan(name, exam, tag) {
-  run('study.newPlan');
+async function newPlan(name, exam, tag, subjectId) {
+  run('study.newPlan', subjectId);
   const nameAt = must(await until(() => at('study.newPlan.name')), 'the New Plan dialog (its Name field)');
   await typeAt(nameAt, name);
   for (const d of ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']) { await typeAt(must(await at(`study.newPlan.hours.${d}`), `the ${d} hours field`), '2'); await page.keyboard.press('Tab'); }
@@ -131,7 +132,7 @@ async function newPlan(name, exam, tag) {
   return { plan, preview, before, phases: phasesOf(plan.id), tasks: tasksOf(plan.id) };
 }
 
-/** Checks 1 and 2 over one plan made with Worksheets on: the phase, then its tasks for a series of N. */
+/** Checks 1 and 2 over one plan of the subject with many problems: the phase, then its tasks for a series of N. */
 function judge(tag, made, N) {
   const ph = made.phases;
   const qi = ph.findIndex(isQuizPhase);
@@ -151,64 +152,51 @@ try {
   // ── Launch 1: the tools on, so their tables are made ──────────────────────
   await launch();
   await setTool(STUDY, true, 'study.newPlan');
-  await setTool(WS_TOOL, true, 'worksheet.newCoverageQuizzes');
-  must(await until(() => all(coreFile, "SELECT name FROM sqlite_master WHERE name IN ('ws_items', 'ws_quiz_session')").length === 2 && all(studyFile, "SELECT name FROM sqlite_master WHERE name = 'st_paper_files'").length === 1, 30000, 300), 'the tables of Worksheets and Study');
+  await setTool(WS_TOOL, true, WS_COMMAND);
+  must(await until(() => all(studyFile, "SELECT name FROM sqlite_master WHERE name IN ('st_paper_files', 'st_sheets')").length === 2, 30000, 300), 'Study\'s tables');
   await sleep(1500);
   await close();
-  // The subject (two papers with pages, two practice exams) and eight problems of the bank, written with the app closed.
-  const PAPERS = [{ name: 'Mack (1994)', key: 'mack1994', pages: 12 }, { name: 'Venter (1998)', key: 'venter1998', pages: 8 }];
-  { const d = new DatabaseSync(studyFile);
-    try {
-      const now = Date.now();
-      const sid = Number(d.prepare("INSERT INTO st_subjects (name, created_at, imported_at, papers_at, files_at, questions_at) VALUES ('Probe Exam', ?, 1, 1, 1, 1)").run(now).lastInsertRowid);
-      PAPERS.forEach((p, i) => { d.prepare('INSERT INTO st_papers (subject_id, name, ord, guide_pages, also_called, created_at) VALUES (?, ?, ?, ?, ?, ?)').run(sid, p.name, i + 1, p.pages, p.key, now); });
-      for (const n of [1, 2]) d.prepare("INSERT INTO st_paper_files (subject_id, paper_id, kind, path, label, pages, ord) VALUES (?, 0, 'exam', ?, ?, 2, ?)").run(sid, `Exams/Practice Exam ${n}.pdf`, `Practice Exam ${n}`, n);
-    } finally { d.close(); } }
-  { const d = new DatabaseSync(coreFile);
-    try {
-      const sheet = (t) => JSON.stringify({ id: 'wb', sheetOrder: ['s1'], appVersion: '0.1', sheets: { s1: { id: 's1', name: 'Sheet1', rowCount: 40, columnCount: 12, cellData: { 0: { 0: { v: t } }, 2: { 1: { v: 'Given the following information:' } } } } } });
-      const ins = d.prepare("INSERT INTO ws_items (title, question_md, created_at, sheet_json, paper, source, kind, quadrant, sheet_name, source_label) VALUES (?, '', ?, ?, ?, 'rf', 'quant', 1, ?, 'Probe workbook')");
-      for (const p of PAPERS) for (let i = 1; i <= 4; i++) { const t = `RF ${p.name} - ${i}`; ins.run(t, Date.now() - i * 86400000, sheet(t), p.key, t); }
-    } finally { d.close(); } }
+  // Two subjects (two papers with pages, two practice exams each), one with 40 problems, one with 8, written with the app closed.
+  // The papers differ: a problem on a paper two subjects share is in both.
+  const subject = (d, name, papers, perPaper) => {
+    const now = Date.now();
+    const sid = Number(d.prepare('INSERT INTO st_subjects (name, created_at, imported_at, papers_at, files_at, questions_at) VALUES (?, ?, 1, 1, 1, 1)').run(name, now).lastInsertRowid);
+    const list = [];
+    papers.map((name, i) => ({ name, pages: i ? 8 : 12 })).forEach((p, i) => { const paperId = Number(d.prepare('INSERT INTO st_papers (subject_id, name, ord, guide_pages, created_at) VALUES (?, ?, ?, ?, ?)').run(sid, p.name, i + 1, p.pages, now).lastInsertRowid); for (let n = 1; n <= perPaper; n++) list.push({ paperId, title: `RF ${p.name} - ${n}` }); });
+    for (const n of [1, 2]) d.prepare("INSERT INTO st_paper_files (subject_id, paper_id, kind, path, label, pages, ord) VALUES (?, 0, 'exam', ?, ?, 2, ?)").run(sid, `Exams/Practice Exam ${n}.pdf`, `Practice Exam ${n}`, n);
+    return { sid, ids: addProblems(d, list) };
+  };
+  let many; let few;
+  { const d = new DatabaseSync(studyFile); try { many = subject(d, 'Probe Exam', ['Mack (1994)', 'Venter (1998)'], 20); few = subject(d, 'Small Exam', ['Clark (2003)', 'Goldfarb (2010)'], 4); } finally { d.close(); } }
 
   // ── Launch 2: the plans ───────────────────────────────────────────────────
   await launch();
   must(await until(() => hasCommand('study.newPlan'), 60000), 'study.newPlan');
-  must(await until(() => hasCommand('worksheet.newCoverageQuizzes'), 60000), 'worksheet.newCoverageQuizzes');
   await sleep(2500);
-  // A: no series made yet.
-  const A = await newPlan('Plan A', addDays(TODAY, 60), 'A');
-  check('0.1 ground: New Plan… with Worksheets on makes a plan with problem phases and the practice exams last, and tasks', A.phases.some(isProblemPhase) && isExamPhase(A.phases[A.phases.length - 1] || {}) && A.tasks.some((t) => t.kind === 'problems') && seriesOf().length === 0, { phases: said(A.phases), tasks: A.tasks.length, series: seriesOf().length });
-  { const t = A.preview; const q = t.search(/quiz/i); const pr = t.search(/problem|mixed|hard/i); const ex = t.search(/practice exam/i);
-    check('1 preview: before Create the dialog shows the quizzes phase between the problems and the practice exams, with nothing in the record yet', !A.before && q >= 0 && pr >= 0 && pr < q && q < ex, { planAlreadyMade: A.before, preview: t.slice(0, 400) }); }
-  judge('no series made', A, 15);
-  // The series of 4 quizzes of 2, made as he makes it (the command's two questions).
-  run('worksheet.newCoverageQuizzes');
-  for (const v of ['4', '2']) {
-    const box = must(await until(() => page.evaluate(() => { const i = Array.from(document.querySelectorAll('.parallx-modal-box input')).find((n) => n.getClientRects().length); if (!i) return null; const r = i.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }), 8000), 'the question of New Coverage Quizzes…');
-    await typeAt(box, v); await page.keyboard.press('Enter'); await sleep(900);
-  }
-  const series = (await until(() => { const s = seriesOf().filter((q) => q.N === 4); return s.length === 4 ? s : null; }, 20000, 250)) || [];
-  check('0.2 ground: Worksheets made the series "Coverage 1 of 4" … "Coverage 4 of 4"', series.length === 4, seriesOf().map((q) => `${q.k}/${q.N}`));
-  await sleep(1500);
-  const B = await newPlan('Plan B', addDays(TODAY, 61), 'B');
-  judge('series of 4', B, 4);
-  // C: Worksheets off before New Plan.
-  await setTool(WS_TOOL, false, 'worksheet.newCoverageQuizzes');
-  const C = await newPlan('Plan C', addDays(TODAY, 62), 'C');
-  check('3 Worksheets off: the plan is made with its tasks, has no quizzes phase and no coverage quiz task, and the practice exams phase is last', C.phases.length >= 2 && C.tasks.some((t) => t.kind === 'read') && !C.phases.some(isQuizPhase) && !C.tasks.some((t) => /quiz/i.test(`${t.title} ${t.kind}`)) && isExamPhase(C.phases[C.phases.length - 1]), { phases: said(C.phases), tasks: C.tasks.length, quizTasks: C.tasks.filter((t) => /quiz/i.test(t.title)).length });
-  await setTool(WS_TOOL, true, 'worksheet.newCoverageQuizzes');
+  // Two hours hold 12 problems at ten minutes each: 40 make four quizzes.
+  const N = 4;
+  const A = await newPlan('Plan A', addDays(TODAY, 60), 'A', many.sid);
+  check('0.1 ground: New Plan… makes a plan with problem phases and the practice exams last, and tasks of problems', A.phases.some(isProblemPhase) && isExamPhase(A.phases[A.phases.length - 1] || {}) && A.tasks.some((t) => t.kind === 'problems'), { phases: said(A.phases), tasks: A.tasks.length });
+  { const t = A.preview; const q = t.search(/coverage quizzes/i); const pr = t.search(/problem|mixed|hard/i); const ex = t.search(/practice exam/i);
+    check('1 preview: before Create the dialog shows the quizzes phase between the problems and the practice exams, with nothing in the record yet', !A.before && q >= 0 && pr >= 0 && pr < q && q < ex, { planAlreadyMade: A.before, preview: t.slice(0, 900) }); }
+  judge('40 problems', A, N);
+  // Worksheets off before New Plan: the problems are Study's own.
+  await setTool(WS_TOOL, false, WS_COMMAND);
+  const C = await newPlan('Plan C', addDays(TODAY, 62), 'C', few.sid);
+  check('3 few problems: the plan is made with its tasks, has no quizzes phase and no coverage quiz task, and the practice exams phase is last', C.phases.length >= 2 && C.tasks.some((t) => t.kind === 'read') && !C.phases.some(isQuizPhase) && !C.tasks.some((t) => /quiz/i.test(`${t.title} ${t.kind}`)) && isExamPhase(C.phases[C.phases.length - 1]), { phases: said(C.phases), tasks: C.tasks.length, quizTasks: C.tasks.filter((t) => /quiz/i.test(t.title)).map((t) => t.title) });
+  const B = await newPlan('Plan B', addDays(TODAY, 61), 'B', many.sid);
+  judge('planned again with Worksheets off', B, N);
+  await setTool(WS_TOOL, true, WS_COMMAND);
   await close();
 
-  // With the app closed: what plan C is, and the second quiz of plan B brought to today (as he may move a task).
+  // With the app closed: what plan C is, and the quizzes of plan B brought to today (as he may move a task).
   const cBefore = snapshot(C.plan.id);
-  const second = tasksOf(B.plan.id).find((t) => t.title === 'Coverage quiz 2 of 4') || null;
-  if (second) { const d = new DatabaseSync(studyFile); try { d.prepare("UPDATE st_tasks SET date = ?, ord = 0.5, placed_by = 'user', pinned = 1, updated_at = ? WHERE id = ?").run(TODAY, Date.now(), second.id); } finally { d.close(); } }
+  const series = tasksOf(B.plan.id).filter((t) => QUIZ.test(t.title));
+  { const d = new DatabaseSync(studyFile); try { for (const t of series) d.prepare("UPDATE st_tasks SET date = ?, ord = ?, placed_by = 'user', pinned = 1, updated_at = ? WHERE id = ?").run(TODAY, t.target_from / 10, Date.now(), t.id); } finally { d.close(); } }
 
   // ── Launch 3: the old plan opened, and Home on the day of a quiz ──────────
   await launch();
   must(await until(() => hasCommand('study.openPlan'), 60000), 'study.openPlan');
-  must(await until(() => hasCommand('worksheet.newCoverageQuizzes'), 60000), 'worksheet.newCoverageQuizzes');
   await sleep(2500);
   const paneText = () => page.evaluate(() => (document.querySelector('[data-part-id="workbench.parts.editor"]')?.innerText || '').replace(/\s+/g, ' '));
   const cExam = new Date(`${C.plan.exam_date}T00:00:00Z`).toLocaleDateString('en-GB', { day: 'numeric', month: 'long', timeZone: 'UTC' }); // the three plans differ by their exam day
@@ -218,23 +206,32 @@ try {
   run('study.openHome', C.plan.id);
   await sleep(4000);
   check('6 a plan with no quiz phase (plan C, Worksheets on again), opened in Plan and in Home, is unchanged in the record', !!planShown && JSON.parse(cBefore).tasks.length > 0 && !JSON.parse(cBefore).phases.some(isQuizPhase) && snapshot(C.plan.id) === cBefore, { planShown: !!planShown, pane: (await paneText()).slice(0, 160), phasesNow: said(phasesOf(C.plan.id)), tasksBefore: JSON.parse(cBefore).tasks.length, tasksNow: tasksOf(C.plan.id).length });
-  // 4: Home of plan B, today.
-  run('study.openHome', B.plan.id);
-  const startBtn = await until(() => page.evaluate(() => {
-    const b = Array.from(document.querySelectorAll('button')).find((n) => n.getClientRects().length && /^(Start|Open): Coverage quiz 2 of 4$/.test(n.getAttribute('aria-label') || ''));
-    if (!b) return null; b.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2, name: b.getAttribute('aria-label') };
-  }), 10000, 250);
-  await shot('home-quiz-day');
-  let opened = null;
-  if (startBtn) {
-    await page.mouse.click(startBtn.x, startBtn.y);
-    opened = await until(() => page.evaluate(() => { const b = Array.from(document.querySelectorAll('.ws-sessionbar')).find((n) => n.getClientRects().length); const t = Array.from(document.querySelectorAll('.ws-item__title')).filter((e) => e.getClientRects().length).map((e) => e.textContent.trim()).filter(Boolean).pop(); return b && t ? { pos: b.querySelector('.ws-sessionbar__pos')?.textContent?.trim() || '', title: t } : null; }), 20000, 300);
-    await sleep(1200);
-    await shot('quiz-opened');
+  // 4: Home of plan B, today: each quiz of the series started from its task.
+  const quizOf = (t) => all(studyFile, 'SELECT id, name, mode FROM st_sessions WHERE work_key = ?', [`task:${t.id}`])[0] || null;
+  const itemsOf = (id) => all(studyFile, 'SELECT question_id FROM st_session_items WHERE session_id = ? ORDER BY ord', [id]).map((r) => Number(r.question_id));
+  const onScreen = () => page.evaluate(() => { const seen = (css) => Array.from(document.querySelectorAll(css)).filter((n) => n.getClientRects().length).map((n) => (n.innerText || '').replace(/\s+/g, ' ').trim()).filter(Boolean).pop() || ''; const line = seen('.st-sess-tb__scope'); const title = seen('.st-problem__title'); return line && title ? { line, title } : null; });
+  const got = [];
+  for (let k = 1; k <= N; k++) {
+    const t = series.find((x) => Number(x.target_from) === k);
+    if (!t) { got.push({ k, why: 'no such task' }); continue; }
+    run('study.openHome', B.plan.id);
+    const start = await until(() => page.evaluate((title) => {
+      const b = Array.from(document.querySelectorAll('button')).find((n) => n.getClientRects().length && new RegExp(`^(Start|Open): ${title}$`).test(n.getAttribute('aria-label') || ''));
+      if (!b) return null; b.scrollIntoView({ block: 'center' }); const r = b.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
+    }, t.title), 10000, 250);
+    if (k === 2) await shot('home-quiz-day');
+    if (!start) { got.push({ k, why: 'no Start' }); continue; }
+    await page.mouse.click(start.x, start.y);
+    const shown = await until(async () => { const x = await onScreen(); return x && x.line.includes(t.title) ? x : null; }, 15000, 200);
+    const q = await until(() => quizOf(t), 5000, 200);
+    const ids = q ? itemsOf(q.id) : [];
+    const first = ids.length ? (all(studyFile, 'SELECT stem FROM st_questions WHERE id = ?', [ids[0]])[0] || {}).stem : '';
+    if (k === 2) await shot('quiz-opened');
+    got.push({ k, line: shown?.line || '', opensOnItsFirst: !!shown && shown.title === first, ofTen: !!shown && /\b1 of 10\b/.test(shown.line), exam: q?.mode === 'test', ids });
   }
-  const want = series.find((q) => q.k === 2);
-  const firstTitle = want ? (all(coreFile, 'SELECT title FROM ws_items WHERE id = ?', [want.ids[0]])[0] || {}).title : '';
-  check('4 Home on the day of "Coverage quiz 2 of 4": the task has Start, and it opens "Coverage 2 of 4" in Worksheets\' quiz (1 of 2, its first problem)', !!second && !!startBtn && !!opened && /\b1\s*of\s*2\b/.test(opened.pos) && !!firstTitle && opened.title === firstTitle, { taskInPlan: !!second, control: startBtn ? startBtn.name : 'none', opened, wantFirstProblem: firstTitle });
+  check('4 Home on the day of "Coverage quiz k of 4": each task has Start, and it opens that very quiz in Study, under exam conditions, on the first of its ten problems', got.length === N && got.every((g) => g.opensOnItsFirst && g.ofTen && g.exam), got.map(({ ids, ...g }) => ({ ...g, problems: (ids || []).length })));
+  { const dealt = got.flatMap((g) => g.ids || []).sort((x, y) => x - y);
+    check('4 the four quizzes together hold every problem of the subject, each once', JSON.stringify(dealt) === JSON.stringify([...many.ids].sort((x, y) => x - y)), { dealt: dealt.length, distinct: new Set(dealt).size, problems: many.ids.length }); }
 } catch (err) {
   console.log(`[probe] stopped: ${err?.stack ?? err}`);
   problems.push('the probe stopped');
@@ -244,7 +241,7 @@ try {
 }
 // 5: the bundle, read from disk.
 { const src = readFileSync(path.join(repo, 'ext/study/main.js'), 'utf8');
-  const named = [...new Set(src.match(/\b(?:worksheet|flashcards)\.[A-Za-z][\w.]*/g) || [])];
+  const named = [...new Set(src.match(/(?<![\w.])(?:worksheet|flashcards)\.[A-Za-z][\w.]*/g) || [])];
   check('5 ext/study/main.js (the bundle, with study.newPlan in it) names no worksheet. or flashcards. command', src.includes('study.newPlan') && named.length === 0, { named: named.slice(0, 8) }); }
 console.log(`\n[probe] page errors: ${errors.length}`);
 for (const e of errors.slice(0, 8)) console.log('  ' + e);
