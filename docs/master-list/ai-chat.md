@@ -106,6 +106,7 @@ it (answered there: not necessary; others do).
   A new message still reads again what the tools returned for the message
   before it (5 s after a message that opened eight notes): most likely the model's
   own chat format, which changes there (read from the log, not proved).
-- Agreed with these, not built: Generate keeps its model loaded for a few
+- Parked on his word, 2026-12-31 ("don't worry about generate for now"; no
+  test runs on his card): Generate keeps its model loaded for a few
   minutes between edits and leaves when chat needs the card; reading
   documents is measured on the card before anything is decided.
