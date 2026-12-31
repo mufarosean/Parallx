@@ -21056,6 +21056,8 @@ function stViewNav(host, p, view, planId, subjectId = 0) {
     const b = p.ui.createButton(nav, { id: `study.view.${v.view}`, label: v.label, icon: v.icon, kind: on ? 'secondary' : 'ghost', size: 'sm', title: on ? `${v.label}, shown now.` : `Show ${v.label}.`, command: v.command, args: v.args(planId, subjectId) });
     b.classList.add('st-views__item');
     if (on) b.setAttribute('aria-current', 'page');
+    // Ctrl+click opens a view beside this one, as any place link does.
+    stPlaceLink(b, v.view === 'home' ? { view: 'home', ...(planId ? { planId } : {}) } : v.view === 'plan' ? { view: 'plan', planId } : { view: v.view, ...(subjectId ? { subjectId } : {}) }, { menu: false });
     return b;
   });
   nav.addEventListener('keydown', (e) => {
@@ -26199,7 +26201,12 @@ function stMarkColumn(root) {
   try { const a = (_api.editors.openEditors || []).find((e) => e.isActive); active = a ? String(a.id || '') : ''; } catch { active = ''; }
   const session = /:study:session-(\d+)$/.exec(active);
   const here = !session && stPlacesOn() ? _api.places.current(ST_PLACES_ID) : undefined;
-  const key = here ? JSON.stringify(stPlaceOfRoute(stRouteOfPlace(here))) : '';
+  // A subject's row stands for every view of it: Papers, its plan, Questions, Progress.
+  const route = here ? stRouteOfPlace(here) : null;
+  const plan = route && route.view === 'plan' ? stPlacePlan(route.planId) : null;
+  const shown = stSubjectsShown();
+  const subject = !route || route.view === 'home' ? 0 : Number(route.subjectId || (plan && plan.subjectId)) || (shown.length === 1 ? shown[0].id : 0);
+  const key = !route ? '' : JSON.stringify(stPlaceOfRoute(subject ? { view: 'papers', subjectId: subject } : route));
   for (const row of root.querySelectorAll('[data-st-place]')) _api.ui.markCurrent(row, !!key && row.dataset.stPlace === key);
   for (const row of root.querySelectorAll('[data-session-id]')) _api.ui.markCurrent(row, !!session && row.dataset.sessionId === session[1]);
 }
@@ -26999,7 +27006,7 @@ function registerSelectionAction(context, attempt = 0, token = stActivation()) {
 // ─── Commands ───────────────────────────────────────────────────────────────
 
 async function stCmdOpen(arg) {
-  if (arg && typeof arg === 'object') return stOpenSetup(arg); // the sheet on a given scope: { materialIds, sectionId } or { bankIds }
+  if (arg && typeof arg === 'object') return Number(arg.sessionId) ? stOpenPane({ view: 'session', sessionId: Number(arg.sessionId) }) : stOpenSetup(arg); // a session by its id, going on or finished; else the sheet on a given scope: { materialIds, sectionId } or { bankIds }
   const picked = stPicked();
   if (picked.length) return stOpenSetup({ materialIds: picked });
   return stOpenHome();

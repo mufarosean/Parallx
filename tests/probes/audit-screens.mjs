@@ -21,8 +21,6 @@ export const SCREENS = [
   ['ext:media-organizer.openGrid'], ['ext:textGenerator.openHome'], ['ext:browser.newTab'], ['ext:study.open'],
   // Atelier's places share its one tab (getting around piece 4): its screens with a command of their own, audited as screens too.
   ['ext:media-organizer.openTagReview'], ['ext:media-organizer.findDuplicates'], ['ext:media-organizer.practiceSession'], ['ext:media-organizer.dailyStudy'],
-  // Study's places share its one tab (getting around piece 5): Weak Spots and Marked, audited as screens too.
-  ['ext:study.weakSpots'], ['ext:study.studyMarked'],
   // Flashcards' places share its one tab (getting around piece 6): Study, Stats, Make Cards and Custom Study, audited as screens too.
   ['ext:flashcards.study'], ['ext:flashcards.stats'], ['ext:flashcards.generate'], ['ext:flashcards.customStudy'],
   // Budget's places share its one tab (getting around piece 8): Overview, Review, Plan (Limits, Bills, Trends, Reconcile), Net Worth and Goals, Merchants and Rules, Categories, Sync Log and Import / Export, audited as screens too.
@@ -36,7 +34,7 @@ export const SCREENS = [
   // Tools and Extensions' list and a tool's page are places in one tab (getting around piece 11): a tool's page (its address, as a page link opens it), and the Browser's History page, audited as screens too.
   ['canvas.openAppLink', 'parallx://place/tools/tool?id=parallx.planner'], ['ext:browser.openUrl', 'about:history'],
   // Seeded content (audit-seed.mjs): what an empty workspace never shows.
-  ['seed:page'], ['seed:conceptMap'], ['seed:database'], ['seed:study.progress'], ['seed:study.subject'], ['seed:study.unit'], ['seed:study.unit.picker'], ['seed:study.unit.matches'], ['seed:study.quiz'], ['seed:study.quiz.results'], ['seed:study.papers'], ['seed:study.papers.fileMenu'], ['seed:study.papers.tie'], ['seed:study.plan'], ['seed:study.plan.sheet'], ['seed:study.plan.settings'], ['seed:study.plan.settings.calendar'], ['seed:study.plan.addBreak'], ['seed:study.plan.replan'], ['seed:flashcards.deck'], ['seed:flashcards.study'], ['seed:imageEditor'], ['seed:imageEditor.generate'], ['seed:imageEditor.masks'], ['seed:imageEditor.masks.subject'], ['seed:plan.masks'], ['seed:plan.masks.words'], ['seed:clipEditor'], ['seed:chat'], ['seed:chat.timing'], ['seed:chat.citation'],
+  ['seed:page'], ['seed:conceptMap'], ['seed:database'], ['seed:study.progress'], ['seed:study.questions'], ['seed:study.questions.ticked'], ['seed:study.newQuiz'], ['seed:study.quiz'], ['seed:study.quiz.results'], ['seed:study.subject'], ['seed:study.unit'], ['seed:study.unit.picker'], ['seed:study.unit.matches'], ['seed:study.papers'], ['seed:study.papers.fileMenu'], ['seed:study.papers.tie'], ['seed:study.plan'], ['seed:study.plan.sheet'], ['seed:study.plan.settings'], ['seed:study.plan.settings.calendar'], ['seed:study.plan.addBreak'], ['seed:study.plan.replan'], ['seed:flashcards.deck'], ['seed:flashcards.study'], ['seed:imageEditor'], ['seed:imageEditor.generate'], ['seed:imageEditor.masks'], ['seed:imageEditor.masks.subject'], ['seed:plan.masks'], ['seed:plan.masks.words'], ['seed:clipEditor'], ['seed:chat'], ['seed:chat.timing'], ['seed:chat.citation'],
   // Painting Plans (behind the art tools setting, which the seed turns on).
   ['seed:plans'], ...['Compose', 'Photo', 'Values', 'Colour', 'Transfer', 'beforeAfter', 'notes', 'myPaints', 'board'].map((t) => [`seed:plan.${t}`]),
   // Colour Study: its home, a sheet on the wheel, the mix bench, My Paints, and a sheet with a plan's picture.

@@ -176,7 +176,12 @@ function stMarkColumn(root) {
   try { const a = (_api.editors.openEditors || []).find((e) => e.isActive); active = a ? String(a.id || '') : ''; } catch { active = ''; }
   const session = /:study:session-(\d+)$/.exec(active);
   const here = !session && stPlacesOn() ? _api.places.current(ST_PLACES_ID) : undefined;
-  const key = here ? JSON.stringify(stPlaceOfRoute(stRouteOfPlace(here))) : '';
+  // A subject's row stands for every view of it: Papers, its plan, Questions, Progress.
+  const route = here ? stRouteOfPlace(here) : null;
+  const plan = route && route.view === 'plan' ? stPlacePlan(route.planId) : null;
+  const shown = stSubjectsShown();
+  const subject = !route || route.view === 'home' ? 0 : Number(route.subjectId || (plan && plan.subjectId)) || (shown.length === 1 ? shown[0].id : 0);
+  const key = !route ? '' : JSON.stringify(stPlaceOfRoute(subject ? { view: 'papers', subjectId: subject } : route));
   for (const row of root.querySelectorAll('[data-st-place]')) _api.ui.markCurrent(row, !!key && row.dataset.stPlace === key);
   for (const row of root.querySelectorAll('[data-session-id]')) _api.ui.markCurrent(row, !!session && row.dataset.sessionId === session[1]);
 }

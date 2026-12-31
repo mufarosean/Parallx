@@ -75,10 +75,9 @@ const seen = () => page.evaluate(() => {
 const sendButton = async () => (await seen()).acts.find((b) => /^Send Missed to /.test(b.text)) || null;
 const notices = () => page.evaluate(() => [...document.querySelectorAll('.parallx-notifications-container, .parallx-notification-prompts-container')].map((n) => n.textContent || '').join(' | ').replace(/\s+/g, ' '));
 
-/** A session opened from Study's sidebar with the mouse. */
+/** A session opened by its id (a finished one has no row in the sidebar). */
 async function openSession(id) {
-  await run('workbench.view.show', 'study.materials');
-  await page.locator(`.st-sb__it--session[data-session-id="${id}"]`).first().click({ timeout: 15000 });
+  await run('study.open', { sessionId: Number(id) });
   await until(async () => { const s = await seen(); return s.results || s.options.length; }, 15000);
   await wait(600);
 }

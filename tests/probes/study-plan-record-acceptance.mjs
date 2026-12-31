@@ -2944,10 +2944,8 @@ phase(3, 'A late day of the week: the week\'s line from today on, a drop on a da
     const before = placedOf(tasks());
     const groupsNow = () => S.page.evaluate(() => Array.from(document.querySelectorAll('.editor-group')).map((g) => ({ tab: (g.querySelector('.tab.active, [role="tab"][aria-selected="true"]') || {}).textContent || '', plan: Array.from(g.querySelectorAll('*')).some((n) => /^week 1$/i.test((n.getAttribute('aria-label') || n.textContent || '').trim())), home: /\btoday\b/i.test(g.innerText || '') && /add task/i.test(g.innerText || '') })));
     await openHome(S, [kToday], 8000);
-    // Plan in a tab of its own: Ctrl+click on it in Study's column.
-    await S.page.evaluate(() => { if (![...document.querySelectorAll('[data-px-id^="study.side.plan."]')].some((n) => n.getClientRects().length)) document.querySelector('.activity-bar-item[data-icon-id="study-container"]')?.click(); });
-    await sleep(900);
-    const side = await S.page.evaluate(() => { const n = [...document.querySelectorAll('[data-px-id^="study.side.plan."]')].find((x) => x.getClientRects().length); if (!n) return null; const b = n.getBoundingClientRect(); return { x: b.x + 40, y: b.y + b.height / 2 }; });
+    // Plan in a tab of its own: Ctrl+click on it in the header's switch.
+    const side = await S.page.evaluate(() => { const n = [...document.querySelectorAll('[data-px-id="study.view.plan"]')].find((x) => x.getClientRects().length); if (!n) return null; const b = n.getBoundingClientRect(); return { x: b.x + 40, y: b.y + b.height / 2 }; });
     if (side) { await S.page.keyboard.down('Control'); await S.page.mouse.click(side.x, side.y); await S.page.keyboard.up('Control'); }
     await sleep(1500);
     const tabs = () => S.page.evaluate(() => [...document.querySelectorAll('.ui-tab')].map((t) => { const b = t.getBoundingClientRect(); return { label: (t.querySelector('.ui-tab-label')?.textContent || '').trim(), active: t.classList.contains('ui-tab--active'), x: b.x + 30, y: b.y + b.height / 2 }; }));

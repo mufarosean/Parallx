@@ -358,14 +358,9 @@ async function main() {
     const imp = await run(page, 'study.importQuestions', path.join(workspace, 'Clark past exam essays.md'));
     check('study.importQuestions with a path', imp.ok, imp);
     await page.waitForTimeout(1_000);
-    await showStudy(page);
-    if (!(await page.$('.st-sb__it--bank'))) await page.evaluate(() => { const sec = document.querySelector('.st-sb__sec--banks'); const lab = sec && Array.from(sec.querySelectorAll('*')).find((n) => /Question banks/.test(n.textContent) && n.children.length <= 3); (sec?.querySelector('[role="button"]') || lab?.closest('button, [role="button"], .px-section-label') || lab)?.click(); });
-    await page.waitForTimeout(600);
-    await page.waitForTimeout(500);
-    const banks = await texts(page, '.st-sb__it--bank');
-    check('the imported bank is listed, named without its extension', banks.some((b) => /essays/.test(b)) && !banks.some((b) => /\.md\b/.test(b)), banks);
-    await shot(page, 'sidebar-banks');
-    await page.evaluate(() => Array.from(document.querySelectorAll('.st-sb__it--bank')).find((n) => /essays/i.test(n.textContent))?.click());
+    // A bank has no row in the sidebar (its questions are in Questions of a subject): its sheet opens by command.
+    const bankId = Number(imp.r?.bank?.id) || 0;
+    await run(page, 'study.open', { bankIds: [bankId] });
     await page.waitForSelector('.st-sheet', { timeout: 20_000 }).catch(() => {});
     await page.waitForTimeout(800);
     await shot(page, 'bank-sheet');

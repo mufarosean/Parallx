@@ -32,7 +32,7 @@
 //   14  Escape closes the setup sheet
 //   15  the concept's name is not shown before he answers, and is shown after
 //   16  no two questions in a row on the same concept (more than one concept)
-//   17  Study Weak Spots is in the Study sidebar; with no history it says nothing
+//   17  Study Weak Spots runs from the palette (the sidebar has no Review); with no history it says nothing
 //       is answered yet, not that everything is clean
 //   Sources
 //   18  a .md and a .txt are offered by Add Material… and studied as a PDF is
@@ -933,10 +933,7 @@ phase(9, 'A question can be marked to come back to', 'bank', {
   }
   if (!how) { c('9.3', false, 'no way to study the marked questions in the sidebar, its More Actions, the session screen or a Study command'); return; }
   await sleep(800);
-  // The column's Marked row and the command study.studyMarked now open the Marked place in Study's one tab (c3eebb8f),
-  // whose Start Session starts the set as the row did before: it is pressed there.
-  const start = await until(() => S.press('body', /./, '[data-px-id="study.marked.start"]'), 4000, 100);
-  if (start) { how += ', then Start Session on the Marked place'; await sleep(800); }
+  // With no subject the command studyMarked starts the set at once; with one, Questions shows what is starred.
   if (await sheetOpen(S)) await pressStart(S);
   // The set is on screen once a new session shows a question, or this one moved off the third.
   const set = [];
@@ -1179,25 +1176,11 @@ phase(16, 'No two questions in a row on the same concept', 'plain', {
   c('16.1', order.length >= 8 && !order.includes(-1) && concepts.size > 1 && possible && pairs === 0, { conceptOfEachQuestion: order.join(' '), concepts: concepts.size, inARowOnOneConcept: pairs });
 });
 
-phase(17, 'Weak Spots from the sidebar, and what it says with no history', 'bank', {
-  '17.1': 'Study Weak Spots is in the Study sidebar (or its More Actions)',
+phase(17, 'Weak Spots, and what it says with no history', 'bank', {
   '17.2': 'with nothing answered it says nothing is answered yet, and does not say everything is clean',
 }, async (S, c) => {
-  const WEAK = /weak spots/i;
-  must(await showStudySidebar(S), 'the Study sidebar');
-  await sleep(500);
-  let how = '';
-  const direct = (await S.find('sidebar', WEAK)).find((h) => !h.disabled);
-  if (direct) { await S.click(direct); how = `sidebar: ${direct.name}`; }
-  else if (await S.press('sidebar', /^More Actions/, 'button')) {
-    await sleep(400);
-    const item = await S.press('body', WEAK, '[role="menuitem"]');
-    if (item) how = `More Actions: ${item.name}`; else await S.page.keyboard.press('Escape');
-  }
-  await S.shot('17-sidebar');
-  c('17.1', !!how, how || 'nothing named Weak Spots in the Study sidebar or its More Actions');
-  // The message, by the way he can reach it today when the sidebar has no entry.
-  if (!how) S.run('study.weakSpots');
+  // 17.1 (a Weak Spots row in the sidebar) is retired: with a subject, what is weak is a filter of Questions (study-questions-probe). With none, the command answers.
+  S.run('study.weakSpots');
   await sleep(1500);
   const said = norm(`${await S.notices()}\n${await S.text()}`);
   await S.shot('17-no-history');

@@ -65,6 +65,8 @@ function stViewNav(host, p, view, planId, subjectId = 0) {
     const b = p.ui.createButton(nav, { id: `study.view.${v.view}`, label: v.label, icon: v.icon, kind: on ? 'secondary' : 'ghost', size: 'sm', title: on ? `${v.label}, shown now.` : `Show ${v.label}.`, command: v.command, args: v.args(planId, subjectId) });
     b.classList.add('st-views__item');
     if (on) b.setAttribute('aria-current', 'page');
+    // Ctrl+click opens a view beside this one, as any place link does.
+    stPlaceLink(b, v.view === 'home' ? { view: 'home', ...(planId ? { planId } : {}) } : v.view === 'plan' ? { view: 'plan', planId } : { view: v.view, ...(subjectId ? { subjectId } : {}) }, { menu: false });
     return b;
   });
   nav.addEventListener('keydown', (e) => {

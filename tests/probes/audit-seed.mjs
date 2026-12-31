@@ -422,6 +422,13 @@ export async function seedAfterLaunch(page, pre) {
       await page.locator(`.hb-page .ui-segmented-control__segment[data-value="${view === 'form' ? 'day' : view}"]:visible`).click(); await page.waitForTimeout(500);
       if (view === 'form') { await page.locator('[data-px-id="habits.addHabit"]:visible').first().click(); await page.waitForTimeout(600); }
     }])),
+    // Study's Questions on the seeded subject, as they stand, with rows ticked, and New Quiz over them.
+    'seed:study.questions': async () => { await run(page, 'study.openQuestions', {}); await page.waitForTimeout(1_200); },
+    'seed:study.questions.ticked': async () => {
+      await run(page, 'study.openQuestions', {}); await page.waitForTimeout(1_200);
+      await page.locator('.st-qs__open:visible').first().focus(); await page.keyboard.press('Space'); await page.waitForTimeout(400);
+    },
+    'seed:study.newQuiz': async () => { await run(page, 'study.newQuiz', { subjectId: 'Seeded Subject' }); await page.waitForTimeout(800); },
     // Study's Progress tab on the seeded subject: bars with parts to press.
     'seed:study.progress': async () => { await run(page, 'study.openProgress', 'Seeded Subject'); },
     // Study's places with no tab of their own before (getting around piece 5): the seeded subject's page.

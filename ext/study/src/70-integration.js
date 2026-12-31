@@ -683,7 +683,7 @@ function registerSelectionAction(context, attempt = 0, token = stActivation()) {
 // ─── Commands ───────────────────────────────────────────────────────────────
 
 async function stCmdOpen(arg) {
-  if (arg && typeof arg === 'object') return stOpenSetup(arg); // the sheet on a given scope: { materialIds, sectionId } or { bankIds }
+  if (arg && typeof arg === 'object') return Number(arg.sessionId) ? stOpenPane({ view: 'session', sessionId: Number(arg.sessionId) }) : stOpenSetup(arg); // a session by its id, going on or finished; else the sheet on a given scope: { materialIds, sectionId } or { bankIds }
   const picked = stPicked();
   if (picked.length) return stOpenSetup({ materialIds: picked });
   return stOpenHome();
