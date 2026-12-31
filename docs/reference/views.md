@@ -18,6 +18,7 @@ The view containers (an activity bar icon, a panel tab) and the views tools cont
 | `dashboard-container` | Dashboard | dashboard | sidebar |  |
 | `explorer-container` | Explorer | explorer | sidebar |  |
 | `flashcards-container` | Flashcards | flashcards | sidebar |  |
+| `habits-container` | Habits | habits | sidebar |  |
 | `media-organizer-container` | Atelier | media-organizer | sidebar |  |
 | `planner-container` | Planner | planner | sidebar |  |
 | `study-container` | Study | study | sidebar |  |
@@ -39,6 +40,7 @@ The view containers (an activity bar icon, a panel tab) and the views tools cont
 | `view.diagnostics` | AI Diagnostics | diagnostics | panel |  |
 | `view.explorer` | Files | explorer | explorer-container |  |
 | `flashcards.decks` | Decks | flashcards | flashcards-container |  |
+| `habits.column` | Habits | habits | habits-container |  |
 | `view.indexingLog` | Indexing | indexing-log | panel |  |
 | `mediaOrganizer.browser` | Atelier | media-organizer | media-organizer-container |  |
 | `view.output` | Output | output | panel |  |

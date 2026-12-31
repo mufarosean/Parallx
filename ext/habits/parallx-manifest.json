@@ -1,0 +1,60 @@
+{
+  "manifestVersion": 1,
+  "id": "parallx.habits",
+  "name": "Habits",
+  "version": "0.1.0",
+  "publisher": "parallx",
+  "description": "Tick your habits by day, week, month or year, and cash out the XP they earn.",
+  "main": "main.js",
+  "activationEvents": ["onStartupFinished"],
+  "engines": { "parallx": "^0.1.0" },
+  "contributes": {
+    "commands": [
+      { "id": "habits.open", "title": "Open Habits", "category": "Habits", "icon": "check-check" },
+      { "id": "habits.addHabit", "title": "Add Habit…", "category": "Habits", "icon": "plus" },
+      { "id": "habits.cashOut", "title": "Cash Out…", "category": "Habits", "icon": "coins" },
+      { "id": "habits.settings", "title": "Habits Settings", "category": "Habits", "icon": "settings" }
+    ],
+    "viewContainers": [
+      { "id": "habits-container", "title": "Habits", "icon": "check-check", "location": "sidebar" }
+    ],
+    "views": [
+      { "id": "habits.column", "name": "Habits", "defaultContainerId": "habits-container" }
+    ],
+    "menus": {
+      "viewContainer/title": [
+        { "command": "habits.open", "group": "1_open", "when": "activeViewContainer == 'habits-container'" },
+        { "command": "habits.addHabit", "group": "2_new", "when": "activeViewContainer == 'habits-container'" },
+        { "command": "habits.settings", "group": "3_settings", "when": "activeViewContainer == 'habits-container'" }
+      ]
+    },
+    "configuration": [
+      {
+        "title": "Habits",
+        "properties": {
+          "habits.cashRate": {
+            "type": "number",
+            "label": "Dollars per 100 XP",
+            "default": 1,
+            "minimum": 0,
+            "description": "What your XP is worth. Cash Out records what you paid yourself. 0 shows XP alone, with no money."
+          },
+          "habits.fullDayXp": {
+            "type": "number",
+            "label": "XP for a Full Day",
+            "default": 50,
+            "minimum": 0,
+            "description": "Added when every habit you still need that day is done. A habit that has met its week does not count against the day."
+          },
+          "habits.weekStart": {
+            "type": "string",
+            "label": "Week Starts On",
+            "enum": ["monday", "sunday"],
+            "default": "monday",
+            "description": "The first day of the week in Week and Month, and for a habit's times a week."
+          }
+        }
+      }
+    ]
+  }
+}

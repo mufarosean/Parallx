@@ -2845,8 +2845,17 @@ export namespace canvas {
      * when there is no database with that id.
      */
     export function getRow(databaseId: string, pageId: string): Promise<(Row & { readonly trashed?: boolean }) | null>;
-    /** Add a row. `values` by column name; a name the database lacks is refused and nothing is added. */
-    export function addRow(databaseId: string, row: { title: string; values?: Readonly<Record<string, unknown>> }): Promise<Row>;
+    /**
+     * Add a row. `values` by column name; a name the database lacks is refused
+     * and nothing is added. With `templateId` (from listTemplates) the row
+     * starts from that template: its icon, cover, content and values, your
+     * title and values winning.
+     */
+    export function addRow(databaseId: string, row: { title: string; values?: Readonly<Record<string, unknown>>; templateId?: string }): Promise<Row>;
+    /** The database's new-row templates, in order: the ones in the menu beside its New button. */
+    export function listTemplates(databaseId: string): Promise<readonly { readonly id: string; readonly title: string; readonly icon: string | null; readonly isDefault: boolean }[]>;
+    /** Add a template. `markdown` is its content; `coverUrl` is an http(s) or data URL (a data URL is kept as a file of the workspace). The person edits it like any page. */
+    export function addTemplate(databaseId: string, template: { title: string; markdown?: string; icon?: string; coverUrl?: string }): Promise<{ readonly id: string }>;
     /**
      * Change a row's title, cells, or both. Only the named cells change (null
      * clears one). All of it is one write and one change event. A name the

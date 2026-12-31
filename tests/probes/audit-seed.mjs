@@ -400,6 +400,20 @@ export async function seedAfterLaunch(page, pre) {
     'seed:plan.beforeAfter': planTool('Values', async () => { await page.locator('[data-px-id="media-organizer.plan.toggleBeforeAfter"]').first().click().catch(() => {}); await page.waitForTimeout(800); }),
     'seed:plan.notes': planTool('Compose', async () => { await page.locator('[data-px-id="media-organizer.plan.toggleNotes"]').first().click().catch(() => {}); await page.waitForTimeout(800); }),
     'seed:plan.myPaints': planTool('Colour', async () => { await page.locator('.mo-plan-panel button', { hasText: 'My Paints' }).first().click().catch(() => {}); await page.waitForTimeout(800); }),
+    // Habits with three in it, added through its own form the first time, one of them ticked.
+    ...Object.fromEntries(['day', 'week', 'month', 'year', 'form'].map((view) => [`seed:habits.${view}`, async () => {
+      await run(page, 'habits.open'); await page.waitForTimeout(800);
+      if (!(await page.locator('.hb-ring-button, .hb-name').count())) {
+        for (const name of ['Drink Water', 'Paint', 'Walk']) {
+          await run(page, 'habits.addHabit'); await page.waitForTimeout(400);
+          await page.locator('[data-px-id="habits.editor.name"] input').fill(name);
+          await run(page, 'habits.addHabit', 'save'); await page.waitForTimeout(500);
+        }
+        await page.locator('.hb-ring-button').first().click();
+      }
+      await page.locator(`.hb-page .ui-segmented-control__segment[data-value="${view === 'form' ? 'day' : view}"]:visible`).click(); await page.waitForTimeout(500);
+      if (view === 'form') { await page.locator('[data-px-id="habits.addHabit"]:visible').first().click(); await page.waitForTimeout(600); }
+    }])),
     // Study's Progress tab on the seeded subject: bars with parts to press.
     'seed:study.progress': async () => { await run(page, 'study.openProgress', 'Seeded Subject'); },
     // Study's places with no tab of their own before (getting around piece 5): the seeded subject's page.

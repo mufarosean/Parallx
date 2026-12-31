@@ -567,3 +567,25 @@ describe('api.canvas.databases with the canvas away', () => {
     for (const s of mine) s.dispose();
   });
 });
+
+describe('api.canvas.databases: templates', () => {
+  it('a row started from a template has its content, cover and values, and the given title and values', async () => {
+    const made = await door.create({ title: 'Daily Journals', columns: [{ name: 'Date', type: 'date' }, { name: 'Mood', type: 'text' }] });
+    const { id } = await door.addTemplate(made.id, { title: 'Friday', markdown: '## What happened today?', coverUrl: 'https://example.com/friday.png' });
+    expect(await door.listTemplates(made.id)).toEqual([{ id, title: 'Friday', icon: null, isDefault: false }]);
+    expect(await door.listRows(made.id)).toEqual([]); // a template is no row
+    const row = await door.addRow(made.id, { title: 'Friday, January 1', values: { Date: '2027-01-01' }, templateId: id });
+    expect(row).toMatchObject({ title: 'Friday, January 1', values: { Date: '2027-01-01' } });
+    const page = await pages.getPage(row.pageId);
+    expect(page).toMatchObject({ title: 'Friday, January 1', coverUrl: 'https://example.com/friday.png' });
+    expect(page!.content).toContain('What happened today?');
+    expect((await door.listRows(made.id)).map((r) => r.pageId)).toEqual([row.pageId]);
+  });
+  it('refuses a template that is not this database\'s, and adds nothing', async () => {
+    const made = await door.create({ title: 'A' }), other = await door.create({ title: 'B' });
+    const { id } = await door.addTemplate(other.id, { title: 'Theirs' });
+    await expect(door.addRow(made.id, { title: 'x', templateId: id })).rejects.toThrow(/no template/);
+    expect(await door.listRows(made.id)).toEqual([]);
+    await expect(door.addTemplate(made.id, { title: ' ' })).rejects.toThrow(/needs a title/);
+  });
+});

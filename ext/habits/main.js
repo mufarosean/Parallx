@@ -1,0 +1,103 @@
+// main.js — Habits: tick them by day, week, month or year, and cash out the
+// XP they earn. What each file holds: model.js (days, weeks, a full day),
+// store.js (the database), page.js (the four views), form.js (add and edit),
+// settings.js, opens.js (a habit's journal, page or web address).
+
+import { centsOf, dayOf, worth } from './model.js';
+import { createStore } from './store.js';
+import { createOpener } from './opens.js';
+import { createPage, pages } from './page.js';
+import { createSettings } from './settings.js';
+import { answerForm, openHabitForm } from './form.js';
+import { nameButton, withMenu } from './parts.js';
+import { addStyles } from './styles.js';
+
+const TOOL = 'habits';
+
+export async function activate(api, context) {
+  const own = (d) => { context.subscriptions.push(d); return d; };
+  const today = () => dayOf(api.work.dayOf(Date.now()));
+  const settings = () => {
+    const c = api.workspace.getConfiguration('habits'), number = (key, otherwise) => { const v = Number(c.get(key, otherwise)); return Number.isFinite(v) && v >= 0 ? v : otherwise; };
+    return { rate: number('cashRate', 1), fullDayXp: Math.round(number('fullDayXp', 50)), start: c.get('weekStart', 'monday') === 'sunday' ? 0 : 1 };
+  };
+  const failed = (err) => { console.warn('[Habits]', err); void api.window.showErrorMessage(`Habits: ${err instanceof Error ? err.message : String(err)}`); };
+
+  const store = createStore(api.database, { settings, today });
+  const opener = createOpener(api, store, (ticked) => { for (const p of pages.values()) p.tickedItself(ticked); });
+  const deps = {
+    store, opener, settings, today, failed,
+    set: (key, value) => void Promise.resolve(api.workspace.getConfiguration('habits').update(key, value)).catch(failed),
+    edit: (habit) => void openHabitForm(api, deps, habit).catch(failed),
+    async remove(habit) {
+      const n = habit.days.size;
+      const ok = await api.window.showConfirmModal({ message: `Delete ${habit.name}?`, detail: `It leaves every view${n ? `, with its ${n === 1 ? 'one day' : `${n} days`}` : ''}. The XP it earned stays.`, confirmLabel: 'Delete', danger: true });
+      if (ok) await store.remove(habit.id).catch(failed);
+    },
+  };
+
+  async function openDatabase() {
+    const opened = await api.database.open();
+    if (opened.error) throw new Error(opened.error.message);
+    const path = api.env.toolPath, sep = path.includes('\\') ? '\\' : '/';
+    const migrated = await api.database.migrate([path, 'db', 'migrations'].join(sep));
+    if (migrated.error) throw new Error(migrated.error.message);
+    await store.load();
+  }
+
+  own(addStyles());
+  own(api.places.register({
+    id: TOOL, title: 'Habits', icon: 'check-check',
+    places: [{ id: 'habits', title: 'Habits' }, { id: 'settings', title: 'Settings' }],
+    trailOf: (loc) => (loc.place === 'settings' ? [{ label: 'Settings', location: { place: 'settings' } }] : []),
+    createView(container, host) {
+      let shown = null, place = null;
+      return {
+        show(loc) {
+          if (place !== loc.place) { shown?.dispose(); shown = (loc.place === 'settings' ? createSettings : createPage)(api, container, ...(loc.place === 'settings' ? [deps] : [host, deps])); place = loc.place; }
+          shown.show?.(loc);
+        },
+        dispose() { shown?.dispose(); },
+      };
+    },
+  }));
+
+  // After the places: a command called while the app starts finds them.
+  const command = (id, run) => own(api.commands.registerCommand(id, run));
+  command('habits.open', () => api.places.open({ tool: TOOL, place: 'habits' }));
+  command('habits.settings', () => api.places.open({ tool: TOOL, place: 'settings' }));
+  command('habits.addHabit', (answer) => (typeof answer === 'string' ? answerForm(answer) : openHabitForm(api, deps)));
+  command('habits.page', (page, what) => pages.get(page)?.[what]?.());
+  command('habits.cashOut', async () => {
+    const xp = store.balance, { rate } = settings();
+    if (!(rate > 0)) return void api.window.showInformationMessage('XP is worth no money yet. Set the dollars per 100 XP in Habits Settings.');
+    if (xp <= 0) return void api.window.showInformationMessage('There is nothing to cash out yet.');
+    const ok = await api.window.showConfirmModal({ message: `Cash out ${xp.toLocaleString('en-US')} XP for ${worth(xp, rate)}?`, detail: 'Pay yourself, then this records it.', confirmLabel: 'Cash Out' });
+    if (ok) await store.cashOut(xp, centsOf(xp, rate)).catch(failed);
+  });
+
+  own(api.views.registerViewProvider('habits.column', {
+    createView(container) {
+      const root = api.ui.createBlock(container, 'div', { className: 'hb-column' });
+      const draw = () => {
+        root.replaceChildren();
+        const head = api.ui.createBlock(root, 'div', { className: 'hb-column-head' });
+        api.ui.createSectionLabel(head, 'My habits');
+        api.ui.createIconButton(head, { id: 'habits.column.add', icon: 'plus', title: 'Add Habit…', size: 'sm', command: 'habits.addHabit' });
+        for (const habit of store.habits) withMenu(api, nameButton(api, root, habit, 'habits.column.habit', deps), habit, deps);
+      };
+      draw();
+      const off = store.onChange(draw);
+      return { dispose() { off.dispose(); root.remove(); } };
+    },
+  }));
+  own(api.views.onDidPressContainer('habits-container', () => void api.commands.executeCommand('habits.open')));
+
+  own(api.workspace.onDidChangeConfiguration((e) => { if (e.affectsConfiguration('habits')) for (const p of pages.values()) p.redraw(); }));
+  own(api.workspace.onDidChangeCanvasPages((e) => { if (e.kind === 'Updated') void opener.tickIfWritten(e.pageId).catch((err) => console.warn('[Habits] journal', err)); }));
+  void api.workspace.getCanvasPages().catch(() => {}); // the first read is what starts the page changes above
+  own(api.workspace.onDidChangeWorkspace(() => void openDatabase().catch(failed)));
+  await openDatabase();
+}
+
+export function deactivate() {}

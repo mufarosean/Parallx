@@ -15,6 +15,7 @@
     "atelier": { "paths": ["ext/media-organizer/"], "probes": ["^atelier-", "^mo-", "^tag-review-probe", "^tag-rules-", "^image-editor-probe", "^bulk-remove-", "^clip-graph-", "^colour-study-", "^getting-around-atelier-"] },
     "concept-lab": { "paths": ["ext/concept-lab/"], "probes": ["^concept-map-", "^getting-around-concept-lab-"] },
     "autopilot": { "paths": ["ext/autopilot/"], "probes": ["^autopilot-"] },
+    "habits": { "paths": ["ext/habits/"], "probes": ["^habits-"] },
     "voice": { "paths": ["ext/voice/"], "probes": ["^voice-"] },
     "home": { "paths": ["src/built-in/home/"], "probes": ["^home-"] },
     "dashboard": { "paths": ["src/built-in/dashboard/"], "probes": ["^dashboard-"] },

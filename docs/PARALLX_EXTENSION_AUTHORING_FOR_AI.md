@@ -1068,7 +1068,9 @@ reads.
 | `ensureColumns(databaseId, columns)` | Adds the columns missing by name (case does not matter). Never changes or removes one that is there; a select, status or tags column only gains listed options it lacks. Does nothing when nothing is missing. |
 | `listRows(databaseId)` | `{ pageId, title, values }[]`, values by column **name**. A few queries however many rows. |
 | `getRow(databaseId, pageId)` | One row as `listRows` gives it, also while its page is in the Trash (then with `trashed: true`; `listRows` leaves it out). `null` when the page is no row of that database or is deleted for good; rejects when there is no such database. |
-| `addRow(databaseId, { title, values? })` | Adds a row; returns it. |
+| `addRow(databaseId, { title, values?, templateId? })` | Adds a row; returns it. With `templateId` it starts from that template: its icon, cover, content and values, yours winning. |
+| `listTemplates(databaseId)` | `{ id, title, icon, isDefault }` of the templates in the menu beside the database's New button. |
+| `addTemplate(databaseId, { title, markdown?, icon?, coverUrl? })` | Adds one; returns `{ id }`. A `coverUrl` that is a data URL is kept as a file of the workspace. |
 | `updateRow(databaseId, pageId, { title?, values? })` | Changes only what is named (`null` clears a cell). One write, one change event. |
 | `removeRow(databaseId, pageId)` | The row's page goes to the Trash. |
 | `addRows(databaseId, rows)`, `updateRows(databaseId, patches)`, `removeRows(databaseId, pageIds)` | Many rows at once (`patches` are `{ pageId, title?, values? }`): one transaction and one change event (no `pageId`), so an open view reloads once. Every value is checked first; one refused writes nothing. Use these for a table you keep a hundred rows of (a plan's days), not a loop of single writes. |
