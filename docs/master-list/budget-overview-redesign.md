@@ -233,3 +233,13 @@ Mock-up: https://claude.ai/artifact/WxbXREF4m8GKYf2k5qURFa
 - An account's kind chosen in its form is final, as before; a name that only said the kind follows it.
 - Notes written before stay in the ledger; the forms do not show or change them.
 - Checked: `budgetWorth.test`, `budget-worth-probe` (23 checks, real app), the account-kind, Subscriptions, Overview and getting-around probes, the keyboard audit. `budgetGoalNeed.test` went with the estimate it tested.
+
+## Merchants and Rules (asked 2026-12-31: "Draw Merchants & Rules"; drawn the same day, his word owed)
+
+Mock-up: https://claude.ai/artifact/Q9wSvj2VKxhj6gjxA5s9RG
+
+- One switch: Rules, No Rule (merchants the AI sorts each time), Off. One table: Merchant, Category, Made By (You or Learned).
+- Right-click a rule: See Transactions, Edit…, Turn Off (Turn On under Off), Delete, with Undo. A merchant with no rule: See Transactions, Make a Rule… (the form, filled in).
+- The form is the same drawer as the others: Merchant, Match (Contains, Exactly, Pattern), Category, and "Change 6 past purchases too", off until he turns it on and shown only when there are some.
+- Gone: the paragraph at the top, the hints under the headings, "is exactly" under a name, Used and Times, the list of what would change before saving, the question before a delete (Undo instead).
+- Owed: whether a long list wants a search, as Transactions has.
