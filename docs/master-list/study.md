@@ -3524,3 +3524,10 @@ Looked at in the real app, sample exam. The same fact shown two or three times, 
   - A right-click on a door gives the same menu on Home as on Papers. What a tool offers for a whole-exam file ("Import into …") moved from a ⋯ beside it to its right-click.
   - A paper whose only open tasks are behind says "Behind since Monday" where the day stands.
 - Left alone: a question, the Study bar, the form that starts a session. The results page was not seen: `study-app-probe` stops at a photograph before it (page.screenshot, 30 s), alone too, in the cloud container; the cause is not found.
+- **Demo of the whole workflow** (31 December). His words: "A study campaign is essentially a phase of study. I am feel like I don;t have a good understanding of how study works and what my workflow will be… How are practice conceptual quizes added? It doe sntof eel intuitive… I need a full demo." Run in the real app, hidden, on a sample exam: https://claude.ai/artifact/3p6S6bpbtumA1BRV4F6VpY
+  - Campaign is still in Worksheets: step 4 of the handover is not done.
+  - Practice problems work both ways: a task's Start opens the Worksheets quiz, and its ratings, minutes and XP show in Study. A problem rated straight in Worksheets counts too, but its time is not in Hours, which adds up ticked tasks only.
+  - Conceptual questions are found missing from the plan: no task kind, no phase, no door on the paper, no row in So Far, no hours. Attaching the database is in Papers' menu, and a quiz is under a paper's ⋯, Study…. After attaching, only a passing notice says it worked.
+  - A phase cannot be added or changed after New Plan has laid them, so he cannot make a campaign of his own.
+  - Smaller: Add Task will not add a Problems task until a title is typed; with no minutes given it says "0 min".
+  - Drawn, not built, waits on his word (board: `study-questions-phases`): a Questions door, a questions task with Start, Questions right in So Far, and Add Phase… (name, dates, what it works on, how many a day).
