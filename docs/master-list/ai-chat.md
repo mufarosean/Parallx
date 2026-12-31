@@ -100,9 +100,12 @@ it (answered there: not necessary; others do).
 - `docs/ai/CHAT_CONTEXT_WINDOW.md` has how both work and when a full read
   still happens.
 - Checked: `chat-context-reuse-probe`, 12 checks in the real app, hidden,
-  with a stand-in for Ollama. Not proved there: the seconds saved on his
-  card. Ollama's log says it (`restored context checkpoint` in place of
-  `forcing full prompt re-processing`) once he has chatted on the new build.
+  with a stand-in for Ollama. Then one run with his real Qwen3.8 at 160K,
+  started by mistake and stopped after four minutes: 10 of 10 later requests
+  resumed (`restored context checkpoint`), none read the chat from the top.
+  A new message still reads again what the tools returned for the message
+  before it (5 s after a message that opened eight notes): the model's own
+  chat format changes there, not the app's text.
 - Agreed with these, not built: Generate keeps its model loaded for a few
   minutes between edits and leaves when chat needs the card; reading
   documents is measured on the card before anything is decided.

@@ -33,6 +33,7 @@
     "^voice-dictate-probe": "needs the listener's models and a recording (LISTENER, SPEECH)",
     "^voice-page-probe": "needs the listener's models and a recording (LISTENER, SPEECH)",
     "-model-": "needs his language model",
+    "^chat-context-assessment": "needs his language model",
     "^worksheet-quiz-flow-probe": "needs his own workspace: it copies the Exam 7 database from his machine",
     "^worksheet-import-probe": "needs his own workbook, given as a path on his machine",
     "^browser-model-benchmark": "needs his language model",
