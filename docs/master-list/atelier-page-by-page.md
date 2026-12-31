@@ -20,7 +20,7 @@ Remove From Other Photos.
 - **Practice, Painting Plans, Colour Study:** a sentence under each title,
   "Not drawn yet" under every picture, hints under most of a plan's controls.
 
-## Tag Review (drawn 2026-12-31, "Draw Tag Review"; his word owed)
+## Tag Review (drawn and built 2026-12-31: "Draw Tag Review", "Build Tag Review")
 
 Mock-up: https://claude.ai/artifact/Mbqd1y5D3inxjyAMQYcpQk
 
@@ -42,3 +42,19 @@ Mock-up: https://claude.ai/artifact/Mbqd1y5D3inxjyAMQYcpQk
 - Rests on his rules, on Study's pages as he approved them, and on search
   extracts of digiKam's manual (Confirm shows when an unconfirmed face is
   pointed at); the page itself was not opened.
+- Built in `ext/media-organizer/tag-review.js`, out of `main.js`; every action
+  is a command.
+- Not as drawn: the buttons lead with an icon, because the app's rule for
+  worded buttons asks for one; the × has its room in a tag at rest, so
+  pointing at a row moves nothing.
+- After Approve or Skip the next row is in use, with the keys on its Approve;
+  after a tag is added the keys stay in the field.
+- Found and fixed: the list under Add tag was not said to a screen reader.
+- Checked, hidden: the page 24 checks, parents of an approved tag, Atelier's
+  places 114, the keyboard audit on Tag Review (all 0, touch and light
+  included), the whole unit suite. A run with a real model was not seen: the
+  cloud has none.
+- Checks changed: `tag-review-probe` only printed what it saw; it now checks
+  the page. It and `mo-parent-tags-probe` find a row by its photo's title (the
+  name is off the page) and make a picture when his own is not on the
+  computer. No check was removed.

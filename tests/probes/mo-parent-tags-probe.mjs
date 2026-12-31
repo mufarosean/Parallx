@@ -34,14 +34,15 @@ await fs.mkdir(path.join(appRoot, 'data'), { recursive: true });
 await fs.mkdir(photos, { recursive: true });
 await fs.writeFile(path.join(appRoot, 'data', 'last-workspace.json'), JSON.stringify({ path: workspace }));
 await fs.symlink(path.join(PROJECT_ROOT, 'ext'), path.join(appRoot, 'ext'), 'junction');
-await fs.copyFile(BOXING, path.join(photos, 'boxing.jpg'));
-const gen = [['card.jpg', 'testsrc2=size=2400x1600', 2400, 1600], ['fractal.jpg', 'mandelbrot=size=1800x1200', 1800, 1200], ['bars.jpg', 'smptehdbars=size=1920x1080', 1920, 1080]];
+// His photo when this computer has it; elsewhere a picture of the same size.
+const own = await fs.copyFile(BOXING, path.join(photos, 'boxing.jpg')).then(() => true, () => false);
+const gen = [...(own ? [] : [['boxing.jpg', 'testsrc2=size=564x846', 564, 846]]), ['card.jpg', 'testsrc2=size=2400x1600', 2400, 1600], ['fractal.jpg', 'mandelbrot=size=1800x1200', 1800, 1200], ['bars.jpg', 'smptehdbars=size=1920x1080', 1920, 1080]];
 for (const [name, src] of gen) {
   const r = spawnSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', src, '-frames:v', '1', '-q:v', '3', path.join(photos, name)], { windowsHide: true });
   if (r.status !== 0) throw new Error(`ffmpeg ${name}: ${String(r.stderr).slice(0, 200)}`);
 }
 const specPath = path.join(appRoot, 'spec.json');
-await fs.writeFile(specPath, JSON.stringify([{ basename: 'boxing.jpg', width: 564, height: 846 }, ...gen.map(([basename, , width, height]) => ({ basename, width, height }))]));
+await fs.writeFile(specPath, JSON.stringify([...(own ? [{ basename: 'boxing.jpg', width: 564, height: 846 }] : []), ...gen.map(([basename, , width, height]) => ({ basename, width, height }))]));
 for (const db of dbPaths(workspace)) {
   const r = spawnSync(ELECTRON, [SEED, 'seed', db, photos, specPath], { env: nodeEnv(), encoding: 'utf8', windowsHide: true });
   if (r.status !== 0) throw new Error(`seed failed: ${r.stderr || r.stdout}`);
@@ -57,13 +58,15 @@ try {
   if ((await cmd(page, 'media-organizer.openTagReview')) !== true) throw new Error('media-organizer.openTagReview not available');
   await page.waitForSelector('.mo-tr-row', { timeout: 20_000 });
   await page.waitForTimeout(1_500);
-  const row = (name) => page.locator('.mo-tr-row', { has: page.locator('.mo-tr-name', { hasText: name }) }).first();
+  const row = (name) => page.locator('.mo-tr-row', { has: page.locator(`.mo-tr-thumb[title="${name}"]`) }).first();
 
   // 1. Approve the boxing photo's picks: BOXING, CROWD, CAMERA.
+  await row('boxing.jpg').hover(); // what can be done with a photo shows on the row in use
   await row('boxing.jpg').locator('.mo-tr-row-actions button', { hasText: 'Approve' }).click();
   await page.waitForTimeout(1_200);
   // 2. The No Match photo: add TEST CARD through the suggestion list, then Approve.
   const input = row('card.jpg').locator('.mo-tr-add-input');
+  await row('card.jpg').hover();
   await input.click();
   await input.pressSequentially('test card', { delay: 30 });
   await page.waitForSelector('.mo-tr-suggest', { timeout: 5_000 });

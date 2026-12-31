@@ -6,7 +6,8 @@
 // and drives Tag Review: add a tag through the suggestion list, remove a
 // chip, Approve, Resume (a real run when the chat model can see images; its
 // error otherwise), the sidebar count, the grid menu and the selection bar.
-// After the app closes it reads the database back.
+// After the app closes it reads the database back. The page is held to the
+// drawing (docs/master-list/atelier-page-by-page.md): one `ok`/`FAIL` a check.
 //
 // Usage: node tests/probes/tag-review-probe.mjs <outDir>
 // Requires `npm run build` first (the app loads dist/).
@@ -26,6 +27,8 @@ const SEED = path.join(__dirname, 'tag-review-seed.cjs');
 const BOXING = path.join(PROJECT_ROOT, 'data', 'dashboard-assets', 'aa21bc3e-d260-41ac-8bcf-ab5efe10d0cb.jpg');
 
 let APP = null;
+let failedChecks = 0;
+const check = (name, ok, got) => { if (!ok) failedChecks += 1; console.log(`${ok ? 'ok' : 'FAIL'} ${name}${ok ? '' : `: ${JSON.stringify(got)}`}`); };
 
 function nodeEnv() { return { ...process.env, ELECTRON_RUN_AS_NODE: '1' }; }
 
@@ -55,13 +58,14 @@ async function makeRoots() {
   await fs.writeFile(path.join(appRoot, 'data', 'last-workspace.json'), JSON.stringify({ path: workspace }));
   await fs.symlink(path.join(PROJECT_ROOT, 'ext'), path.join(appRoot, 'ext'), 'junction');
 
-  await fs.copyFile(BOXING, path.join(photos, 'boxing.jpg'));
-  const gen = [['card.jpg', 'testsrc2=size=2400x1600', 2400, 1600], ['fractal.jpg', 'mandelbrot=size=1800x1200', 1800, 1200], ['bars.jpg', 'smptehdbars=size=1920x1080', 1920, 1080]];
+  // His photo when this computer has it; elsewhere a picture of the same size.
+  const own = await fs.copyFile(BOXING, path.join(photos, 'boxing.jpg')).then(() => true, () => false);
+  const gen = [...(own ? [] : [['boxing.jpg', 'testsrc2=size=564x846', 564, 846]]), ['card.jpg', 'testsrc2=size=2400x1600', 2400, 1600], ['fractal.jpg', 'mandelbrot=size=1800x1200', 1800, 1200], ['bars.jpg', 'smptehdbars=size=1920x1080', 1920, 1080]];
   for (const [name, src] of gen) {
     const r = spawnSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-f', 'lavfi', '-i', src, '-frames:v', '1', '-q:v', '3', path.join(photos, name)], { windowsHide: true });
     if (r.status !== 0) throw new Error(`ffmpeg ${name}: ${String(r.stderr).slice(0, 200)}`);
   }
-  const spec = [{ basename: 'boxing.jpg', width: 564, height: 846 }, ...gen.map(([basename, , width, height]) => ({ basename, width, height }))];
+  const spec = [...(own ? [{ basename: 'boxing.jpg', width: 564, height: 846 }] : []), ...gen.map(([basename, , width, height]) => ({ basename, width, height }))];
   const specPath = path.join(appRoot, 'spec.json');
   await fs.writeFile(specPath, JSON.stringify(spec));
   for (const db of dbPaths(workspace)) {
@@ -108,24 +112,27 @@ async function shot(page, name) {
 
 async function reviewState(page, label) {
   const d = await page.evaluate(() => {
-    const sub = document.querySelector('.mo-tr-sub')?.textContent || '';
-    const head = Array.from(document.querySelectorAll('.mo-tr-actions-bar button'))
-      .filter((b) => b.style.display !== 'none').map((b) => b.textContent + (b.disabled ? '(off)' : '')).join('/');
-    const rows = Array.from(document.querySelectorAll('.mo-tr-row')).map((r) => {
-      const name = r.querySelector('.mo-tr-name')?.textContent || '';
-      const badge = r.querySelector('.mo-tr-status')?.textContent || 'ready';
-      const chips = Array.from(r.querySelectorAll('.mo-tr-chip')).map((c) => c.textContent.replace('×', '').trim()).join(' | ');
-      const img = r.querySelector('.mo-tr-thumb img');
-      const btns = Array.from(r.querySelectorAll('.mo-tr-row-actions button')).map((b) => b.textContent + (b.disabled ? '(off)' : '')).join('/');
-      const notes = Array.from(r.querySelectorAll('.mo-tr-note, .mo-tr-error')).map((n) => n.textContent).join(' ; ');
-      return `${name} [${badge}] chips={${chips}} thumb=${img && img.naturalWidth ? img.naturalWidth + 'px' : 'none'} buttons=${btns}${notes ? ' notes=' + notes : ''}`;
-    });
-    return `sub="${sub}" head=${head}\n      ${rows.join('\n      ') || '(no rows)'}`;
-  });
-  console.log(`[probe] tag review @${label}: ${d}`);
+    const shown = (n) => !!n && n.getClientRects().length > 0 && getComputedStyle(n).visibility === 'visible';
+    const text = (n) => (n ? n.textContent.trim() : '');
+    const sub = document.querySelector('.mo-tr-review .px-page-header__subtitle');
+    return {
+      line: shown(sub) ? text(sub) : '',
+      head: Array.from(document.querySelectorAll('.mo-tr-top button')).filter(shown).map((b) => text(b) || b.getAttribute('aria-label')),
+      rows: Array.from(document.querySelectorAll('.mo-tr-row')).map((r) => ({
+        name: r.querySelector('.mo-tr-thumb').title, status: (r.className.match(/is-(pending|nomatch|failed|queued|running)/) || [])[1], current: r.classList.contains('is-current'),
+        chips: Array.from(r.querySelectorAll('.mo-tr-chip')).map((c) => c.textContent.trim()), has: Array.from(r.querySelectorAll('.mo-tr-has-tag')).map(text), says: text(r.querySelector('.mo-tr-says')),
+        thumb: !!r.querySelector('img')?.naturalWidth, buttons: Array.from(r.querySelectorAll('.mo-tr-row-actions button')).filter(shown).map((b) => text(b) + (b.disabled ? '(off)' : '')), field: shown(r.querySelector('.mo-tr-add-input')), crosses: Array.from(r.querySelectorAll('.mo-tr-chip button')).filter(shown).length,
+      })),
+      edges: (() => { const x = (q, k) => Math.round(document.querySelector(q).getBoundingClientRect()[k]); return { left: [x('.mo-tr-review .px-page-header__title', 'left'), x('.mo-tr-row', 'left')], right: [x('.mo-tr-review .px-page-header__actions', 'right'), x('.mo-tr-row', 'right')] }; })(),
+      keys: document.activeElement?.getAttribute('aria-label') || document.activeElement?.tagName,
+    };
+  }).catch((e) => ({ line: String(e), head: [], rows: [], edges: null }));
+  console.log(`[probe] tag review @${label}: ${JSON.stringify(d)}`);
+  return d;
 }
+const named = (d, name) => d.rows.find((r) => r.name === name);
 
-const rowOf = (page, basename) => page.locator('.mo-tr-row', { has: page.locator('.mo-tr-name', { hasText: basename }) }).first();
+const rowOf = (page, basename) => page.locator('.mo-tr-row', { has: page.locator(`.mo-tr-thumb[title="${basename}"]`) }).first();
 
 async function main() {
   await fs.mkdir(outDir, { recursive: true });
@@ -153,11 +160,63 @@ async function main() {
     if (!(await runCommand(page, ['media-organizer.openTagReview']))) throw new Error('media-organizer.openTagReview not available');
     await page.waitForSelector('.mo-tr-row', { timeout: 20_000 });
     await page.waitForTimeout(2_500);   // thumbnails
-    await reviewState(page, 'open');
+    await page.mouse.move(700, 890);
+    await page.waitForTimeout(300);
+    const first = await reviewState(page, 'open');
+    check('nothing is said under the title at rest', first.line === '', first.line);
+    check('the top has Resume, Approve All and the menu', first.head.join('/') === 'Resume/Approve All/More Actions', first.head);
+    check('four rows, each with its picture', first.rows.length === 4 && first.rows.every((r) => r.thumb), first.rows);
+    check('the first to review is in use, and only it shows its buttons, its field and its ×', first.rows.every((r) => r.current === (r.name === 'boxing.jpg') && (r.current ? r.buttons.join('/') === 'Skip/Approve' && r.field && r.crosses === 3 : !r.buttons.length && !r.field && !r.crosses)), first.rows);
+    check('a tag says its name, not its path', named(first, 'boxing.jpg').chips.join('/') === 'BOXING/CROWD/CAMERA', named(first, 'boxing.jpg').chips);
+    check('each row says its own state', named(first, 'card.jpg').says === 'No match' && named(first, 'fractal.jpg').says === 'The model did not reply with a tag list.' && named(first, 'bars.jpg').says === 'Waiting', first.rows);
+    check('a tag the photo has is shown', named(first, 'fractal.jpg').has.join() === 'PATTERNS', named(first, 'fractal.jpg').has);
+    check('one left edge and one right edge', first.edges.left[0] === first.edges.left[1] && Math.abs(first.edges.right[0] - first.edges.right[1]) <= 1, first.edges);
+
+    // The page's menu: the rules in a dialog, Detail Crops as a tick that stays.
+    const menuItem = (label) => page.locator('.context-menu .context-menu-item', { hasText: label }).first();
+    const more = page.locator('[data-px-id="media-organizer.tagReview.more"]');
+    await more.click();
+    await menuItem('Tagging Rules…').click();
+    const box = page.locator('.mo-tr-rules-box');
+    await box.waitFor({ state: 'visible', timeout: 5_000 });
+    check('the rules open with the keys in the field', await box.evaluate((n) => n === document.activeElement), null);
+    await page.keyboard.type('Never tag people by name.');
+    await shot(page, 'tag-review-rules');
+    await page.locator('[data-px-id="media-organizer.tagRules.confirm"]').click();
+    await box.waitFor({ state: 'detached', timeout: 5_000 });
+    await more.click();
+    await menuItem('Tagging Rules…').click();
+    await box.waitFor({ state: 'visible', timeout: 5_000 });
+    check('Save keeps the rules', (await box.inputValue()) === 'Never tag people by name.', await box.inputValue());
+    await page.keyboard.type(' And more.');
+    await page.keyboard.press('Escape');
+    await box.waitFor({ state: 'detached', timeout: 5_000 });
+    await more.click();
+    const ticked = () => menuItem('Detail Crops').evaluate((n) => n.getAttribute('aria-checked'));
+    const before = await ticked();
+    await menuItem('Detail Crops').click();
+    await page.waitForTimeout(400);
+    await more.click();
+    await menuItem('Detail Crops').waitFor({ state: 'visible' });
+    check('Detail Crops is a tick that stays', before !== 'true' && (await ticked()) === 'true', [before, await ticked()]);
+    await menuItem('Tagging Rules…').click();
+    await box.waitFor({ state: 'visible', timeout: 5_000 });
+    check('Escape leaves the rules as saved', (await box.inputValue()) === 'Never tag people by name.', await box.inputValue());
+    await page.keyboard.press('Escape');
+
+    // A row's own menu, and a press that puts another row in use.
+    await rowOf(page, 'card.jpg').locator('.mo-tr-says').click({ button: 'right' });
+    await page.waitForSelector('.context-menu', { timeout: 5_000 });
+    const rowMenu = await page.evaluate(() => Array.from(document.querySelectorAll('.context-menu .context-menu-item')).map((i) => i.textContent.trim()));
+    check('a right-click has what the row can do', rowMenu.join('/') === 'Retry/Skip/View Full Size', rowMenu);
+    await page.keyboard.press('Escape');
+    const chosen = await reviewState(page, 'chosen');
+    check('the row pressed is the one in use', chosen.rows.filter((r) => r.current).map((r) => r.name).join() === 'card.jpg', chosen.rows);
     await shot(page, 'tag-review');
 
     // Add a tag to the No Match photo through the suggestion list.
     const input = rowOf(page, 'card.jpg').locator('.mo-tr-add-input');
+    await rowOf(page, 'card.jpg').hover();
     await input.click();
     await input.pressSequentially('test', { delay: 30 });
     await page.waitForSelector('.mo-tr-suggest', { timeout: 5_000 });
@@ -170,31 +229,49 @@ async function main() {
         `input value="${typed && typed.value}" shown as ${typed ? getComputedStyle(typed).textTransform : '?'}`;
     });
     console.log(`[probe] suggestions: ${pop}`);
+    const said = await page.evaluate(() => { const f = document.activeElement; const e = document.getElementById(f.getAttribute('aria-activedescendant') || ''); return [f.getAttribute('role'), f.getAttribute('aria-expanded'), document.getElementById(f.getAttribute('aria-controls') || '')?.getAttribute('role'), e?.getAttribute('aria-selected'), e?.textContent]; });
+    check('the list and the entry Enter takes are said to a screen reader', said.join('/') === 'combobox/true/listbox/true/PATTERNS › TEST CARD', said);
     await shot(page, 'tag-review-suggest');
     await page.keyboard.press('Enter');
     await page.waitForTimeout(900);
 
+    const added = await reviewState(page, 'added');
+    check('Enter adds the tag, the photo can be approved, and the keys stay in the field', named(added, 'card.jpg').chips.join() === 'TEST CARD' && named(added, 'card.jpg').status === 'pending' && added.keys === 'Add one of your tags', [named(added, 'card.jpg'), added.keys]);
+
+    // The same with the mouse: a press on the list's row.
+    await page.keyboard.press('ArrowDown');
+    await page.locator('.mo-tr-suggest-item', { hasText: 'BEACH' }).first().click();
+    await page.waitForTimeout(900);
+    const pressed = await reviewState(page, 'pressed');
+    check('a press on the list adds the tag and keeps the keys in the field', named(pressed, 'card.jpg').chips.join('/') === 'TEST CARD/BEACH' && pressed.keys === 'Add one of your tags', [named(pressed, 'card.jpg').chips, pressed.keys]);
+
     // Remove CROWD from the boxing photo.
+    await rowOf(page, 'boxing.jpg').hover();
     await rowOf(page, 'boxing.jpg').locator('.mo-tr-chip', { hasText: 'CROWD' }).locator('button').click();
     await page.waitForTimeout(900);
-    await reviewState(page, 'edited');
+    const edited = await reviewState(page, 'edited');
+    check('the × takes the tag off', named(edited, 'boxing.jpg').chips.join('/') === 'BOXING/CAMERA', named(edited, 'boxing.jpg').chips);
     await shot(page, 'tag-review-edited');
 
     // Approve the boxing photo.
     await rowOf(page, 'boxing.jpg').locator('.mo-tr-row-actions button', { hasText: 'Approve' }).click();
     await page.waitForTimeout(1_200);
-    await reviewState(page, 'approved');
+    const approved = await reviewState(page, 'approved');
+    check('Approve takes the photo off the list; the next one is in use, with the keys on its Approve', !named(approved, 'boxing.jpg') && named(approved, 'card.jpg').current && approved.keys === 'Approve card.jpg', [approved.rows.map((r) => [r.name, r.current]), approved.keys]);
+    await page.keyboard.press('Tab');
+    const tabbed = await reviewState(page, 'tabbed');
+    check('Tab goes on to the next row, which is then in use', named(tabbed, 'fractal.jpg').current && tabbed.keys === 'View fractal.jpg full size', tabbed.keys);
 
     // Resume the queued photo.
-    const resume = page.locator('.mo-tr-actions-bar button', { hasText: 'Resume' }).first();
+    const resume = page.locator('[data-px-id="media-organizer.tagReview.resume"]');
     if (await resume.isVisible()) {
       await resume.click();
       const t0 = Date.now();
       let res = 'timeout';
       while (Date.now() - t0 < 150_000) {
         const s = await page.evaluate(() => {
-          const bars = Array.from(document.querySelectorAll('.mo-tr-row')).find((r) => (r.querySelector('.mo-tr-name')?.textContent || '') === 'bars.jpg');
-          return { sub: document.querySelector('.mo-tr-sub')?.textContent || '', cls: bars ? bars.className : 'gone' };
+          const bars = Array.from(document.querySelectorAll('.mo-tr-row')).find((r) => r.querySelector('.mo-tr-thumb').title === 'bars.jpg');
+          return { sub: document.querySelector('.mo-tr-review .px-page-header__subtitle')?.textContent || '', cls: bars ? bars.className : 'gone' };
         });
         if (!/is-queued|is-running/.test(s.cls)) { res = `bars row now "${s.cls}" | ${s.sub}`; break; }
         if (/cannot see|No chat model|not available|Stopped/i.test(s.sub)) { res = `refused: ${s.sub}`; break; }
@@ -204,6 +281,30 @@ async function main() {
     } else console.log('[probe] resume: button not shown');
     await reviewState(page, 'after-resume');
     await shot(page, 'tag-review-after');
+    // A narrow pane: the buttons go under the tags of the row in use, and nothing is cut.
+    await page.setViewportSize({ width: 760, height: 900 });
+    await rowOf(page, 'card.jpg').locator('.mo-tr-chips').click({ position: { x: 1, y: 1 } });
+    await page.waitForTimeout(500);
+    const narrow = await page.evaluate(() => { const r = document.querySelector('.mo-tr-row.is-current'); const t = r.querySelector('.mo-tr-chips').getBoundingClientRect(); const b = r.querySelector('.mo-tr-row-actions').getBoundingClientRect(); const s = document.querySelector('.mo-tr-review .mo-tr-scroll'); return { under: b.width > 0 && b.top >= t.bottom - 1, wide: s.scrollWidth - s.clientWidth }; });
+    check('narrow: the buttons are under the tags and nothing runs off', narrow.under && narrow.wide <= 0, narrow);
+    await shot(page, 'tag-review-narrow');
+    // A finger's press chooses a row, and what can be done with it shows.
+    await page.mouse.move(5, 895);
+    const cdp = await page.context().newCDPSession(page);
+    const spot = await rowOf(page, 'bars.jpg').locator('.mo-tr-says').boundingBox();
+    const point = [{ x: spot.x + 5, y: spot.y + 5 }];
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: point });
+    await cdp.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+    await page.waitForTimeout(400);
+    const tapped = named(await reviewState(page, 'tapped'), 'bars.jpg');
+    check('a finger\'s press puts a row in use', tapped.current && tapped.buttons.join() === 'Skip', tapped);
+    await page.setViewportSize({ width: 1400, height: 900 });
+    await page.waitForTimeout(500);
+    // Skip what is left, by its button: the page is then empty.
+    for (let i = 0; i < 4 && (await page.locator('.mo-tr-row').count()); i++) { await page.locator('.mo-tr-row').first().hover(); await page.locator('.mo-tr-row').first().locator('button', { hasText: 'Skip' }).click(); await page.waitForTimeout(500); }
+    const done = await page.evaluate(() => { const e = document.querySelector('.mo-tr-empty'); return { rows: document.querySelectorAll('.mo-tr-row').length, says: e.getClientRects().length ? e.textContent : '', head: Array.from(document.querySelectorAll('.mo-tr-top button')).filter((b) => b.getClientRects().length).map((b) => b.getAttribute('aria-label') || b.textContent) }; });
+    check('with nothing left it says so, and only the menu is at the top', done.rows === 0 && done.says === 'Nothing to review' && done.head.join() === 'More Actions', done);
+    await shot(page, 'tag-review-empty');
 
     // Sidebar: Library > Tag Review with its count. The Media Organizer
     // opens from its activity bar button (labelled with the container title).
@@ -270,6 +371,7 @@ async function main() {
     await app.close().catch(() => {});
     for (const db of dbPaths(workspace)) {
       const r = spawnSync(ELECTRON, [SEED, 'verify', db], { env: nodeEnv(), encoding: 'utf8', windowsHide: true });
+      if (r.status === 0 && path.basename(path.dirname(db)) === 'media-organizer') { const t = JSON.parse(r.stdout.trim().split(/\r?\n/).pop()).tagsOf; check('the approved photo has its two tags and their parents in the library, a skipped one is as it was', (t['boxing.jpg'] || []).join() === 'BOXING,CAMERA,EQUIPMENT,SPORTS' && (t['fractal.jpg'] || []).join() === 'PATTERNS' && !t['card.jpg'], t); }
       console.log(`[probe] db ${path.basename(path.dirname(db))}: ${(r.stdout || r.stderr || '').trim()}`);
     }
     await fs.rm(appRoot, { recursive: true, force: true }).catch(() => {});
@@ -277,4 +379,4 @@ async function main() {
   }
 }
 
-main().catch((err) => { console.error('[probe] failed:', err); process.exit(1); });
+main().then(() => { if (failedChecks) process.exitCode = 1; }).catch((err) => { console.error('[probe] failed:', err); process.exit(1); });

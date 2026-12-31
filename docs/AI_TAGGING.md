@@ -20,20 +20,21 @@ This program replaces all of them with one tool and a review list.
   chat AI never handles images; it starts a run and reports where the
   results are.
 - **Tag Review**, a tab (sidebar: Library > Tag Review, with a count).
-  Every photo from a run appears with its suggested tags shown as full paths
-  (`ANIMALS › DOG › CORGI`). Per photo: remove a suggestion, add one of your
-  tags, then Approve or Skip. Approve All is a shortcut, never a requirement.
+  Every photo from a run appears with its suggested tags by name (`CORGI`; the
+  path `ANIMALS › DOG › CORGI` on pointing at it, and always for a tag that sits
+  in several places). Per photo: remove a suggestion, add one of your tags,
+  then Approve or Skip; these show on the row in use. Approve All is a shortcut, never a requirement.
   No Match and Failed photos are marked and can be retried.
 - A run goes in the background, one photo at a time, and survives closing the
   tab. Stop finishes the photo in progress; the rest wait for Resume.
-- **Tagging Rules** (Tag Review, the Rules button): text you write once per
+- **Tagging Rules** (Tag Review's menu, a dialog): text you write once per
   workspace, sent as its own section of every tagging request, chat tool and
   menu alike. For a library whose tags are close to one another it is where
   you say which one wins: "STUDY means a drawing done from this photo, not
   the photo itself", "use CORGI only when the breed is unmistakable, otherwise
   DOG", "never tag people by name". The rules cannot add a tag you do not
   have; the schema and the validation still allow only your tags. Up to 4000
-  characters; saved as you type.
+  characters; kept with Save.
 
 ## The rules (enforced in code, not asked of the model)
 
@@ -103,7 +104,7 @@ Qwen vision models scale larger images down themselves and extra pixels only
 cost GPU memory. Formats the browser cannot decode (HEIC, TIFF, RAW) use the
 library's own 1536 px thumbnail instead.
 
-**Detail Crops** (a switch on the Tag Review tab, off by default): for photos
+**Detail Crops** (in Tag Review's menu, off by default): for photos
 larger than 3072 px on the long edge, the model also gets the four quarters of
 the photo, each up to 1024 px, so small subjects stay legible. Slower.
 

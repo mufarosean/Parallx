@@ -104,46 +104,50 @@ export const MO_CSS_MORE = `
 .mo-tr-sub { font-size: 11px; color: var(--vscode-descriptionForeground, var(--px-text-secondary)); }
 .mo-tr-sub.is-error { color: var(--vscode-errorForeground, var(--px-text)); }
 .mo-tr-actions-bar { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.mo-tr-opt { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; cursor: pointer; margin-right: 4px; }
 .mo-tr-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; border: 1px solid var(--vscode-panel-border, var(--px-border)); background: transparent; color: inherit; border-radius: var(--px-radius-md); padding: 4px 12px; font-size: 12px; cursor: pointer; white-space: nowrap; }
 .mo-tr-btn:hover:not(:disabled) { background: var(--vscode-list-hoverBackground, var(--px-surface-hover)); }
 .mo-tr-btn:disabled { opacity: 0.5; cursor: default; }
-.mo-tr-btn.has-rules { border-color: var(--vscode-focusBorder, var(--px-accent)); }
-.mo-tr-btn.is-on { background: var(--vscode-list-hoverBackground, var(--px-surface-hover)); }
-.mo-tr-rules { display: flex; flex-direction: column; gap: 4px; padding: 8px 14px; border-bottom: 1px solid var(--vscode-panel-border, var(--px-border)); }
-.mo-tr-rules[hidden] { display: none; }
 .mo-tr-rules-box { width: 100%; box-sizing: border-box; resize: none; field-sizing: content; max-height: var(--px-textarea-max-h); min-height: 88px; font: inherit; font-size: 12px; line-height: 1.45; padding: 6px 8px; border: 1px solid var(--vscode-panel-border, var(--px-border)); border-radius: var(--px-radius-md); background: var(--vscode-input-background, var(--px-bg-inset)); color: inherit; outline: none; }
 .mo-tr-rules-box:focus { border-color: var(--vscode-focusBorder, var(--px-accent)); }
-.mo-tr-rules-status { font-size: 11px; min-height: 14px; color: var(--vscode-descriptionForeground, var(--px-text-secondary)); }
 .mo-tr-btn.primary { background: var(--vscode-button-background, var(--px-accent)); color: var(--vscode-button-foreground, var(--px-text)); border-color: transparent; }
 .mo-tr-btn.primary:hover:not(:disabled) { background: var(--vscode-button-hoverBackground, var(--vscode-button-background, var(--px-accent))); }
 .mo-tr-progress { flex-basis: 100%; height: 3px; border-radius: 2px; overflow: hidden; background: var(--vscode-input-background, var(--px-bg-inset)); }
 .mo-tr-progress-fill { height: 100%; width: 0; background: var(--vscode-button-background, var(--px-accent)); transition: width var(--px-dur-slow, 260ms) var(--px-ease, ease); }
 .mo-tr-scroll { flex: 1; min-height: 0; overflow-y: auto; overflow-x: hidden; }
-.mo-tr-list { display: flex; flex-direction: column; }
-.mo-tr-row { display: grid; grid-template-columns: 132px minmax(0, 1fr) auto; gap: 14px; align-items: start; padding: 12px 14px; border-bottom: 1px solid var(--vscode-panel-border, var(--px-border)); }
-.mo-tr-row.is-queued, .mo-tr-row.is-running { opacity: 0.75; }
-.mo-tr-thumb { width: 132px; height: 99px; border-radius: var(--px-radius-sm); overflow: hidden; background: var(--vscode-input-background, var(--px-bg-inset)); cursor: zoom-in; }
-.mo-tr-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.mo-tr-body { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
-.mo-tr-name-line { display: flex; align-items: center; gap: 8px; min-width: 0; }
-.mo-tr-name { font-size: 13px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.mo-tr-status { flex-shrink: 0; font-size: 10px; font-weight: 600; letter-spacing: 0.3px; padding: 1px 6px; border-radius: 3px; background: var(--vscode-badge-background, var(--px-bg-elevated)); color: var(--vscode-badge-foreground, var(--px-text)); }
-.mo-tr-status.is-failed { background: transparent; color: var(--vscode-errorForeground, var(--px-text)); border: 1px solid var(--vscode-errorForeground, var(--px-border)); }
-.mo-tr-note { font-size: 11px; color: var(--vscode-descriptionForeground, var(--px-text-secondary)); }
-.mo-tr-replaced { text-decoration: line-through; }
-.mo-tr-status.is-retag { background: transparent; color: var(--vscode-focusBorder, var(--px-accent)); border: 1px solid var(--vscode-focusBorder, var(--px-accent)); }
-.mo-tr-error { font-size: 11px; color: var(--vscode-errorForeground, var(--px-text)); }
-.mo-tr-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
-.mo-tr-chip { display: inline-flex; align-items: center; max-width: 100%; padding: 2px 4px 2px 8px; border-radius: var(--px-radius-sm); border: 1px solid var(--vscode-panel-border, var(--px-border)); background: var(--vscode-input-background, var(--px-bg-inset)); font-size: 11px; line-height: 16px; }
-.mo-tr-chip-path { color: var(--vscode-descriptionForeground, var(--px-text-secondary)); white-space: pre; }
-.mo-tr-chip-leaf { font-weight: 600; }
-.mo-tr-chip button { border: none; background: transparent; color: inherit; cursor: pointer; padding: 0 4px; margin-left: 2px; font-size: 13px; line-height: 1; opacity: 0.6; }
-.mo-tr-chip button:hover { opacity: 1; }
-.mo-tr-add-input { width: 170px; box-sizing: border-box; background: var(--vscode-input-background, var(--px-bg)); color: var(--vscode-input-foreground, var(--vscode-foreground, var(--px-text))); border: 1px solid var(--vscode-input-border, var(--px-bg-elevated)); border-radius: var(--px-radius-sm); padding: 3px 6px; font-size: 11px; }
-.mo-tr-add-input:focus { border-color: var(--vscode-focusBorder, var(--px-accent, var(--mo-accent))); outline: none; }
-.mo-tr-row-actions { display: flex; flex-direction: column; gap: 6px; align-items: stretch; min-width: 88px; }
 .mo-tr-empty { padding: 48px 14px; text-align: center; font-size: 12px; color: var(--vscode-descriptionForeground, var(--px-text-secondary)); }
+.mo-tr-review { container-type: inline-size; }
+/* The top keeps the list's scroll bar's room, so both end on one right edge. */
+.mo-tr-top { flex-shrink: 0; overflow: hidden; scrollbar-gutter: stable; }
+.mo-tr-top .px-page-header { align-items: flex-start; }
+.mo-tr-top .px-page-header__subtitle.is-error { color: var(--px-danger); }
+.mo-tr-top .mo-tr-progress { margin: 0 var(--px-space-6) var(--px-space-2); }
+.mo-tr-review .mo-tr-scroll { scrollbar-gutter: stable; }
+.mo-tr-list { display: flex; flex-direction: column; padding: 0 var(--px-space-6) var(--px-space-6); }
+.mo-tr-row { display: grid; grid-template-columns: 120px minmax(0, 1fr) auto; gap: var(--px-space-4); align-items: center; padding: var(--px-space-3) 0; border-bottom: 1px solid var(--px-border); }
+.mo-tr-row > .mo-tr-thumb { width: 120px; height: 84px; border-radius: var(--px-radius-md); overflow: hidden; background: var(--px-bg-inset); cursor: zoom-in; }
+.mo-tr-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.mo-tr-row.is-queued .mo-tr-thumb { opacity: 0.55; }
+.mo-tr-chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; min-width: 0; font-size: var(--px-text-sm); line-height: 18px; }
+.mo-tr-chip { position: relative; display: inline-flex; align-items: center; max-width: 100%; box-sizing: border-box; padding: 4px 12px; border-radius: var(--px-radius-full); background: var(--px-surface-selected); font-weight: 500; }
+/* The × has its room at rest, so pointing at a row moves nothing. */
+.mo-tr-chip.is-editable { padding: 4px 16px; }
+.mo-tr-chip-path { color: var(--px-text-secondary); font-weight: 400; white-space: pre; }
+.mo-tr-chip > .px-btn--icon { position: absolute; inset: 0 0 0 auto; width: 18px; min-width: 0; height: auto; border-radius: var(--px-radius-full); visibility: hidden; }
+.mo-tr-chip > .px-btn--icon .svg-icon, .mo-tr-chip > .px-btn--icon svg { width: 11px; height: 11px; }
+.mo-tr-has { display: inline-flex; flex-wrap: wrap; gap: var(--px-space-2); padding-right: 4px; color: var(--px-text-secondary); }
+.mo-tr-has.is-replaced .mo-tr-has-tag { text-decoration: line-through; }
+.mo-tr-says { color: var(--px-text-secondary); }
+.mo-tr-add-input { width: 96px; height: 26px; box-sizing: border-box; padding: 0 6px; border: 1px solid transparent; border-radius: var(--px-radius-md); background: transparent; color: var(--px-text); font: inherit; visibility: hidden; }
+.mo-tr-add-input:focus { width: 170px; border-color: var(--px-accent); background: var(--px-bg-inset); outline: none; }
+.mo-tr-row-actions { visibility: hidden; }
+/* What can be done with a photo shows on the row in use: chosen (a finger's press chooses), holding the keys, or pointed at. */
+.mo-tr-row:is(.is-current, :hover) :is(.mo-tr-row-actions, .mo-tr-add-input, .mo-tr-chip > .px-btn--icon), .mo-tr-row:focus-within :is(.mo-tr-row-actions, .mo-tr-add-input, .mo-tr-chip > .px-btn--icon), [data-input-modality="touch"] .mo-tr-row.is-current :is(.mo-tr-row-actions, .mo-tr-add-input, .mo-tr-chip > .px-btn--icon) { visibility: visible; }
+@container (max-width: 640px) {
+  .mo-tr-row { grid-template-columns: 96px minmax(0, 1fr); }
+  .mo-tr-row > .mo-tr-thumb { width: 96px; height: 68px; }
+  .mo-tr-row-actions { display: none; grid-column: 2; }
+  .mo-tr-row.is-current .mo-tr-row-actions { display: grid; }
+}
 .mo-tr-suggest { position: fixed; z-index: 10005; min-width: 220px; max-width: 380px; max-height: 240px; overflow-y: auto; padding: 2px 0; background: var(--vscode-editorWidget-background, var(--px-bg-elevated)); border: 1px solid var(--vscode-editorWidget-border, var(--px-border-strong)); border-radius: var(--px-radius-sm); box-shadow: 0 4px 12px rgba(0, 0, 0, 0.3); }
 .mo-tr-suggest-item { padding: 4px 10px; font-size: 12px; cursor: pointer; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mo-tr-suggest-item:hover, .mo-tr-suggest-item.is-active { background: var(--vscode-list-hoverBackground, var(--px-surface-hover)); }
