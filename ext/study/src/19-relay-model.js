@@ -18,7 +18,7 @@ const ST_RELAY_WORKS = ['Learn', 'Mixed', 'Hard Ones', 'Quizzes'];
 function stCanRelay(plan, today) {
   const phases = (plan && plan.phases) || [];
   const exams = phases.find((p) => p.work === 'Practice Exams');
-  return phases.some((p) => p.work === 'Learn') && today >= plan.start && today < plan.exam && (!exams || today < exams.start);
+  return phases.some((p) => p.work === 'Learn') && today < plan.exam && (!exams || today < exams.start);
 }
 
 /** What is left of each paper from its tasks not ticked: units as stLayPaper takes them, `ranges` the pages not read ([{ from, to }], in order). */
@@ -49,7 +49,9 @@ function stRelayUnits(open, order) {
  * begun (ids of the tasks whose quiz is going on) }. `moved`: those of them
  * from days gone by, each to today.
  */
-function stRelay(plan, tasks, today, material) {
+function stRelay(plan, tasks, now, material) {
+  // A plan not begun is laid from its first day.
+  const today = now < plan.start ? plan.start : now;
   // A quiz of his that is going on stays his to finish: one of a day gone by is today's.
   const begun = new Set(material.begun || []);
   // The kinds of work there is no day left for: their tasks stay where they are.
@@ -109,11 +111,14 @@ function stRelay(plan, tasks, today, material) {
   const sums = { pages: units.reduce((a, u) => a + u.pages, 0), learnQuestions: units.reduce((a, u) => a + u.questions, 0), learnProblems: units.reduce((a, u) => a + u.problems, 0) };
   const whole = stLayCounts({ units: material.units, loose: material.loose });
   const again = Math.max(0, whole.problems - inCampaigns);
+  // A coverage quiz takes what its problems take; the minutes it stood at were fitted to a day.
+  const series = drop.filter((t) => t.kind === 'quiz').sort((a, b) => a.from - b.from);
+  const quizMinutes = (of) => Math.ceil(whole.problems / Math.max(1, of)) * ST_LAY_MIN.again;
   const minutes = {
     Learn: units.length ? sums.pages * ST_LAY_MIN.page + sums.learnQuestions * ST_LAY_MIN.question + sums.learnProblems * ST_LAY_MIN.problem + units.filter((u) => u.whole).length * 60 + units.filter((u) => u.cards).length * ST_LAY_CARDS : 0,
     Mixed: open('Mixed') ? again * ST_LAY_MIN.again + whole.questions * ST_LAY_MIN.question : 0,
     'Hard Ones': open('Hard Ones') ? whole.hard * ST_LAY_MIN.problem : 0,
-    Quizzes: open('Quizzes') ? drop.filter((t) => t.kind === 'quiz').reduce((a, t) => a + (Number(t.minutesPlanned) || 0), 0) : 0,
+    Quizzes: open('Quizzes') ? series.reduce((a, t) => a + quizMinutes(t.to), 0) * ST_LAY_WHOLE : 0,
   };
   const free = stNewPlanStudyDays(left);
   const phases = []; const out = [];
@@ -142,10 +147,13 @@ function stRelay(plan, tasks, today, material) {
     if (w === 'Learn') {
       for (const t of stLayLearn(units, span)) put(t);
     } else if (w === 'Quizzes') {
-      const quizzes = drop.filter((t) => t.kind === 'quiz').sort((a, b) => a.from - b.from);
+      // None of the series sat yet: it is sized for the days it has now. Else what is left of it keeps its numbers.
+      const fresh = series.length && series.length === series[0].to;
+      const of = fresh ? stLaySeries(whole.problems, span) : series[0].to;
+      const quizzes = fresh ? Array.from({ length: of }, (_, k) => k + 1) : series.map((t) => t.from);
+      const each = quizMinutes(of);
       let q = 0;
-      const each = Math.max(1, ...quizzes.map((t) => Number(t.minutesPlanned) || 0));
-      stCampaignDays(span.map((d) => Math.floor((d.hours * 60 + 4) / each)), 1, quizzes.length).forEach((n, k) => { for (let i = 0; i < n; i++) { const t = quizzes[q++]; put({ date: span[k].date, kind: 'quiz', title: t.title, paperId: 0, from: t.from, to: t.to, count: t.count, minutes: Number(t.minutesPlanned) || 0 }); } });
+      stCampaignDays(span.map((d) => Math.floor((d.hours * 60 + 4) / each)), 1, quizzes.length).forEach((n, k) => { for (let c = 0; c < n; c++) { const at = quizzes[q++]; put({ date: span[k].date, kind: 'quiz', title: `Coverage quiz ${at} of ${of}`, paperId: 0, from: at, to: of, count: 0, minutes: each }); } });
     } else {
       const cut = (n) => Math.round(n * short);
       const m = { units: [{ id: 0, name: '', pages: 0, questions: w === 'Mixed' ? cut(whole.questions) : 0, problems: w === 'Mixed' ? cut(again) : whole.problems, hard: whole.hard }], loose: 0 };

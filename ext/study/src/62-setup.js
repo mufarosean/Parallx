@@ -135,7 +135,10 @@ async function stSetupAsk(filled = {}) {
     await paint();
     void readBooks(found, seq);
     // The syllabus among the files gives the order and the sections, once his model has read it; until then, and without it, the files do.
-    const syllabus = ask.syllabus ? null : found.files.find((f) => /syllabus|outline|curriculum/i.test(f.name) && ['pdf', 'md', 'txt'].includes(stMaterialExt(f.name)));
+    // One kept beside the folder, a level above the materials, is the subject's too.
+    const isSyllabus = (f) => /syllabus|outline|curriculum/i.test(f.name) && ['pdf', 'md', 'txt'].includes(stMaterialExt(f.name));
+    const above = ask.folder.includes('/') ? ask.folder.slice(0, ask.folder.lastIndexOf('/')) : '';
+    const syllabus = ask.syllabus ? null : found.files.find(isSyllabus) || (above ? everything.find((f) => isSyllabus(f) && f.rel.slice(0, f.rel.lastIndexOf('/')) === above) : null);
     if (syllabus) void readSyllabus(syllabus.rel, seq);
   }
   /** The workbooks of problems read ahead of Create, so the table says what they hold and, with nothing else to go by, takes their order. */

@@ -592,6 +592,11 @@ export namespace ui {
     readonly placeholder?: string;
     readonly ariaLabel?: string;
     readonly disabled?: boolean;
+    /** With an id, the dropdown is one of the kit's controls: `ariaLabel` names it. */
+    readonly id?: string;
+    readonly hint?: string;
+    /** Called with the value he picks. */
+    readonly onChange?: (value: string) => void;
   }): DropdownHandle;
 
   /**

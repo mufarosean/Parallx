@@ -97,6 +97,8 @@ async function stNewQuizAsk(arg) {
     onClose: () => { if (_stQuizAsk === ask) _stQuizAsk = null; for (const d of owned) d.dispose(); },
   });
   _stQuizAsk = ask;
+  // Enter with the dialog in hand and on none of its controls starts, as its main button does.
+  ask.dialog.element.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing && !(e.target.closest && e.target.closest('button, input, textarea, select, a, [role="radio"], [role="combobox"], [role="option"], [role="listbox"]'))) { e.preventDefault(); void _api.commands.executeCommand('study.newQuiz', 'confirm'); } });
   const form = ui.createBlock(ask.dialog.body, 'div', { className: 'st-quiz' });
   const row = (label) => {
     const box = ui.createBlock(form, 'div', { className: 'st-quiz__row' });

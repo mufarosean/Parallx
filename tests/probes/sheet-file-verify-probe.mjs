@@ -247,7 +247,7 @@ try {
     const times = [];
     for (const [i, pause] of [300, 800, 1300].entries()) {
       await wait(2200 + pause);
-      await clickCell(20 + i, 5); await page.keyboard.type(`T${i}`, { delay: 20 });
+      await clickCell(6 + i, 5); await page.keyboard.type(`T${i}`, { delay: 20 });
       await page.keyboard.press('Enter'); const t = Date.now();
       times.push(await untilFile(budget, new RegExp(`"T${i}"`), 6000, t));
     }
@@ -542,8 +542,9 @@ try {
     await closeSheetTabs();
     const left = await makeSheet('Side Left'); await sheetUp('Side Left.sheet');
     await clickCell(0, 0); await type('left one'); await key('Enter'); await wait(2200);
-    await run('workbench.action.splitEditor'); await wait(2500);
-    const right = await makeSheet('Side Right'); await wait(4500);
+    // Split moves the tab in front to the other side (26 December), so both are opened first.
+    const right = await makeSheet('Side Right'); await wait(2500);
+    await run('workbench.action.splitEditor'); await wait(4500);
     const panes = () => page.evaluate(() => [...document.querySelectorAll('.ws-pane')].filter((e) => e.getClientRects().length).map((e) => { const b = e.getBoundingClientRect(); const h = e.__wsHost; let a1 = null; let alive = false; try { a1 = h?.probeReadValue(0, 0) ?? null; alive = !!h?.getSnapshot(); } catch { /* engine gone */ } const btn = [...e.querySelectorAll('button')].find((k) => /Work on This Sheet/.test(k.textContent ?? '')); const bb = btn?.getBoundingClientRect(); return { x: Math.round(b.left), w: Math.round(b.width), host: !!h, alive, a1, canvas: !!e.querySelector('canvas'), words: e.querySelector('canvas') ? '' : (e.textContent ?? '').slice(0, 120), button: bb ? { x: bb.left + bb.width / 2, y: bb.top + bb.height / 2 } : null }; }));
     /** Type a word into the third row of the one live sheet. */
     const typeIntoLive = async (word) => { const p = await page.evaluate(() => { const e = [...document.querySelectorAll('.ws-pane__sheet')].find((k) => k.getClientRects().length && k.__wsHost); const cv = [...e.querySelectorAll('canvas')].find((k) => k.id.startsWith('univer-sheet-main-canvas')); const b = cv.getBoundingClientRect(); return { x: b.left + 46 + 44, y: b.top + 20 + 24 * 2 + 12 }; }); await page.mouse.click(p.x, p.y); await wait(300); await page.keyboard.type(word, { delay: 20 }); await page.keyboard.press('Enter'); await wait(400); };

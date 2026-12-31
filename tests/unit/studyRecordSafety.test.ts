@@ -127,11 +127,22 @@ describe('Replan', () => {
       const exams = h.one("SELECT start_date AS d FROM st_plan_phases WHERE work = 'Practice Exams'").d;
       const day = X.stPlanAddDays(exams, -Math.max(1, back));
       if (!back) await X.stRecDaySet(id, day, { hours: 0, off: true });
-      const count = () => ({ quiz: h.one("SELECT COUNT(*) AS n FROM st_tasks WHERE kind = 'quiz'").n, problems: h.one("SELECT SUM(target_count) AS n FROM st_tasks WHERE kind = 'problems'").n, read: h.one("SELECT SUM(target_to - target_from + 1) AS n FROM st_tasks WHERE kind = 'read'").n });
-      const before = count(); expect(before.quiz).toBeGreaterThan(0);
+      // The series may be sized anew for the days there are: whole, each quiz once.
+      const count = () => ({ quiz: h.all("SELECT target_from AS k, target_to AS n FROM st_tasks WHERE kind = 'quiz' ORDER BY target_from").every((q: Any, i: number, l: Any[]) => q.k === i + 1 && q.n === l.length) && h.one("SELECT COUNT(*) AS n FROM st_tasks WHERE kind = 'quiz'").n > 0, problems: h.one("SELECT SUM(target_count) AS n FROM st_tasks WHERE kind = 'problems'").n, read: h.one("SELECT SUM(target_to - target_from + 1) AS n FROM st_tasks WHERE kind = 'read'").n });
+      const before = count(); expect(before.quiz).toBe(true);
       await X.stRecReplanApply(id, day);
       expect(count(), String(back)).toEqual(before);
     }
+  });
+
+  it('again and again leaves the coverage quizzes as long as their problems take', async () => {
+    const { h, X, id } = await planned(2);
+    const minutes = () => h.one("SELECT SUM(minutes_planned) AS m FROM st_tasks WHERE kind = 'quiz'").m;
+    const numbers = () => { const r = h.all("SELECT target_from AS k, target_to AS n FROM st_tasks WHERE kind = 'quiz' ORDER BY date, ord"); return r.map((x: Any) => x.k).join() === Array.from({ length: r[0].n }, (_, i) => i + 1).join(); };
+    const first = minutes(); expect(first).toBeGreaterThan(0);
+    for (let i = 0; i < 4; i++) await X.stRecReplanApply(id, X.stPlanAddDays('2027-01-04', i));
+    expect(minutes()).toBeGreaterThanOrEqual(first * 0.9);
+    expect(numbers()).toBe(true);
   });
 
   it('keeps the cards of a paper with nothing else left, never asks for a page he has read, and keeps a quiz begun but not rated', async () => {
@@ -157,6 +168,17 @@ describe('Replan', () => {
 
 describe('a campaign and a new plan', () => {
   const cook = { name: 'Cook', start: '2027-02-01', end: '2027-02-14', pick: { kind: 'problem', from: '', paperId: 0 }, perDay: 4 };
+
+  it('added over the coverage quizzes, crowds no day: what it displaces is laid round it', async () => {
+    const { h, X, id } = await planned(2);
+    const q = h.one("SELECT MIN(date) AS a, MAX(date) AS b FROM st_tasks WHERE kind = 'quiz'");
+    const r = await X.stRecCampaignSave(id, { ...cook, start: q.a, end: q.b, perDay: 6 }, '2027-01-03');
+    const worst = h.one("SELECT MAX(m) AS m FROM (SELECT SUM(minutes_planned) AS m FROM st_tasks WHERE kind <> 'exam' GROUP BY date)").m;
+    expect(worst).toBeLessThanOrEqual(4 * 60 + 5);
+    expect(h.all("SELECT id FROM st_tasks WHERE kind = 'quiz'").length).toBeGreaterThan(0);
+    await r.undo();
+    expect(h.one("SELECT MIN(date) AS a, MAX(date) AS b FROM st_tasks WHERE kind = 'quiz'")).toEqual(q);
+  });
 
   it('changing a campaign adds no second part to a day whose part is ticked, and takes no quiz he has begun', async () => {
     const { h, X, id } = await planned();

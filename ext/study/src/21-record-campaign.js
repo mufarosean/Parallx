@@ -120,6 +120,14 @@ async function stRecCampaignSave(planId, d, today = stPlanToday()) {
   const now = await stRecTasksBetween(plan.id);
   const over = (date) => now.filter((t) => t.date === date && !stDayTaskDone(t)).reduce((a, t) => a + (Number(t.minutesPlanned) || 0), 0) > stDayEffective(plan, date).hours * 60 + 5;
   const full = new Set([...days].filter(over));
+  const fresh = full.size ? await stRecPlan(plan.id) : null;
+  if (fresh && stCanRelay(fresh, today)) {
+    // Moved one by one they would crowd the days after: what is left is laid again round the campaign. Its Undo is the campaign's own.
+    const relay = stRelay(fresh, now, today, await stRelayMaterial(fresh));
+    await stRecRelayApply(fresh, relay, today);
+    await db.run('DELETE FROM st_plan_undo WHERE plan_id = ?', [plan.id]);
+    return { id, tasks: tasks.length, moved: relay.tasks.length, undo: () => stCampaignPutBack(kept) };
+  }
   const { moves } = stReplan(plan, now, today, { only: (t) => full.has(t.date) });
   if (moves.length) await db.runAll(moves.map((m) => ({ sql: 'UPDATE st_tasks SET date = ?, ord = ?, updated_at = ? WHERE id = ?', params: [m.to, m.ord, at, m.id] })));
   await stRecKeptRead();

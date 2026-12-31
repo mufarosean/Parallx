@@ -36,6 +36,15 @@ describe('api.ui and the scene', () => {
     expect(view.children?.[0].children?.[0].id).toBe('budget.account.remove');
   });
 
+  it('createDropdown tells onChange what he picks', () => {
+    const picked: string[] = [];
+    const dd = ui.createDropdown(host, { id: 'budget.month', ariaLabel: 'Month', items: [{ value: 'a', label: 'April' }, { value: 'm', label: 'May' }], selected: 'a', onChange: (v) => picked.push(v) });
+    (dd.element.querySelector('button, [role="combobox"]') as HTMLElement ?? dd.element).click();
+    const may = [...document.querySelectorAll<HTMLElement>('[role="option"], .ui-dropdown__item')].find((e) => e.textContent?.trim() === 'May')!;
+    may.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true })); may.click();
+    expect(picked).toEqual(['m']);
+  });
+
   it('createDropdown with an id is a select whose value is the chosen item; dispose removes it', () => {
     const dd = ui.createDropdown(host, { id: 'budget.period', ariaLabel: 'Period', items: [{ value: 'm', label: 'Month' }, { value: 'y', label: 'Year' }], selected: 'y' });
     const entry = scene.find('budget.period')[0];

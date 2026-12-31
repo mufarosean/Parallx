@@ -33,7 +33,9 @@ const ST_LAY_COVERAGE_SIZE = 20;
 
 /** How many quizzes a series over `problems` has on these days: each short enough for the shortest of them. */
 function stLaySeries(problems, days) {
-  const least = Math.min(...days.map((d) => d.hours * 60));
+  // A day a campaign or his own tasks leave less than an hour of sizes no quiz.
+  const whole = days.filter((d) => d.hours >= 1);
+  const least = Math.min(...(whole.length ? whole : days).map((d) => d.hours * 60));
   const size = Math.max(8, Math.min(ST_LAY_COVERAGE_SIZE, Math.floor(least / ST_LAY_MIN.again)));
   return Math.max(1, Math.ceil(problems / size));
 }

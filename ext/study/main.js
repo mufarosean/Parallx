@@ -6442,7 +6442,9 @@ const ST_LAY_COVERAGE_SIZE = 20;
 
 /** How many quizzes a series over `problems` has on these days: each short enough for the shortest of them. */
 function stLaySeries(problems, days) {
-  const least = Math.min(...days.map((d) => d.hours * 60));
+  // A day a campaign or his own tasks leave less than an hour of sizes no quiz.
+  const whole = days.filter((d) => d.hours >= 1);
+  const least = Math.min(...(whole.length ? whole : days).map((d) => d.hours * 60));
   const size = Math.max(8, Math.min(ST_LAY_COVERAGE_SIZE, Math.floor(least / ST_LAY_MIN.again)));
   return Math.max(1, Math.ceil(problems / size));
 }
@@ -6924,7 +6926,7 @@ const ST_RELAY_WORKS = ['Learn', 'Mixed', 'Hard Ones', 'Quizzes'];
 function stCanRelay(plan, today) {
   const phases = (plan && plan.phases) || [];
   const exams = phases.find((p) => p.work === 'Practice Exams');
-  return phases.some((p) => p.work === 'Learn') && today >= plan.start && today < plan.exam && (!exams || today < exams.start);
+  return phases.some((p) => p.work === 'Learn') && today < plan.exam && (!exams || today < exams.start);
 }
 
 /** What is left of each paper from its tasks not ticked: units as stLayPaper takes them, `ranges` the pages not read ([{ from, to }], in order). */
@@ -6955,7 +6957,9 @@ function stRelayUnits(open, order) {
  * begun (ids of the tasks whose quiz is going on) }. `moved`: those of them
  * from days gone by, each to today.
  */
-function stRelay(plan, tasks, today, material) {
+function stRelay(plan, tasks, now, material) {
+  // A plan not begun is laid from its first day.
+  const today = now < plan.start ? plan.start : now;
   // A quiz of his that is going on stays his to finish: one of a day gone by is today's.
   const begun = new Set(material.begun || []);
   // The kinds of work there is no day left for: their tasks stay where they are.
@@ -7015,11 +7019,14 @@ function stRelay(plan, tasks, today, material) {
   const sums = { pages: units.reduce((a, u) => a + u.pages, 0), learnQuestions: units.reduce((a, u) => a + u.questions, 0), learnProblems: units.reduce((a, u) => a + u.problems, 0) };
   const whole = stLayCounts({ units: material.units, loose: material.loose });
   const again = Math.max(0, whole.problems - inCampaigns);
+  // A coverage quiz takes what its problems take; the minutes it stood at were fitted to a day.
+  const series = drop.filter((t) => t.kind === 'quiz').sort((a, b) => a.from - b.from);
+  const quizMinutes = (of) => Math.ceil(whole.problems / Math.max(1, of)) * ST_LAY_MIN.again;
   const minutes = {
     Learn: units.length ? sums.pages * ST_LAY_MIN.page + sums.learnQuestions * ST_LAY_MIN.question + sums.learnProblems * ST_LAY_MIN.problem + units.filter((u) => u.whole).length * 60 + units.filter((u) => u.cards).length * ST_LAY_CARDS : 0,
     Mixed: open('Mixed') ? again * ST_LAY_MIN.again + whole.questions * ST_LAY_MIN.question : 0,
     'Hard Ones': open('Hard Ones') ? whole.hard * ST_LAY_MIN.problem : 0,
-    Quizzes: open('Quizzes') ? drop.filter((t) => t.kind === 'quiz').reduce((a, t) => a + (Number(t.minutesPlanned) || 0), 0) : 0,
+    Quizzes: open('Quizzes') ? series.reduce((a, t) => a + quizMinutes(t.to), 0) * ST_LAY_WHOLE : 0,
   };
   const free = stNewPlanStudyDays(left);
   const phases = []; const out = [];
@@ -7048,10 +7055,13 @@ function stRelay(plan, tasks, today, material) {
     if (w === 'Learn') {
       for (const t of stLayLearn(units, span)) put(t);
     } else if (w === 'Quizzes') {
-      const quizzes = drop.filter((t) => t.kind === 'quiz').sort((a, b) => a.from - b.from);
+      // None of the series sat yet: it is sized for the days it has now. Else what is left of it keeps its numbers.
+      const fresh = series.length && series.length === series[0].to;
+      const of = fresh ? stLaySeries(whole.problems, span) : series[0].to;
+      const quizzes = fresh ? Array.from({ length: of }, (_, k) => k + 1) : series.map((t) => t.from);
+      const each = quizMinutes(of);
       let q = 0;
-      const each = Math.max(1, ...quizzes.map((t) => Number(t.minutesPlanned) || 0));
-      stCampaignDays(span.map((d) => Math.floor((d.hours * 60 + 4) / each)), 1, quizzes.length).forEach((n, k) => { for (let i = 0; i < n; i++) { const t = quizzes[q++]; put({ date: span[k].date, kind: 'quiz', title: t.title, paperId: 0, from: t.from, to: t.to, count: t.count, minutes: Number(t.minutesPlanned) || 0 }); } });
+      stCampaignDays(span.map((d) => Math.floor((d.hours * 60 + 4) / each)), 1, quizzes.length).forEach((n, k) => { for (let c = 0; c < n; c++) { const at = quizzes[q++]; put({ date: span[k].date, kind: 'quiz', title: `Coverage quiz ${at} of ${of}`, paperId: 0, from: at, to: of, count: 0, minutes: each }); } });
     } else {
       const cut = (n) => Math.round(n * short);
       const m = { units: [{ id: 0, name: '', pages: 0, questions: w === 'Mixed' ? cut(whole.questions) : 0, problems: w === 'Mixed' ? cut(again) : whole.problems, hard: whole.hard }], loose: 0 };
@@ -8463,6 +8473,14 @@ async function stRecCampaignSave(planId, d, today = stPlanToday()) {
   const now = await stRecTasksBetween(plan.id);
   const over = (date) => now.filter((t) => t.date === date && !stDayTaskDone(t)).reduce((a, t) => a + (Number(t.minutesPlanned) || 0), 0) > stDayEffective(plan, date).hours * 60 + 5;
   const full = new Set([...days].filter(over));
+  const fresh = full.size ? await stRecPlan(plan.id) : null;
+  if (fresh && stCanRelay(fresh, today)) {
+    // Moved one by one they would crowd the days after: what is left is laid again round the campaign. Its Undo is the campaign's own.
+    const relay = stRelay(fresh, now, today, await stRelayMaterial(fresh));
+    await stRecRelayApply(fresh, relay, today);
+    await db.run('DELETE FROM st_plan_undo WHERE plan_id = ?', [plan.id]);
+    return { id, tasks: tasks.length, moved: relay.tasks.length, undo: () => stCampaignPutBack(kept) };
+  }
   const { moves } = stReplan(plan, now, today, { only: (t) => full.has(t.date) });
   if (moves.length) await db.runAll(moves.map((m) => ({ sql: 'UPDATE st_tasks SET date = ?, ord = ?, updated_at = ? WHERE id = ?', params: [m.to, m.ord, at, m.id] })));
   await stRecKeptRead();
@@ -23200,7 +23218,10 @@ async function stSetupAsk(filled = {}) {
     await paint();
     void readBooks(found, seq);
     // The syllabus among the files gives the order and the sections, once his model has read it; until then, and without it, the files do.
-    const syllabus = ask.syllabus ? null : found.files.find((f) => /syllabus|outline|curriculum/i.test(f.name) && ['pdf', 'md', 'txt'].includes(stMaterialExt(f.name)));
+    // One kept beside the folder, a level above the materials, is the subject's too.
+    const isSyllabus = (f) => /syllabus|outline|curriculum/i.test(f.name) && ['pdf', 'md', 'txt'].includes(stMaterialExt(f.name));
+    const above = ask.folder.includes('/') ? ask.folder.slice(0, ask.folder.lastIndexOf('/')) : '';
+    const syllabus = ask.syllabus ? null : found.files.find(isSyllabus) || (above ? everything.find((f) => isSyllabus(f) && f.rel.slice(0, f.rel.lastIndexOf('/')) === above) : null);
     if (syllabus) void readSyllabus(syllabus.rel, seq);
   }
   /** The workbooks of problems read ahead of Create, so the table says what they hold and, with nothing else to go by, takes their order. */
@@ -24301,6 +24322,8 @@ async function stNewQuizAsk(arg) {
     onClose: () => { if (_stQuizAsk === ask) _stQuizAsk = null; for (const d of owned) d.dispose(); },
   });
   _stQuizAsk = ask;
+  // Enter with the dialog in hand and on none of its controls starts, as its main button does.
+  ask.dialog.element.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing && !(e.target.closest && e.target.closest('button, input, textarea, select, a, [role="radio"], [role="combobox"], [role="option"], [role="listbox"]'))) { e.preventDefault(); void _api.commands.executeCommand('study.newQuiz', 'confirm'); } });
   const form = ui.createBlock(ask.dialog.body, 'div', { className: 'st-quiz' });
   const row = (label) => {
     const box = ui.createBlock(form, 'div', { className: 'st-quiz__row' });

@@ -97,6 +97,8 @@ export function createUiApi() {
       /** With an id, the dropdown is in the scene as a select whose value is the chosen item. */
       readonly id?: string;
       readonly hint?: string;
+      /** Called with the value he picks, as every kit control's is. */
+      readonly onChange?: (value: string) => void;
     }) {
       const handle = createDropdownHandle(container, {
         items: options?.items as readonly IDropdownItem[] | undefined,
@@ -105,6 +107,7 @@ export function createUiApi() {
         ariaLabel: options?.ariaLabel,
         disabled: options?.disabled,
       });
+      if (options?.onChange) handle.onDidChange(options.onChange);
       if (options?.id) {
         const reg = kitDeclareControl(handle.element, { id: options.id, label: options.ariaLabel ?? options.placeholder ?? 'Choice', kind: 'select', hint: options.hint, state: () => ({ kind: 'value', value: handle.value }) });
         const dispose = handle.dispose.bind(handle);
