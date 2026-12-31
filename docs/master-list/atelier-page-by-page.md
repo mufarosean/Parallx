@@ -114,6 +114,31 @@ Mock-up: https://claude.ai/artifact/NkH8WysJpEPrMLq9PmxWLv
 - Not drawn, and left as they were but for their sentences: a GIF's frames, the
   queue with clips in it, a clip project's list.
 
+## Duplicates (drawn 2026-12-31, "Draw Duplicates"; his word owed)
+
+Mock-up: https://claude.ai/artifact/TM4aRcd5e2Ph1iiPk34479
+
+- **Exact:** the picture once, and beside it each place it lies in: name, folder.
+- **Look-alike:** the photos side by side, 200 px high; under each only what
+  differs in the group (size in pixels, file size, folder). Its name on pointing.
+- **Keep** only on the photo in use (chosen, pointed at, with the keys, or touch);
+  it asks as Delete does today. Double-click or Enter opens; a right-click is the
+  library's own menu, so one of three can go and two stay.
+- Exact and Look-alike are a switch beside the title. While photos are read: how
+  far, and Stop, beside it.
+- **Goes:** both sentences, the count of groups, the boxes and their headings, the
+  whole path (on pointing), the open button and "Keep Only This…" on every row.
+- Rests on Immich's duplicates screen, read from its source on 2026-12-31
+  (`DuplicateAsset.svelte`, `duplicates-utility.md`): large photos side by side, the
+  photo itself is what is picked, only facts that differ. Apple's, Google's and
+  digiKam's help could not be opened from here.
+- **Found, to mend with the build:** the scan skips a file that is an exact copy of
+  one it has (`processFile`, "treat as duplicate"), so copies hardly ever reach
+  Exact; it would have to remember them. Look-alike put a lion with two pagodas.
+- **His to say:** whether the kept photo takes the tags, albums and favourite of the
+  removed ones (today they are lost; Immich moves them), and whether a group can be
+  marked as not the same, so it does not come back.
+
 ## Buttons that say a phrase (his rule, 2026-12-31)
 
 His words, of the icons put on Tag Review's buttons: "I never made a rule
