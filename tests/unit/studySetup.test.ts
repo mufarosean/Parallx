@@ -76,6 +76,19 @@ describe('Create', () => {
     expect(h.writes).toEqual([]);
   });
 
+  it('a workbook with no problems in it is left out and told; the subject and its plan are made all the same', async () => {
+    for (const sheets of [{ available: true, readFile: async () => ({ sheets: [], history: [] }) }, { available: false }]) {
+      const h = studyHarness(['__testables']); const X: Any = h.S.__testables; const told: string[] = [];
+      X.__setApi({ ...h.api, sheets, editors: { openEditor: async () => undefined, openEditors: [] }, records: { list: () => [] } });
+      const files = ['Exam 9/Mack 1994 guide.pdf', 'Exam 9/Problems Workbook.xlsx'].map(f);
+      const papers = X.stSetupPapers(files);
+      const id = await X.stSetupMake({ title: 'Exam 9', folder: 'Exam 9', found: { files, papers, placed: X.stMaterialsPlace(files, papers), notes: new Map() }, order: [], questions: '', mapping: null,
+        plan: { start: '2027-01-04', exam: '2027-04-27', studyDays: { Mon: 2 }, timeOff: [], paperOrder: [] } }, () => {}, (w: string) => told.push(w));
+      expect(h.one('SELECT COUNT(*) AS n FROM st_plans WHERE subject_id = ?', id).n).toBe(1);
+      expect(told.join()).toMatch(/^Problems Workbook\.xlsx: /);
+    }
+  });
+
   it('with no exam date, a subject and no plan', async () => {
     const h = studyHarness(['__testables']);
     const X: Any = h.S.__testables;

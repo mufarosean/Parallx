@@ -21619,6 +21619,7 @@ function stPaperDoorMenu(paper, d) {
   if (d.item) return stPapersItemMenuItems(paper, d.item, d.door === 'guide');
   return [
     { label: 'Open', icon: 'arrow-up-right', onSelect: run('study.paper.open', paper.id, d.door, d.ref) },
+    ...(d.door === 'question' || d.door === 'problem' ? [{ label: 'New Quiz…', icon: 'plus', onSelect: run('study.newQuiz', { subjectId: paper.subjectId, filter: { paperId: paper.id, kind: d.door } }) }] : []),
     ...(d.make ? [{ label: d.make, icon: 'plus', onSelect: run('study.paper.open', paper.id, 'new', d.ref) }] : []),
   ];
 }
@@ -23370,10 +23371,12 @@ async function stSetupCreate() {
   if (form.exam) { const p = stNewPlanProblem({ ...form, name: title }); if (p.words) { stAskRefuse(ask, p); return null; } }
   ask.busy = true;
   const step = (words) => { if (_stSetup === ask) { ask.why.textContent = ''; ask.progress(words); } };
+  const told = [];
   try {
-    const id = await stSetupMake({ title, folder: ask.folder, found: ask.found, order: ask.order, syllabusPath: ask.syllabusPath || '', questions: ask.questions, mapping: ask.mapping, plan: form.exam ? form : null }, step);
+    const id = await stSetupMake({ title, folder: ask.folder, found: ask.found, order: ask.order, syllabusPath: ask.syllabusPath || '', questions: ask.questions, mapping: ask.mapping, plan: form.exam ? form : null }, step, (words) => told.push(words));
     stSetupClose();
     await stOpenHome();
+    if (told.length) void _api.window.showInformationMessage(told.join(' '));
     return id;
   } catch (err) {
     ask.busy = false;
@@ -23383,8 +23386,12 @@ async function stSetupCreate() {
   }
 }
 
-/** Make a subject from what was found, and its plan. Returns the subject's id. */
-async function stSetupMake({ title, folder, found, order, syllabusPath, questions, mapping, plan }, step = () => {}) {
+/**
+ * Make a subject from what was found, and its plan. Returns the subject's id.
+ * Once the subject is there nothing takes it back: a file that cannot be read
+ * is left out and told (`say`), and the rest goes on.
+ */
+async function stSetupMake({ title, folder, found, order, syllabusPath, questions, mapping, plan }, step = () => {}, say = () => {}) {
   const at = (p) => { const i = (order || []).indexOf(p.name); return i < 0 ? 1e6 : i; };
   const papers = found.papers.map((p, i) => ({ p, i })).sort((a, b) => at(a.p) - at(b.p) || a.i - b.i).map((x) => x.p);
   const sections = papers.map((p) => ({ title: p.section || '', papers: [p] }));
@@ -23395,13 +23402,17 @@ async function stSetupMake({ title, folder, found, order, syllabusPath, question
   const books = stSetupBooks(found);
   for (const f of books) {
     step(`Reading ${f.name}…`);
-    await stImportWorkbook(stSubjectFolderPath(f.rel), { subjectId: subject.id, counted: true, onProgress: (done, of) => step(`Reading ${f.name}, ${done} of ${of}…`) });
+    try { await stImportWorkbook(stSubjectFolderPath(f.rel), { subjectId: subject.id, counted: true, onProgress: (done, of) => step(`Reading ${f.name}, ${done} of ${of}…`) }); } catch (err) {
+      if (stIsStopped(err)) throw err;
+      say(`${f.name}: ${stSentence(stErrText(err))}`);
+    }
   }
   // A guide's pages are what its reading is measured by: they are read before the plan is laid.
   const files = await stRecFilesOfSubject(subject.id);
   step('Laying the plan…');
-  await stSubjectGuidePages(subject.id, made.flatMap((p) => (files.get(p.id) || []).filter((f) => f.kind === 'guide' && stMaterialExt(f.path) === 'pdf' && !f.pages).map((f) => ({ paperId: p.id, path: f.path }))));
-  if (plan) await stNewPlanMake({ ...plan, subjectId: subject.id, name: title });
+  const rest = (what) => (err) => { if (stIsStopped(err)) throw err; say(`${what}: ${stSentence(stErrText(err))}`); };
+  await stSubjectGuidePages(subject.id, made.flatMap((p) => (files.get(p.id) || []).filter((f) => f.kind === 'guide' && stMaterialExt(f.path) === 'pdf' && !f.pages).map((f) => ({ paperId: p.id, path: f.path })))).catch(rest('The pages of the guides'));
+  if (plan) await stNewPlanMake({ ...plan, subjectId: subject.id, name: title }).catch(rest('The plan'));
   return subject.id;
 }
 
@@ -24323,7 +24334,7 @@ async function stNewQuizAsk(arg) {
   });
   _stQuizAsk = ask;
   // Enter with the dialog in hand and on none of its controls starts, as its main button does.
-  ask.dialog.element.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing && !(e.target.closest && e.target.closest('button, input, textarea, select, a, [role="radio"], [role="combobox"], [role="option"], [role="listbox"]'))) { e.preventDefault(); void _api.commands.executeCommand('study.newQuiz', 'confirm'); } });
+  (ask.dialog.element.parentElement || ask.dialog.element).addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.isComposing && !(e.target.closest && e.target.closest('button, input, textarea, select, a, [role="radio"], [role="combobox"], [role="option"], [role="listbox"]'))) { e.preventDefault(); void _api.commands.executeCommand('study.newQuiz', 'confirm'); } });
   const form = ui.createBlock(ask.dialog.body, 'div', { className: 'st-quiz' });
   const row = (label) => {
     const box = ui.createBlock(form, 'div', { className: 'st-quiz__row' });

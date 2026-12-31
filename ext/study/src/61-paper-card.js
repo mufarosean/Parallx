@@ -282,6 +282,7 @@ function stPaperDoorMenu(paper, d) {
   if (d.item) return stPapersItemMenuItems(paper, d.item, d.door === 'guide');
   return [
     { label: 'Open', icon: 'arrow-up-right', onSelect: run('study.paper.open', paper.id, d.door, d.ref) },
+    ...(d.door === 'question' || d.door === 'problem' ? [{ label: 'New Quiz…', icon: 'plus', onSelect: run('study.newQuiz', { subjectId: paper.subjectId, filter: { paperId: paper.id, kind: d.door } }) }] : []),
     ...(d.make ? [{ label: d.make, icon: 'plus', onSelect: run('study.paper.open', paper.id, 'new', d.ref) }] : []),
   ];
 }
