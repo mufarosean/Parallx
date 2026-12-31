@@ -17,8 +17,13 @@ describe('a launch installs what a pull added', () => {
   });
   it('every launcher runs it before the build', () => {
     const pkg = JSON.parse(fs.readFileSync('package.json', 'utf8'));
-    expect(pkg.scripts.start).toMatch(/^node scripts\/ensure-deps\.mjs && /);
-    expect(pkg.scripts.dev).toMatch(/^node scripts\/ensure-deps\.mjs && /);
-    expect(fs.readFileSync('scripts/Parallx.vbs', 'utf8')).toContain('node scripts/ensure-deps.mjs && node scripts/build.mjs');
+    expect(pkg.scripts.start).toMatch(/^node scripts\/prelaunch\.mjs && /);
+    expect(pkg.scripts.dev).toMatch(/^node scripts\/prelaunch\.mjs && /);
+    expect(fs.readFileSync('scripts/Parallx.vbs', 'utf8')).toContain('cmd /c node scripts/prelaunch.mjs && ');
+    const prelaunch = fs.readFileSync('scripts/prelaunch.mjs', 'utf8');
+    const install = prelaunch.indexOf('\ninstallStaleDependencies();');
+    const build = prelaunch.indexOf("await import('./build.mjs')");
+    expect(install).toBeGreaterThan(-1);
+    expect(build).toBeGreaterThan(install);
   });
 });

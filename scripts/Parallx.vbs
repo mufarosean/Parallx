@@ -6,5 +6,6 @@ Set shell = CreateObject("WScript.Shell")
 root = fso.GetParentFolderName(fso.GetParentFolderName(WScript.ScriptFullName))
 shell.CurrentDirectory = root
 
-' Launch: install what a pull added, build, then run electron.  Window style 0 = hidden.
-shell.Run "cmd /c node scripts/ensure-deps.mjs && node scripts/build.mjs && node_modules\.bin\electron .", 0, False
+' Launch: install what a pull added, build if the code changed, then run electron
+' itself (its .bin wrapper starts a second node first).  Window style 0 = hidden.
+shell.Run "cmd /c node scripts/prelaunch.mjs && node_modules\electron\dist\electron.exe .", 0, False

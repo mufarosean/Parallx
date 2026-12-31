@@ -16,6 +16,7 @@ import { copyFile, cp, mkdir } from 'node:fs/promises';
 import { existsSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { VENDOR_BUNDLES, lazyVendorPlugin } from './vendorBundles.mjs';
+import { beginBuild, finishBuild } from './buildStamp.mjs';
 import { readFile } from 'node:fs/promises';
 import nodePath from 'node:path';
 
@@ -30,6 +31,10 @@ const rawTextPlugin = {
 };
 
 const isProduction = process.argv.includes('--production');
+
+// A launch skips the build when this one is still current (buildStamp.mjs).
+const repoRoot = nodePath.resolve(import.meta.dirname, '..');
+const builtFrom = beginBuild(repoRoot);
 
 const assetLoaders = {
   '.woff2': 'file',
@@ -177,4 +182,5 @@ for (const [srcDir, dstDir] of pdfAssetDirs) {
   console.log(`Copied ${srcDir} → ${dstDir}`);
 }
 
+finishBuild(repoRoot, builtFrom, isProduction ? 'production' : 'development');
 console.log(`Build complete (${isProduction ? 'production' : 'development'}).`);

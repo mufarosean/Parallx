@@ -349,7 +349,7 @@ describe('the same call again', () => {
     ['ext/study/main.js', { action: 'undo' }, { action: 'replan' }],
     ['ext/flashcards/chatEdit.js', { action: 'restore', ids: ['#1'] }, { action: 'delete', ids: ['#1'] }],
   ])('the undo of %s says so, and its changes do not', (file, undo, change) => {
-    const declared = /repeatable: (\(args\) => .+?),(?: \/\/.*)?\n/.exec(readFileSync(file, 'utf8'))![1];
+    const declared = /repeatable: (\(args\) => .+?),(?: \/\/.*)?\r?\n/.exec(readFileSync(file, 'utf8'))![1];
     const repeatable = new Function(`return ${declared}`)() as (args: unknown) => boolean;
     expect([repeatable(undo), repeatable(change)]).toEqual([true, false]);
   });
