@@ -208,6 +208,8 @@ async function stRecReplanPreview(planId, today = stPlanToday(), scope = null) {
   const plan = await stRecPlan(planId);
   if (!plan) return null;
   const tasks = await stRecTasksBetween(plan.id);
+  // The whole plan, when it learns its papers by amounts: what is left is laid again (19-relay-model.js).
+  if (!scope && stCanRelay(plan, today)) return { plan, tasks, moves: [], left: [], relay: stRelay(plan, tasks, today, await stNewPlanMaterial(plan.subjectId, plan.paperOrder)) };
   return { plan, tasks, ...stReplanScoped(plan, tasks, today, scope) };
 }
 
@@ -219,6 +221,7 @@ async function stRecReplanPreview(planId, today = stPlanToday(), scope = null) {
  */
 async function stRecReplanApply(planId, today = stPlanToday(), scope = null) {
   const p = await stRecReplanPreview(planId, today, scope);
+  if (p && p.relay) return stRecRelayApply(p.plan, p.relay, today);
   if (!p || !p.moves.length) return 0;
   const at = stNow() || 1;
   const snapshot = stReplanSnapshot(p.tasks, p.moves, today);
@@ -231,12 +234,29 @@ async function stRecReplanApply(planId, today = stPlanToday(), scope = null) {
   return p.moves.length;
 }
 
+/** A plan laid again (stRelay), written together with the whole of what it was, for Undo. Returns how many tasks were laid. */
+async function stRecRelayApply(plan, r, today) {
+  const at = stNow() || 1;
+  const kept = await stCampaignKeep(plan.id);
+  const from = r.drop.length ? [{ sql: `DELETE FROM st_tasks WHERE done_at = 0 AND id IN (${stPlaceholders(r.drop)})`, params: r.drop }] : [];
+  await db.runAll([
+    { sql: 'INSERT OR REPLACE INTO st_plan_undo (plan_id, label, snapshot_json, at) VALUES (?, ?, ?, ?)', params: [plan.id, `Replan of ${stHomeDate(today)}`, JSON.stringify({ whole: kept, laid: r.tasks.length }), at] },
+    ...from,
+    ...r.phases.map((p) => (p.gone ? { sql: 'DELETE FROM st_plan_phases WHERE id = ?', params: [p.id] } : { sql: 'UPDATE st_plan_phases SET start_date = ?, end_date = ? WHERE id = ?', params: [p.start, p.end, p.id] })),
+    ...r.campaigns.map((c) => ({ sql: 'UPDATE st_tasks SET target_count = ?, title = ?, minutes_planned = ?, updated_at = ? WHERE id = ?', params: [c.count, c.title, c.minutes, at, c.id] })),
+    ...r.tasks.map((t) => stRecTaskInsert(plan.id, t.date, t, 'study')),
+  ]);
+  await stRecKeptRead();
+  stRecordChanged('plan');
+  return r.tasks.length;
+}
+
 /** The replan a plan can still undo: { label, at, tasks (how many it moved) }, or null. */
 async function stRecUndoOf(planId) {
   const r = await db.get('SELECT label, snapshot_json, at FROM st_plan_undo WHERE plan_id = ?', [Number(planId) || 0]);
   if (!r) return null;
   const snap = stParseJson(r.snapshot_json, null);
-  return { label: r.label || 'Replan', at: stRecNum(r.at), tasks: snap && Array.isArray(snap.tasks) ? snap.tasks.length : 0 };
+  return { label: r.label || 'Replan', at: stRecNum(r.at), tasks: snap && Array.isArray(snap.tasks) ? snap.tasks.length : (snap && snap.laid) || 0 };
 }
 
 /**
@@ -250,6 +270,7 @@ async function stRecReplanUndo(planId) {
   const r = await db.get('SELECT snapshot_json FROM st_plan_undo WHERE plan_id = ?', [id]);
   if (!r) return null;
   const snap = stParseJson(r.snapshot_json, null);
+  if (snap && snap.whole) { await stCampaignPutBack(snap.whole); await db.run('DELETE FROM st_plan_undo WHERE plan_id = ?', [id]); return snap.laid || 0; }
   const back = stReplanRestores(snap, await stRecTasksBetween(id));
   const at = stNow();
   await db.runAll([

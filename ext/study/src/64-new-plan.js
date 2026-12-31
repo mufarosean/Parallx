@@ -29,8 +29,9 @@ const stNewPlanAskClose = () => { const ask = _stNewPlanAsk; _stNewPlanAsk = nul
  * from the tool that holds them), loose (problems of no paper), exams (the
  * practice exams' names: the bank's, else its files') }.
  */
-async function stNewPlanMaterial(subjectId) {
-  const papers = await stRecPapers(subjectId);
+async function stNewPlanMaterial(subjectId, order = []) {
+  const at = (p) => { const i = (order || []).map(Number).indexOf(Number(p.id)); return i < 0 ? 1e6 : i; };
+  const papers = (await stRecPapers(subjectId)).sort((a, b) => at(a) - at(b));
   const files = await stRecFilesOfSubject(subjectId);
   const rows = await stBankRows(subjectId);
   await stTiesLoad();

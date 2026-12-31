@@ -1,0 +1,145 @@
+// ═══════════════════════════════════════════════════════════════════════════
+// SECTION 19c: REPLAN — the work that is left, laid again (pure)
+// ═══════════════════════════════════════════════════════════════════════════
+//
+// A plan that learns the papers is made of amounts (pages, questions,
+// problems), not of fixed pieces: so what he missed, and all that is still
+// ahead, is laid again over the days that are left as a new plan lays it
+// (19-lay-model.js), every day inside its hours. What he ticked, what he
+// placed or pinned, his campaigns and the weeks of the practice exams stay
+// where they are, and take their time from their days. A campaign's missed
+// days are shared by its days to come.
+
+/** The phases a relay lays again. */
+const ST_RELAY_WORKS = ['Learn', 'Mixed', 'Hard Ones', 'Quizzes'];
+
+/** Can this plan be laid again: it learns its papers by amounts, and its practice exams' weeks have not begun. */
+function stCanRelay(plan, today) {
+  const phases = (plan && plan.phases) || [];
+  const exams = phases.find((p) => p.work === 'Practice Exams');
+  return phases.some((p) => p.work === 'Learn') && today >= plan.start && today < (exams ? exams.start : plan.exam);
+}
+
+/** What is left of each paper from its tasks not ticked: units as stLayPaper takes them, `ranges` the pages not read ([{ from, to }], in order). */
+function stRelayUnits(open, order) {
+  const by = new Map(order.map((u) => [u.id, { id: u.id, name: u.name, ranges: [], whole: false, questions: 0, problems: 0, cards: 0 }]));
+  for (const t of open) {
+    const u = by.get(Number(t.paperId));
+    if (!u) continue;
+    if (t.kind === 'read') { if (t.from) u.ranges.push({ from: t.from, to: Math.max(t.from, t.to) }); else u.whole = true; }
+    else if (t.kind === 'questions') u.questions += t.count;
+    else if (t.kind === 'problems') u.problems += t.count;
+    else if (t.kind === 'cards') u.cards = 40;
+  }
+  return [...by.values()].map((u) => {
+    u.ranges.sort((a, b) => a.from - b.from);
+    return { ...u, pages: u.ranges.reduce((a, r) => a + r.to - r.from + 1, 0) };
+  }).filter((u) => u.pages || u.whole || u.questions || u.problems || u.cards);
+}
+
+/** Page `n` of what is left of a paper, as the guide numbers it. */
+function stRelayPage(unit, n) {
+  let left = n;
+  for (const r of unit.ranges) { const size = r.to - r.from + 1; if (left <= size) return r.from + left - 1; left -= size; }
+  return n;
+}
+
+/**
+ * The plan laid again from `today`: { drop: [ids of the tasks it replaces],
+ * tasks (as stLayTasks, `phaseId` their phase's), phases: [{ id, start, end
+ * } | { id, gone }], campaigns: [{ id, count, minutes }] (their days made
+ * larger by what was missed), missed (how many tasks of days gone by came
+ * back), over (minutes the work is more than the hours, 0 when it fits) }.
+ * `material`: { units (every paper in the plan's order), loose, questions,
+ * problems (of the whole bank, for the mixed practice) }.
+ */
+function stRelay(plan, tasks, today, material) {
+  const list = tasks || [];
+  const phaseOf = new Map(plan.phases.map((p) => [p.id, p]));
+  const exams = plan.phases.find((p) => p.work === 'Practice Exams') || null;
+  const until = exams ? exams.start : plan.exam;
+  const mine = (t) => !stDayTaskDone(t) && t.placedBy === 'study' && !t.pinned && ST_RELAY_WORKS.includes((phaseOf.get(t.phaseId) || {}).work);
+  const drop = list.filter(mine);
+  const gone = new Set(drop.map((t) => t.id));
+
+  // A campaign's missed days, shared by its days ahead; one that is over keeps what it left undone.
+  const campaigns = []; const campaignDrop = [];
+  for (const p of plan.phases.filter((x) => x.pick)) {
+    const own = list.filter((t) => t.phaseId === p.id && t.kind === 'campaign' && !stDayTaskDone(t));
+    const late = own.filter((t) => t.date < today); const ahead = own.filter((t) => t.date >= today).sort((a, b) => (a.date < b.date ? -1 : 1));
+    if (!late.length || !ahead.length) continue;
+    const share = stPlanSpread([late.reduce((a, t) => a + t.count, 0)], ahead.map(() => 1));
+    campaignDrop.push(...late.map((t) => t.id));
+    ahead.forEach((t, i) => { const more = share[i][0] ? share[i][0].to - share[i][0].from + 1 : 0; if (more) campaigns.push({ id: t.id, count: t.count + more, title: stCampaignWords(p.pick, t.count + more, p.name), minutes: stLayMinutes((t.minutesPlanned / Math.max(1, t.count)) * (t.count + more)) }); });
+  }
+  const larger = new Map(campaigns.map((c) => [c.id, c.minutes]));
+
+  // Each day ahead has its hours less what stays on it, and less what he has done today.
+  const days = new Map();
+  for (let d = today; d < until; d = stPlanAddDays(d, 1)) {
+    const eff = stDayEffective(plan, d);
+    const taken = list.filter((t) => !gone.has(t.id) && t.date === d && !campaignDrop.includes(t.id)).reduce((a, t) => a + (larger.get(t.id) ?? (stDayTaskDone(t) ? Number(t.minutesDone) || 0 : Number(t.minutesPlanned) || 0)), 0);
+    days.set(d, { hours: Math.max(0, eff.hours - taken / 60), off: false, paperId: 0, pinned: false });
+  }
+  const left = { start: today, exam: until, studyDays: plan.studyDays, breaks: [], days, phases: [] };
+  // A quarter of an hour is no study day.
+  for (const [d, x] of days) if (x.hours < 0.25) days.set(d, { ...x, hours: 0, off: true });
+
+  const units = stRelayUnits(drop, material.units);
+  const works = new Set(drop.map((t) => phaseOf.get(t.phaseId).work));
+  const open = (work) => plan.phases.some((p) => p.work === work && !p.pick && p.end >= today) || works.has(work);
+  const sums = { pages: units.reduce((a, u) => a + u.pages, 0), learnQuestions: units.reduce((a, u) => a + u.questions, 0), learnProblems: units.reduce((a, u) => a + u.problems, 0) };
+  const whole = stLayCounts({ units: material.units, loose: material.loose });
+  const minutes = {
+    Learn: units.length ? sums.pages * ST_LAY_MIN.page + sums.learnQuestions * ST_LAY_MIN.question + sums.learnProblems * ST_LAY_MIN.problem + units.filter((u) => u.whole).length * 60 : 0,
+    Mixed: open('Mixed') ? whole.problems * ST_LAY_MIN.again + whole.questions * ST_LAY_MIN.question : 0,
+    'Hard Ones': open('Hard Ones') ? whole.hard * ST_LAY_MIN.problem : 0,
+    Quizzes: open('Quizzes') ? drop.filter((t) => t.kind === 'quiz').reduce((a, t) => a + (Number(t.minutesPlanned) || 0), 0) : 0,
+  };
+  const free = stNewPlanStudyDays(left);
+  const phases = []; const out = [];
+  const have = free.reduce((a, d) => a + d.hours * 60, 0);
+  const want = ST_RELAY_WORKS.filter((w) => minutes[w] > 0).map((work) => ({ work, minutes: minutes[work] }));
+  const need = want.reduce((a, w) => a + w.minutes, 0);
+  const mixed = want.find((w) => w.work === 'Mixed'); const learn = want.find((w) => w.work === 'Learn');
+  let times = 1;
+  if (mixed && have > need) { const more = learn ? Math.min(have - need, learn.minutes * (ST_LAY_STRETCH - 1)) : 0; if (learn) learn.minutes += more; const once = mixed.minutes; mixed.minutes += have - need - more; times = Math.max(1, Math.floor(mixed.minutes / once)); }
+  // Too few hours: seeing everything again gives way before learning it does, down to a third.
+  else if (mixed && have < need) mixed.minutes = Math.max(mixed.minutes / 3, mixed.minutes - (need - have));
+  const short = mixed && mixed.minutes < minutes.Mixed ? mixed.minutes / minutes.Mixed : 1;
+  const runs = free.length && want.length ? stPlanRunsByShare(free, want.map((w) => w.minutes / 60)) : [];
+  runs.forEach((r, i) => {
+    const w = want[i].work; const span = free.slice(r.from, r.to + 1);
+    const row = plan.phases.find((p) => p.work === w && !p.pick) || null;
+    if (!row) return;
+    const end = i === runs.length - 1 ? stPlanAddDays(until, -1) : stPlanAddDays(free[runs[i + 1].from].date, -1);
+    phases.push({ id: row.id, start: row.start < today ? row.start : i === 0 ? today : span[0].date, end });
+    const byDay = new Map();
+    const put = (t) => { if (!byDay.has(t.date)) byDay.set(t.date, []); byDay.get(t.date).push(t); };
+    if (w === 'Learn') {
+      const lay = stLayPhaseTasks({ work: 'Learn' }, span, { units: units.map((u) => ({ ...u, pages: u.pages })) });
+      const of = new Map(units.map((u) => [u.id, u]));
+      for (const t of lay) {
+        const u = of.get(t.paperId);
+        // A paper whose reading is over is not read again.
+        if (t.kind === 'read' && !t.from && !u.whole) continue;
+        if (t.kind === 'read' && t.from) { const a = stRelayPage(u, t.from); const b = stRelayPage(u, t.to); put({ ...t, from: a, to: Math.max(a, b), title: stPlanTaskWords('Read', u.name, { from: a, to: Math.max(a, b) }, false) }); } else put(t);
+      }
+    } else if (w === 'Quizzes') {
+      const quizzes = drop.filter((t) => t.kind === 'quiz').sort((a, b) => a.from - b.from);
+      stPlanSpread([quizzes.length], span.map((d) => d.hours)).forEach((x, k) => { if (x[0]) for (let q = x[0].from; q <= x[0].to; q++) { const t = quizzes[q - 1]; put({ date: span[k].date, kind: 'quiz', title: t.title, paperId: 0, from: t.from, to: t.to, count: t.count, minutes: Number(t.minutesPlanned) || 0 }); } });
+    } else {
+      const cut = (n) => Math.round(n * short);
+      const m = { units: [{ id: 0, name: '', pages: 0, questions: w === 'Mixed' ? cut(whole.questions) : 0, problems: w === 'Mixed' ? cut(whole.problems) : whole.problems, hard: whole.hard }], loose: 0 };
+      for (const t of stLayPhaseTasks({ work: w, items: w === 'Mixed' ? times * (m.units[0].questions + m.units[0].problems) : whole.hard }, span, m)) put(t);
+    }
+    for (const [date, l] of [...byDay].sort((a, b) => (a[0] < b[0] ? -1 : 1))) stLayFit(l, days.get(date).hours).forEach((t, k) => out.push({ ...t, ord: k + 1, phaseId: row.id }));
+  });
+  // Every phase of these with no run of its own is over, or has nothing left.
+  for (const p of plan.phases) if (ST_RELAY_WORKS.includes(p.work) && !p.pick && !phases.some((x) => x.id === p.id)) phases.push(p.start < today ? { id: p.id, start: p.start, end: p.end < today ? p.end : stPlanAddDays(today, -1) } : { id: p.id, gone: true });
+  return {
+    drop: [...drop.map((t) => t.id), ...campaignDrop], tasks: out, phases, campaigns,
+    missed: list.filter((t) => t.date < today && (gone.has(t.id) || campaignDrop.includes(t.id))).length,
+    over: Math.max(0, minutes.Learn + minutes.Quizzes + minutes['Hard Ones'] + minutes.Mixed / 3 - have),
+  };
+}

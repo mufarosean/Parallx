@@ -230,4 +230,29 @@ describe('a campaign on the record', () => {
     await X.stTaskQuizOpen(u, p);
     expect((await X.stQuizOfKey(`task:${u.id}`)).id).not.toBe(first.id);
   });
+
+  it('Replan lays what is left again, what he missed with it, every day inside its hours, and Undo puts all of it back', async () => {
+    const { h, X, id } = await world();
+    const today = '2027-01-08';
+    h.sql.exec("UPDATE st_tasks SET done_at = 1, done_on = date WHERE date < '2027-01-06'");
+    const before = h.all('SELECT * FROM st_tasks ORDER BY id');
+    const missed = before.filter((t: Any) => t.date < today && !t.done_at);
+    expect(missed.length).toBeGreaterThan(1);
+    expect(await X.stRecReplanApply(id, today)).toBeGreaterThan(0);
+    expect(h.all('SELECT id FROM st_tasks WHERE date < ? AND done_at = 0', today)).toEqual([]);
+    // Not a page or a problem of what was left to learn is lost, or asked twice.
+    const amount = (rows: Any[], kind: string, f: (t: Any) => number) => rows.filter((t: Any) => t.kind === kind && !t.done_at).reduce((n: number, t: Any) => n + f(t), 0);
+    const after = h.all('SELECT * FROM st_tasks');
+    for (const [kind, f] of [['read', (t: Any) => t.target_to - t.target_from + 1], ['problems', (t: Any) => t.target_count]] as [string, (t: Any) => number][]) expect(amount(after, kind, f), kind).toBe(amount(before, kind, f));
+    expect(h.all('SELECT t.id FROM st_tasks t JOIN st_plan_phases p ON p.id = t.phase_id WHERE t.done_at = 0 AND t.date NOT BETWEEN p.start_date AND p.end_date')).toEqual([]);
+    // What he ticked is untouched.
+    expect(h.all('SELECT id, date FROM st_tasks WHERE done_at > 0 ORDER BY id')).toEqual(before.filter((t: Any) => t.done_at).map((t: Any) => ({ id: t.id, date: t.date })));
+    for (const day of h.all("SELECT date, SUM(minutes_planned) AS m FROM st_tasks WHERE date >= ? AND kind <> 'exam' GROUP BY date", today)) {
+      const wd = new Date(`${day.date}T12:00:00Z`).getUTCDay();
+      expect(day.m, day.date).toBeLessThanOrEqual((wd === 6 ? 4 : wd === 0 ? 3 : 2) * 60 + 5);
+    }
+    await X.stRecReplanUndo(id);
+    const strip = (r: Any) => ({ ...r, updated_at: 0 });
+    expect(h.all('SELECT * FROM st_tasks ORDER BY id').map(strip)).toEqual(before.map(strip));
+  });
 });

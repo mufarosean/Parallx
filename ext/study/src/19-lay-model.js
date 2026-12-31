@@ -181,7 +181,7 @@ function stLayPhaseTasks(phase, days, { units = [], exams = [], loose = 0 } = {}
 function stLayFit(tasks, hours) {
   const sum = tasks.reduce((a, t) => a + t.minutes, 0);
   const by = sum > hours * 60 && sum > 0 ? (hours * 60) / sum : 1;
-  return tasks.map((t) => ({ ...t, minutes: t.kind === 'exam' ? t.minutes : stLayMinutes(t.minutes * by) }));
+  return tasks.map((t) => ({ ...t, minutes: t.kind === 'exam' ? t.minutes : by < 1 ? Math.max(5, Math.floor((t.minutes * by) / 5) * 5) : stLayMinutes(t.minutes) }));
 }
 
 /**

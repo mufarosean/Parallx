@@ -459,7 +459,7 @@ async function renderHome(host, route, ctx) {
 
   // The tools' reports ("So Far", a task's Start) are read once something shows them.
   stProgressWant();
-  const pageOf = stRecordPage(ctx, () => { today = stPlanToday(); return stHomeLoad(today, wantPlan); }, (next) => { data = next; draw(); }, () => { shown = stPlanToday(); });
+  const pageOf = stRecordPage(ctx, () => { const was = today; today = stPlanToday(); if (shown === was) shown = today; return stHomeLoad(today, wantPlan); }, (next) => { data = next; draw(); }, () => { shown = stPlanToday(); });
   schedule = pageOf.schedule;
   ctx.add({ dispose: () => { for (const c of cards.values()) c.dispose(); } });
   await pageOf.load();

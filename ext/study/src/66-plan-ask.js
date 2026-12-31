@@ -174,8 +174,8 @@ async function stPlanReplan(arg) {
       return 0;
     }
     stPlanAskClose();
-    const words = `${moved} ${moved === 1 ? 'task' : 'tasks'} moved.`;
-    stSay(`${words} Undo puts ${moved === 1 ? 'it' : 'them'} back.`);
+    const words = ask.relay ? 'The plan is laid again.' : `${moved} ${moved === 1 ? 'task' : 'tasks'} moved.`;
+    stSay(`${words} Undo puts ${ask.relay || moved === 1 ? 'it' : 'them'} back.`);
     // Undo is offered where he is: on the Plan page he asked from, else as a toast.
     if (moved) _api.ui.showUndoToast({ message: words, undo: async () => { await stPlanUndo({ planId: ask.planId }); } });
     return moved;
@@ -184,6 +184,7 @@ async function stPlanReplan(arg) {
   const scope = stPlanScopeOf(arg);
   const p = planId ? await stRecReplanPreview(planId, stPlanToday(), scope) : null;
   if (!p) return false;
+  if (p.relay) return stPlanRelayAsk(p, arg);
   const ui = _api.ui;
   const one = !!(scope && scope.day);
   const lines = stReplanLines(p.moves);
@@ -205,6 +206,27 @@ async function stPlanReplan(arg) {
     stPlanMovesList(ask.dialog.body, lines, p.moves, papers, 'Tasks that would move');
   }
   ask.why = ui.createBlock(ask.dialog.body, 'div', { className: 'st-ask__why', attrs: { role: 'alert' } });
+  if (arg && typeof arg === 'object' && arg.from === 'chat') stAskKeysOnCancel(ask.dialog, 'study.plan.replan');
+  return true;
+}
+
+/** Replan…'s preview of a plan laid again: what came back, whether the hours hold it, and the weeks as they would be. */
+function stPlanRelayAsk(p, arg) {
+  const ui = _api.ui;
+  const r = p.relay; const today = stPlanToday();
+  stPlanAskClose();
+  const ask = { kind: 'replan', relay: true, planId: p.plan.id, scope: null, dialog: null, busy: false, why: null };
+  const words = [r.missed ? `${stLayN(r.missed, 'task')} you missed ${r.missed === 1 ? 'is' : 'are'} back on the days ahead.` : 'What is left is laid again on the days ahead.',
+    r.over >= 60 ? `The work is about ${stHoursFigure(r.over)} more than the hours left.` : ''].filter(Boolean).join(' ');
+  ask.dialog = ui.showDialog({ id: 'study.plan.replan', title: 'Replan', wide: true, description: words, primary: { label: 'Replan', icon: 'refresh-cw', command: 'study.plan.replan', args: ['confirm'] }, onClose: () => { if (_stPlanAsk === ask) _stPlanAsk = null; } });
+  _stPlanAsk = ask;
+  const change = new Map(r.phases.map((x) => [x.id, x])); const drop = new Set(r.drop); const more = new Map(r.campaigns.map((c) => [c.id, c.minutes]));
+  const next = { ...p.plan, phases: p.plan.phases.filter((x) => !(change.get(x.id) || {}).gone).map((x) => ({ ...x, ...(change.get(x.id) || {}) })) };
+  const tasks = [...p.tasks.filter((t) => !drop.has(t.id)).map((t) => ({ ...t, minutesPlanned: more.get(t.id) ?? t.minutesPlanned })), ...r.tasks.map((t, i) => ({ ...t, id: -1 - i, minutesPlanned: t.minutes, status: 'todo', placedBy: 'study' }))];
+  const block = (parent, className, m = {}) => ui.createBlock(parent, m.tag || 'div', { className, ...(m.text !== undefined ? { text: m.text } : {}), ...(m.attrs ? { attrs: m.attrs } : {}) });
+  const host = block(ask.dialog.body, 'st-ask__previewweeks', { attrs: { role: 'region', 'aria-label': 'The plan as it would be', tabindex: '0' } });
+  stPlanWeekRows(host, { ui, block }, stPlanWeeks(next, tasks, today).filter((w) => w.sunday >= today), { fill: true });
+  ask.why = block(ask.dialog.body, 'st-ask__why', { attrs: { role: 'alert' } });
   if (arg && typeof arg === 'object' && arg.from === 'chat') stAskKeysOnCancel(ask.dialog, 'study.plan.replan');
   return true;
 }
@@ -395,8 +417,8 @@ async function stPlanMoveBreakTasks(arg) {
       return 0;
     }
     stPlanAskClose();
-    const words = `${moved} ${moved === 1 ? 'task' : 'tasks'} moved.`;
-    stSay(`${words} Undo puts ${moved === 1 ? 'it' : 'them'} back.`);
+    const words = ask.relay ? 'The plan is laid again.' : `${moved} ${moved === 1 ? 'task' : 'tasks'} moved.`;
+    stSay(`${words} Undo puts ${ask.relay || moved === 1 ? 'it' : 'them'} back.`);
     if (moved) _api.ui.showUndoToast({ message: words, undo: async () => { await stPlanUndo({ planId: ask.planId }); } });
     return moved;
   }

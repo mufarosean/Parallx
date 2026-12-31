@@ -383,7 +383,7 @@ async function renderPlan(host, route, ctx) {
 
   // The tools' reports (a task's Start) are read once something shows them.
   stProgressWant();
-  const pageOf = stRecordPage(ctx, () => { today = stPlanToday(); return stPlanLoad(today, wantPlan); }, (next) => {
+  const pageOf = stRecordPage(ctx, () => { const was = today; today = stPlanToday(); if (shown === was) shown = today; return stPlanLoad(today, wantPlan); }, (next) => {
     // Another plan in the same page: its own weeks and day.
     if (data && data.state === 'plan' && next.state === 'plan' && next.plan.id !== data.plan.id) { shown = ''; open = null; keys.clear(); rows.reset(); }
     data = next;
