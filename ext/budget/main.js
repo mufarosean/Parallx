@@ -23,7 +23,7 @@ import { addDays, emailWindowDate, placeImportedItem, findImportDuplicate } from
 import { BUDGET_GMAIL_HARD_PAGE_LIMIT, BUDGET_GMAIL_PAGE_MAX, clampSyncMax, fetchBudgetGmailMessages } from './gmail-fetch.js';
 import { readBankEmail } from './bank-rules.js'; import { rereadBankEmails, recordRuleReading } from './bank-reread.js';
 import { readPlanProgress } from './overview-data.js'; import { drawOverview } from './overview-view.js'; import { renderTransactions, registerTransactionCommands } from './transactions-view.js'; import { renderReview, registerReviewCommands } from './review-view.js'; import { renderBudgets, renderBills, renderTrends, renderReconcile } from './plan-view.js'; import { BUDGET_OF_MONTH, setBudgetFrom } from './budgets.js';
-import { billOf, isBillLike, hasSteadyPrice } from './subscriptions-find.js'; import { renderSubscriptionsSection, registerSubscriptionCommands } from './subscriptions-view.js'; import { openSubscriptionForm } from './subscriptions-form.js';
+import { billOf, isBillLike, hasSteadyPrice } from './subscriptions-find.js'; import { renderSubscriptionsSection, registerSubscriptionCommands } from './subscriptions-view.js'; import { openSubscriptionForm } from './subscriptions-form.js'; import { renderWorth, openWorthForm } from './worth-view.js';
 import { rebuildBankLedger, purgeOldTrash, isBankLineLabel, TAG_UNNAMED_LINE, TAG_NO_AMOUNT, TAG_NOT_IN_SUMMARY } from './bank-ledger.js';
 import { SECTIONS, PLAN_VIEWS, COMMAND_ROUTES, txViewFor, txParamsOf, monthParam, monthOfParams, openBudgetPlace, budgetPlaceAddress, onBudgetSection, budgetPlacesActivate } from './places.js';
 
@@ -188,12 +188,6 @@ const CATEGORY_KIND_OPTIONS = [
   { value: 'income', label: 'Income' },
   { value: 'transfer', label: 'Transfer' },
 ];
-const ACCOUNT_KIND_LABELS = {
-  checking: 'Checking',
-  savings: 'Savings',
-  credit_card: 'Credit card',
-  other: 'Account',
-};
 function titleCaseToken(value) {
   return String(value || '')
     .replace(/[_-]+/g, ' ')
@@ -426,13 +420,6 @@ function injectStyles() {
 }
 .budget-plan-switch { display: flex; }
 .budget-plan-view { display: flex; flex-direction: column; gap: var(--px-space-4); min-width: 0; }
-.budget-worth { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: var(--px-space-8); align-items: start; }
-@container (max-width: 820px) {
-.budget-worth { grid-template-columns: minmax(0, 1fr); gap: var(--px-space-6); }
-}
-.budget-worth-col { display: flex; flex-direction: column; gap: var(--px-space-4); min-width: 0; }
-.budget-worth-goals .budget-section:empty + .budget-goals .px-empty { padding: var(--px-space-6) var(--px-space-4); }
-.budget-worth-manage { margin-top: var(--px-space-4); }
 /* Shared: amounts line up, links read as links, a category's colour dot. */
 .budget-num { font-variant-numeric: tabular-nums; }
 .budget-link {
@@ -508,14 +495,21 @@ function injectStyles() {
 .budget-ov-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 .budget-ov-monthly, .budget-ov-chart, .budget-ov-cats { grid-column: 1 / -1; }
 }
-.budget-sub { display: flex; flex-direction: column; align-items: stretch; gap: var(--px-space-4); }
-.budget-sub > .ui-segmented-control { align-self: flex-start; }
+.budget-mt { display: flex; flex-direction: column; align-items: stretch; gap: var(--px-space-4); }
+.budget-mt > .ui-segmented-control { align-self: flex-start; }
+.budget-mt-row { grid-template-columns: minmax(0, 1fr); }
+.budget-mt-row.is-open { background: color-mix(in srgb, var(--px-surface-hover) 60%, transparent); }
+.budget-mt-name { width: fit-content; max-width: 100%; border-radius: var(--px-radius-sm); }
 .budget-sub-row { grid-template-columns: 84px minmax(0, 1fr) 190px 120px; }
-.budget-sub-row.is-hidden { grid-template-columns: minmax(0, 1fr); }
-.budget-sub-row.is-open { background: color-mix(in srgb, var(--px-surface-hover) 60%, transparent); }
-.budget-sub-who { width: fit-content; max-width: 100%; border-radius: var(--px-radius-sm); }
+.budget-worth-row { grid-template-columns: minmax(0, 1fr) 190px 120px 140px; }
+.budget-worth-hidden { grid-template-columns: minmax(0, 1fr) 190px; }
+.budget-goal-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 120px 190px; }
+.budget-goal-row .budget-ov-bar { display: block; }
+.budget-goal-row.px-sort-headings > :nth-child(2) { grid-column: 3; }
 @container (max-width: 700px) {
 .budget-sub-row { grid-template-columns: 60px minmax(0, 1fr) 110px 84px; column-gap: var(--px-space-3); }
+.budget-worth-row { grid-template-columns: minmax(0, 1fr) 100px 90px 110px; column-gap: var(--px-space-3); }
+.budget-goal-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 90px 130px; column-gap: var(--px-space-3); }
 }
 .budget-ov-fill { display: block; height: 100%; border-radius: var(--px-radius-full); background: var(--px-accent); }
 .budget-ov-fill.is-over { background: var(--px-danger); }
@@ -672,9 +666,6 @@ function injectStyles() {
 .budget-input::placeholder { color: var(--px-text-faint); }
 .budget-input:hover { border-color: var(--px-border-strong); }
 /* A name you can retype in place: reads as text until hovered or focused. */
-.budget-inline-input { width: 100%; max-width: 260px; background: transparent; border-color: transparent; font-weight: 500; }
-.budget-inline-input:hover { background: var(--px-bg-inset); }
-.budget-inline-input::placeholder { color: var(--px-text); }
 .budget-cat-limit { width: 110px; text-align: right; }
 .budget-color {
   width: 28px; height: 20px; padding: 0; border: 1px solid var(--px-border); border-radius: var(--px-radius-sm);
@@ -684,11 +675,6 @@ function injectStyles() {
 .budget-color::-webkit-color-swatch { border: 0; border-radius: var(--px-radius-xs, 2px); }
 .budget-cell-more { text-align: right; }
 /* A narrow pane keeps the name readable: Transactions and As of step aside. */
-@container (max-width: 820px) {
-.budget-accounts-table th:nth-child(4), .budget-accounts-table td:nth-child(4),
-.budget-accounts-table th:nth-child(6), .budget-accounts-table td:nth-child(6) { display: none; }
-.budget-accounts-table th:nth-child(2) { width: 140px !important; }
-}
 /* The ~40 lines of .budget-select styling that used to sit here are gone with the
    last native <select> in this extension — including the appearance:none +
    gradient-arrow trick and the option/optgroup colours, which only ever existed
@@ -948,63 +934,7 @@ function injectStyles() {
 .budget-table tbody tr.budget-row-clickable:hover { background: var(--px-surface-hover, var(--vscode-list-hoverBackground, rgba(255,255,255,0.05))); }
 .budget-table tbody tr:hover .budget-row-edit, .budget-table tbody tr:focus-within .budget-row-edit, [data-input-modality="touch"] .budget-table tbody tr .budget-row-edit { opacity: 1; }
 /* ═══ Net Worth ═══ */
-.budget-networth-head { display: flex; flex-direction: column; gap: 2px; }
-.budget-networth-label { font-size: var(--px-text-xs, 11px); text-transform: none; letter-spacing: normal; color: var(--px-text-muted, var(--vscode-descriptionForeground, #888)); }
-.budget-networth-value { font-size: 34px; font-weight: 700; letter-spacing: -0.02em; line-height: 1.1; margin-top: 2px; color: var(--px-text, var(--vscode-editor-foreground, #eee)); font-variant-numeric: tabular-nums; }
-.budget-networth-sub { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
-.budget-nw-chip {
-  display: inline-flex; align-items: center; gap: 5px;
-  padding: 3px 9px; border-radius: var(--px-radius-full, 999px);
-  font-size: var(--px-text-xs, 11px); font-weight: 600;
-  background: var(--px-bg-inset, var(--vscode-input-background, rgba(255, 255, 255, 0.05)));
-  color: var(--px-text-secondary, var(--vscode-descriptionForeground, #bbb));
-  border: 1px solid var(--px-border, transparent);
-}
-.budget-nw-chip.is-liab { color: var(--px-danger, #e06c66); }
-.budget-nw-chip.is-up { color: var(--px-success, #6cbf8f); }
-.budget-nw-chip.is-down { color: var(--px-danger, #e06c66); }
-.budget-nw-groups { display: flex; flex-direction: column; gap: 18px; }
-.budget-nw-group { display: flex; flex-direction: column; }
-.budget-nw-group-head {
-  display: flex; align-items: baseline; justify-content: space-between;
-  padding: 0 2px 6px; border-bottom: 1px solid var(--px-divider, var(--vscode-panel-border, #2a2a2a));
-}
-.budget-nw-group-title { font-size: var(--px-text-xs, 11px); font-weight: 700; text-transform: none; letter-spacing: normal; color: var(--px-text-muted, var(--vscode-descriptionForeground, #888)); }
-.budget-nw-group-total { font-size: var(--px-text-base, 13px); font-weight: 600; color: var(--px-text, inherit); font-variant-numeric: tabular-nums; }
-.budget-nw-row {
-  display: flex; align-items: center; justify-content: space-between; gap: 12px;
-  width: 100%; box-sizing: border-box; text-align: left;
-  padding: 9px 2px; border: none; border-bottom: 1px solid var(--px-chrome-line, rgba(255, 255, 255, 0.04));
-  background: transparent; color: inherit; font: inherit;
-}
-.budget-nw-row-clickable { cursor: pointer; border-radius: var(--px-radius-sm, 4px); }
-.budget-nw-row-clickable:hover { background: var(--px-surface-hover, var(--vscode-list-hoverBackground, rgba(255, 255, 255, 0.05))); }
-.budget-nw-row-main { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
-.budget-nw-row-name { font-size: var(--px-text-base, 13px); font-weight: 500; color: var(--px-text, inherit); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.budget-nw-row-sub { font-size: var(--px-text-xs, 11px); color: var(--px-text-muted, var(--vscode-descriptionForeground, #888)); }
-.budget-nw-row-right { display: flex; flex-direction: column; align-items: flex-end; gap: 2px; flex: 0 0 auto; }
-.budget-nw-row-amt { font-size: var(--px-text-base, 13px); font-weight: 600; font-variant-numeric: tabular-nums; }
-.budget-nw-row-pct { font-size: var(--px-text-xs, 11px); color: var(--px-text-faint, var(--vscode-descriptionForeground, #777)); }
-.budget-nw-mgmt-head { font-size: var(--px-text-xs, 11px); font-weight: 700; text-transform: none; letter-spacing: normal; color: var(--px-text-muted, var(--vscode-descriptionForeground, #888)); margin: 4px 2px 8px; }
 /* ═══ Goals ═══ */
-.budget-goals { display: flex; flex-direction: column; gap: var(--px-space-3); }
-.budget-goal-card {
-  display: flex; flex-direction: column; gap: 8px; width: 100%; box-sizing: border-box; text-align: left;
-  padding: 14px 16px; border: 1px solid var(--px-border, var(--vscode-panel-border, #2a2a2a)); border-radius: var(--px-radius-md, 6px);
-  background: var(--px-bg-elevated, var(--vscode-input-background, rgba(255, 255, 255, 0.03))); color: inherit; font: inherit; cursor: pointer;
-  transition: border-color 120ms ease;
-}
-.budget-goal-card:hover { border-color: var(--px-border-strong, var(--vscode-focusBorder, #5b9bd5)); }
-.budget-goal-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
-.budget-goal-name { font-size: var(--px-text-md, 15px); font-weight: 600; color: var(--px-text, inherit); }
-.budget-goal-kind { font-size: var(--px-text-xs, 11px); font-weight: 600; text-transform: none; letter-spacing: normal; color: var(--px-accent-text); }
-.budget-goal-kind.is-debt { color: var(--px-warning, #dcaa5a); }
-.budget-goal-bar { height: 8px; border-radius: 999px; background: var(--px-bg-inset, rgba(255, 255, 255, 0.07)); overflow: hidden; }
-.budget-goal-fill { height: 100%; border-radius: 999px; background: var(--px-success, #6cbf8f); transition: width 320ms cubic-bezier(0.16, 1, 0.3, 1); }
-.budget-goal-fill.is-debt { background: var(--px-warning, #dcaa5a); }
-.budget-goal-meta { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
-.budget-goal-amt { font-size: var(--px-text-sm, 12px); font-weight: 600; font-variant-numeric: tabular-nums; color: var(--px-text, inherit); }
-.budget-goal-proj { font-size: var(--px-text-xs, 11px); color: var(--px-text-muted, var(--vscode-descriptionForeground, #888)); }
 /* ═══ Spending donut ═══ */
 /* With nothing to chart, the empty message spans the row like every other empty state. */
 .budget-donut-wrap > .budget-empty { flex: 1 1 100%; }
@@ -1240,28 +1170,15 @@ function renderSection(id, body, api, view, params) {
   }
 }
 
-// Net Worth and Goals: what you hold beside what you are saving toward, then
-// the synced accounts to rename, retype or archive. The two "add" actions sit
-// in the page header.
+// Net Worth and Goals (./worth-view.js, ./worth-forms.js).
 function renderWorthSection(body, api) {
-  const grid = document.createElement('div');
-  grid.className = 'budget-worth';
-  const holdings = document.createElement('div');
-  holdings.className = 'budget-worth-col';
-  const goals = document.createElement('div');
-  goals.className = 'budget-worth-col budget-worth-goals';
-  grid.append(holdings, goals);
-  const manage = document.createElement('div');
-  manage.className = 'budget-worth-manage';
-  body.append(grid, manage);
-  const actions = {};
-  const a = renderAccountsSection(holdings, api, { manageHost: manage, actions });
-  const g = renderGoalsSection(goals, api, { actions });
-  setPageActions({
-    primary: { id: 'budget.addHolding', label: 'Add Asset or Debt…', icon: 'plus', onClick: () => actions.addHolding?.() },
-    secondary: [{ id: 'budget.addGoal', label: 'Add Goal…', icon: 'plus', onClick: () => actions.newGoal?.() }],
+  return renderWorth(body, api, {
+    db, money: fmtMoney, day: shortDate, today: todayYmd, setActions: setPageActions, accountName: defaultAccountName, form: (row) => worthForm(api, { row }),
+    openTransactions: (f) => void openBudgetSection(api, 'transactions', null, txParamsOf(f)), changed: notifyLedgerChanged, onChange: onLedgerChanged, serial: serialRefresh,
   });
-  return () => { if (typeof a === 'function') a(); if (typeof g === 'function') g(); };
+}
+function worthForm(api, what) {
+  openWorthForm(api, { db, dropdown: makeDropdown, today: todayYmd, changed: notifyLedgerChanged, accountName: defaultAccountName, isDefaultName: isDefaultAccountName }, what);
 }
 
 // ─── Display helpers ───────────────────────────────────────────────────────
@@ -2365,484 +2282,12 @@ function describeWhen(iso) {
 
 // ─── Net Worth: manual assets & liabilities ────────────────────────────────
 
-const MANUAL_ASSET_CLASSES = [
-  ['cash', 'Cash'],
-  ['investment', 'Investments'],
-  ['real_estate', 'Real estate'],
-  ['vehicle', 'Vehicle'],
-  ['other_asset', 'Other asset'],
-];
-const MANUAL_LIABILITY_CLASSES = [
-  ['credit', 'Credit card'],
-  ['loan', 'Loan'],
-  ['other_liability', 'Other liability'],
-];
-function manualClassLabel(cls) {
-  const f = [...MANUAL_ASSET_CLASSES, ...MANUAL_LIABILITY_CLASSES].find(x => x[0] === cls);
-  return f ? f[1] : cls;
-}
-
-// Drawer to add / edit / delete a manual holding (house, 401k, car loan, …).
-async function openManualBalanceEditor(api, opts = {}) {
-  const giveBack = keysBack();
-  const isCreate = !opts.id;
-  let row = null;
-  if (!isCreate) {
-    row = await db.get('SELECT * FROM manual_balances WHERE id=?', [opts.id]).catch(() => null);
-    if (!row) { await api.window?.showErrorMessage?.('Holding not found.'); return; }
-  }
-
-  const overlay = document.createElement('div'); overlay.className = 'budget-drawer-overlay';
-  const drawer = document.createElement('div'); drawer.className = 'budget-drawer'; overlay.appendChild(drawer);
-  function close() { overlay.remove(); document.removeEventListener('keydown', onKey); giveBack(); }
-  function onKey(e) { if (e.key === 'Escape') close(); }
-  overlay.addEventListener('mousedown', (e) => { if (e.target === overlay) close(); });
-  document.addEventListener('keydown', onKey);
-
-  const head = document.createElement('div'); head.className = 'budget-drawer-head';
-  const title = document.createElement('h3'); title.className = 'budget-drawer-title'; title.style.flex = '1';
-  title.textContent = isCreate ? 'Add Asset or Debt' : 'Edit Asset or Debt'; api.ui.createSurface(drawer, { id: 'budget.holdingEditor', owner: 'budget', label: title.textContent });
-  head.appendChild(title);
-  // The kit's icon button: a title and an accessible name, like every close.
-  api.ui.createIconButton(head, { id: 'budget.holdingEditor.close', icon: 'x', title: 'Close' }).addEventListener('click', close);
-  drawer.appendChild(head);
-
-  const form = document.createElement('div'); form.className = 'budget-drawer-body';
-  const field = (labelText, control, hint) => drawerField(api, 'budget.holdingEditor', labelText, control, hint);
-
-  const nameInput = document.createElement('input'); nameInput.className = 'budget-input'; nameInput.type = 'text';
-  nameInput.placeholder = 'e.g. 401(k), House, Car loan'; nameInput.value = row?.name || '';
-
-  const kindSel = makeDropdown(
-    [['asset', 'Asset (you own)'], ['liability', 'Liability (you owe)']].map(([value, label]) => ({ value, label })),
-    row?.kind || 'asset',
-    () => fillClasses());
-
-  const classSel = makeDropdown([], '');
-  function fillClasses() {
-    const list = kindSel.value === 'liability' ? MANUAL_LIABILITY_CLASSES : MANUAL_ASSET_CLASSES;
-    const keep = classSel.value;
-    const want = list.some(x => x[0] === keep) ? keep : (row && list.some(x => x[0] === row.asset_class) ? row.asset_class : list[0][0]);
-    classSel.setOptions(list.map(([value, label]) => ({ value, label })), want);
-  }
-  fillClasses();
-
-  const valueInput = document.createElement('input'); valueInput.className = 'budget-input'; valueInput.type = 'number'; valueInput.step = '0.01'; valueInput.min = '0';
-  valueInput.placeholder = '0.00'; valueInput.value = row ? ((Number(row.value_cents) || 0) / 100).toFixed(2) : '';
-
-  const dateInput = document.createElement('input'); dateInput.className = 'budget-input'; dateInput.type = 'date';
-  dateInput.value = row?.as_of_date ? String(row.as_of_date).slice(0, 10) : todayYmd();
-
-  const notesInput = document.createElement('textarea'); notesInput.className = 'budget-drawer-textarea';
-  notesInput.placeholder = 'Notes (optional)'; notesInput.value = row?.notes || '';
-
-  form.appendChild(field('Name', nameInput));
-  const r1 = document.createElement('div'); r1.className = 'budget-field-row';
-  r1.appendChild(field('Type', kindSel)); r1.appendChild(field('Class', classSel));
-  form.appendChild(r1);
-  const r2 = document.createElement('div'); r2.className = 'budget-field-row';
-  r2.appendChild(field('Value', valueInput, 'Current value (positive)'));
-  r2.appendChild(field('As of', dateInput));
-  form.appendChild(r2);
-  form.appendChild(field('Notes', notesInput));
-  drawer.appendChild(form);
-
-  const foot = document.createElement('div'); foot.className = 'budget-drawer-foot px-btn-row px-btn-row--fill';
-  if (!isCreate) {
-    let armed = false, armTimer = null;
-    const delBtn = makeButton('Delete', { id: 'budget.holdingEditor.delete', onClick: async () => {
-      if (!armed) {
-        armed = true; delBtn.querySelector('span:last-child').textContent = 'Delete?';
-        delBtn.classList.add('px-btn--danger');
-        armTimer = setTimeout(() => { armed = false; delBtn.querySelector('span:last-child').textContent = 'Delete'; delBtn.classList.remove('px-btn--danger'); }, 3000);
-        return;
-      }
-      if (armTimer) clearTimeout(armTimer);
-      try { await db.run('DELETE FROM manual_balances WHERE id=?', [opts.id]); close(); opts.onSaved?.(); }
-      catch (e) { await api.window?.showErrorMessage?.('Could not delete: ' + (e instanceof Error ? e.message : String(e))); }
-    } });
-    foot.appendChild(delBtn);
-  }
-  foot.appendChild(makeButton('Cancel', { id: 'budget.holdingEditor.cancel', onClick: close }));
-  async function save() {
-    const name = nameInput.value.trim();
-    if (!name) { nameInput.focus(); return; }
-    const val = parseFloat(valueInput.value);
-    if (!Number.isFinite(val) || val < 0) { valueInput.focus(); return; }
-    const cents = dollarsToCents(val);
-    const kind = kindSel.value; const cls = classSel.value;
-    const asOf = dateInput.value || null; const notes = notesInput.value.trim() || null;
-    const now = new Date().toISOString();
-    try {
-      if (isCreate) {
-        await db.run(
-          `INSERT INTO manual_balances (id, name, kind, asset_class, value_cents, as_of_date, notes, created_at, updated_at)
-           VALUES (?,?,?,?,?,?,?,?,?)`,
-          [crypto.randomUUID(), name, kind, cls, cents, asOf, notes, now, now]);
-      } else {
-        await db.run(
-          `UPDATE manual_balances SET name=?, kind=?, asset_class=?, value_cents=?, as_of_date=?, notes=?, updated_at=? WHERE id=?`,
-          [name, kind, cls, cents, asOf, notes, now, opts.id]);
-      }
-      close(); opts.onSaved?.();
-    } catch (e) { await api.window?.showErrorMessage?.('Could not save: ' + (e instanceof Error ? e.message : String(e))); }
-  }
-  foot.appendChild(makeButton(isCreate ? 'Add Asset or Debt' : 'Save', { id: 'budget.holdingEditor.save', primary: true, onClick: onceAtATime(save) }));
-  drawer.appendChild(foot);
-
-  document.body.appendChild(overlay);
-  nameInput.focus();
-}
 
 // ─── Section: Net Worth (accounts + manual holdings) ───────────────────────
 
-function renderAccountsSection(body, api, opts = {}) {
-  if (opts.actions) opts.actions.addHolding = () => void openManualBalanceEditor(api, { onSaved: refresh });
-
-  const headEl = document.createElement('div'); headEl.className = 'budget-networth-head'; body.appendChild(headEl);
-  const groupsEl = document.createElement('div'); groupsEl.className = 'budget-nw-groups'; body.appendChild(groupsEl);
-  const mgmtEl = document.createElement('div'); mgmtEl.className = 'budget-section'; (opts.manageHost || body).appendChild(mgmtEl);
-
-  let alive = true;
-  async function refresh() {
-    if (!alive) return;
-    headEl.innerHTML = ''; groupsEl.innerHTML = ''; mgmtEl.innerHTML = '';
-
-    // Where each balance comes from, and when it was last true.
-    const syncedFrom = (a) => `from balance emails${a.latest_balance_date ? ` · ${shortDate(a.latest_balance_date)}` : ''}`;
-    const typedBy = (m) => `you update it${m.as_of_date ? ` · ${shortDate(m.as_of_date)}` : ''}`;
-    const [acctRows, manualRows, delta30row] = await Promise.all([
-      db.all('SELECT * FROM v_account_latest_balance WHERE latest_balance_cents IS NOT NULL ORDER BY kind, last_four').catch(() => []),
-      db.all("SELECT * FROM manual_balances WHERE archived=0 ORDER BY kind, asset_class, name").catch(() => []),
-      db.get(`WITH d_now AS (SELECT a.id, (SELECT bs.balance_cents FROM balance_snapshots bs WHERE bs.account_id=a.id ORDER BY bs.snapshot_date DESC, bs.created_at DESC LIMIT 1) AS bal FROM accounts a WHERE a.archived=0),
-                   d_then AS (SELECT a.id, (SELECT bs.balance_cents FROM balance_snapshots bs WHERE bs.account_id=a.id AND bs.snapshot_date <= date('now','-30 days') ORDER BY bs.snapshot_date DESC, bs.created_at DESC LIMIT 1) AS bal FROM accounts a WHERE a.archived=0)
-              SELECT (SELECT COALESCE(SUM(bal),0) FROM d_now) - (SELECT COALESCE(SUM(bal),0) FROM d_then) AS delta`).catch(() => null),
-    ]);
-
-    // ── Group synced accounts + manual holdings into asset classes.
-    const groups = {
-      cash:        { label: 'Cash', items: [] },
-      investment:  { label: 'Investments', items: [] },
-      real_estate: { label: 'Real estate', items: [] },
-      vehicle:     { label: 'Vehicles', items: [] },
-      other_asset: { label: 'Other assets', items: [] },
-      liability:   { label: 'Liabilities', items: [] },
-    };
-    let assetTotal = 0, liabilityTotal = 0;
-
-    for (const a of acctRows) {
-      const bal = Number(a.latest_balance_cents) || 0;
-      const name = a.display_name || defaultAccountName(a.kind, a.last_four);
-      if (a.kind === 'credit_card' && bal < 0) {
-        liabilityTotal += -bal;
-        groups.liability.items.push({ name, amount: -bal, side: 'liability', sub: 'Credit card', source: syncedFrom(a) });
-      } else {
-        assetTotal += bal;
-        groups.cash.items.push({ name, amount: bal, side: 'asset', sub: a.kind === 'savings' ? 'Savings' : a.kind === 'credit_card' ? 'Credit card' : 'Checking', source: syncedFrom(a) });
-      }
-    }
-    for (const m of manualRows) {
-      const val = Number(m.value_cents) || 0;
-      if (m.kind === 'liability') {
-        liabilityTotal += val;
-        groups.liability.items.push({ name: m.name, amount: val, side: 'liability', sub: manualClassLabel(m.asset_class), id: m.id, source: typedBy(m) });
-      } else {
-        assetTotal += val;
-        const g = groups[m.asset_class] ? m.asset_class : 'other_asset';
-        groups[g].items.push({ name: m.name, amount: val, side: 'asset', sub: manualClassLabel(m.asset_class), id: m.id, source: typedBy(m) });
-      }
-    }
-    const netWorth = assetTotal - liabilityTotal;
-
-    // ── Net-worth headline.
-    const lbl = document.createElement('div'); lbl.className = 'budget-networth-label'; lbl.textContent = 'Net worth';
-    const big = document.createElement('div'); big.className = 'budget-networth-value'; big.textContent = fmtMoney(netWorth);
-    headEl.appendChild(lbl); headEl.appendChild(big);
-    const sub = document.createElement('div'); sub.className = 'budget-networth-sub';
-    const d = delta30row ? Number(delta30row.delta) || 0 : 0;
-    sub.innerHTML =
-      `<span class="budget-nw-chip">Assets ${escHtml(fmtMoney(assetTotal))}</span>` +
-      `<span class="budget-nw-chip is-liab">Liabilities ${escHtml(fmtMoney(liabilityTotal))}</span>` +
-      (d ? `<span class="budget-nw-chip ${d >= 0 ? 'is-up' : 'is-down'}" title="Synced accounts only; holdings you update are not tracked over time">Synced accounts ${d >= 0 ? 'up' : 'down'} ${escHtml(fmtMoney(Math.abs(d)))} in 30 days</span>` : '');
-    headEl.appendChild(sub);
-
-    if (acctRows.length === 0 && manualRows.length === 0) {
-      groupsEl.appendChild(emptyState('No accounts or holdings yet. A sync brings in balances from your bank emails; Add Asset or Debt… adds one by hand.'));
-      return;
-    }
-
-    // ── Grouped holdings (Cash / Investments / Real Estate / … / Liabilities).
-    for (const key of ['cash', 'investment', 'real_estate', 'vehicle', 'other_asset', 'liability']) {
-      const g = groups[key];
-      if (!g.items.length) continue;
-      const subtotal = g.items.reduce((s, i) => s + i.amount, 0);
-      const sec = document.createElement('div'); sec.className = 'budget-nw-group';
-      const gh = document.createElement('div'); gh.className = 'budget-nw-group-head';
-      gh.innerHTML = `<span class="budget-nw-group-title">${escHtml(g.label)}</span><span class="budget-nw-group-total">${escHtml(fmtMoney(subtotal))}</span>`;
-      sec.appendChild(gh);
-      for (const it of g.items.sort((a, b) => b.amount - a.amount)) {
-        const rowEl = document.createElement(it.id ? 'button' : 'div');
-        rowEl.className = 'budget-nw-row' + (it.id ? ' budget-nw-row-clickable' : '');
-        if (it.id) { rowEl.type = 'button'; rowEl.addEventListener('click', () => void openManualBalanceEditor(api, { id: it.id, onSaved: refresh })); }
-        const pct = (it.side === 'asset' && assetTotal > 0) ? Math.round(it.amount / assetTotal * 100) : null;
-        rowEl.innerHTML =
-          `<span class="budget-nw-row-main"><span class="budget-nw-row-name">${escHtml(it.name)}</span>` +
-          `<span class="budget-nw-row-sub">${escHtml([it.sub, it.source].filter(Boolean).join(' · '))}</span></span>` +
-          `<span class="budget-nw-row-right"><span class="budget-nw-row-amt">${escHtml(fmtMoney(it.amount))}</span>` +
-          (pct != null ? `<span class="budget-nw-row-pct">${pct}% of assets</span>` : '') + `</span>`;
-        sec.appendChild(rowEl);
-      }
-      groupsEl.appendChild(sec);
-    }
-
-    // ── Synced-account management (rename / kind / archive).
-    let allRows;
-    try {
-      allRows = await db.all(`
-        SELECT a.id, a.last_four, a.kind, a.display_name, a.archived,
-               (SELECT COUNT(*) FROM transactions t WHERE t.account_id=a.id) AS tx_count,
-               (SELECT bs.balance_cents FROM balance_snapshots bs WHERE bs.account_id=a.id ORDER BY bs.snapshot_date DESC, bs.created_at DESC LIMIT 1) AS bal,
-               (SELECT bs.snapshot_date FROM balance_snapshots bs WHERE bs.account_id=a.id ORDER BY bs.snapshot_date DESC, bs.created_at DESC LIMIT 1) AS bal_date
-          FROM accounts a
-         ORDER BY a.archived ASC, a.kind ASC, a.last_four ASC`);
-    } catch { allRows = []; }
-    if (allRows.length) {
-      api.ui.createSectionLabel(mgmtEl, 'Synced accounts');
-      const table = document.createElement('table'); table.className = 'budget-table budget-accounts-table';
-      table.innerHTML = `<thead><tr><th>Name</th><th style="width:170px">Kind</th><th style="width:80px">Last 4</th><th style="text-align:right;width:110px">Transactions</th><th style="text-align:right;width:140px">Latest balance</th><th style="width:90px">As of</th><th style="width:48px"><span class="budget-sr">Actions</span></th></tr></thead>`;
-      const tb = document.createElement('tbody');
-      for (const a of allRows) {
-        const tr = document.createElement('tr'); api.ui.createSurface(tr, { id: 'budget.syncedAccount', owner: 'budget', label: a.display_name || defaultAccountName(a.kind, a.last_four), instance: String(a.id) });
-        if (a.archived) tr.className = 'is-archived';
-        const tdName = document.createElement('td');
-        const inp = document.createElement('input'); inp.type = 'text'; inp.value = a.display_name || ''; inp.className = 'budget-input budget-inline-input';
-        inp.placeholder = defaultAccountName(a.kind, a.last_four);
-        inp.title = 'Rename'; api.ui.declareControl(inp, { id: 'budget.syncedAccount.name', label: 'Name', kind: 'input', state: () => ({ kind: 'value', value: inp.value }) });
-        inp.addEventListener('change', async () => {
-          try { await db.run('UPDATE accounts SET display_name=?, updated_at=? WHERE id=?', [inp.value || null, new Date().toISOString(), a.id]); }
-          catch (e) { await api.window?.showErrorMessage?.('Could not save: ' + (e instanceof Error ? e.message : String(e))); }
-        });
-        tdName.appendChild(inp); tr.appendChild(tdName);
-        const tdKind = document.createElement('td');
-        const kindSel = makeDropdown(
-          ACCOUNT_KINDS.map(k => ({ value: k, label: ACCOUNT_KIND_LABELS[k] || titleCaseToken(k) })),
-          a.kind,
-          async (val) => {
-            try {
-              // His choice is final, and a default name follows the type.
-              const nextName = isDefaultAccountName(a.display_name, a.last_four) ? defaultAccountName(val, a.last_four) : a.display_name;
-              await db.run('UPDATE accounts SET kind=?, kind_chosen=1, display_name=?, updated_at=? WHERE id=?', [val, nextName, new Date().toISOString(), a.id]);
-              await refresh();
-            }
-            catch (e) { await api.window?.showErrorMessage?.('Could not save: ' + (e instanceof Error ? e.message : String(e))); }
-          });
-        tdKind.appendChild(kindSel); tr.appendChild(tdKind);
-        const td4 = document.createElement('td'); td4.textContent = a.last_four ? '••' + a.last_four : '—'; tr.appendChild(td4);
-        const tdTx = document.createElement('td'); tdTx.className = 'budget-amount'; tdTx.textContent = String(a.tx_count || 0); tr.appendChild(tdTx);
-        const tdBal = document.createElement('td'); tdBal.className = 'budget-amount'; tdBal.textContent = a.bal != null ? fmtMoney(a.bal) : '—'; tr.appendChild(tdBal);
-        const tdDate = document.createElement('td'); tdDate.textContent = a.bal_date ? shortDate(a.bal_date) : '—'; tr.appendChild(tdDate);
-        const tdAct = document.createElement('td'); tdAct.className = 'budget-cell-more';
-        const moreBtn = api.ui.createIconButton(tdAct, { id: 'budget.syncedAccount.more', icon: 'ellipsis', title: 'Account Actions', size: 'sm' });
-        moreBtn.addEventListener('click', () => api.ui.showContextMenu(moreBtn, [
-          { label: a.archived ? 'Unarchive' : 'Archive', onSelect: async () => {
-            try { await db.run('UPDATE accounts SET archived=?, updated_at=? WHERE id=?', [a.archived ? 0 : 1, new Date().toISOString(), a.id]); await refresh(); }
-            catch (e) { await api.window?.showErrorMessage?.('Could not save: ' + (e instanceof Error ? e.message : String(e))); }
-          } },
-        ]));
-        tr.appendChild(tdAct); tb.appendChild(tr);
-      }
-      table.appendChild(tb); mgmtEl.appendChild(table);
-    }
-  }
-  refresh = serialRefresh(refresh);
-  void refresh();
-  const offLedger = onLedgerChanged(() => void refresh());
-  return () => { alive = false; offLedger(); };
-}
 
 // ─── Savings & debt goals ──────────────────────────────────────────────────
 
-// Average monthly net surplus (income − spend) over the last 3 months — drives
-// goal projections.
-async function estimateMonthlySurplus() {
-  try {
-    const months = monthsBack(3);
-    let netSum = 0, n = 0;
-    for (const m of months) {
-      const r = await db.get(
-        `SELECT COALESCE(SUM(CASE WHEN tx_type='deposit' THEN ABS(amount_cents) ELSE 0 END),0) AS income,
-                COALESCE(SUM(CASE WHEN tx_type IN ('purchase','fee') THEN amount_cents ELSE 0 END),0) AS spend
-           FROM transactions WHERE status='confirmed' AND transaction_date >= ? AND transaction_date <= ?`,
-        [m.start, m.end]);
-      const income = Number(r?.income) || 0, spend = Number(r?.spend) || 0;
-      if (income > 0 || spend > 0) { netSum += (income - spend); n++; }
-    }
-    return n > 0 ? Math.round(netSum / n) : 0;
-  } catch { return 0; }
-}
-
-function buildGoalCard(g, monthlySurplus, api, refresh) {
-  const target = Number(g.target_cents) || 0;
-  const current = Math.max(0, Number(g.current_cents) || 0);
-  const pct = target > 0 ? Math.min(100, Math.round(current / target * 100)) : 0;
-  const remaining = Math.max(0, target - current);
-
-  const card = document.createElement('button'); card.type = 'button'; card.className = 'budget-goal-card';
-  card.addEventListener('click', () => void openGoalEditor(api, { id: g.id, onSaved: refresh }));
-
-  const top = document.createElement('div'); top.className = 'budget-goal-top';
-  top.innerHTML = `<span class="budget-goal-name">${escHtml(g.name)}</span>` +
-    `<span class="budget-goal-kind${g.kind === 'debt' ? ' is-debt' : ''}">${g.kind === 'debt' ? 'Debt payoff' : 'Savings'}</span>`;
-  card.appendChild(top);
-
-  const bar = document.createElement('div'); bar.className = 'budget-goal-bar';
-  const fill = document.createElement('div'); fill.className = 'budget-goal-fill' + (g.kind === 'debt' ? ' is-debt' : '');
-  fill.style.width = pct + '%'; bar.appendChild(fill); card.appendChild(bar);
-
-  // Projection: prefer the explicit target-date pace check; else project from
-  // the recent monthly surplus.
-  let detail = '';
-  if (remaining <= 0) {
-    detail = 'Complete';
-  } else if (g.target_date) {
-    const needed = goalMonthlyNeed(g);
-    if (needed == null) detail = `Past its date · ${fmtMoney(remaining)} to go`;
-    else {
-      const onPace = monthlySurplus >= needed;
-      detail = `${fmtMoney(needed)} a month to make ${shortDate(g.target_date)} · ${onPace ? 'on pace' : 'behind'}`;
-    }
-  } else if (monthlySurplus > 0) {
-    const months = Math.ceil(remaining / monthlySurplus);
-    const dt = new Date(); dt.setMonth(dt.getMonth() + months);
-    detail = `About ${dt.toLocaleString('en-US', { month: 'short', year: 'numeric' })} at ${fmtMoney(monthlySurplus)} a month`;
-  } else {
-    detail = `${fmtMoney(remaining)} to go`;
-  }
-
-  const meta = document.createElement('div'); meta.className = 'budget-goal-meta';
-  meta.innerHTML = `<span class="budget-goal-amt">${escHtml(fmtMoney(current))} / ${escHtml(fmtMoney(target))} · ${pct}%</span>` +
-    `<span class="budget-goal-proj">${escHtml(detail)}</span>`;
-  card.appendChild(meta);
-  return card;
-}
-
-// Drawer to add / edit / delete a savings or debt goal.
-async function openGoalEditor(api, opts = {}) {
-  const giveBack = keysBack();
-  const isCreate = !opts.id;
-  let row = null;
-  if (!isCreate) {
-    row = await db.get('SELECT * FROM goals WHERE id=?', [opts.id]).catch(() => null);
-    if (!row) { await api.window?.showErrorMessage?.('Goal not found.'); return; }
-  }
-  const overlay = document.createElement('div'); overlay.className = 'budget-drawer-overlay';
-  const drawer = document.createElement('div'); drawer.className = 'budget-drawer'; overlay.appendChild(drawer);
-  function close() { overlay.remove(); document.removeEventListener('keydown', onKey); giveBack(); }
-  function onKey(e) { if (e.key === 'Escape') close(); }
-  overlay.addEventListener('mousedown', (e) => { if (e.target === overlay) close(); });
-  document.addEventListener('keydown', onKey);
-
-  const head = document.createElement('div'); head.className = 'budget-drawer-head';
-  const title = document.createElement('h3'); title.className = 'budget-drawer-title'; title.style.flex = '1';
-  title.textContent = isCreate ? 'Add Goal' : 'Edit Goal'; api.ui.createSurface(drawer, { id: 'budget.goalEditor', owner: 'budget', label: title.textContent });
-  head.appendChild(title);
-  // The kit's icon button: a title and an accessible name, like every close.
-  api.ui.createIconButton(head, { id: 'budget.goalEditor.close', icon: 'x', title: 'Close' }).addEventListener('click', close);
-  drawer.appendChild(head);
-
-  const form = document.createElement('div'); form.className = 'budget-drawer-body';
-  const field = (labelText, control, hint) => drawerField(api, 'budget.goalEditor', labelText, control, hint);
-  const nameInput = document.createElement('input'); nameInput.className = 'budget-input'; nameInput.type = 'text';
-  nameInput.placeholder = 'e.g. Emergency fund, Pay off Visa'; nameInput.value = row?.name || '';
-  const kindSel = makeDropdown(
-    [['savings', 'Savings target'], ['debt', 'Debt payoff']].map(([value, label]) => ({ value, label })),
-    row?.kind || 'savings');
-  const targetInput = document.createElement('input'); targetInput.className = 'budget-input'; targetInput.type = 'number'; targetInput.step = '0.01'; targetInput.min = '0';
-  targetInput.placeholder = '0.00'; targetInput.value = row ? ((Number(row.target_cents) || 0) / 100).toFixed(2) : '';
-  const currentInput = document.createElement('input'); currentInput.className = 'budget-input'; currentInput.type = 'number'; currentInput.step = '0.01'; currentInput.min = '0';
-  currentInput.placeholder = '0.00'; currentInput.value = row ? ((Number(row.current_cents) || 0) / 100).toFixed(2) : '0.00';
-  const dateInput = document.createElement('input'); dateInput.className = 'budget-input'; dateInput.type = 'date';
-  dateInput.value = row?.target_date ? String(row.target_date).slice(0, 10) : '';
-  const notesInput = document.createElement('textarea'); notesInput.className = 'budget-drawer-textarea'; notesInput.placeholder = 'Notes (optional)'; notesInput.value = row?.notes || '';
-
-  form.appendChild(field('Name', nameInput));
-  form.appendChild(field('Type', kindSel));
-  const r1 = document.createElement('div'); r1.className = 'budget-field-row';
-  r1.appendChild(field('Target', targetInput, 'Amount to reach'));
-  r1.appendChild(field('Saved so far', currentInput, 'Or paid off'));
-  form.appendChild(r1);
-  form.appendChild(field('Target date', dateInput, 'Optional: drives the on-pace check'));
-  form.appendChild(field('Notes', notesInput));
-  drawer.appendChild(form);
-
-  const foot = document.createElement('div'); foot.className = 'budget-drawer-foot px-btn-row px-btn-row--fill';
-  if (!isCreate) {
-    let armed = false, armTimer = null;
-    const delBtn = makeButton('Delete', { id: 'budget.goalEditor.delete', onClick: async () => {
-      if (!armed) { armed = true; delBtn.querySelector('span:last-child').textContent = 'Delete?'; delBtn.classList.add('px-btn--danger'); armTimer = setTimeout(() => { armed = false; delBtn.querySelector('span:last-child').textContent = 'Delete'; delBtn.classList.remove('px-btn--danger'); }, 3000); return; }
-      if (armTimer) clearTimeout(armTimer);
-      try { await db.run('DELETE FROM goals WHERE id=?', [opts.id]); close(); opts.onSaved?.(); }
-      catch (e) { await api.window?.showErrorMessage?.('Could not delete: ' + (e instanceof Error ? e.message : String(e))); }
-    } });
-    foot.appendChild(delBtn);
-  }
-  foot.appendChild(makeButton('Cancel', { id: 'budget.goalEditor.cancel', onClick: close }));
-  async function save() {
-    const name = nameInput.value.trim(); if (!name) { nameInput.focus(); return; }
-    const target = parseFloat(targetInput.value); if (!Number.isFinite(target) || target <= 0) { targetInput.focus(); return; }
-    const current = parseFloat(currentInput.value); const cur = Number.isFinite(current) ? Math.max(0, current) : 0;
-    const now = new Date().toISOString();
-    try {
-      if (isCreate) {
-        await db.run(`INSERT INTO goals (id, name, kind, target_cents, current_cents, target_date, notes, created_at, updated_at) VALUES (?,?,?,?,?,?,?,?,?)`,
-          [crypto.randomUUID(), name, kindSel.value, dollarsToCents(target), dollarsToCents(cur), dateInput.value || null, notesInput.value.trim() || null, now, now]);
-      } else {
-        await db.run(`UPDATE goals SET name=?, kind=?, target_cents=?, current_cents=?, target_date=?, notes=?, updated_at=? WHERE id=?`,
-          [name, kindSel.value, dollarsToCents(target), dollarsToCents(cur), dateInput.value || null, notesInput.value.trim() || null, now, opts.id]);
-      }
-      close(); opts.onSaved?.();
-    } catch (e) { await api.window?.showErrorMessage?.('Could not save: ' + (e instanceof Error ? e.message : String(e))); }
-  }
-  foot.appendChild(makeButton(isCreate ? 'Add Goal' : 'Save', { id: 'budget.goalEditor.save', primary: true, onClick: onceAtATime(save) }));
-  drawer.appendChild(foot);
-  document.body.appendChild(overlay);
-  nameInput.focus();
-}
-
-function renderGoalsSection(body, api, opts = {}) {
-  if (opts.actions) opts.actions.newGoal = () => void openGoalEditor(api, { onSaved: refresh });
-  api.ui.createSectionLabel(body, 'Goals');
-
-  const headEl = document.createElement('div'); headEl.className = 'budget-section'; body.appendChild(headEl);
-  const listEl = document.createElement('div'); listEl.className = 'budget-goals'; body.appendChild(listEl);
-
-  let alive = true;
-  async function refresh() {
-    if (!alive) return;
-    headEl.innerHTML = ''; listEl.innerHTML = '';
-    const [goals, monthlySurplus] = await Promise.all([
-      db.all('SELECT * FROM goals WHERE archived=0 ORDER BY sort_order, created_at').catch(() => []),
-      estimateMonthlySurplus(),
-    ]);
-    if (!goals.length) {
-      listEl.appendChild(emptyState('No goals yet. Add Goal… sets a savings target or a debt to pay off, and says when you would get there.'));
-      return;
-    }
-    const totalTarget = goals.reduce((s, g) => s + (Number(g.target_cents) || 0), 0);
-    const totalCurrent = goals.reduce((s, g) => s + (Number(g.current_cents) || 0), 0);
-    const sub = document.createElement('div'); sub.className = 'budget-networth-sub';
-    sub.innerHTML = `<span class="budget-nw-chip">${goals.length} goal${goals.length > 1 ? 's' : ''}</span>` +
-      `<span class="budget-nw-chip">${escHtml(fmtMoney(totalCurrent))} of ${escHtml(fmtMoney(totalTarget))}</span>` +
-      (monthlySurplus > 0 ? `<span class="budget-nw-chip is-up">About ${escHtml(fmtMoney(monthlySurplus))} a month left over</span>` : `<span class="budget-nw-chip is-down">Nothing left over in recent months</span>`);
-    headEl.appendChild(sub);
-    for (const g of goals) listEl.appendChild(buildGoalCard(g, monthlySurplus, api, refresh));
-  }
-  refresh = serialRefresh(refresh);
-  void refresh();
-  const offBus = onSyncEvent((evt) => { if (evt.kind === 'complete') void refresh(); });
-  const offLedger = onLedgerChanged(() => void refresh());
-  return () => { alive = false; offBus(); offLedger(); };
-}
 
 // ─── Spending donut (category breakdown ring for the Overview) ──────────────
 
@@ -2851,20 +2296,6 @@ function renderGoalsSection(body, api, opts = {}) {
 
 
 // ─── Section: Budgets ──────────────────────────────────────────────────────
-
-// What a goal needs set aside each month to make its date: what is left,
-// spread over the months to the target date. null when it has no date, is
-// complete, or the date has passed. The goal cards and Plan both use it.
-function goalMonthlyNeed(goal, now = Date.now()) {
-  const remaining = Math.max(0, (Number(goal.target_cents) || 0) - Math.max(0, Number(goal.current_cents) || 0));
-  if (remaining <= 0 || !goal.target_date) return null;
-  const target = String(goal.target_date).slice(0, 10);
-  const today = typeof now === 'string' ? now : localYmd(new Date(now));
-  if (!/^\d{4}-\d{2}-\d{2}$/.test(target) || target < today) return null;
-  const days = (Date.parse(target + 'T00:00:00Z') - Date.parse(today + 'T00:00:00Z')) / 86400000;
-  // Due within a month (or today): all of what is left, never more.
-  return Math.ceil(remaining / Math.max(1, days / 30.4));
-}
 
 
 // The month arrows Overview, Transactions and Plan share.
@@ -5297,7 +4728,7 @@ export async function activate(api, context) {
   }
 
   _disposables.push(...registerTransactionCommands(api, () => openBudgetSection(api, 'transactions')));
-  _disposables.push(...registerReviewCommands(api));
+  _disposables.push(...registerReviewCommands(api), api.commands.registerCommand('budget.addHolding', () => worthForm(api, { add: 'hand' })), api.commands.registerCommand('budget.addGoal', () => worthForm(api, { add: 'goal' })));
   _disposables.push(...registerSubscriptionCommands(api, { db, changed: notifyLedgerChanged, form: () => subscriptionForm(api) }));
   // Budget's own settings live in the app's Settings.
   _disposables.push(api.commands.registerCommand('budget.openSettings', () => api.commands.executeCommand('settings.open', 'schema:Budget')));
@@ -5598,7 +5029,6 @@ export const __testables = {
   txOrigin,
   serialRefresh,
   ruleDryRun,
-  goalMonthlyNeed,
   budgetStreamWithStall,
   BudgetLmStallError,
   median,

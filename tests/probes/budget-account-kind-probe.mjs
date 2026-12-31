@@ -1,5 +1,5 @@
-// budget-account-kind-probe.mjs: an account set to Savings with the Accounts page's
-// Kind dropdown stays Savings, named "Savings ••<last4>", after the app is closed and
+// budget-account-kind-probe.mjs: an account set to Savings in its Edit form (Net Worth, right-click,
+// Edit…: his word, 2026-12-31) stays Savings, named so (its last four only beside another Savings), after the app is closed and
 // opened (twice), even though its bank balance rows still say checking.
 // (One purchase is seeded so the Overview is past its empty-ledger state.)
 // Run: npm run build && node tests/probes/budget-account-kind-probe.mjs [outDir]
@@ -71,10 +71,10 @@ async function pressSection(label) {
   if (!at) return false;
   await page.mouse.click(at.x, at.y); await wait(3_000); return true;
 }
-/** The synced-accounts rows: { name (input value), kind (dropdown text) }. */
-const accountRows = () => page.evaluate(() => [...document.querySelectorAll('.budget-accounts-table tbody tr')].filter((r) => r.getClientRects().length).map((r) => ({
-  name: r.querySelector('input')?.value ?? null, kind: (r.querySelector('.ui-dropdown__button')?.innerText ?? '').trim(),
-})));
+const pressAt = async (at, o) => { if (at) { await page.mouse.click(at.x, at.y, o); await wait(700); } return !!at; };
+const spot = (sel, text) => page.evaluate(({ sel, text }) => { const e = [...document.querySelectorAll(sel)].find((x) => x.getClientRects().length && x.innerText.trim().startsWith(text)); if (!e) return null; const q = e.getBoundingClientRect(); return { x: q.x + q.width / 2, y: q.y + q.height / 2 }; }, { sel, text });
+/** The accounts' rows on Net Worth: { name, kind }. */
+const accountRows = () => page.evaluate(() => [...document.querySelectorAll('li.budget-worth-row')].filter((r) => r.getClientRects().length).map((r) => ({ name: r.children[0].innerText.trim(), kind: r.children[1].innerText.trim() })));
 const paneText = () => page.evaluate(() => [...document.querySelectorAll('.editor-pane-container')].filter((x) => x.getClientRects().length).map((p) => p.innerText).join('\n'));
 const diskKinds = () => EXT_DIRS.map((d) => { const db = new DatabaseSync(path.join(d, 'data.db')); try { return db.prepare("SELECT id, kind, display_name FROM accounts ORDER BY id").all().map((r) => `${r.id}:${r.kind}:${r.display_name}`).join(' '); } finally { db.close(); } });
 
@@ -84,14 +84,14 @@ try {
   const opened = await pressSection('Net Worth and Goals');
   const before = await accountRows();
   check('the Accounts page lists both seeded accounts as Checking', opened && before.length === 2 && before.every((r) => r.kind === 'Checking'), { opened, before });
-  const trig = await page.evaluate(() => { const r = [...document.querySelectorAll('.budget-accounts-table tbody tr')].find((x) => x.querySelector('input')?.value === 'Checking ••5555'); const b = r?.querySelector('.ui-dropdown__button'); if (!b) return null; b.scrollIntoView({ block: 'center' }); const q = b.getBoundingClientRect(); return { x: q.x + q.width / 2, y: q.y + q.height / 2 }; });
-  if (trig) { await page.mouse.click(trig.x, trig.y); await wait(600); }
-  const opt = await page.evaluate(() => { const e = [...document.querySelectorAll('.ui-dropdown__list .ui-dropdown__item')].find((x) => x.getClientRects().length && x.innerText.trim() === 'Savings'); if (!e) return null; const q = e.getBoundingClientRect(); return { x: q.x + q.width / 2, y: q.y + q.height / 2 }; });
-  if (opt) { await page.mouse.click(opt.x, opt.y); await wait(2_500); }
+  const trig = await pressAt(await spot('li.budget-worth-row', 'Checking ••5555'), { button: 'right' }) && await pressAt(await spot('.context-menu [role^="menuitem"]', 'Edit…'));
+  await pressAt(await spot('.budget-drawer .ui-dropdown__button', 'Checking'));
+  const opt = await pressAt(await spot('.ui-dropdown__list .ui-dropdown__item', 'Savings'));
+  await pressAt(await spot('.budget-drawer .px-btn--primary', 'Save')); await wait(1_500);
   const after = await accountRows();
   await screenshot(app, page, path.join(shots, 'accounts-after-choice.png'));
-  check('picking Savings in the Kind dropdown names the row "Savings ••5555"', !!opt && after.some((r) => r.name === 'Savings ••5555' && r.kind === 'Savings'), { trig: !!trig, opt: !!opt, after });
-  check('the other account is untouched', after.some((r) => r.name === 'Checking ••7777' && r.kind === 'Checking'), after);
+  check('picking Savings in its form makes the row Savings, named so, the form gone', !!opt && after.some((r) => r.name === 'Savings' && r.kind === 'Savings'), { trig: !!trig, opt: !!opt, after });
+  check('the other account is untouched', after.some((r) => r.name === 'Checking' && r.kind === 'Checking'), after);
   await close();
   console.log(`[disk after launch 1] ${diskKinds().join(' | ')}`);
 
@@ -100,7 +100,7 @@ try {
     await launch();
     await pressSection('Net Worth and Goals');
     const rows = await accountRows();
-    check(`after reopen ${n - 1}: ••5555 is still Savings, named "Savings ••5555"`, rows.some((r) => r.name === 'Savings ••5555' && r.kind === 'Savings') && !rows.some((r) => /5555/.test(r.name) && r.kind !== 'Savings'), rows);
+    check(`after reopen ${n - 1}: ••5555 is still Savings, named so`, rows.some((r) => r.name === 'Savings' && r.kind === 'Savings') && rows.length === 2, rows);
     await pressSection('Overview');
     await wait(4_000);
     const ov = await paneText();

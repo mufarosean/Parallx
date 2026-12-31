@@ -215,7 +215,7 @@ Mock-up: https://claude.ai/artifact/Ujqct5HqUyKsi1DLpTpHUi
 - `drawer.js` has `openDrawer`; the transaction, asset and goal forms still build their own shell.
 - Checked: `budgetSubscriptionsSet.test`, `budget-subscriptions-probe` (22 checks, real app), the Overview's and Plan's probes, the keyboard audit.
 
-## Net Worth and Goals (asked 2026-12-30: "Draw Net Worth & Goals"; drawn the same day, his word owed)
+## Net Worth and Goals (asked 2026-12-30: "Draw Net Worth & Goals"; drawn the same day)
 
 Mock-up: https://claude.ai/artifact/WxbXREF4m8GKYf2k5qURFa
 
@@ -225,3 +225,11 @@ Mock-up: https://claude.ai/artifact/WxbXREF4m8GKYf2k5qURFa
 - Right-click: a bank account has See Transactions, Edit… (name and kind), Hide; one added by hand, or a goal, has Edit… and Delete, with Undo; under Hidden, Show Again.
 - The forms: Name, Kind (one list, assets then debts, in place of Type and Class), Amount, As of; and Name, Saved so far, Target, By. Notes leave both forms; what is saved in them stays.
 - Gone: Assets, Liabilities and the 30-day change, percent of assets, "from balance emails", group subtotals, transaction counts, the last four digits (kept in a name when two are alike), the goals' estimates (what is left over a month, on pace, when you would get there).
+
+### Net Worth and Goals, built (his word "Build Net Worth & Goals", 2026-12-31)
+
+- `worth-view.js` and `worth-forms.js`. `menu-table.js` is the table it shares with Subscriptions: the switch, headings that sort, the row's menu, where the keys go when a row leaves.
+- A date in another year says its year. A goal past its target is a full bar, never a red one.
+- An account's kind chosen in its form is final, as before; a name that only said the kind follows it.
+- Notes written before stay in the ledger; the forms do not show or change them.
+- Checked: `budgetWorth.test`, `budget-worth-probe` (23 checks, real app), the account-kind, Subscriptions, Overview and getting-around probes, the keyboard audit. `budgetGoalNeed.test` went with the estimate it tested.

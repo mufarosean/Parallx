@@ -547,9 +547,12 @@ try {
   check('W4 every row has its own address (seven different parallx://place/budget/… addresses)', addrList.length === ROWS.length && new Set(addrList).size === ROWS.length, addresses);
   // Header actions each page keeps.
   const actionsOf = async (row) => { await pressRow(row, { ms: 2_400 }); return (await read()).headerActions; };
-  const ha = { tx: await actionsOf('Transactions'), worth: await actionsOf('Net Worth and Goals'), rules: await actionsOf('Merchants and Rules') };
+  // + adds to the list shown (his word, 2026-12-31, "Build Net Worth & Goals"): Add Goal… is there on Goals.
+  const showGoals = async () => { const at = await centre('.budget-mt .ui-segmented-control [data-value="goals"]'); if (at) { await page.mouse.click(at.x, at.y); await wait(500); } };
+  const worthActions = await actionsOf('Net Worth and Goals'); await showGoals();
+  const ha = { worth: worthActions, goals: (await read()).headerActions, tx: await actionsOf('Transactions'), rules: await actionsOf('Merchants and Rules') };
   const mm = await moreMenu();
-  check('W5 the pages keep their header actions: Transactions\' "Add Transaction…", Net Worth and Goals\' "Add Asset or Debt…" and "Add Goal…", Merchants and Rules\' "New Rule", and ⋯ More Actions', ha.tx.includes('Add Transaction…') && ha.worth.includes('Add Asset or Debt…') && ha.worth.includes('Add Goal…') && ha.rules.includes('New Rule') && ['tx', 'worth', 'rules'].every((k) => ha[k].includes('More Actions')), ha, { guard: true });
+  check('W5 the pages keep their header actions: Transactions\' "Add Transaction…", Net Worth and Goals\' "Add Asset or Debt…" and "Add Goal…", Merchants and Rules\' "New Rule", and ⋯ More Actions', ha.tx.includes('Add Transaction…') && ha.worth.includes('Add Asset or Debt…') && ha.goals.includes('Add Goal…') && ha.rules.includes('New Rule') && ['tx', 'worth', 'rules'].every((k) => ha[k].includes('More Actions')), ha, { guard: true });
   check('W6 the ⋯ menu holds Sync Now, Sync Log, Import / Export, Reprocess History…, Budget Settings', mm.opened && ['Sync Now', 'Sync Log', 'Import / Export', 'Reprocess History…', 'Budget Settings'].every((x) => mm.items.includes(x)), mm, { guard: true });
   // By Enter: the keys land on the title.
   const byEnter = [];
@@ -707,9 +710,10 @@ try {
   await pressInPage({ id: 'budget.month.current' }, { ms: 1_800 });
 
   // ── F. Forms over a place ──
-  const formCheck = async ({ name, row, open, close, opener, p }) => {
+  const formCheck = async ({ name, row, open, close, opener, p, before }) => {
     await closeAllEditors();
     await pressRow(row, { ms: 2_600 });
+    if (before) await before();
     const f0 = await read();
     const opened = await pressInPage({ id: open }, { ms: 1_800 });
     const f1 = await read();
@@ -728,7 +732,7 @@ try {
   }
   await formCheck({ name: 'Add Transaction…', row: 'Transactions', open: 'budget.addTransaction', close: 'Escape', opener: 'budget.addTransaction', p: P.transactions });
   await formCheck({ name: 'Add Asset or Debt…', row: 'Net Worth and Goals', open: 'budget.addHolding', close: 'budget.holdingEditor.close', opener: 'budget.addHolding', p: P.worth });
-  await formCheck({ name: 'Add Goal…', row: 'Net Worth and Goals', open: 'budget.addGoal', close: 'Escape', opener: 'budget.addGoal', p: P.worth });
+  await formCheck({ name: 'Add Goal…', row: 'Net Worth and Goals', open: 'budget.addGoal', close: 'Escape', opener: 'budget.addGoal', p: P.worth, before: showGoals });
   // A transaction row opened for editing.
   await closeAllEditors();
   await pressRow('Transactions', { ms: 2_600 });

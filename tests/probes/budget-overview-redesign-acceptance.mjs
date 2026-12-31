@@ -362,7 +362,7 @@ async function confirmIfAsked() {
 // Subscriptions' checks were written again 2026-12-30, when he had it redrawn ("Draw Subscriptions", "Why not add as aright
 // click menu or soemnthing, we can simplify things"): one table, Less often in it, no counts, no yearly total, no "Up from" or "Varies".
 /** The rows of the list shown: its table's lines. */
-const subRows = () => page.evaluate(() => [...document.querySelectorAll('.editor-pane-container li.budget-sub-row')].map((e) => e.innerText.replace(/\s+/g, ' ').trim()));
+const subRows = () => page.evaluate(() => [...document.querySelectorAll('.editor-pane-container li.budget-mt-row')].map((e) => e.innerText.replace(/\s+/g, ' ').trim()));
 const pressTab = (label) => pressControl(`^${label}$`);
 
 let ranAll = true;
@@ -478,7 +478,7 @@ try {
   check('U11 the coffee places (one charge each) are on no tab', subOpened && !/PROBE (CAFE|BAKERY)/i.test(anyTab), anyTab.match(/PROBE (CAFE|BAKERY)[^\n]{0,40}/gi) ?? (subOpened ? [] : 'no page'));
 
   // Not a Subscription.
-  const byKeys2 = await page.evaluate(() => { const b = [...document.querySelectorAll('.editor-pane-container .budget-sub-who')].find((e) => /PROBE MUSIC/.test(e.innerText)); return b && { tag: b.tagName, tabIndex: b.tabIndex, opens: b.getAttribute('aria-haspopup') }; });
+  const byKeys2 = await page.evaluate(() => { const b = [...document.querySelectorAll('.editor-pane-container .budget-mt-name')].find((e) => /PROBE MUSIC/.test(e.innerText)); return b && { tag: b.tagName, tabIndex: b.tabIndex, opens: b.getAttribute('aria-haspopup') }; });
   const nas = subOpened ? await notASubscription('PROBE MUSIC') : null;
   await wait(1_500);
   const afterNas = subOpened ? await paneText() : '';

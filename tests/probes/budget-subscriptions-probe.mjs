@@ -30,20 +30,20 @@ await fs.symlink(path.join(repo, 'ext'), path.join(root, 'app/ext'), 'junction')
 const { app, page, wait, run, shot } = await boot(root, {});
 const errors = []; page.on('pageerror', (e) => errors.push(String(e)));
 await setToolEnabled(page, 'parallx.budget', true); await wait(2500);
-const rows = () => page.evaluate(() => [...document.querySelectorAll('.budget-editor li.budget-sub-row')].map((e) => e.innerText.replace(/\s+/g, ' ').trim()));
+const rows = () => page.evaluate(() => [...document.querySelectorAll('.budget-editor li.budget-mt-row')].map((e) => e.innerText.replace(/\s+/g, ' ').trim()));
 const total = () => page.evaluate(() => document.querySelector('.budget-editor .budget-sub-row.budget-pl-total')?.innerText.replace(/\s+/g, ' ').trim());
-const row = (name) => page.locator('.budget-editor li.budget-sub-row', { hasText: name });
+const row = (name) => page.locator('.budget-editor li.budget-mt-row', { hasText: name });
 const menu = () => page.evaluate(() => [...document.querySelectorAll('.context-menu [role^="menuitem"]')].map((e) => e.innerText.trim()).join('|'));
 const pick = async (text) => { await page.locator('.context-menu [role^="menuitem"]', { hasText: text }).click(); await wait(900); };
-const show = async (label) => { await page.locator('.budget-sub .ui-segmented-control button', { hasText: label }).click(); await wait(400); };
+const show = async (label) => { await page.locator('.budget-mt .ui-segmented-control button', { hasText: label }).click(); await wait(400); };
 const field = (id) => page.locator(`[data-px-id="budget.subscriptionEditor.${id}"]`);
 const held = () => page.evaluate(() => document.activeElement?.innerText?.trim() || document.activeElement?.getAttribute('data-px-id'));
 
 await page.locator('.activity-bar-item[data-icon-id="budget-container"]').first().click(); await run('budget.openSubscriptions'); await wait(1800); await shot('active');
 const first = await rows();
 check('one table: next charge, merchant, how often, amount; soonest first, Per Month under it', first.length === 2 && first.every((t) => /^[A-Z][a-z]{2} \d+ (Netflix|Home Depot) Monthly \$/.test(t)) && await total() === 'Per Month $47.89', [first, await total()]);
-check('no button in a row, no note, no count', await page.evaluate(() => !document.querySelector('.budget-sub li .px-btn') && !/varies|up from|a year|found from/i.test(document.querySelector('.budget-editor').innerText)
-  && [...document.querySelectorAll('.budget-sub .ui-segmented-control button')].map((b) => b.innerText.trim()).join() === 'Active,Stopped,Hidden'), null);
+check('no button in a row, no note, no count', await page.evaluate(() => !document.querySelector('.budget-mt li .px-btn') && !/varies|up from|a year|found from/i.test(document.querySelector('.budget-editor').innerText)
+  && [...document.querySelectorAll('.budget-mt .ui-segmented-control button')].map((b) => b.innerText.trim()).join() === 'Active,Stopped,Hidden'), null);
 await row('Home Depot').click({ button: 'right', position: { x: 300, y: 20 } }); await wait(500); await shot('menu');
 check('right-click: See Transactions, Edit…, Not a Subscription', await menu() === 'See Transactions|Edit…|Not a Subscription', await menu());
 await pick('Not a Subscription');
@@ -51,7 +51,7 @@ check('it leaves the list and the total, with Undo', (await rows()).length === 1
 check('the keys go to the row in its place', await held() === 'Netflix', await held());
 await show('Hidden'); check('it is under Hidden', (await rows()).join() === 'Home Depot', await rows());
 await row('Home Depot').click({ button: 'right' }); await wait(400); check('there, the menu is Show Again', await menu() === 'Show Again', await menu());
-await pick('Show Again'); check('Hidden is empty and says so', /Nothing is hidden\./.test(await page.evaluate(() => document.querySelector('.budget-sub').innerText)), null);
+await pick('Show Again'); check('Hidden is empty and says so', /Nothing is hidden\./.test(await page.evaluate(() => document.querySelector('.budget-mt').innerText)), null);
 await show('Stopped'); check('Stopped: the last charge of what ended', (await rows()).length === 1 && /Hulu Monthly \$18\.99/.test((await rows())[0]), await rows());
 await show('Active'); check('Home Depot is back', (await rows()).length === 2, await rows());
 
@@ -66,7 +66,7 @@ check('how often: five ways', often === 'Weekly|Monthly|Every 3 Months|Every 6 M
 await page.locator('[role="option"]', { hasText: 'Yearly' }).click(); await wait(300); await shot('form');
 await page.click('[data-px-id="budget.subscriptionEditor.save"]'); await wait(1000);
 check('added: Yearly, a twelfth of it in Per Month', (await rows()).some((t) => /Planet Fitness Yearly \$240\.00$/.test(t)) && await total() === 'Per Month $67.89', [await rows(), await total()]);
-await page.locator('.budget-sub-who', { hasText: 'Planet Fitness' }).focus(); await page.keyboard.press('Enter'); await wait(400);
+await page.locator('.budget-mt-name', { hasText: 'Planet Fitness' }).focus(); await page.keyboard.press('Enter'); await wait(400);
 check('by keys, Enter on the merchant opens the same menu', await menu() === 'See Transactions|Edit…|Not a Subscription', await menu());
 await pick('Edit…');
 check('Edit… is the same form, filled in', await field('merchant').inputValue() === 'Planet Fitness' && await field('amount').inputValue() === '240.00' && /Yearly/.test(await field('how-often').innerText()), null);
