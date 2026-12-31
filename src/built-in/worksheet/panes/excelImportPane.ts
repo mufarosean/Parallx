@@ -4,9 +4,9 @@ import { declareControl } from '../../../ui/kit.js';
 import { createButton, createPageHeader, createSectionLabel } from '../../../ui/kit.js';
 import { createIconElement } from '../../../ui/iconRegistry.js';
 import { listItems, createItem, recordImportedRating, upsertProgressSnapshot, type WorksheetItemSummary, updateItemPoints, replaceItemSheet } from '../worksheetData.js';
-import { openXlsx } from '../ooxml.js';
-import { detectProblems, readWorkbookTimeline, ratingLabel, paperLabel, SOURCE_LABELS, KIND_LABELS, QUADRANT_LABELS, type ProblemImport, type WorkbookSnapshot } from '../problemImport.js';
-import { detectExcelItems, wholeSheetItem, type GridSheet, type ExcelItem } from '../excelImport.js';
+import { readWorkbookFile } from '../workbookFile.js';
+import { ratingLabel, paperLabel, SOURCE_LABELS, KIND_LABELS, QUADRANT_LABELS, type ProblemImport, type WorkbookSnapshot } from '../problemImport.js';
+import { wholeSheetItem, type GridSheet, type ExcelItem } from '../excelImport.js';
 import { openWorksheet } from '../actions.js';
 import { readPendingRecipes } from './bankPane.js';
 import { workingCache, state } from '../state.js';
@@ -56,7 +56,7 @@ export function createExcelImportPane(container: HTMLElement) {
   root.appendChild(listHost);
   root.appendChild(footer);
 
-  const renderSelection = (items: ExcelItem[], leftovers: GridSheet[], filePath: string, fileLabel: string) => {
+  const renderSelection = (items: readonly ExcelItem[], leftovers: readonly GridSheet[], filePath: string, fileLabel: string) => {
     listHost.replaceChildren();
     err.style.display = 'none';
 
@@ -143,7 +143,7 @@ export function createExcelImportPane(container: HTMLElement) {
   };
 
   /** Problem Bank import: problems grouped by paper, already-imported ones marked. */
-  const renderProblems = async (problems: ProblemImport[], filePath: string, fileLabel: string, timeline: WorkbookSnapshot[]) => {
+  const renderProblems = async (problems: readonly ProblemImport[], filePath: string, fileLabel: string, timeline: readonly WorkbookSnapshot[]) => {
     listHost.replaceChildren();
     err.style.display = 'none';
     // One pass over the bank, not a query per problem: 331 round trips left
@@ -295,71 +295,25 @@ export function createExcelImportPane(container: HTMLElement) {
   };
 
   const importPath = async (filePath: string): Promise<void> => {
-      const electron = (window as {
-        parallxElectron?: {
-          document?: { extractWorkbookGrid?(p: string): Promise<{ error?: { message: string }; sheets?: GridSheet[] }> };
-          fs?: { readFile?(p: string): Promise<{ error?: { message: string }; content?: string; encoding?: string }> };
-        };
-      }).parallxElectron;
-      // An .xlsx/.xlsm goes through the app's own reader (fs.readFile); only
-      // the legacy .xls path needs the document extractor.
-      const ooxml = /\.(xlsx|xlsm)$/i.test(filePath);
-      if (!electron || (ooxml ? !electron.fs?.readFile : !electron.document?.extractWorkbookGrid)) {
-        err.textContent = 'Excel import needs the desktop app.';
-        err.style.display = '';
-        return;
-      }
-      if (!filePath || disposed) return;
-      const fileLabel = filePath.split(/[\\/]/).pop() || 'Workbook';
-      status.textContent = `Reading ${fileLabel}…`;
-      err.style.display = 'none';
-      // The Problem Bank path first: our own reader keeps the formatting.
-      if (electron.fs?.readFile && /\.(xlsx|xlsm)$/i.test(filePath)) {
-        try {
-          const read = await electron.fs.readFile(filePath);
-          if (read?.error) throw new Error(read.error.message);
-          if (read?.encoding === 'base64' && read.content) {
-            const bin = atob(read.content);
-            const bytes = new Uint8Array(bin.length);
-            for (let i = 0; i < bin.length; i++) bytes[i] = bin.charCodeAt(i);
-            const book = await openXlsx(bytes);
-            const { problems } = await detectProblems(book, (done, total) => { status.textContent = `Reading ${fileLabel}: ${done} / ${total} problems…`; });
-            if (disposed) return;
-            if (problems.length > 0) {
-              const timeline = await readWorkbookTimeline(book).catch(() => [] as WorkbookSnapshot[]);
-              status.textContent = `${fileLabel}: ${problems.length} problems found${timeline.length ? `, ${timeline.length} days of history` : ''}.`;
-              compactPicker();
-              // A failure listing the problems is shown, never swallowed into the legacy path.
-              try {
-                await renderProblems(problems, filePath, fileLabel, timeline);
-              } catch (e) {
-                status.textContent = '';
-                err.textContent = `Could not list the problems: ${(e as Error).message}`;
-                err.style.display = '';
-              }
-              return;
-            }
-          }
-        } catch (e) {
-          console.warn('[Worksheet] problem-bank import fell back to sheet detection:', e);
-        }
-      }
-      try {
-        if (!electron.document?.extractWorkbookGrid) throw new Error('the document extractor is not available');
-        const grid = await electron.document.extractWorkbookGrid(filePath);
-        if (grid?.error) throw new Error(grid.error.message);
-        const sheets = grid?.sheets ?? [];
-        if (disposed) return;
-        const { items, leftovers } = detectExcelItems(sheets, fileLabel.replace(/\.(xlsx|xlsm|xls)$/i, ''));
-        const leftoverSheets = sheets.filter((s) => leftovers.includes(s.name));
-        status.textContent = `${fileLabel}: ${sheets.length} sheets, ${items.length} items detected.`;
-        compactPicker();
-        renderSelection(items, leftoverSheets, filePath, fileLabel);
-      } catch (e) {
-        status.textContent = '';
-        err.textContent = `Could not read the workbook: ${(e as Error).message}`;
-        err.style.display = '';
-      }
+    if (!filePath || disposed) return;
+    const fileLabel = filePath.split(/[\\/]/).pop() || 'Workbook';
+    status.textContent = `Reading ${fileLabel}…`;
+    err.style.display = 'none';
+    try {
+      const { problems, timeline, items, leftovers, sheetCount } = await readWorkbookFile(filePath, (done, total) => { status.textContent = `Reading ${fileLabel}: ${done} / ${total} problems…`; });
+      if (disposed) return;
+      status.textContent = problems.length > 0
+        ? `${fileLabel}: ${problems.length} problems found${timeline.length ? `, ${timeline.length} days of history` : ''}.`
+        : `${fileLabel}: ${sheetCount} sheets, ${items.length} items detected.`;
+      compactPicker();
+      if (problems.length > 0) {
+        await renderProblems(problems, filePath, fileLabel, timeline).catch((e) => { throw new Error(`Could not list the problems: ${(e as Error).message}`); });
+      } else renderSelection(items, leftovers, filePath, fileLabel);
+    } catch (e) {
+      status.textContent = '';
+      err.textContent = (e as Error).message;
+      err.style.display = '';
+    }
   };
   state.importPaneHooks = { importPath };
   pickBtn.addEventListener('click', () => {

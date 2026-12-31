@@ -3559,3 +3559,12 @@ Looked at in the real app, sample exam. The same fact shown two or three times, 
 
 
 *Drawn 31 December* (nine screens, inside the app): https://claude.ai/artifact/2ZGx2NeoZQtxdgMxJVEhJd. New Subject and New Plan are one form that reads the folder; Home's tasks hold questions and problems; Add Campaign… on Plan; Questions and Progress are new places; New Quiz… with a date becomes a task; the sidebar keeps Home and the subjects, as Materials, Review and Question banks are inside Papers and Questions; Worksheets' home is its sheets. Waits on his word before the screens are built; step 1 is being built.
+
+**Step 1 built (31 December 2026): the seam and the record.** Nothing he sees changed.
+- The core: `services/sheetSurfaces.ts` (`api.sheets`: `mount`, `readFile`) and `services/practiceRecords.ts` (`api.records`: `list`). Worksheets fills both (`sheetSurface.ts`, `workbookFile.ts`, `practiceRecord.ts`); turned off, a sheet another tool had up goes at once and hands back what was on it.
+- Study: `study_020_sheets.sql` (problems, their work, tags, notes, time, exam marks, rewards, cash-outs, and a quiz's paper, limit and task on a session), `23-sheets.js`, `18-sheet-xp.js`, `23-takeover.js`. It takes the whole record by itself, goes on where it stopped, and until Worksheets lets go takes again only what is newer. A row he changes in Study is Study's from then on. The `ws_` tables are never written.
+- XP: 10 a problem, 5 more for Easy, his rewards, and the full days already earned as one sum. Problems that did not earn in the campaign (essays, practice exams, generated) still do not, so the sum is the same.
+- Kept out of today's screens until step 2: `stListQuestions`, `stListMarkedQuestions` and `stListSessions` leave problems and taken quizzes out unless asked.
+- Not taken: the campaign, the imported day plan and the roster themselves (they become phases, step 4). Essay and qualitative problems are also in Study's "Problem Bank" from the older question seam, so they are there twice until step 6 withdraws it.
+- Checked: 13 new unit tests (the sums before and after are equal; three broken copies each failed them), and the real app, hidden: 23 problems, work, a quiz, star, tag, note and cash-out taken, a sheet mounted from an extension (typed in, solution hidden and shown, taken down with Worksheets), a workbook imported and picked up. One check changed because the requirement did: `studyPane` counts Study's tables, 29 to 39.
+

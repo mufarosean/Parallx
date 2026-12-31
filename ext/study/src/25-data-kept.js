@@ -18,7 +18,7 @@ async function stSetMarked(questionId, on) {
 
 /** The questions marked to come back to and not hidden, oldest first. */
 async function stListMarkedQuestions() {
-  const rows = await db.all('SELECT * FROM st_questions WHERE marked = 1 AND hidden = 0 ORDER BY id');
+  const rows = await db.all('SELECT * FROM st_questions WHERE marked = 1 AND hidden = 0 AND format <> \'sheet\' ORDER BY id');
   return rows.map(stRowToQuestion);
 }
 

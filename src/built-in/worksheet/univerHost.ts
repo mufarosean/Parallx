@@ -200,8 +200,8 @@ export interface IWorksheetHost {
   onChanged(listener: () => void): { dispose(): void };
   /** Resolves once the engine reports itself rendered (or after a short fallback), so a pane can be swapped in already painted. */
   whenRendered(): Promise<void>;
-  /** Tear down the engine and all DOM it created. */
-  dispose(): void;
+  setEditable(editable: boolean): void; // false: nothing on the sheet can be changed
+  dispose(): void; // the engine and all DOM it created
 }
 
 let _hostCounter = 0;
@@ -996,7 +996,7 @@ export function createWorksheetHost(opts: IWorksheetHostOptions): IWorksheetHost
       const snapshot = getSnapshot();
       return snapshot ? writeSnapshotXlsx(snapshot, filename) : false;
     },
-    whenRendered: () => rendered,
+    whenRendered: () => rendered, setEditable: (on) => { try { univerAPI.getActiveWorkbook()?.setEditable(on); } catch (err) { console.warn('[Worksheet] setEditable failed:', err); } },
     dispose: () => {
       if (disposed) return;
       disposed = true;

@@ -84,6 +84,7 @@ export async function activate(api, context) {
   registerPlans(owned, token);
   registerPlan(owned);
   registerRecordImport(owned, token);
+  registerTakeOver(owned, token);
   registerHome(owned, token);
   registerPaperCard(owned);
   registerProgress(owned, 0, token);
@@ -133,6 +134,7 @@ export async function deactivate() {
   stSubjectsReset();
   stPlansReset();
   stRecordImportReset();
+  stTakeOverReset();
   stProgressReset();
   stCalReset();
   _stTies = [];
@@ -166,6 +168,9 @@ export const __testables = {
   // 60-pane: setup, Test marking, review
   stCountScopeQuestions,
   stSetupCountText,
+  // 23-sheets, 23-takeover, 18-sheet-xp: problems, their work, and the record taken over
+  stListProblems, stProblemSheet, stAddProblems, stOpenSheetWork, stLatestSheetWork, stSaveSheetWork, stDiscardSheetWork, stSetSheetWorkAside, stAddSheetSeconds, stSheetSecondsByDay,
+  stSetTag, stSetQuestionNote, stSheetXp, stSheetXpOf, stCashOut, stTakeOver, stListQuestions, stListSessions, stListMarkedQuestions, stSetMarked,
   stBankOriginText,
   stItemAnswered,
   stTestQuestion,

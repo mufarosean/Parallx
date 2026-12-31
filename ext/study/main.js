@@ -5627,6 +5627,53 @@ function stTaskExportPlan(tasks, rows, paperName = () => '') {
   return { add, update };
 }
 
+// ═════════════════════════════════════════════════════════════════════════════
+// SECTION 18g: WHAT PROBLEMS HAVE EARNED (pure)
+// ═════════════════════════════════════════════════════════════════════════════
+//
+// The XP of problems, the rewards and what was cashed out: 10 a problem,
+// once, on the day it was first worked or rated; 5 more while its latest
+// rating is Easy; the rewards earned; and a fixed sum for what earlier rules
+// paid (the full days of a campaign). Nothing here reads a table or the clock.
+
+const ST_SHEET_XP = { problem: 10, easy: 5, level: 300, levels: 10 };
+const ST_SHEET_RATINGS = ['easy', 'medium', 'hard'];
+
+/**
+ * The problems that earn, each with the moment it first counted and its
+ * latest rating: Map(questionId -> { at, rating }). `work` are attempts
+ * ([{ questionId, rating, updatedAt, workedAt, imported, earns }]); one
+ * worked or rated before `from`, or whose rating came with its file, does
+ * not count. Working a problem again never drops its rating.
+ */
+function stSheetCredits(work, from = 0) {
+  const out = new Map();
+  const credit = (id, at, rating) => {
+    const cur = out.get(id);
+    if (!cur) { out.set(id, { at, rating, ratedAt: rating ? at : 0 }); return; }
+    if (at < cur.at) cur.at = at;
+    if (rating && at >= cur.ratedAt) { cur.rating = rating; cur.ratedAt = at; }
+  };
+  for (const w of work || []) {
+    if (!w || w.imported || w.earns === false) continue;
+    if (w.rating && w.updatedAt >= from) credit(w.questionId, w.updatedAt, w.rating);
+    if (w.workedAt && w.workedAt >= from) credit(w.questionId, w.workedAt, '');
+  }
+  return out;
+}
+
+/** { xp, level, into, toNext, problems, easy, rewards (their XP), fixed, cashedXp, left (XP not cashed out) }. */
+function stSheetXpOf({ work = [], from = 0, fixed = 0, rewards = [], cashOuts = [] } = {}) {
+  const credits = [...stSheetCredits(work, from).values()];
+  const easy = credits.filter((c) => c.rating === 'easy').length;
+  const rewardXp = rewards.reduce((a, r) => a + (Number(r.xp) || 0), 0);
+  const kept = Math.max(0, Number(fixed) || 0);
+  const xp = credits.length * ST_SHEET_XP.problem + easy * ST_SHEET_XP.easy + rewardXp + kept;
+  const level = Math.min(ST_SHEET_XP.levels, Math.floor(xp / ST_SHEET_XP.level) + 1);
+  const cashedXp = cashOuts.filter((c) => c.at >= from).reduce((a, c) => a + (Number(c.xp) || 0), 0);
+  return { xp, level, into: xp - (level - 1) * ST_SHEET_XP.level, toNext: Math.max(0, level * ST_SHEET_XP.level - xp), problems: credits.length, easy, rewards: rewardXp, fixed: kept, cashedXp, left: Math.max(0, xp - cashedXp) };
+}
+
 // ═══════════════════════════════════════════════════════════════════════════════
 // SECTION 18: START, THE PURE PART — what the Study bar says, and when a task is finished
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -6477,7 +6524,7 @@ async function stUpdateConcept(concept) {
 
 /**
  * Questions by material, concept, format or bank. Hidden questions are left
- * out unless includeHidden. An empty id list means "none", not "all".
+ * out unless includeHidden, problems (format 'sheet') unless asked for by format. An empty id list means "none", not "all".
  */
 async function stListQuestions({ materialIds, conceptIds, formats, includeHidden = false, bankIds } = {}) {
   const where = [];
@@ -6504,7 +6551,7 @@ async function stListQuestions({ materialIds, conceptIds, formats, includeHidden
     const list = formats.map((f) => String(f));
     where.push(`format IN (${stPlaceholders(list)})`);
     params.push(...list);
-  }
+  } else where.push("format <> 'sheet'");
   if (!includeHidden) where.push('hidden = 0');
   const sql = `SELECT * FROM st_questions${where.length ? ` WHERE ${where.join(' AND ')}` : ''} ORDER BY concept_id, id`;
   const rows = await db.all(sql, params);
@@ -6623,9 +6670,9 @@ async function stGetSession(id) {
   return row ? stRowToSession(row) : null;
 }
 
-/** Sessions newest first; `open` true keeps only unfinished ones, false only finished. */
-async function stListSessions({ open } = {}) {
-  const where = open === true ? ' WHERE finished_at = 0' : open === false ? ' WHERE finished_at > 0' : '';
+/** Sessions newest first; `open` true keeps only unfinished ones, false only finished. Quizzes taken over from another tool are left out unless `taken`. */
+async function stListSessions({ open, taken = false } = {}) {
+  const where = `${taken ? ' WHERE 1' : " WHERE src = ''"}${open === true ? ' AND finished_at = 0' : open === false ? ' AND finished_at > 0' : ''}`;
   const rows = await db.all(`SELECT * FROM st_sessions${where} ORDER BY started_at DESC`);
   return rows.map(stRowToSession);
 }
@@ -9282,6 +9329,476 @@ async function stPickWorkspaceDocument() {
   return stPickWorkspaceFile(ST_DOCUMENT_EXTS, 'Study which document? (PDF, Markdown or text)');
 }
 
+// ═════════════════════════════════════════════════════════════════════════════
+// SECTION 23: PROBLEMS — a question whose answer is a sheet, and the work on it
+// ═════════════════════════════════════════════════════════════════════════════
+//
+// A problem is a row of st_questions (format 'sheet', its title in `stem`,
+// its paper in paper_id, his star in `marked`) with its sheet in st_sheets
+// (study_020). The work on it is st_sheet_work, one row an attempt; time is
+// st_sheet_time by day. Readers of questions leave problems out unless they
+// ask for them (stListQuestions with formats ['sheet']).
+
+/** A problem as a list shows it: the question and what is known of its work, without its sheet. */
+const ST_PROBLEM_SQL = `SELECT q.id, q.stem, q.paper_id, q.marked, q.hidden, q.source_uri, q.source_page, q.created_at,
+    s.question, s.solution_col, s.solution_row, s.work_row, s.kind, s.source, s.source_label, s.quadrant, s.points, s.recipe, s.recipe_grp, s.grp, s.grp_label, s.sheet_name, s.sheet_at, s.earns,
+    (s.workbook <> '') AS has_sheet, n.note AS note, n.updated_at AS note_at,
+    (SELECT group_concat(t.tag) FROM st_question_tags t WHERE t.question_id = q.id) AS tags,
+    (SELECT group_concat(t.tag) FROM st_question_tags t WHERE t.question_id = q.id AND t.his = 1) AS his_tags,
+    (SELECT COUNT(*) FROM st_sheet_work w WHERE w.question_id = q.id AND w.completed = 1) AS done_n,
+    (SELECT w.rating FROM st_sheet_work w WHERE w.question_id = q.id AND w.completed = 1 ORDER BY w.updated_at DESC, w.id DESC LIMIT 1) AS rating,
+    (SELECT w.imported FROM st_sheet_work w WHERE w.question_id = q.id AND w.completed = 1 ORDER BY w.updated_at DESC, w.id DESC LIMIT 1) AS rating_imported,
+    (SELECT MAX(w.updated_at) FROM st_sheet_work w WHERE w.question_id = q.id AND w.completed = 1) AS rated_at,
+    (SELECT MAX(w.worked_at) FROM st_sheet_work w WHERE w.question_id = q.id) AS worked_at,
+    EXISTS (SELECT 1 FROM st_sheet_work w WHERE w.question_id = q.id AND w.completed = 0 AND w.work <> '') AS is_open,
+    (SELECT COALESCE(SUM(t.seconds), 0) FROM st_sheet_time t WHERE t.question_id = q.id) AS seconds
+  FROM st_questions q JOIN st_sheets s ON s.question_id = q.id LEFT JOIN st_question_notes n ON n.question_id = q.id`;
+
+const stTagsOf = (joined) => String(joined || '').split(',').filter(Boolean);
+
+function stProblemOf(r) {
+  return {
+    id: r.id, title: r.stem, question: r.question || '', paperId: Number(r.paper_id) || 0, starred: !!r.marked, hidden: !!r.hidden,
+    sourceUri: r.source_uri || '', sourcePage: Number(r.source_page) || 0, createdAt: Number(r.created_at) || 0,
+    solutionCol: Number(r.solution_col), solutionRow: Number(r.solution_row), workRow: Number(r.work_row), kind: r.kind, source: r.source, sourceLabel: r.source_label,
+    quadrant: Number(r.quadrant) || 0, points: r.points == null ? null : Number(r.points), recipe: r.recipe, recipeGroup: r.recipe_grp,
+    group: r.grp, groupLabel: r.grp_label, sheetName: r.sheet_name, sheetAt: Number(r.sheet_at) || 0, earns: !!r.earns, hasSheet: !!r.has_sheet,
+    note: r.note || '', noteAt: Number(r.note_at) || 0, tags: stTagsOf(r.tags), hisTags: stTagsOf(r.his_tags),
+    attempts: Number(r.done_n) || 0, rating: r.rating || '', ratingImported: !!r.rating_imported, ratedAt: Number(r.rated_at) || 0,
+    worked: Number(r.worked_at) > 0, open: !!r.is_open, seconds: Number(r.seconds) || 0,
+  };
+}
+
+/** Problems, in their papers' own order: every one not removed, or those of `ids` or `paperId`. */
+async function stListProblems({ ids, paperId, includeHidden = false } = {}) {
+  const where = [];
+  const params = [];
+  if (Array.isArray(ids)) {
+    const list = stIdList(ids);
+    if (!list.length) return [];
+    where.push(`q.id IN (${stPlaceholders(list)})`);
+    params.push(...list);
+  }
+  if (paperId) { where.push('q.paper_id = ?'); params.push(Number(paperId)); }
+  if (!includeHidden) where.push('q.hidden = 0');
+  return (await db.all(`${ST_PROBLEM_SQL}${where.length ? ` WHERE ${where.join(' AND ')}` : ''} ORDER BY s.grp, s.sheet_name, q.id`, params)).map(stProblemOf);
+}
+
+/** A problem's sheet as api.sheets.mount wants it: { workbook, givens, solution, solutionCol, solutionRow, sheetAt }, or null. */
+async function stProblemSheet(id) {
+  const r = await db.get('SELECT * FROM st_sheets WHERE question_id = ?', [Number(id) || 0]);
+  return r ? { workbook: r.workbook, givens: r.givens, solution: r.solution, solutionCol: Number(r.solution_col), solutionRow: Number(r.solution_row), sheetAt: Number(r.sheet_at) || 0 } : null;
+}
+
+const ST_SHEET_COLS = ['question', 'workbook', 'givens', 'solution', 'solution_col', 'solution_row', 'work_row', 'kind', 'source', 'source_label', 'quadrant', 'points', 'recipe', 'recipe_grp', 'grp', 'grp_label', 'sheet_name', 'sheet_at', 'earns', 'src', 'src_id'];
+const stWhole = (v, none = 0) => (Number.isFinite(Number(v)) && v !== null && v !== '' ? Math.trunc(Number(v)) : none);
+
+function stSheetParams(p) {
+  return [
+    String(p.question || ''), String(p.workbook || ''), String(p.givens || ''), String(p.solution || ''), stWhole(p.solutionCol, -1), stWhole(p.solutionRow, -1), stWhole(p.workRow, -1),
+    String(p.kind || ''), String(p.source || ''), String(p.sourceLabel || ''), stWhole(p.quadrant), p.points == null ? null : Number(p.points), String(p.recipe || ''), String(p.recipeGroup || ''),
+    String(p.group || ''), String(p.groupLabel || ''), String(p.sheetName || ''), stWhole(p.sheetAt), p.earns === false ? 0 : 1, String(p.src || ''), stWhole(p.srcId),
+  ];
+}
+
+/** The statements that add one problem ({ title, question, workbook, …, tags, paperId }), in the order they must run, in one write. */
+function stProblemInsertOps(p, now) {
+  const question = { format: 'sheet', stem: p.title || p.sheetName || 'Problem', explanation: p.notes || '', origin: 'sheet', originLabel: [p.groupLabel, p.sourceLabel].filter(Boolean).join(' · '), sourceUri: p.sourceUri || '', sourcePage: p.sourcePage || 0, createdAt: p.createdAt || now };
+  return [
+    { sql: `INSERT INTO st_questions (${ST_QUESTION_COLS.join(', ')}, paper_id) VALUES (${stPlaceholders(ST_QUESTION_COLS)}, ?)`, params: [...stQuestionParams(question, now), Number(p.paperId) || 0] },
+    { sql: `INSERT INTO st_sheets (question_id, ${ST_SHEET_COLS.join(', ')}) VALUES ((SELECT MAX(id) FROM st_questions), ${stPlaceholders(ST_SHEET_COLS)})`, params: stSheetParams(p) },
+    ...(p.tags || []).map((t) => ({ sql: 'INSERT OR IGNORE INTO st_question_tags (question_id, tag, his, at, src) VALUES ((SELECT MAX(question_id) FROM st_sheets), ?, 0, ?, ?)', params: [String(t), now, String(p.src || '')] })),
+  ];
+}
+
+/** Add problems (stProblemInsertOps' shape), several in one write. Returns how many. */
+async function stAddProblems(problems) {
+  const list = problems || [];
+  const now = stNow();
+  if (!list.length) return 0;
+  await db.runAll(list.flatMap((p) => stProblemInsertOps(p, now)));
+  _emitDataChanged();
+  return list.length;
+}
+
+// ── The work on a problem ───────────────────────────────────────────────────
+
+function stSheetWorkOf(r) {
+  return { id: r.id, questionId: r.question_id, sessionId: r.session_id, startedAt: r.started_at, updatedAt: r.updated_at, work: r.work || '', rating: r.rating || '', completed: !!r.completed, seconds: r.seconds || 0, imported: !!r.imported, workedAt: r.worked_at || 0, setAsideAt: r.set_aside_at || 0, review: r.review || '' };
+}
+
+/** The attempt in progress on a problem, or null. */
+async function stOpenSheetWork(questionId) {
+  const r = await db.get('SELECT * FROM st_sheet_work WHERE question_id = ? AND completed = 0 AND set_aside_at = 0 ORDER BY started_at DESC LIMIT 1', [Number(questionId) || 0]);
+  return r ? stSheetWorkOf(r) : null;
+}
+
+/** The newest attempt that holds work, in progress or rated; with `since`, only one saved from then on. */
+async function stLatestSheetWork(questionId, since = 0) {
+  const r = await db.get("SELECT * FROM st_sheet_work WHERE question_id = ? AND imported = 0 AND work <> '' AND updated_at >= ? ORDER BY updated_at DESC LIMIT 1", [Number(questionId) || 0, Number(since) || 0]);
+  return r ? stSheetWorkOf(r) : null;
+}
+
+/**
+ * Keep the work on a problem: on the attempt in progress, or a new one.
+ * `work` the sheet, `worked` true once he changed a cell, `rating` closes
+ * the attempt. Returns the attempt's id. Quiet unless it was rated or worked
+ * for the first time: an autosave repaints nothing.
+ */
+async function stSaveSheetWork(questionId, { work, seconds, worked = false, rating = '', sessionId = 0 } = {}) {
+  const now = stNow();
+  const qid = Number(questionId) || 0;
+  const sid = Number(sessionId) || 0;
+  const rated = ST_SHEET_RATINGS.includes(rating) ? rating : '';
+  let open = await stOpenSheetWork(qid);
+  if (!open) {
+    const res = await db.run('INSERT INTO st_sheet_work (question_id, session_id, started_at, updated_at) VALUES (?, ?, ?, ?)', [qid, sid, now, now]);
+    open = { id: Number(res.lastInsertRowid), workedAt: 0 };
+  }
+  const first = worked && !open.workedAt;
+  const set = { updated_at: now };
+  if (work !== undefined) set.work = String(work);
+  if (seconds !== undefined) set.seconds = Math.max(0, Math.round(Number(seconds) || 0));
+  if (first) set.worked_at = now;
+  if (rated) { set.rating = rated; set.completed = 1; }
+  if (sid) set.session_id = sid;
+  const cols = Object.keys(set);
+  await db.run(`UPDATE st_sheet_work SET ${cols.map((c) => `${c} = ?`).join(', ')} WHERE id = ?`, [...cols.map((c) => set[c]), open.id]);
+  if (rated || first) _emitDataChanged();
+  return open.id;
+}
+
+/** Reset: the attempt in progress goes, its work with it. Ratings and time stay. */
+async function stDiscardSheetWork(questionId) {
+  await db.run('DELETE FROM st_sheet_work WHERE question_id = ? AND completed = 0 AND set_aside_at = 0', [Number(questionId) || 0]);
+  _emitDataChanged();
+}
+
+/** Unfinished work from before a quiz, put aside: kept, no longer the attempt in progress. */
+async function stSetSheetWorkAside(workId) {
+  const now = stNow();
+  await db.run('UPDATE st_sheet_work SET set_aside_at = ?, updated_at = ? WHERE id = ? AND completed = 0', [now, now, Number(workId) || 0]);
+}
+
+/** Seconds on a problem (question 0: a quiz's own screens) for a local day; below zero takes an idle stretch back. */
+async function stAddSheetSeconds(day, questionId, sessionId, seconds) {
+  const d = Math.round(Number(seconds) || 0);
+  if (!d) return;
+  await db.run(
+    "INSERT INTO st_sheet_time (day, question_id, session_id, src, seconds) VALUES (?, ?, ?, '', MAX(0, ?)) ON CONFLICT(day, question_id, session_id, src) DO UPDATE SET seconds = MAX(0, seconds + ?)",
+    [String(day), Number(questionId) || 0, Number(sessionId) || 0, d, d],
+  );
+}
+
+/** Seconds on problems by day: Map('YYYY-MM-DD' -> seconds). */
+async function stSheetSecondsByDay() {
+  return new Map((await db.all('SELECT day, SUM(seconds) AS s FROM st_sheet_time GROUP BY day')).map((r) => [String(r.day), Number(r.s) || 0]));
+}
+
+// ── Tags and notes ──────────────────────────────────────────────────────────
+
+/** One way to write a tag: lower case, words joined by hyphens, no commas. */
+function stTagName(raw) {
+  return String(raw || '').trim().toLowerCase().replace(/[,\s]+/g, '-').replace(/-+/g, '-').replace(/^-|-$/g, '').slice(0, 40);
+}
+
+async function stSetTag(questionId, raw, on) {
+  const tag = stTagName(raw);
+  if (!tag) return;
+  if (on) await db.run('INSERT OR IGNORE INTO st_question_tags (question_id, tag, his, at) VALUES (?, ?, 1, ?)', [Number(questionId) || 0, tag, stNow()]);
+  else await db.run('DELETE FROM st_question_tags WHERE question_id = ? AND tag = ?', [Number(questionId) || 0, tag]);
+  _emitDataChanged();
+}
+
+async function stSetQuestionNote(questionId, text) {
+  const note = String(text || '').trim();
+  if (note) await db.run('INSERT INTO st_question_notes (question_id, note, updated_at) VALUES (?, ?, ?) ON CONFLICT(question_id) DO UPDATE SET note = excluded.note, updated_at = excluded.updated_at', [Number(questionId) || 0, note, stNow()]);
+  else await db.run('DELETE FROM st_question_notes WHERE question_id = ?', [Number(questionId) || 0]);
+  _emitDataChanged();
+}
+
+// ── What it earned ──────────────────────────────────────────────────────────
+
+/** The XP of every problem, with rewards, the sum of earlier rules, and cash-outs (stSheetXpOf). */
+async function stSheetXp() {
+  const [work, taken, rewards, cashOuts] = await Promise.all([
+    db.all('SELECT w.question_id, w.rating, w.updated_at, w.worked_at, w.imported, w.completed, s.earns FROM st_sheet_work w JOIN st_sheets s ON s.question_id = w.question_id JOIN st_questions q ON q.id = w.question_id WHERE q.hidden = 0'),
+    db.get('SELECT COALESCE(MAX(earns_from), 0) AS f, COALESCE(SUM(fixed_xp), 0) AS x FROM st_takeover'),
+    db.all('SELECT xp FROM st_rewards'),
+    db.all('SELECT at, xp FROM st_cashouts'),
+  ]);
+  return stSheetXpOf({
+    work: work.map((w) => ({ questionId: w.question_id, rating: w.completed ? w.rating : '', updatedAt: w.updated_at, workedAt: w.worked_at, imported: !!w.imported, earns: !!w.earns })),
+    from: Number(taken && taken.f) || 0, fixed: Number(taken && taken.x) || 0, rewards, cashOuts,
+  });
+}
+
+async function stCashOut(xp, cents) {
+  await db.run('INSERT INTO st_cashouts (at, xp, cents) VALUES (?, ?, ?)', [stNow(), Math.max(0, Math.round(Number(xp) || 0)), Math.max(0, Math.round(Number(cents) || 0))]);
+  _emitDataChanged();
+}
+
+// ═════════════════════════════════════════════════════════════════════════════
+// SECTION 23b: TAKING A RECORD OVER — problems and their work kept by another tool
+// ═════════════════════════════════════════════════════════════════════════════
+//
+// A tool that kept problems and the work on them offers that record
+// (api.records); Study takes it, by itself, and never writes to it. Each page
+// lands in one write together with how far it got (st_takeover), so a
+// take-over cut short goes on where it stopped. Taken again while the other
+// tool is still used, it adds what is newer and leaves alone what Study
+// changed since: a row taken over keeps the moment it was taken with
+// (src_at), and one Study has touched is Study's.
+
+const ST_TAKE_PAGE = 20;
+const ST_TAKE_WAIT = 4000;
+let _stTake = { timer: 0, chain: Promise.resolve(), heard: [] };
+
+async function stTakeState(src) {
+  return (await db.get('SELECT * FROM st_takeover WHERE src = ?', [src])) || { src, version: '', problem_after: 0, sheet_since: 0, work_since: 0, work_after: 0 };
+}
+
+/** The statement that keeps some columns of how far a take-over got. */
+function stTakeKeep(src, change) {
+  const cols = Object.keys(change);
+  return { sql: `INSERT INTO st_takeover (src, ${cols.join(', ')}) VALUES (?, ${stPlaceholders(cols)}) ON CONFLICT(src) DO UPDATE SET ${cols.map((c) => `${c} = excluded.${c}`).join(', ')}`, params: [src, ...cols.map((c) => change[c])] };
+}
+
+const stTakeProblem = (src, p) => ({
+  ...p, solutionCol: p.solutionColumn, sheetAt: p.changedAt, sourceUri: p.uri, sourcePage: p.page, src, srcId: p.id,
+});
+
+/** Their ids -> Study's: Map, of problems and of quizzes. */
+const stTakeQuestions = async (src) => new Map((await db.all('SELECT question_id, src_id FROM st_sheets WHERE src = ?', [src])).map((r) => [r.src_id, r.question_id]));
+const stTakeSessions = async (src) => new Map((await db.all('SELECT id, src_key FROM st_sessions WHERE src = ?', [src])).map((r) => [r.src_key, r.id]));
+
+async function stTakeProblems(record, state, live) {
+  const src = record.id;
+  let after = Number(state.problem_after) || 0;
+  // A sheet replaced since: the problem stays, its sheet is the new one.
+  for (let at = 0; after > 0;) {
+    const page = await record.problems(at, ST_TAKE_PAGE, Number(state.sheet_since) || 0);
+    if (!live() || !page.length) break;
+    at = page[page.length - 1].id;
+    await db.runAll(page.flatMap((p) => [
+      { sql: 'UPDATE st_questions SET stem = ? WHERE id = (SELECT question_id FROM st_sheets WHERE src = ? AND src_id = ?)', params: [p.title, src, p.id] },
+      { sql: 'UPDATE st_sheets SET question = ?, workbook = ?, solution_col = ?, solution_row = ?, work_row = ?, sheet_at = ? WHERE src = ? AND src_id = ? AND sheet_at < ?', params: [p.question, p.workbook, p.solutionColumn, p.solutionRow, p.workRow, p.changedAt, src, p.id, p.changedAt] },
+    ]));
+  }
+  for (;;) {
+    const page = await record.problems(after, ST_TAKE_PAGE);
+    if (!live() || !page.length) return;
+    const ids = page.map((p) => p.id);
+    const have = new Set((await db.all(`SELECT src_id FROM st_sheets WHERE src = ? AND src_id IN (${stPlaceholders(ids)})`, [src, ...ids])).map((r) => r.src_id));
+    after = ids[ids.length - 1];
+    const now = stNow();
+    await db.runAll([...page.filter((p) => !have.has(p.id)).flatMap((p) => stProblemInsertOps(stTakeProblem(src, p), now)), stTakeKeep(src, { problem_after: after })]);
+  }
+}
+
+async function stTakeQuizzes(record, live) {
+  const src = record.id;
+  const quizzes = await record.quizzes();
+  if (!live()) return;
+  const questions = await stTakeQuestions(src);
+  const have = new Map((await db.all('SELECT id, src_key, src_at, touched_at, paper_id FROM st_sessions WHERE src = ?', [src])).map((r) => [r.src_key, r]));
+  const here = (ids) => ids.map((id) => questions.get(id)).filter(Boolean);
+  const ops = [];
+  const drop = (id) => ops.push({ sql: 'DELETE FROM st_session_items WHERE session_id = ?', params: [id] }, { sql: 'DELETE FROM st_sessions WHERE id = ?', params: [id] });
+  for (const q of quizzes) {
+    const was = have.get(q.id);
+    have.delete(q.id);
+    // Not newer, or Study's by now.
+    if (was && (q.touchedAt <= was.src_at || was.touched_at !== was.src_at)) continue;
+    if (was) drop(was.id);
+    const ids = here(q.problemIds);
+    const row = {
+      ...(was ? { id: was.id, paper_id: was.paper_id } : {}),
+      name: q.name || 'Quiz', scope_json: stJsonCol({ kind: 'problems', materialIds: [], label: q.name || 'Quiz', group: q.group || '' }, '{}'), mode: 'practice', answer_format: 'sheet',
+      size: ids.length || 1, started_at: q.startedAt, finished_at: q.finishedAt, position: q.position, minutes_limit: q.minutes, later_json: stJsonCol(here(q.marked), '[]'), work_key: q.workKey,
+      touched_at: q.touchedAt, src, src_key: q.id, src_at: q.touchedAt,
+    };
+    const cols = Object.keys(row);
+    ops.push({ sql: `INSERT INTO st_sessions (${cols.join(', ')}) VALUES (${stPlaceholders(cols)})`, params: cols.map((c) => row[c]) });
+    const skipped = new Set(here(q.skipped));
+    ids.forEach((id, i) => ops.push({
+      sql: "INSERT INTO st_session_items (session_id, question_id, draw, ord, format_used, status) VALUES ((SELECT id FROM st_sessions WHERE src = ? AND src_key = ?), ?, 0, ?, 'sheet', ?)",
+      params: [src, q.id, id, i, skipped.has(id) ? 'skipped' : 'pending'],
+    }));
+  }
+  // A quiz deleted there goes here too, unless Study has touched it. What was rated in it stays.
+  for (const gone of have.values()) if (gone.touched_at === gone.src_at) drop(gone.id);
+  if (ops.length) await db.runAll(ops);
+}
+
+async function stTakeWork(record, state, live) {
+  const src = record.id;
+  let since = Number(state.work_since) || 0;
+  let after = Number(state.work_after) || 0;
+  const questions = await stTakeQuestions(src);
+  const sessions = await stTakeSessions(src);
+  const kept = ['session_id', 'updated_at', 'work', 'rating', 'completed', 'seconds', 'worked_at', 'set_aside_at', 'review', 'src_at'].map((c) => `${c} = excluded.${c}`).join(', ');
+  for (;;) {
+    const page = await record.attempts(since, after, ST_TAKE_PAGE);
+    if (!live() || !page.length) return;
+    ({ updatedAt: since, id: after } = page[page.length - 1]);
+    await db.runAll([
+      ...page.filter((a) => questions.has(a.problemId)).map((a) => ({
+        sql: `INSERT INTO st_sheet_work (question_id, session_id, started_at, updated_at, work, rating, completed, seconds, imported, worked_at, set_aside_at, review, src, src_id, src_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+              ON CONFLICT(src, src_id) WHERE src <> '' DO UPDATE SET ${kept} WHERE st_sheet_work.updated_at = st_sheet_work.src_at`,
+        params: [questions.get(a.problemId), sessions.get(a.quizId) || 0, a.startedAt, a.updatedAt, a.work, a.rating, a.completed ? 1 : 0, a.seconds, a.imported ? 1 : 0, a.workedAt, a.setAsideAt, a.review, src, a.id, a.updatedAt],
+      })),
+      stTakeKeep(src, { work_since: since, work_after: after }),
+    ]);
+  }
+}
+
+/** The statements that bring one problem's star, note, recipe, points and earning up to what they are there. */
+function stTakeProblemMarks(row, there, star, note) {
+  const id = row.question_id;
+  if (!there) return row.hidden ? [] : [{ sql: 'UPDATE st_questions SET hidden = 1 WHERE id = ?', params: [id] }];
+  const ops = [];
+  const set = {};
+  if (there.recipe && !row.recipe) { set.recipe = there.recipe; set.recipe_grp = there.recipeGroup; }
+  if (there.points != null && row.points == null) set.points = there.points;
+  if (there.earns !== row.earns) set.earns = there.earns;
+  // A star that changed there since it was last taken changes here; his own change here stands otherwise.
+  if (star !== row.src_star) { set.src_star = star; ops.push({ sql: 'UPDATE st_questions SET marked = ? WHERE id = ?', params: [star, id] }); }
+  // Of two notes the later one stands.
+  if (note && note.at > row.src_note_at) {
+    set.src_note_at = note.at;
+    ops.push({ sql: 'INSERT INTO st_question_notes (question_id, note, updated_at) VALUES (?, ?, ?) ON CONFLICT(question_id) DO UPDATE SET note = excluded.note, updated_at = excluded.updated_at WHERE excluded.updated_at > st_question_notes.updated_at', params: [id, note.text, note.at] });
+  } else if (!note && row.src_note_at) {
+    set.src_note_at = 0;
+    ops.push({ sql: 'DELETE FROM st_question_notes WHERE question_id = ? AND updated_at = ?', params: [id, row.src_note_at] });
+  }
+  const cols = Object.keys(set);
+  if (cols.length) ops.push({ sql: `UPDATE st_sheets SET ${cols.map((c) => `${c} = ?`).join(', ')} WHERE question_id = ?`, params: [...cols.map((c) => set[c]), id] });
+  return ops;
+}
+
+/** Stars, tags, notes, time, exam marks, progress by day, rewards, cash-outs, and what was removed there. */
+async function stTakeMarks(record, live) {
+  const src = record.id;
+  const m = await record.marks();
+  if (!live()) return null;
+  const questions = await stTakeQuestions(src);
+  const sessions = await stTakeSessions(src);
+  const ops = [];
+  const earning = new Set(m.earningIds);
+  const there = new Map(m.problems.map((p) => [p.id, { ...p, earns: earning.has(p.id) ? 1 : 0 }]));
+  const starred = new Set(m.stars.map((s) => s.problemId));
+  const notes = new Map(m.notes.map((n) => [n.problemId, n]));
+  for (const row of await db.all('SELECT s.question_id, s.src_id, s.src_star, s.src_note_at, s.recipe, s.points, s.earns, q.hidden FROM st_sheets s JOIN st_questions q ON q.id = s.question_id WHERE s.src = ?', [src])) {
+    ops.push(...stTakeProblemMarks(row, there.get(row.src_id), starred.has(row.src_id) ? 1 : 0, notes.get(row.src_id)));
+  }
+  // An attempt reset there goes, unless Study has touched it.
+  const attempts = new Set(m.attemptIds);
+  for (const w of await db.all('SELECT id, src_id FROM st_sheet_work WHERE src = ? AND updated_at = src_at', [src])) if (!attempts.has(w.src_id)) ops.push({ sql: 'DELETE FROM st_sheet_work WHERE id = ?', params: [w.id] });
+  // His tags, as they stand there; one he put on here is not touched.
+  const tags = m.tags.filter((t) => questions.has(t.problemId)).map((t) => ({ id: questions.get(t.problemId), tag: t.tag, at: t.at }));
+  const tagged = new Set(tags.map((t) => `${t.id}|${t.tag}`));
+  for (const t of await db.all('SELECT question_id, tag FROM st_question_tags WHERE src = ? AND his = 1', [src])) if (!tagged.has(`${t.question_id}|${t.tag}`)) ops.push({ sql: 'DELETE FROM st_question_tags WHERE question_id = ? AND tag = ? AND src = ?', params: [t.question_id, t.tag, src] });
+  for (const t of tags) ops.push({ sql: 'INSERT OR IGNORE INTO st_question_tags (question_id, tag, his, at, src) VALUES (?, ?, 1, ?, ?)', params: [t.id, t.tag, t.at, src] });
+  // Time: theirs is replaced whole, Study's own is beside it.
+  const time = new Map();
+  for (const t of m.time) {
+    const key = JSON.stringify([t.day, questions.get(t.problemId) || 0, sessions.get(t.quizId) || 0]);
+    time.set(key, (time.get(key) || 0) + t.seconds);
+  }
+  ops.push({ sql: 'DELETE FROM st_sheet_time WHERE src = ?', params: [src] });
+  for (const [key, seconds] of time) ops.push({ sql: 'INSERT INTO st_sheet_time (day, question_id, session_id, src, seconds) VALUES (?, ?, ?, ?, ?)', params: [...JSON.parse(key), src, seconds] });
+  for (const g of m.grades) if (questions.has(g.problemId)) ops.push({ sql: 'INSERT INTO st_exam_marks (question_id, points, lost, cause, at) VALUES (?, ?, ?, ?, ?) ON CONFLICT(question_id) DO UPDATE SET points = excluded.points, lost = excluded.lost, cause = excluded.cause, at = excluded.at WHERE excluded.at > st_exam_marks.at', params: [questions.get(g.problemId), g.points, g.lost, g.cause, g.at] });
+  for (const d of m.history) ops.push({ sql: 'INSERT OR REPLACE INTO st_progress_days (day, attempted, score, source) VALUES (?, ?, ?, ?)', params: [d.day, d.attempted, d.score, d.source] });
+  for (const r of m.rewards) ops.push({ sql: 'INSERT OR IGNORE INTO st_rewards (id, title, xp, at) VALUES (?, ?, ?, ?)', params: [r.id, r.title, r.xp, r.at] });
+  for (const c of m.cashOuts) ops.push({ sql: 'INSERT OR IGNORE INTO st_cashouts (at, xp, cents, src, src_id) VALUES (?, ?, ?, ?, ?)', params: [c.at, c.xp, c.cents, src, c.id] });
+  return { ops, earnsFrom: m.earnsFrom, fixedXp: m.fixedXp };
+}
+
+/**
+ * Put problems and quizzes on their papers: by a group tied by hand, else by
+ * its name (stPaperGroups, as the doors match them), the newest subject
+ * first. Only one with no paper, or whose paper is gone, is put; a tie
+ * always decides. Returns whether anything moved.
+ */
+async function stSheetsPlace(record) {
+  const tied = record.groupsOf || '';
+  const ties = tied ? (await stRecTies()).filter((t) => t.providerId === tied) : [];
+  const lost = 'NOT IN (SELECT id FROM st_papers WHERE removed = 0)';
+  const groups = (await db.all(`SELECT s.grp AS grp, MAX(s.grp_label) AS label, SUM(q.paper_id ${lost}) AS loose FROM st_sheets s JOIN st_questions q ON q.id = s.question_id WHERE s.grp <> '' GROUP BY s.grp`))
+    .filter((g) => Number(g.loose) > 0 || ties.some((t) => t.groupKey === g.grp)).map((g) => ({ group: g.grp, label: g.label }));
+  if (!groups.length) return false;
+  const paperOf = new Map();
+  for (const { id } of await db.all('SELECT id FROM st_subjects ORDER BY id DESC')) {
+    for (const paper of await stRecPapers(id)) {
+      for (const g of stPaperGroups(paper, groups, tied, ties)) if (!paperOf.has(g.group)) paperOf.set(g.group, paper.id);
+    }
+  }
+  let moved = 0;
+  for (const [grp, paperId] of paperOf) {
+    const which = ties.some((t) => t.groupKey === grp) ? '<> ?' : `${lost} AND paper_id <> ?`;
+    moved += Number((await db.run(`UPDATE st_questions SET paper_id = ? WHERE paper_id ${which} AND id IN (SELECT question_id FROM st_sheets WHERE grp = ?)`, [paperId, paperId, grp])).changes) || 0;
+    moved += Number((await db.run(`UPDATE st_sessions SET paper_id = ? WHERE paper_id ${which} AND src <> '' AND json_extract(scope_json, '$.group') = ?`, [paperId, paperId, grp])).changes) || 0;
+  }
+  return moved > 0;
+}
+
+/** Take over what is new in a record. Returns whether anything changed. */
+async function stTakeOver(record, token = stActivation()) {
+  const live = () => stIsCurrent(token);
+  const state = await stTakeState(record.id);
+  // Read before the pages: what is saved while they are read makes another version, and is taken then.
+  const version = await record.version();
+  let changed = false;
+  if (version !== state.version && live()) {
+    await stTakeProblems(record, state, live);
+    if (live()) await stTakeQuizzes(record, live);
+    if (live()) await stTakeWork(record, state, live);
+    const marks = live() ? await stTakeMarks(record, live) : null;
+    if (!marks || !live()) return false;
+    const sheets = await db.get('SELECT COALESCE(MAX(sheet_at), 0) AS n FROM st_sheets WHERE src = ?', [record.id]);
+    await db.runAll([...marks.ops, stTakeKeep(record.id, { version, sheet_since: Number(sheets.n) || 0, earns_from: marks.earnsFrom, fixed_xp: marks.fixedXp, at: stNow() })]);
+    changed = true;
+  }
+  if (live() && await stSheetsPlace(record)) changed = true;
+  if (changed) _emitDataChanged();
+  return changed;
+}
+
+/** Take over every record offered, once a flurry of changes has passed. */
+function stTakeOverSoon(token = stActivation(), wait = ST_TAKE_WAIT) {
+  if (!stIsCurrent(token) || !_api.records) return;
+  clearTimeout(_stTake.timer);
+  _stTake.timer = setTimeout(() => {
+    _stTake.chain = _stTake.chain.then(async () => {
+      for (const record of stIsCurrent(token) ? _api.records.list() : []) if (stIsCurrent(token)) await stTakeOver(record, token);
+    }).catch((err) => { if (!stIsStopped(err) && stIsCurrent(token)) console.warn('[Study] a record could not be taken over; it goes on next time:', err && err.message); });
+  }, wait);
+}
+
+function stTakeUnhear() {
+  for (const d of _stTake.heard) d.dispose();
+  _stTake.heard = [];
+}
+
+function registerTakeOver(context, token = stActivation()) {
+  if (!_api.records) return;
+  const hear = () => {
+    stTakeUnhear();
+    _stTake.heard = _api.records.list().map((r) => r.onDidChange(() => stTakeOverSoon(token)));
+    stTakeOverSoon(token, 0);
+  };
+  // A paper added, named or tied may be the one its problems were waiting for.
+  context.subscriptions.push(_api.records.onDidChange(hear), stTakeUnhear, onRecordChanged(() => stTakeOverSoon(token)));
+  hear();
+}
+
+function stTakeOverReset() {
+  clearTimeout(_stTake.timer);
+  stTakeUnhear();
+  _stTake = { timer: 0, chain: Promise.resolve(), heard: [] };
+}
+
 // ═══════════════════════════════════════════════════════════════════════════════
 // SECTION 24: AN EDITED NOTES FILE — what did not change keeps its map
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -9445,7 +9962,7 @@ async function stSetMarked(questionId, on) {
 
 /** The questions marked to come back to and not hidden, oldest first. */
 async function stListMarkedQuestions() {
-  const rows = await db.all('SELECT * FROM st_questions WHERE marked = 1 AND hidden = 0 ORDER BY id');
+  const rows = await db.all('SELECT * FROM st_questions WHERE marked = 1 AND hidden = 0 AND format <> \'sheet\' ORDER BY id');
   return rows.map(stRowToQuestion);
 }
 
@@ -23381,7 +23898,7 @@ async function stLastScoreOf(materialId) {
     `SELECT s.id, s.scope_json,
             (SELECT COUNT(*) FROM st_session_items i WHERE i.session_id = s.id AND i.status = 'right') AS right_n,
             (SELECT COUNT(*) FROM st_session_items i WHERE i.session_id = s.id AND i.status IN ('right', 'wrong')) AS answered_n
-       FROM st_sessions s WHERE s.finished_at > 0 ORDER BY s.finished_at DESC LIMIT 50`,
+       FROM st_sessions s WHERE s.finished_at > 0 AND s.src = '' ORDER BY s.finished_at DESC LIMIT 50`,
   );
   for (const r of rows) {
     const scope = stScopeOf({ scope: r.scope_json });
@@ -25102,6 +25619,7 @@ export async function activate(api, context) {
   registerPlans(owned, token);
   registerPlan(owned);
   registerRecordImport(owned, token);
+  registerTakeOver(owned, token);
   registerHome(owned, token);
   registerPaperCard(owned);
   registerProgress(owned, 0, token);
@@ -25151,6 +25669,7 @@ export async function deactivate() {
   stSubjectsReset();
   stPlansReset();
   stRecordImportReset();
+  stTakeOverReset();
   stProgressReset();
   stCalReset();
   _stTies = [];
@@ -25184,6 +25703,9 @@ export const __testables = {
   // 60-pane: setup, Test marking, review
   stCountScopeQuestions,
   stSetupCountText,
+  // 23-sheets, 23-takeover, 18-sheet-xp: problems, their work, and the record taken over
+  stListProblems, stProblemSheet, stAddProblems, stOpenSheetWork, stLatestSheetWork, stSaveSheetWork, stDiscardSheetWork, stSetSheetWorkAside, stAddSheetSeconds, stSheetSecondsByDay,
+  stSetTag, stSetQuestionNote, stSheetXp, stSheetXpOf, stCashOut, stTakeOver, stListQuestions, stListSessions, stListMarkedQuestions, stSetMarked,
   stBankOriginText,
   stItemAnswered,
   stTestQuestion,

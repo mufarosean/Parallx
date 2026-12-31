@@ -7,7 +7,8 @@ import { declareControl } from '../../../ui/kit.js';
 import { createBlock, createButton, createIconButton, createSegmented } from '../../../ui/kit.js';
 import { listItems, getItem, getOpenAttempt, getLatestWork, saveAttemptCells, discardOpenAttempt, completeAttempt, markAttemptWorked, saveAttemptReview, onWorksheetDataChanged, getProblemNotes, setProblemNote, getStarred, getStudySecondsForItem, type WorksheetItem, getItemSheetAt } from '../worksheetData.js';
 import { normalizeRating, ratingLabel, paperLabel, SOURCE_LABELS, KIND_LABELS, QUADRANT_LABELS } from '../problemImport.js';
-import { indexPristine, solutionSegments as pureSolutionSegments, applySolutionVisibility as pureApplySolutionVisibility, type PristineIndex } from '../solutionVisibility.js';
+import type { PristineIndex } from '../solutionVisibility.js';
+import { NOTHING_PRISTINE, firstSheet, pristineOf, solutionColumns, withSolution } from '../sheetSolution.js';
 import { workbookHasOnSheetQuestion } from '../itemFormat.js';
 import { reviewAttempt } from '../worksheetAi.js';
 import { createWorkClock } from '../../../services/workClock.js';
@@ -352,19 +353,17 @@ export function createSheetPane(container: HTMLElement, instanceId: string, opts
   // are hidden; Reveal unhides them beside the work, Hide puts them away;
   // neither touches the student's cells. Rating is Easy, Medium or Hard,
   // any time; time on the attempt runs while the tab is on screen.
-  type SheetShape = { columnCount?: number; columnData?: Record<number, { hd?: number; w?: number }>; cellData?: Record<number, Record<number, Record<string, unknown>>>; mergeData?: { startColumn: number; endColumn: number }[] };
-  const firstSheet = (snap: IWorkbookData): SheetShape | null => (snap.sheets[snap.sheetOrder[0]] as unknown as SheetShape) ?? null;
   /** The pristine sheet: where its CONTENT ends (the solution ends there and
    *  the student works after it; a styled empty cell does not count, the
    *  banner rows run to BL) and which cells are its own, so the student's
    *  columns are known and never hidden (solutionVisibility.ts). */
-  let pristine: PristineIndex = { content: new Set(), lastContentCol: -1 };
+  let pristine: PristineIndex = NOTHING_PRISTINE;
   let ratingCell: { row: number; col: number } | null = null;
   const readPristine = (problem: WorksheetItem): void => {
     const snap = parseWorkbook(problem.sheetJson) as IWorkbookData | null;
-    const sheet = snap ? firstSheet(snap) : null;
+    const sheet = firstSheet(snap);
     if (!sheet) return;
-    pristine = indexPristine(sheet, problem.solutionCol);
+    pristine = pristineOf(snap, problem);
     for (const [r, row] of Object.entries(sheet.cellData ?? {})) {
       if (Number(r) > 2) continue;
       for (const [c, cell] of Object.entries(row)) {
@@ -373,29 +372,8 @@ export function createSheetPane(container: HTMLElement, instanceId: string, opts
       }
     }
   };
-  /** The solution's columns to hide, as runs; the student's own columns are left out. */
-  const solutionSegments = (snap: IWorkbookData): { start: number; last: number }[] => {
-    if (!item || item.solutionCol < 0) return [];
-    const sheet = firstSheet(snap);
-    return sheet ? pureSolutionSegments(sheet, item.solutionCol, pristine) : [];
-  };
-  /** Rebuild visibility from the marker on: only the solution hides, never the
-   *  student's columns, whatever an earlier snapshot had flagged. */
-  const applySolutionVisibility = (snap: IWorkbookData, show: boolean): IWorkbookData => {
-    if (!item || (item.solutionCol < 0 && item.solutionRow < 0)) return snap;
-    const sheet = firstSheet(snap);
-    if (sheet && item.solutionCol >= 0) pureApplySolutionVisibility(sheet, item.solutionCol, pristine, show);
-    // A solution below the question hides by rows, from its "SOLUTION" row to the last row with content.
-    if (sheet && item.solutionRow >= 0) {
-      const rows = ((sheet as unknown as { rowData?: Record<number, { hd?: number }> }).rowData ??= {});
-      const last = Math.max(item.solutionRow, ...Object.keys(sheet.cellData ?? {}).map(Number));
-      for (let r = item.solutionRow; r <= last; r++) {
-        if (!show) (rows[r] ??= {}).hd = 1;
-        else if (rows[r]?.hd) delete rows[r].hd;
-      }
-    }
-    return snap;
-  };
+  const solutionSegments = (snap: IWorkbookData) => (item ? solutionColumns(snap, item, pristine) : []);
+  const applySolutionVisibility = (snap: IWorkbookData, show: boolean): IWorkbookData => (item ? withSolution(snap, item, pristine, show) : snap);
   /** Show the current rating in the workbook's own rating cell. */
   const applyRatingCell = (snap: IWorkbookData, rating: string): IWorkbookData => {
     if (!ratingCell) return snap;

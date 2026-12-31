@@ -2361,6 +2361,218 @@ export namespace work {
 }
 
 /**
+ * A sheet inside your own pane, shown by whichever tool has a spreadsheet:
+ * a problem worked in cells, with its solution hidden until shown. Your tool
+ * keeps the workbook; the sheet writes nothing. With no such tool on, `mount`
+ * and `readFile` give null; when it is turned off while a sheet of yours is
+ * up, `onGone` hands back what was on it. Everything mounted ends with your tool.
+ */
+export namespace sheets {
+  /** A tool that shows sheets is on. */
+  export const available: boolean;
+  /** Fires when a tool that shows sheets comes or goes. */
+  export function onDidChange(listener: () => void): IDisposable;
+  export function mount(container: HTMLElement, options?: MountOptions): Promise<MountedSheet | null>;
+  /** A workbook file's sheets, with what the file says about each. */
+  export function readFile(path: string, onProgress?: (done: number, total: number) => void): Promise<SheetFile | null>;
+  /** Where a sheet's worked solution begins: from a column to the right of the question, or from a row below it. -1 is none. */
+  export interface SolutionPlace {
+    readonly column: number;
+    readonly row: number;
+  }
+  export interface MountOptions {
+    /** The workbook to show, as text (what `read()` gives back); empty for a blank sheet. */
+    readonly workbook?: string;
+    /** The sheet as it was before anyone worked on it: tells the person's own cells from the solution's, so theirs are never hidden. Absent, `workbook` is taken for it. */
+    readonly original?: string;
+    /** What the sheet is, for its toolbar and for the record when something goes wrong. */
+    readonly title?: string;
+    /** Nothing on it can be changed. */
+    readonly readOnly?: boolean;
+    /** The worked solution on the sheet; hidden until shown. */
+    readonly solution?: SolutionPlace;
+    readonly solutionShown?: boolean;
+    /** The person changed a cell's contents (not a selection, a colour or a formula's own result). */
+    onEdited?(): void;
+    /** Anything in the workbook changed: worth saving. */
+    onChanged?(): void;
+    /** The solution was shown or hidden from the sheet itself (its columns unhidden by hand). */
+    onSolutionShown?(shown: boolean): void;
+    /** What the toolbar's Reset does; with none, the toolbar has no Reset. */
+    onReset?(): void;
+    /** The tool that shows sheets was turned off: this one is gone. `workbook` is what was on it. */
+    onGone?(workbook: string): void;
+  }
+  /** One sheet on screen. */
+  export interface MountedSheet extends IDisposable {
+    /** Resolves once the sheet has painted. */
+    readonly ready: Promise<void>;
+    readonly solutionShown: boolean;
+    /** The workbook as it stands, what is being typed in a cell included; empty when there is nothing to read. */
+    read(): string;
+    /** Show another workbook in its place (a reset, another attempt). The solution place stays. */
+    load(workbook: string): Promise<void>;
+    /** Show or hide the worked solution; what the person wrote stays either way. */
+    showSolution(shown: boolean): Promise<void>;
+  }
+  /** One sheet of a workbook file, with what the file says about it. */
+  export interface SheetOfFile {
+    /** The sheet's own name in the file: stable, for knowing it again. */
+    readonly name: string;
+    readonly title: string;
+    readonly question: string;
+    /** The key of the reading it belongs to, and the name a person reads; empty when the file does not say. */
+    readonly group: string;
+    readonly groupLabel: string;
+    /** Where the problem came from, as a key and as a person reads it. */
+    readonly source: string;
+    readonly sourceLabel: string;
+    /** quant | qual | essay */
+    readonly kind: string;
+    /** How hard and how likely the file says it is, 1 to 4; 0 when it does not. */
+    readonly quadrant: number;
+    /** The rating the file carried: easy | medium | hard, or empty. */
+    readonly rating: string;
+    readonly recipe: string;
+    readonly recipeGroup: string;
+    readonly points: number | null;
+    readonly tags: readonly string[];
+    /** The whole sheet, its solution included. */
+    readonly workbook: string;
+    readonly solution: SolutionPlace;
+    /** A solution kept as a workbook of its own; empty when it is on the sheet or there is none. */
+    readonly solutionWorkbook: string;
+  }
+  export interface SheetFile {
+    readonly sheets: readonly SheetOfFile[];
+    /** The progress the file itself recorded, a row a day. */
+    readonly history: readonly { readonly day: string; readonly attempted: number; readonly score: number }[];
+  }
+}
+
+/**
+ * Records of practice other tools kept and offer to be taken over: read,
+ * never written. Ids are the offering tool's own and stable, so taking a
+ * record again finds what was taken before.
+ */
+export namespace records {
+  /** The records offered now. */
+  export function list(): readonly PracticeRecord[];
+  /** Fires when a record is offered or withdrawn. */
+  export function onDidChange(listener: () => void): IDisposable;
+  /** One problem. `changedAt` moves when its sheet was replaced by a newer version. */
+  export interface Problem {
+    readonly id: number;
+    readonly title: string;
+    readonly question: string;
+    readonly notes: string;
+    /** The sheet, its solution included; empty when the problem keeps `givens` and `solution` apart. */
+    readonly workbook: string;
+    readonly givens: string;
+    readonly solution: string;
+    readonly solutionColumn: number;
+    readonly solutionRow: number;
+    readonly workRow: number;
+    /** The reading it belongs to: the giving tool's key, and the name a person reads. */
+    readonly group: string;
+    readonly groupLabel: string;
+    readonly source: string;
+    readonly sourceLabel: string;
+    readonly kind: string;
+    readonly quadrant: number;
+    readonly sheetName: string;
+    readonly points: number | null;
+    readonly recipe: string;
+    readonly recipeGroup: string;
+    readonly uri: string;
+    readonly uriLabel: string;
+    readonly page: number;
+    /** The tags it came with (his own are in `Marks`). */
+    readonly tags: readonly string[];
+    readonly createdAt: number;
+    readonly changedAt: number;
+  }
+  /** One time a problem was worked, or a rating it came with. */
+  export interface Attempt {
+    readonly id: number;
+    readonly problemId: number;
+    readonly startedAt: number;
+    readonly updatedAt: number;
+    /** The sheet as he left it; empty when nothing was kept. */
+    readonly work: string;
+    /** easy | medium | hard, or empty. */
+    readonly rating: string;
+    readonly completed: boolean;
+    readonly seconds: number;
+    readonly quizId: string;
+    /** The rating came with the file, not from work. */
+    readonly imported: boolean;
+    /** When a cell was first changed; 0 = never. */
+    readonly workedAt: number;
+    /** Unfinished work put aside by a later quiz; 0 = not. */
+    readonly setAsideAt: number;
+    readonly review: string;
+  }
+  export interface Quiz {
+    readonly id: string;
+    readonly name: string;
+    readonly problemIds: readonly number[];
+    readonly position: number;
+    readonly skipped: readonly number[];
+    readonly marked: readonly number[];
+    readonly startedAt: number;
+    readonly touchedAt: number;
+    /** 0 while it is open. */
+    readonly finishedAt: number;
+    /** The group it was made on; empty for a quiz over several. */
+    readonly group: string;
+    /** Its time limit; 0 = none. */
+    readonly minutes: number;
+    /** What the quiz was opened for, as the asking tool named it. */
+    readonly workKey: string;
+  }
+  /** What he put on problems, and what the work earned. */
+  export interface Marks {
+    /** Every problem and attempt there is now, with what may be learnt about a problem after its sheet: one taken before and missing here was removed. */
+    readonly problems: readonly { readonly id: number; readonly recipe: string; readonly recipeGroup: string; readonly points: number | null }[];
+    readonly attemptIds: readonly number[];
+    readonly stars: readonly { readonly problemId: number; readonly at: number }[];
+    readonly tags: readonly { readonly problemId: number; readonly tag: string; readonly at: number }[];
+    readonly notes: readonly { readonly problemId: number; readonly text: string; readonly at: number }[];
+    /** Seconds by day, problem (0: a quiz's own screens) and quiz. */
+    readonly time: readonly { readonly day: string; readonly problemId: number; readonly quizId: string; readonly seconds: number }[];
+    /** The points an exam question lost, and why. */
+    readonly grades: readonly { readonly problemId: number; readonly points: number; readonly lost: number; readonly cause: string; readonly at: number }[];
+    /** Progress kept by day, as a share attempted and a score. */
+    readonly history: readonly { readonly day: string; readonly attempted: number; readonly score: number; readonly source: string }[];
+    readonly rewards: readonly { readonly id: string; readonly title: string; readonly xp: number; readonly at: number }[];
+    readonly cashOuts: readonly { readonly id: number; readonly at: number; readonly xp: number; readonly cents: number }[];
+    /** The problems whose work earns XP. */
+    readonly earningIds: readonly number[];
+    /** Work from this moment on earns XP; 0 = all of it. */
+    readonly earnsFrom: number;
+    /** XP earned by rules that end with the giving tool, as one sum. */
+    readonly fixedXp: number;
+  }
+  export interface PracticeRecord {
+    /** Stable, unique across tools: `<tool>.<store>`. */
+    readonly id: string;
+    readonly toolId: string;
+    /** The progress provider whose groups these are, when the tool has one: a group tied by hand there is tied here. */
+    readonly groupsOf?: string;
+    /** Moves whenever anything below may have changed: equal, there is nothing new to take. */
+    version(): Promise<string>;
+    /** Problems with an id above `after`, or with a sheet replaced since `changedSince`, by id, at most `limit`. */
+    problems(after: number, limit: number, changedSince?: number): Promise<readonly Problem[]>;
+    /** Attempts touched after `since`, or at `since` with an id above `after`: oldest change first, at most `limit`. */
+    attempts(since: number, after: number, limit: number): Promise<readonly Attempt[]>;
+    quizzes(): Promise<readonly Quiz[]>;
+    marks(): Promise<Marks>;
+    onDidChange(listener: () => void): IDisposable;
+  }
+}
+
+/**
  * What a tool can do with a file. A tool that takes files in offers what it
  * would do with one; a tool that shows a person files lists those offers next
  * to each file. Neither names the other; a tool turned off takes its offers

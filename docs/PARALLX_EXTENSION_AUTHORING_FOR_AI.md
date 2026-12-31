@@ -1276,6 +1276,36 @@ Rules: `run` opens your own surface for the person to see and confirm; it
 does not take the file in silently. The label ends in `…` (it opens
 something) and is Title Case.
 
+### 4.17d `api.sheets` — a sheet in your own pane; `api.records` — a record to take over
+
+A tool that needs cells (a problem worked on a sheet) mounts one from
+whichever tool has a spreadsheet; neither names the other. Your tool keeps
+the workbook, as text; the sheet writes nothing.
+
+```js
+const sheet = await api.sheets.mount(host, {
+  workbook: kept || original,      // what read() gave back last time, or the sheet as it came
+  original,                        // tells his cells from the solution's, so his are never hidden
+  solution: { column: 9, row: -1 }, // where the worked solution begins; hidden until shown
+  onEdited: () => markWorked(),    // he changed a cell (not a selection, not a formula's result)
+  onChanged: () => saveSoon(),
+  onGone: (workbook) => { save(workbook); showNoSheets(); }, // the tool that shows sheets was turned off
+});
+if (!sheet) showNoSheets();        // none is on: say it needs a tool that shows sheets
+save(sheet.read());
+await sheet.showSolution(true);    // in place: scroll and selection stay
+sheet.dispose();
+
+const file = await api.sheets.readFile(path); // { sheets: [{ name, title, group, kind, recipe, points, workbook, solution, … }], history }
+```
+
+The host element needs a height. One sheet at a time: dispose the last
+before mounting the next.
+
+`api.records.list()` gives the records of practice other tools offer
+(problems, attempts, quizzes, marks), read only, for the tool that keeps
+such a record from now on.
+
 ### 4.18 `api.companion` — what your tool tells the companion
 
 The companion is the AI that works in the background and in chat. It knows

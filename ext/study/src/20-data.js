@@ -407,7 +407,7 @@ async function stUpdateConcept(concept) {
 
 /**
  * Questions by material, concept, format or bank. Hidden questions are left
- * out unless includeHidden. An empty id list means "none", not "all".
+ * out unless includeHidden, problems (format 'sheet') unless asked for by format. An empty id list means "none", not "all".
  */
 async function stListQuestions({ materialIds, conceptIds, formats, includeHidden = false, bankIds } = {}) {
   const where = [];
@@ -434,7 +434,7 @@ async function stListQuestions({ materialIds, conceptIds, formats, includeHidden
     const list = formats.map((f) => String(f));
     where.push(`format IN (${stPlaceholders(list)})`);
     params.push(...list);
-  }
+  } else where.push("format <> 'sheet'");
   if (!includeHidden) where.push('hidden = 0');
   const sql = `SELECT * FROM st_questions${where.length ? ` WHERE ${where.join(' AND ')}` : ''} ORDER BY concept_id, id`;
   const rows = await db.all(sql, params);
@@ -553,9 +553,9 @@ async function stGetSession(id) {
   return row ? stRowToSession(row) : null;
 }
 
-/** Sessions newest first; `open` true keeps only unfinished ones, false only finished. */
-async function stListSessions({ open } = {}) {
-  const where = open === true ? ' WHERE finished_at = 0' : open === false ? ' WHERE finished_at > 0' : '';
+/** Sessions newest first; `open` true keeps only unfinished ones, false only finished. Quizzes taken over from another tool are left out unless `taken`. */
+async function stListSessions({ open, taken = false } = {}) {
+  const where = `${taken ? ' WHERE 1' : " WHERE src = ''"}${open === true ? ' AND finished_at = 0' : open === false ? ' AND finished_at > 0' : ''}`;
   const rows = await db.all(`SELECT * FROM st_sessions${where} ORDER BY started_at DESC`);
   return rows.map(stRowToSession);
 }

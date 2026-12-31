@@ -35,6 +35,10 @@ import { registerQuestionProvider } from '../../services/questionProviders.js';
 import { worksheetProgressProvider, worksheetRecipesProvider } from './progressProvider.js';
 import { registerProgressProvider } from '../../services/progressProviders.js';
 import { registerWorkProvider } from '../../services/workProviders.js';
+import { registerSheetSurface } from '../../services/sheetSurfaces.js';
+import { offerPracticeRecord } from '../../services/practiceRecords.js';
+import { worksheetSheetSurface } from './sheetSurface.js';
+import { worksheetPracticeRecord } from './practiceRecord.js';
 import { registerWorksheetHomeCard, registerWorksheetHomeFeed } from './homeCard.js';
 import { worksheetWorkProvider } from './workProvider.js';
 import { SHEET_FILE_EXTENSION, sheetFilePathOf } from './sheetFile.js';
@@ -291,6 +295,10 @@ export async function activate(api: ParallxApiLike, context: ToolContextLike): P
   // The time and the problems of each day and paper, for any tool that keeps a record of work (the core's
   // work-provider point); it goes with the tool when Worksheets is off, and the ledger stays.
   context.subscriptions.push(registerWorkProvider(worksheetWorkProvider()));
+  // A sheet inside another tool's pane, and the record of practice kept here, to be read by the tool that keeps
+  // one (the core's sheet-surface and practice-record points); both go with the tool when Worksheets is off.
+  context.subscriptions.push(registerSheetSurface(worksheetSheetSurface()));
+  context.subscriptions.push(offerPracticeRecord(worksheetPracticeRecord()));
   // Home: the quiz left open, as one card.
   const homeCard = registerWorksheetHomeCard(api);
   if (homeCard) context.subscriptions.push(homeCard);

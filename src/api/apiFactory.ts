@@ -59,7 +59,7 @@ import { DashboardBridge, type WidgetTypeRegistration } from './bridges/dashboar
 import { createHomeApi } from './homeApi.js';
 import { createCompanionApi } from './companionApi.js';
 import { CanvasBlocksBridge, createCanvasApi, type CanvasApi } from './bridges/canvasBlocksBridge.js';
-import { createWorkApi, type WorkApi } from './bridges/workBridge.js';
+import { createWorkApi, type WorkApi } from './bridges/workBridge.js'; import { createRecordsApi, createSheetsApi, type RecordsApi, type SheetsApi } from './bridges/sheetsBridge.js';
 import { createFileActionsApi, type FileActionsApi } from './bridges/fileActionsBridge.js';
 import { shownChatApi, type ShownChatApi } from '../services/shownChat.js';
 import { createCanvasDatabasesApi } from './bridges/canvasDatabasesBridge.js';
@@ -250,7 +250,7 @@ export interface ParallxApiObject {
   readonly companion: ReturnType<typeof createCompanionApi>;
   readonly canvas: CanvasApi;
   /** Time worked: the core's clock, and the providers that report work by day and group (bridges/workBridge.ts). */
-  readonly work: WorkApi;
+  readonly work: WorkApi; readonly sheets: SheetsApi; readonly records: RecordsApi; // a sheet in a tool's own pane, a practice record to take over (bridges/sheetsBridge.ts)
   /** What a tool can do with a file: offered by the tools that take files in, asked by the tools that show files (bridges/fileActionsBridge.ts). */
   readonly fileActions: FileActionsApi;
   readonly tools: {
@@ -831,7 +831,7 @@ export function createToolApi(
     home: createHomeApi(toolId, toolDescription.manifest.name || toolId, subscriptions),
     companion: createCompanionApi(toolId, toolDescription.manifest.name || toolId, deps.services, subscriptions),
     dashboard: dashboardBridge.api(),
-    work: createWorkApi(toolId, subscriptions),
+    work: createWorkApi(toolId, subscriptions), sheets: createSheetsApi(subscriptions), records: createRecordsApi(subscriptions),
     fileActions: createFileActionsApi(toolId, subscriptions),
 
     canvas: createCanvasApi(canvasBlocksBridge, createCanvasDatabasesApi(toolId, subscriptions)),

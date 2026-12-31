@@ -830,7 +830,7 @@ async function stLastScoreOf(materialId) {
     `SELECT s.id, s.scope_json,
             (SELECT COUNT(*) FROM st_session_items i WHERE i.session_id = s.id AND i.status = 'right') AS right_n,
             (SELECT COUNT(*) FROM st_session_items i WHERE i.session_id = s.id AND i.status IN ('right', 'wrong')) AS answered_n
-       FROM st_sessions s WHERE s.finished_at > 0 ORDER BY s.finished_at DESC LIMIT 50`,
+       FROM st_sessions s WHERE s.finished_at > 0 AND s.src = '' ORDER BY s.finished_at DESC LIMIT 50`,
   );
   for (const r of rows) {
     const scope = stScopeOf({ scope: r.scope_json });
