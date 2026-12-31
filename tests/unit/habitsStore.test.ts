@@ -27,7 +27,6 @@ describe('Habits: days and weeks', () => {
     expect(m.isFull([daily, habit(3, [MON])], THU, 1)).toBe(false);
     expect(m.isFull([daily, habit(7, [], { addedOn: THU + 1 }), habit(7, [], { removedOn: THU })], THU, 1)).toBe(true);
     expect(m.isFull([thrice], THU, 1)).toBe(false); // nothing was needed and nothing done: a rest, not a full day
-    expect(m.doneShare([thrice], THU, 1)).toBe(1);
   });
   it('a later tick never makes an earlier day full', () => {
     const daily = habit(7, [MON]), thrice = habit(3, [MON + 1, MON + 2, THU]);

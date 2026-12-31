@@ -65,12 +65,6 @@ export function dueOn(habits, n, start) {
   return habits.filter((h) => keptOn(h, n) && (h.days.has(n) || doneInWeek(h, n, start, n) < h.perWeek));
 }
 
-/** How much of day `n` is done, 0 to 1. A day that needs nothing is done; a day before any habit, as much as was put on it. */
-export function doneShare(habits, n, start) {
-  const due = habits.some((h) => keptOn(h, n)) ? dueOn(habits, n, start) : habits.filter((h) => h.removedOn === null);
-  return due.length ? due.filter((h) => h.days.has(n)).length / due.length : 1;
-}
-
 /** A full day: something was done, and nothing it needed is left. */
 export function isFull(habits, n, start) {
   const due = dueOn(habits, n, start);
