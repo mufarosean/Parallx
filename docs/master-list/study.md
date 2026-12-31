@@ -3557,3 +3557,5 @@ Looked at in the real app, sample exam. The same fact shown two or three times, 
 
 *Order.* 1 the seam and the record. 2 a problem in a Study session. 3 Questions and New Quiz. 4 phases he adds, and problems and questions laid on the weeks. 5 Progress, XP. 6 Worksheets let go to a spreadsheet. 7 the simulated runs: setup to exam day, a week as he studies, a week gone wrong; every find fixed.
 
+
+*Drawn 31 December* (nine screens, inside the app): https://claude.ai/artifact/2ZGx2NeoZQtxdgMxJVEhJd. New Subject and New Plan are one form that reads the folder; Home's tasks hold questions and problems; Add Campaign… on Plan; Questions and Progress are new places; New Quiz… with a date becomes a task; the sidebar keeps Home and the subjects, as Materials, Review and Question banks are inside Papers and Questions; Worksheets' home is its sheets. Waits on his word before the screens are built; step 1 is being built.
