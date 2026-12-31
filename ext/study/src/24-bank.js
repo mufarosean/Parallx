@@ -37,7 +37,10 @@ async function stBankRows(subjectId) {
   }
   const RATED = { easy: 'good', medium: 'middling', hard: 'poor' };
   const paperOf = (id) => (papers.has(Number(id)) ? Number(id) : 0);
-  const saysPaper = (r) => (r.provider_ref && !Number(r.paper_id) ? named.get(stProgressFold(stQuestionMeta({ providerRef: r.provider_ref }).paper)) || 0 : 0);
+  // Many problems share a label: each is matched once (stProgressMatch, a missing year forgiven).
+  const labels = new Map();
+  const byLabel = (label) => { const k = String(label || ''); if (!labels.has(k)) { const at = stProgressMatch(live.map((p) => ({ name: p.name, also: p.alsoCalled })), [{ label: k }]).matched.findIndex((m) => m.length); labels.set(k, at < 0 ? 0 : live[at].id); } return labels.get(k); };
+  const saysPaper = (r) => (r.provider_ref && !Number(r.paper_id) ? byLabel(stQuestionMeta({ providerRef: r.provider_ref }).paper) : 0);
   const base = (r) => ({ id: r.id, title: r.stem, paperId: paperOf(r.paper_id) || saysPaper(r), starred: !!r.marked, tags: tagsOf.get(r.id) || [] });
   return [
     ...questions.filter((r) => !others.has(Number(r.paper_id))).map((r) => ({ ...base(r), kind: 'question',
@@ -46,7 +49,7 @@ async function stBankRows(subjectId) {
     ...problems.filter((r) => others.get(Number(r.paper_id)) !== 0).map((r) => {
       const w = last.get(r.id);
       // Its own paper, the same paper of another subject, else the paper its workbook's group names.
-      const paperId = paperOf(r.paper_id) || others.get(Number(r.paper_id)) || (r.source === 'exam' ? 0 : named.get(stProgressFold(r.grp_label)) || 0);
+      const paperId = paperOf(r.paper_id) || others.get(Number(r.paper_id)) || (r.source === 'exam' ? 0 : byLabel(r.grp_label));
       return { ...base(r), paperId, kind: 'problem', state: w ? RATED[w.rating] || 'rest' : 'rest', at: w ? Number(w.updated_at) || 0 : 0,
         started: started.has(r.id), source: r.source || '', sourceLabel: r.source_label || '', recipe: r.recipe || '', exam: r.source === 'exam' ? r.grp_label || r.grp || 'Practice Exam' : '', points: r.points, order: r.sheet_name || '' };
     }),

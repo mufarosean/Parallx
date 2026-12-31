@@ -20,6 +20,13 @@ const group = (label: string, total: number, good = 0, middling = 0, poor = 0, k
 const unit = (name: string, also = '', rowId = `row-${name}`) => ({ name, also, rowId });
 
 describe('the four states', () => {
+  it('matches a label that leaves the year out to the only paper of that name, and never to one of two', () => {
+    const units = [{ name: 'Clark (2003)' }, { name: 'Mack (1994)' }, { name: 'Mack (2000)' }, { name: 'Venter' }, { name: 'Teng and Perkins (1996)' }];
+    const at = (label: string) => stProgressMatch(units, [{ label }]).matched.findIndex((m: unknown[]) => m.length);
+    expect(['Clark', 'Venter 1998', 'Teng & Perkins', 'Clark2003', 'Mack 2000'].map(at)).toEqual([0, 3, 4, 0, 2]);
+    expect(['Mack', 'Clark 1999', '2003', 'Teng & Perkins (Discussion)'].map(at)).toEqual([-1, -1, -1, -1]);
+  });
+
   it('matches a paper by its short label: "et al." and "and" are how a name is written, not the name', () => {
     const units = [{ name: 'Brehm et al. (2007)' }, { name: 'Teng and Perkins (1996)' }, { name: 'Brehm (2009)' }];
     const groups = [{ label: 'Brehm2007' }, { label: 'Teng & Perkins 1996' }, { label: 'Brehm2008' }];

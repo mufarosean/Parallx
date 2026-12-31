@@ -30,6 +30,18 @@ function stProgressFold(s) {
   return String(s ?? '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase().replace(/(?<![\p{L}\p{N}])(et\s+al|and)(?![\p{L}\p{N}])/gu, ' ').replace(/[^\p{L}\p{N}]+/gu, '');
 }
 
+/** A name as matching reads it with its year left out; '' for a name that is only a year. */
+const stProgressBare = (s) => stProgressFold(String(s ?? '').replace(/\(?\b(?:19|20)\d\d[a-z]?\b\)?/gi, ' ').replace(/(\p{L})(?:19|20)\d\d[a-z]?$/iu, '$1'));
+
+/** The unit a label names when it, or the unit, says no year; undefined when none, several, or two different years. */
+function stProgressBareOf(label, units, bare) {
+  const i = bare.get(stProgressBare(label));
+  if (i === undefined || i < 0) return undefined;
+  const year = (s) => (/(?:19|20)\d\d/.exec(String(s ?? '')) || [''])[0];
+  const mine = year(label); const theirs = year(units[i].name);
+  return mine && theirs && mine !== theirs ? undefined : i;
+}
+
 /** The names an Also Called cell lists: separated by commas (a semicolon or a new line does as well). */
 function stProgressAliases(value) {
   if (value === null || value === undefined) return [];
@@ -40,7 +52,8 @@ function stProgressAliases(value) {
 /**
  * Which unit each group of a tool belongs to: the unit whose name the
  * group's label equals (as stProgressFold reads names), else the unit that
- * lists the label in Also Called. `units` are [{ name, also }] in the Units
+ * lists the label in Also Called, else the only unit of that name when one of
+ * the two leaves the year out ("Clark", "Clark (2003)"). `units` are [{ name, also }] in the Units
  * order; a name is matched before any Also Called, and the first unit wins a
  * name two units share. Returns { matched: one list of groups per unit,
  * unmatched: the groups no unit claims }, each in the order given.
@@ -50,11 +63,14 @@ function stProgressMatch(units, groups) {
   const claim = new Map();
   list.forEach((u, i) => { const k = stProgressFold(u && u.name); if (k && !claim.has(k)) claim.set(k, i); });
   list.forEach((u, i) => { for (const a of stProgressAliases(u && u.also)) { const k = stProgressFold(a); if (k && !claim.has(k)) claim.set(k, i); } });
+  // Without the year: a name two units share that way (Mack 1994, Mack 2000) is neither's.
+  const bare = new Map();
+  list.forEach((u, i) => { for (const n of [u && u.name, ...stProgressAliases(u && u.also)]) { const k = stProgressBare(n); if (k) bare.set(k, bare.has(k) && bare.get(k) !== i ? -1 : i); } });
   const matched = list.map(() => []);
   const unmatched = [];
   for (const g of Array.isArray(groups) ? groups : []) {
     if (!g) continue;
-    const at = claim.get(stProgressFold(g.label));
+    const at = claim.get(stProgressFold(g.label)) ?? stProgressBareOf(g.label, list, bare);
     if (at === undefined) unmatched.push(g); else matched[at].push(g);
   }
   return { matched, unmatched };
