@@ -1,4 +1,4 @@
-// mo-delete-probe.mjs: Delete in Atelier's library (and Save Over in its editor), in the real app, hidden: the
+// mo-delete-probe.mjs: Delete in Atelier's library (and Save Over in its editor, and Optimize GIF), in the real app, hidden: the
 // photo's file is erased from disk and its row goes; the photo beside it stays.
 //
 // Usage: node tests/probes/mo-delete-probe.mjs   (after `npm run build`)
@@ -21,9 +21,9 @@ await fs.mkdir(path.join(appRoot, 'data'), { recursive: true });
 await fs.mkdir(photos, { recursive: true });
 await fs.writeFile(path.join(appRoot, 'data', 'last-workspace.json'), JSON.stringify({ path: workspace }));
 await fs.symlink(path.join(PROJECT_ROOT, 'ext'), path.join(appRoot, 'ext'), 'junction');
-const names = ['boxing.jpg', 'card.jpg', 'fractal.jpg', 'bars.jpg'];
+const names = ['boxing.jpg', 'card.jpg', 'fractal.jpg', 'bars.jpg', 'moving.gif'];
 for (const n of names) { // each its own picture: two alike share a preview
-  const r = spawnSync(path.join(PROJECT_ROOT, 'data', 'programs', 'ffmpeg', 'ffmpeg.exe'), ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', `testsrc2=size=800x600,hue=h=${40 * names.indexOf(n)}`, '-frames:v', '1', path.join(photos, n)], { windowsHide: true });
+  const r = spawnSync(path.join(PROJECT_ROOT, 'data', 'programs', 'ffmpeg', 'ffmpeg.exe'), ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', `testsrc2=size=800x600,hue=h=${40 * names.indexOf(n)}`, ...(n.endsWith('.gif') ? ['-t', '5'] : ['-frames:v', '1']), path.join(photos, n)], { windowsHide: true });
   if (r.status !== 0) throw new Error(`ffmpeg: ${r.stderr || r.error}`);
 }
 const spec = path.join(appRoot, 'spec.json');
@@ -70,7 +70,7 @@ try {
   const gone = path.join(photos, 'card.jpg');
   check('the file leaves the disk', await until(() => !existsSync(gone), 30_000));
   check('its photo leaves the library view', await until(async () => await card.count() === 0, 10_000));
-  check('its row goes once the file has', await until(() => rows().some((r) => r.length === 3 && !r.includes(ids['card.jpg'])), 20_000), rows());
+  check('its row goes once the file has', await until(() => rows().some((r) => r.length === names.length - 1 && !r.includes(ids['card.jpg'])), 20_000), rows());
   check('its preview is erased too, not just deleted', await until(() => mine().length === 0 && erased.length > 0, 10_000), { mine: mine(), erased });
   check('the pieces of its edit go with it, another photo\'s stay', await until(() => !existsSync(piece(ids['card.jpg'])), 10_000) && existsSync(piece(ids['boxing.jpg'])));
   check('and nothing half erased is left', await until(() => !readdirSync(store, { recursive: true }).some((n) => /\.erasing$/.test(String(n))), 15_000));
@@ -92,6 +92,24 @@ try {
   check('and the pieces of the edit are erased', await until(() => !existsSync(piece(ids['fractal.jpg'])), 10_000));
   check('and what the original held is overwritten and gone', await until(() => oldOnes.size === 1 && !readdirSync(photos).some((n) => /\.(erasing|saving-)/.test(n)), 20_000), [...oldOnes].join());
   beside.close();
+
+  // Optimize GIF, with no backup asked for: the old GIF and every try on the way are erased.
+  const gif = path.join(photos, 'moving.gif');
+  const was = await fs.readFile(gif);
+  await cmd(page, 'media-organizer.openGrid');
+  const moving = page.locator('.mo-feed-card').filter({ hasText: 'moving' }).or(page.locator('.mo-feed-card', { has: page.locator('[aria-label*="moving"], [title*="moving"], img[alt*="moving"]') })).first();
+  await moving.click({ button: 'right' });
+  await page.getByText('Optimize GIF…', { exact: true }).last().click();
+  const dialog = page.getByRole('dialog', { name: 'Optimize GIFs' });
+  await dialog.locator('input[type=number]').fill('0.1');
+  await dialog.locator('input[type=checkbox]').first().uncheck();
+  const renamed = new Set(); const tries = new Set();
+  const folder = watch(photos, (_e, n) => { n = String(n); if (/\.erasing$/.test(n)) renamed.add(n); else if (/^\.mo_opt/.test(n)) tries.add(n); });
+  await dialog.locator('[data-px-id="media-organizer.optimizeGif.optimize"]').click({ timeout: 15_000 });
+  check('Optimize replaces the GIF with a smaller one', await until(async () => (await fs.stat(gif).catch(() => ({ size: was.length }))).size < was.length, 40_000), { was: was.length, said: await dialog.innerText().catch(() => '') });
+  // a GIF this long is tried on a short slice first: that slice and the old GIF, each under a name of its own
+  check('what the old GIF held, and the tries, are overwritten and gone', await until(() => renamed.size >= 2 && !readdirSync(photos).some((n) => /\.erasing$|^\.mo_opt/.test(n)), 30_000), { renamed: [...renamed], tries: [...tries], left: readdirSync(photos) });
+  folder.close();
   check('the photos beside it stay', names.filter((n) => n !== 'card.jpg').every((n) => existsSync(path.join(photos, n))));
 } catch (err) { check('the run', false, String(err).slice(0, 600)); } finally {
   await app.close().catch(() => {});

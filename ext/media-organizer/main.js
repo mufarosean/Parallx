@@ -26771,7 +26771,7 @@ async function moEncodeOptimizedGif(srcPath, outPath, plan, dither) {
     const r2 = await window.parallxElectron.terminal.exec(cmd2, { timeout: 600000 });
     if (r2.exitCode !== 0) throw new Error('paletteuse: ' + (r2.stderr || 'unknown'));
   } finally {
-    await window.parallxElectron.fs.delete(tmpPalette, { useTrash: false }).catch(() => {});
+    await moEraseFiles([tmpPalette]);
   }
 }
 
@@ -26838,7 +26838,7 @@ async function moOptimizeGifFile(srcPath, opts) {
     } catch (err) {
       console.warn('[MediaOrganizer] gif probe failed; using the predicted plan:', err && err.message);
     } finally {
-      await window.parallxElectron.fs.delete(probePath, { useTrash: false }).catch(() => {});
+      await moEraseFiles([probePath]);
     }
   }
 
@@ -26874,7 +26874,7 @@ async function moOptimizeGifFile(srcPath, opts) {
 
       // Keep the current output aside: if the smaller plan turns out worse,
       // it comes back by a rename instead of a fresh encode.
-      await window.parallxElectron.fs.delete(keepPath, { useTrash: false }).catch(() => {});
+      await moEraseFiles([keepPath]);
       const aside = await window.parallxElectron.fs.rename(tmpPath, keepPath);
       if (aside && aside.error) throw new Error('rename failed: ' + (aside.error.message || aside.error));
       await moEncodeOptimizedGif(srcPath, tmpPath, planNext, dither);
@@ -26884,12 +26884,12 @@ async function moOptimizeGifFile(srcPath, opts) {
       if (actualN >= actualBytes) {
         // Smaller plan made things worse (rare, sparse content). Restore the
         // previous plan's output so tmp is in a known-good state.
-        await window.parallxElectron.fs.delete(tmpPath, { useTrash: false }).catch(() => {});
+        await moEraseFiles([tmpPath]);
         const back = await window.parallxElectron.fs.rename(keepPath, tmpPath);
         if (back && back.error) throw new Error('rename failed: ' + (back.error.message || back.error));
         break;
       }
-      await window.parallxElectron.fs.delete(keepPath, { useTrash: false }).catch(() => {});
+      await moEraseFiles([keepPath]);
 
       plan = planNext;
       actualBytes = actualN;
@@ -26925,7 +26925,8 @@ async function moOptimizeGifFile(srcPath, opts) {
     // both of which are atomic on the same volume. There is no observable
     // intermediate state where the original could be lost — even if the app
     // crashes, the file system guarantees one of {old src, new src}.
-    const rn = await window.parallxElectron.fs.rename(tmpPath, srcPath);
+    // What the old GIF held is then overwritten on disk, as Delete does.
+    const rn = await window.parallxElectron.fs.rename(tmpPath, srcPath, { eraseOld: true });
     if (rn && rn.error) throw new Error('rename failed: ' + (rn.error.message || rn.error));
     replaced = true;
     // Feed this measurement into the shared GIF bpp EMA \u2014 every successful
@@ -26939,9 +26940,9 @@ async function moOptimizeGifFile(srcPath, opts) {
     // Always clean up the tmp file unless the rename consumed it. Covers:
     // ffmpeg failure, partial encode, backup failure, rename failure, abort.
     if (!replaced) {
-      await window.parallxElectron.fs.delete(tmpPath, { useTrash: false }).catch(() => {});
+      await moEraseFiles([tmpPath]);
     }
-    await window.parallxElectron.fs.delete(keepPath, { useTrash: false }).catch(() => {});
+    await moEraseFiles([keepPath]);
   }
 }
 
@@ -26972,7 +26973,7 @@ async function moCleanupOptimizerOrphans(filePaths) {
       const mtime = entry.mtime || 0;
       if (mtime > 0 && mtime < cutoff) {
         const full = `${dir}${sep}${name}`;
-        await window.parallxElectron.fs.delete(full, { useTrash: false }).catch(() => {});
+        await moEraseFiles([full]);
         removed++;
       }
     }
