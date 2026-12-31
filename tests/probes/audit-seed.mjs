@@ -475,10 +475,11 @@ export async function seedAfterLaunch(page, pre) {
       await page.waitForTimeout(1_200);
     },
     // Plan on the seeded plan, and the New Plan dialog over the seeded subject.
+    'seed:study.newSubject': async () => { await page.evaluate(() => { void window.__parallx_workbench__._services.get({ id: 'ICommandService' }).executeCommand('study.newSubject').catch(() => {}); }); await page.waitForTimeout(2_500); },
     'seed:study.plan': async () => { await run(page, 'study.openPlan', 'Seeded Subject'); await page.waitForTimeout(1_200); },
     'seed:study.plan.sheet': async () => { await page.evaluate(() => { void window.__parallx_workbench__._services.get({ id: 'ICommandService' }).executeCommand('study.newPlan', 'Seeded Subject').catch(() => {}); }); await page.waitForTimeout(1_500); },
     // Plan's own dialogs over the seeded plan: Plan Settings…, Add Break… and Replan…'s preview (opened, not run).
-    ...Object.fromEntries(['settings', 'addBreak', 'replan'].map((k) => [`seed:study.plan.${k}`, async () => {
+    ...Object.fromEntries(['settings', 'addBreak', 'campaign', 'replan'].map((k) => [`seed:study.plan.${k}`, async () => {
       await run(page, 'study.openPlan', 'Seeded Subject'); await page.waitForTimeout(1_200);
       // Replan…'s preview with something in it: tomorrow and the day after taken off, their tasks left on them (a day off moves nothing).
       if (k === 'replan') await page.evaluate(async () => {
