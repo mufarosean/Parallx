@@ -53,7 +53,8 @@ const quiz = (name, ids, { mode = 'practice', minutes = 0, startedAt = Date.now(
   d.close();
   return sid;
 };
-const front = async (name) => { const p = await evaluate((n) => { const t = [...document.querySelectorAll('.st-sb__it--session, [data-session-id]')].filter((x) => x.getClientRects().length && x.innerText.includes(n)).pop(); if (!t) return null; t.scrollIntoView({ block: 'nearest' }); const r = t.getBoundingClientRect(); return { x: r.x + 40, y: r.y + r.height / 2 }; }, name); if (!p) return false; await b.page.mouse.click(p.x, p.y); await b.wait(1500); return true; };
+// A quiz made and not begun waits on its day, not in the sidebar: it is opened by its id, as the plan and Progress open one.
+const front = async (name) => { const id = row('SELECT id FROM st_sessions WHERE name = ? ORDER BY id DESC', name)?.id; if (!id) return false; await evaluate((sessionId) => window.__parallx_workbench__._services.get({ id: 'ICommandService' }).executeCommand('study.open', { sessionId }), id); await b.wait(1500); return !!(await evaluate((n) => [...document.querySelectorAll('.st-sess-tb')].some((x) => x.getClientRects().length && x.innerText.includes(n)), name)); };
 
 let one; let exam; let ids;
 try {
@@ -81,7 +82,7 @@ try {
   // A
   await open();
   await b.page.locator('.activity-bar-item[data-icon-id="study-container"]').first().click(); await b.wait(1200);
-  check('A1 the quiz opens from the sidebar', await front('Mack mixed'));
+  check('A1 the quiz opens', await front('Mack mixed'));
   check('A2 its first problem is on a sheet inside the quiz', (await title()) === 'Reserve of one year' && !!(await sheetUp()), await title());
   await b.shot('01-problem');
   check('A3 the solution is hidden until asked for', (await evaluate(() => document.querySelector('.st-root [data-px-id="study.problem.solution"]')?.getAttribute('aria-pressed'))) === 'false');

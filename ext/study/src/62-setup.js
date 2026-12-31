@@ -309,7 +309,7 @@ async function stSetupMake({ title, folder, found, order, syllabusPath, question
   const books = stSetupBooks(found);
   for (const f of books) {
     step(`Reading ${f.name}…`);
-    await stImportWorkbook(stSubjectFolderPath(f.rel), { subjectId: subject.id, onProgress: (done, of) => step(`Reading ${f.name}, ${done} of ${of}…`) });
+    await stImportWorkbook(stSubjectFolderPath(f.rel), { subjectId: subject.id, counted: true, onProgress: (done, of) => step(`Reading ${f.name}, ${done} of ${of}…`) });
   }
   // A guide's pages are what its reading is measured by: they are read before the plan is laid.
   const files = await stRecFilesOfSubject(subject.id);

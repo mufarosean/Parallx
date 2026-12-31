@@ -11363,8 +11363,10 @@ async function stWorkbookSheets(path) {
  * counts for a problem he has not rated; the days of progress it recorded are
  * kept. Throws in words when the file cannot be read.
  */
-async function stImportWorkbook(path, { subjectId = 0, onProgress } = {}) {
+async function stImportWorkbook(path, { subjectId = 0, onProgress, counted = false } = {}) {
   if (!_api.sheets || !_api.sheets.available) throw new Error('A workbook needs a tool that shows sheets, and none is on.');
+  // Only New Subject keeps what it has just counted; asked for by itself, the file is read as it is now.
+  if (!counted) _stWorkbooksRead.delete(stFsPathOf(path));
   const file = await stWorkbookRead(path, onProgress);
   const sheets = (file && file.sheets) || [];
   if (!sheets.length) throw new Error('No problems were found in that workbook.');
@@ -23226,7 +23228,7 @@ async function stSetupMake({ title, folder, found, order, syllabusPath, question
   const books = stSetupBooks(found);
   for (const f of books) {
     step(`Reading ${f.name}…`);
-    await stImportWorkbook(stSubjectFolderPath(f.rel), { subjectId: subject.id, onProgress: (done, of) => step(`Reading ${f.name}, ${done} of ${of}…`) });
+    await stImportWorkbook(stSubjectFolderPath(f.rel), { subjectId: subject.id, counted: true, onProgress: (done, of) => step(`Reading ${f.name}, ${done} of ${of}…`) });
   }
   // A guide's pages are what its reading is measured by: they are read before the plan is laid.
   const files = await stRecFilesOfSubject(subject.id);
@@ -28718,6 +28720,7 @@ async function stChatPlanAsk(plan, a, action, today, day) {
     const scope = from ? { from } : null;
     const p = await stRecReplanPreview(plan.id, today, scope);
     await stPlanReplan({ planId: plan.id, from: 'chat', ...(from ? { fromDate: from } : {}) });
+    if (p.relay) return { content: `Replan is open in Study for him to check: what is left of the plan is laid again over the days ahead${p.relay.missed ? `, with ${stLayN(p.relay.missed, 'task')} he missed` : ''}, every day inside its hours. ${stRelayOverWords(p.relay)} What he placed, pinned or ticked stays. ${stChatShown('Replan')} Undo puts the plan back after.`.replace(/  +/g, ' ') };
     const n = p.moves.length;
     if (!n) return { content: `Replan is open in Study, and it has nothing to move${from ? ` from ${stChatDate(from)} on` : ''}: every task Study placed is on a day with room for it, and what he placed stays his.${p.noHours ? ` ${stReplanLeftWords(p)}` : ''}` };
     return { content: `Replan is open in Study for him to check. It would move ${n} of Study's own ${n === 1 ? 'task' : 'tasks'}${from ? `, of ${stChatDate(from)} and after,` : ''} to days with room, in plan order; nothing he placed, pinned or ticked moves. ${stChatShown('Replan')} Undo puts them back after.\n${stChatMoves(p.moves)}` };
@@ -28743,10 +28746,12 @@ async function stChatPlanAsk(plan, a, action, today, day) {
     const draft = { name: String(a.name || '').trim(), start: s.date, end };
     const problem = stBreakProblem(draft, plan).words;
     if (problem) return { content: problem, isError: true };
-    const r = stBreakMoves(plan, await stRecTasksBetween(plan.id), draft, today);
+    const before = await stRecTasksBetween(plan.id);
+    const r = stBreakMoves(plan, before, draft, today);
+    const relay = await stBreakRelay(plan, before, stBreakOf(draft), today);
     await stPlanAddBreak({ planId: plan.id, ask: true, from: 'chat', ...draft });
     const n = r.moves.length;
-    return { content: `Add Break is open in Study for him to check: ${stBreakOf(draft).name}, ${stBreakSpanWords(s.date, end)} (${s.date} to ${end}). Those days would have no hours${n ? `, and ${n} of Study's own ${n === 1 ? 'task' : 'tasks'} on them would go to days with room` : '; no task of Study\'s is on them'}. ${stBreakStayWords(r.stay)} ${stChatShown('Add Break')}${n ? ` Undo takes the break away and puts them back.\n${stChatMoves(r.moves)}` : ''}`.replace(/\s+\n/g, '\n').replace(/ {2,}/g, ' ') };
+    return { content: `Add Break is open in Study for him to check: ${stBreakOf(draft).name}, ${stBreakSpanWords(s.date, end)} (${s.date} to ${end}). Those days would have no hours${relay ? `, and the plan is laid again around them. ${stRelayOverWords(relay)}`.trimEnd() : n ? `, and ${n} of Study's own ${n === 1 ? 'task' : 'tasks'} on them would go to days with room` : '; no task of Study\'s is on them'}. ${stBreakStayWords(r.stay)} ${stChatShown('Add Break')}${n ? ` Undo takes the break away and puts them back.\n${stChatMoves(r.moves)}` : ''}`.replace(/\s+\n/g, '\n').replace(/ {2,}/g, ' ') };
   }
   if (action === 'day_hours' || action === 'weekday_hours' || action === 'exam_date') {
     let ask;

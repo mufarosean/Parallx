@@ -3571,3 +3571,15 @@ Looked at in the real app, sample exam. The same fact shown two or three times, 
 
 *Step 1 done* (31 December, `24eb0b94`): the sheet seam (`api.sheets`), the old record handed over (`api.records`), Study's own tables for problems, work, time, tags, notes, rewards and cash-outs, and the take-over, whose sums are held equal before and after. 11,987 unit tests, the build, and a hidden run with both tools. One check changed because the requirement had: `studyPane` counts Study's tables, 29 to 39. Not proved: his own workbooks and his own record. The campaign's own day plan and roster are step 4's.
 - "Brehm2007" now finds "Brehm et al. (2007)" by itself: "et al." and "and" are left out when names are matched.
+
+*Steps 2 to 5 done* (31 December): a problem on its sheet inside a Study session; Questions and New Quiz; New Subject as one form that reads the folder; the plan laid by pages, questions and problems; campaigns; Progress and one XP.
+
+*Step 7, the simulated runs* (31 December). Made-up material the size of the real exam: 14 papers, 262 problems, 263 conceptual questions, 3 practice exams, four paper decks of cards. Each find is fixed and most hold a test.
+- *Setting up:* the wrong Mack was matched; notes pages were not; a date typed over the open calendar was ignored; quizzes of one or two questions were laid; Home was empty before the first day.
+- *A day:* Home stayed on yesterday when left open past midnight; Done did not lead back to the day; a finished quiz led nowhere and its tab stayed; an exam's results read "0 of 20" before he had rated a single problem, now they lead to rating it.
+- *A week gone wrong:* Replan left missed days behind and put work over the days' hours. It now lays what is left again, as a new plan would, with what was missed, inside every day's hours. A break does the same in one step (it put questions before their reading). A new exam date takes the practice exams' weeks along. A quiz he had begun stays his. A missed task can be started where it stands. Undo puts back all of it.
+- *A campaign:* the same count was laid on a two-hour day as on a five-hour one; the short day now has what fits and the longer ones the rest.
+- *Coverage quizzes:* two two-hour quizzes could land on a two-hour day; the series is now sized and dealt by each day's time.
+- *The subject already in Study:* New Plan asked again for everything Study knew. It opens with his hours, exam date, time off and order, carries his own tasks over, and takes the old plan's place (Undo brings it back).
+- *A workbook already in Worksheets:* read again in Study it is known again, by its file and, renamed, by paper and sheet; nothing doubles and ratings stay.
+- *After the exam:* nothing is called Not Finished.

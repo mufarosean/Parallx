@@ -77,8 +77,10 @@ async function stWorkbookSheets(path) {
  * counts for a problem he has not rated; the days of progress it recorded are
  * kept. Throws in words when the file cannot be read.
  */
-async function stImportWorkbook(path, { subjectId = 0, onProgress } = {}) {
+async function stImportWorkbook(path, { subjectId = 0, onProgress, counted = false } = {}) {
   if (!_api.sheets || !_api.sheets.available) throw new Error('A workbook needs a tool that shows sheets, and none is on.');
+  // Only New Subject keeps what it has just counted; asked for by itself, the file is read as it is now.
+  if (!counted) _stWorkbooksRead.delete(stFsPathOf(path));
   const file = await stWorkbookRead(path, onProgress);
   const sheets = (file && file.sheets) || [];
   if (!sheets.length) throw new Error('No problems were found in that workbook.');

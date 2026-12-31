@@ -139,7 +139,7 @@ try {
   const got = { name: await field('study.newPlan.name'), mon: await field('study.newPlan.hours.Mon'), sat: await field('study.newPlan.hours.Sat'), exam: await field('study.newPlan.exam'), off: await field('study.newPlan.off.1.start') };
   check('2.1 study_plan_new opens New Plan filled in: the name, the hours of each weekday, the exam date, the time off', !made.isError && got.name === 'Spring Sitting' && Number(got.mon) === 2 && Number(got.sat) === 3 && !!got.exam && !!got.off && np.buttons.includes('Create'), { got, buttons: np.buttons });
   check('2.2 its answer says nothing is made until he presses Create, and nothing is in the record', /Nothing is made yet/.test(made.content) && /Create/.test(made.content) && /weeks/.test(made.content) && all('SELECT id FROM st_plans').length === 0, { content: made.content, plans: all('SELECT id FROM st_plans').length });
-  check('2.3 the dialog is a modal dialog with a name and the keys inside it', np.modal === 'true' && np.title === 'New Plan' && np.focus === 'Cancel', { focus: np.focus, modal: np.modal, title: np.title, focusInside: np.focusInside });
+  check('2.3 the dialog is a modal dialog with a name and the keys inside it', np.modal === 'true' && /^New Plan for /.test(np.title) && np.focus === 'Cancel', { focus: np.focus, modal: np.modal, title: np.title, focusInside: np.focusInside });
   const second = await tool('study_plan_change', { action: 'replan' });
   const again = await tool('study_plan_new', { subject: 'Probe Exam', exam: EXAM, hours: week });
   check('2.4 a second ask while New Plan waits is refused, and New Plan stays as it is', again.isError && /already open/.test(again.content) && (await field('study.newPlan.name')) === 'Spring Sitting', { second, again });
@@ -217,7 +217,7 @@ try {
   const rd = must(await until(async () => { const d = await dialog(); return d && d.title === 'Replan' ? d : null; }), 'the Replan dialog');
   await sleep(300);
   await shot('7-replan-preview');
-  check('7.1 replan opens Replan with tomorrow\'s tasks listed, and nothing has moved', !rp.isError && /would move/.test(rp.content) && /Nothing has changed yet/.test(rp.content) && rd.buttons.includes('Replan') && where(P) === before, { content: rp.content.slice(0, 400) });
+  check('7.1 replan opens Replan with the weeks as they would be, and nothing has moved', !rp.isError && /laid again over the days ahead/.test(rp.content) && /Nothing has changed yet/.test(rp.content) && rd.buttons.includes('Replan') && where(P) === before, { content: rp.content.slice(0, 400) });
   await page.keyboard.press('Escape');
   await closed();
   const later = await tool('study_plan_change', { action: 'replan', date: D2 });
