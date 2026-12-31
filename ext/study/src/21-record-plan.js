@@ -64,10 +64,16 @@ async function stRecBreakAdd(planId, draft, { moves = false, today = stPlanToday
   if (!id || !b.start || !b.end || b.end < b.start) return 0;
   const plan = moves ? await stRecPlan(id) : null;
   const tasks = plan ? await stRecTasksBetween(id) : [];
-  const r = plan ? stBreakMoves(plan, tasks, b, today) : { moves: [] };
+  const relay = plan ? await stBreakRelay(plan, tasks, b, today) : null;
+  const r = plan && !relay ? stBreakMoves(plan, tasks, b, today) : { moves: [] };
   const res = await db.run("INSERT INTO st_plan_breaks (plan_id, name, start_date, end_date, source, source_ref) VALUES (?, ?, ?, ?, 'user', '')", [id, b.name, b.start, b.end]);
   const breakId = Number(res.lastInsertRowid);
-  if (r.moves.length) {
+  if (relay) {
+    try { await stRecRelayApply(plan, relay, today, { label: `The break ${b.name}`, breakId }); } catch (err) {
+      await db.run('DELETE FROM st_plan_breaks WHERE id = ?', [breakId]).catch(() => {});
+      throw err;
+    }
+  } else if (r.moves.length) {
     const at = stNow() || 1;
     try {
       await db.runAll([
@@ -82,6 +88,13 @@ async function stRecBreakAdd(planId, draft, { moves = false, today = stPlanToday
   }
   stRecordChanged('breaks');
   return breakId;
+}
+
+/** The plan laid again around a break (`b`: one to add, or one it has), when it can be and Study has work on those days; null else, and its tasks are moved (stBreakMoves). */
+async function stBreakRelay(plan, tasks, b, today) {
+  if (!stCanRelay(plan, today) || !stBreakMoves(plan, tasks, b, today).moves.length) return null;
+  const at = plan.breaks.some((x) => String(x.id) === String(b.id)) ? plan : { ...plan, breaks: [...plan.breaks, b] };
+  return stRelay(at, tasks, today, await stNewPlanMaterial(plan.subjectId, plan.paperOrder));
 }
 
 /** A break as it is kept, to put back after Remove (stRecBreakRestore); null when there is none. */
@@ -121,6 +134,8 @@ async function stRecBreakMovesApply(planId, breakId, today = stPlanToday()) {
   const b = plan ? plan.breaks.find((x) => String(x.id) === String(breakId)) : null;
   if (!b) return 0;
   const tasks = await stRecTasksBetween(plan.id);
+  const relay = await stBreakRelay(plan, tasks, b, today);
+  if (relay) return stRecRelayApply(plan, relay, today, { label: `The days off ${b.name || ''}`.trim() });
   const r = stBreakMoves(plan, tasks, b, today);
   if (!r.moves.length) return 0;
   const at = stNow() || 1;
@@ -235,12 +250,12 @@ async function stRecReplanApply(planId, today = stPlanToday(), scope = null) {
 }
 
 /** A plan laid again (stRelay), written together with the whole of what it was, for Undo. Returns how many tasks were laid. */
-async function stRecRelayApply(plan, r, today) {
+async function stRecRelayApply(plan, r, today, { label = `Replan of ${stHomeDate(today)}`, breakId = 0 } = {}) {
   const at = stNow() || 1;
   const kept = await stCampaignKeep(plan.id);
   const from = r.drop.length ? [{ sql: `DELETE FROM st_tasks WHERE done_at = 0 AND id IN (${stPlaceholders(r.drop)})`, params: r.drop }] : [];
   await db.runAll([
-    { sql: 'INSERT OR REPLACE INTO st_plan_undo (plan_id, label, snapshot_json, at) VALUES (?, ?, ?, ?)', params: [plan.id, `Replan of ${stHomeDate(today)}`, JSON.stringify({ whole: kept, laid: r.tasks.length }), at] },
+    { sql: 'INSERT OR REPLACE INTO st_plan_undo (plan_id, label, snapshot_json, at) VALUES (?, ?, ?, ?)', params: [plan.id, label, JSON.stringify({ whole: kept, laid: r.tasks.length, ...(breakId ? { breakId } : {}) }), at] },
     ...from,
     ...r.phases.map((p) => (p.gone ? { sql: 'DELETE FROM st_plan_phases WHERE id = ?', params: [p.id] } : { sql: 'UPDATE st_plan_phases SET start_date = ?, end_date = ? WHERE id = ?', params: [p.start, p.end, p.id] })),
     ...r.campaigns.map((c) => ({ sql: 'UPDATE st_tasks SET target_count = ?, title = ?, minutes_planned = ?, updated_at = ? WHERE id = ?', params: [c.count, c.title, c.minutes, at, c.id] })),
@@ -270,7 +285,7 @@ async function stRecReplanUndo(planId) {
   const r = await db.get('SELECT snapshot_json FROM st_plan_undo WHERE plan_id = ?', [id]);
   if (!r) return null;
   const snap = stParseJson(r.snapshot_json, null);
-  if (snap && snap.whole) { await stCampaignPutBack(snap.whole); await db.run('DELETE FROM st_plan_undo WHERE plan_id = ?', [id]); return snap.laid || 0; }
+  if (snap && snap.whole) { await stCampaignPutBack(snap.whole); if (Number(snap.breakId)) { await db.run('DELETE FROM st_plan_breaks WHERE id = ? AND plan_id = ?', [Number(snap.breakId), id]); stRecordChanged('breaks'); } await db.run('DELETE FROM st_plan_undo WHERE plan_id = ?', [id]); return snap.laid || 0; }
   const back = stReplanRestores(snap, await stRecTasksBetween(id));
   const at = stNow();
   await db.runAll([

@@ -61,6 +61,7 @@ function registerSessionCommands(context) {
     ['study.problemNote', (id) => stSessionAction('note', id)],
     ['study.problemActions', (id) => stSessionAction('menu', id)],
     ['study.quizMissed', (id) => stQuizMissed(id)],
+    ['study.rateQuiz', (id) => stCmdRateQuiz(id)],
   ];
   for (const [id, handler] of cmds) context.subscriptions.push(_api.commands.registerCommand(id, handler));
 }

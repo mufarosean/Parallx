@@ -40,6 +40,19 @@ async function stSetExamPoints(questionId, points, got) {
   _emitDataChanged();
 }
 
+/** The problems of a finished quiz he has not rated. */
+const stUnratedItems = (items, questions) => items.filter((i) => (questions.get(i.questionId) || {}).format === 'sheet' && stQuizItemResult(i, questions.get(i.questionId)).word === 'Not rated');
+
+/** Go through a finished quiz's problems not rated yet, from the first of them. */
+async function stCmdRateQuiz(sessionId) {
+  const session = await stGetSession(Number(sessionId) || 0);
+  if (!session) return false;
+  const items = ((await stListSessionItems(session.id)) || []).sort((a, b) => (a.ord || 0) - (b.ord || 0));
+  const first = stUnratedItems(items, await stQuestionMap(stSessionScope(session), items.map((i) => i.questionId)))[0];
+  await stOpenPane({ view: first ? 'review' : 'results', sessionId: session.id, ...(first ? { itemId: first.id } : {}) });
+  return !!first;
+}
+
 async function renderQuizResults(host, session, ctx) {
   const scope = stSessionScope(session);
   const items = ((await stListSessionItems(session.id)) || []).sort((a, b) => (a.ord || 0) - (b.ord || 0));
@@ -57,13 +70,16 @@ async function renderQuizResults(host, session, ctx) {
   const res = stBlock(stBlock(sess, 'div', 'st-sess-main'), 'div', 'st-res');
   const top = stBlock(res, 'div', 'st-res__top');
   const left = stBlock(top, 'div', '');
-  const big = stBlock(left, 'div', 'st-res__big', String(items.filter(stItemRight).length));
-  stBlock(big, 'small', '', `of ${items.length}`);
+  // Problems worked under exam conditions are rated now: until they are, how many are rated is what stands here, and rating them is what comes next.
+  const unrated = stUnratedItems(items, questions);
+  const big = stBlock(left, 'div', 'st-res__big', String(unrated.length ? items.length - unrated.length : items.filter(stItemRight).length));
+  stBlock(big, 'small', '', unrated.length ? `of ${items.length} rated` : `of ${items.length}`);
   const points = stExamPoints(problems, marks);
   if (points && points.marked) stBlock(left, 'div', 'st-res__under', `${points.got} of ${points.of} points`);
   const acts = stBlock(top, 'div', 'st-res__acts');
   const missed = items.filter((i) => i.status === 'wrong').map((i) => i.questionId);
-  const next = await stTaskAfter(session);
+  const next = unrated.length ? null : await stTaskAfter(session);
+  if (unrated.length) _api.ui.createButton(acts, { id: 'study.results.rate', label: 'Rate', icon: 'list-checks', kind: 'primary', title: `Go through the ${unrated.length} with their solutions, and rate each.`, command: 'study.rateQuiz', args: [session.id] });
   if (ctx.disposed()) return;
   // Of the questions answered in words: a card is made from an answer, and a problem has a sheet.
   const spoken = items.filter((i) => (questions.get(i.questionId) || {}).format !== 'sheet');
@@ -137,13 +153,13 @@ async function renderProblemReview(host, session, itemId, ctx) {
   }
   const ctl = stBlock(row, 'div', 'st-ctl');
   _api.ui.createButton(ctl, { id: 'study.review.previous', label: 'Previous', icon: 'chevron-left', kind: 'ghost', disabled: at < 1, title: 'The problem before.', command: 'study.previousQuestion', args: [session.id] });
-  _api.ui.createButton(ctl, { id: 'study.review.next', label: 'Next', icon: 'chevron-right', kind: 'primary', disabled: at >= items.length - 1, title: 'The next problem.', command: 'study.nextQuestion', args: [session.id] });
+  _api.ui.createButton(ctl, { id: 'study.review.next', label: at < items.length - 1 ? 'Next' : 'Results', icon: 'chevron-right', kind: 'primary', title: at < items.length - 1 ? 'The next problem.' : 'Back to the results.', command: 'study.nextQuestion', args: [session.id] });
   const main = stBlock(sess, 'div', 'st-sess-main st-sess-main--sheet');
   const clockLine = stBlock(sess, 'div', 'st-sess-clock');
   sess.insertBefore(clockLine, main);
   const card = stSheetCard(stBlock(main, 'div', 'st-qwrap'), { q, session, item, over: true, onRate: (rating) => stRateSheetItem(session, item, q, rating) });
   ctx.add(stOfferSessionActions(session.id, ctx.root, {
-    previous: () => { if (at > 0) go(at - 1); }, next: () => { if (at < items.length - 1) go(at + 1); },
+    previous: () => { if (at > 0) go(at - 1); }, next: () => { if (at < items.length - 1) go(at + 1); else back(); },
     mark: () => void card.mark.toggle(), solution: () => card.solution(), note: () => card.note(), menu: () => card.menu(), discuss: () => void card.ask(),
   }));
   const work = stWorkApi();

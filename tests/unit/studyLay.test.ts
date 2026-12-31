@@ -77,6 +77,17 @@ describe('a new plan', () => {
     expect(sum(tasks.filter((t: Any) => t.kind === 'hard'), (t) => t.count)).toBe(45);
   });
 
+  it('makes coverage quizzes that fit the shortest study day, and leaves no day of those weeks empty', () => {
+    const { phases, tasks } = laid();
+    const at = phases.findIndex((p: Any) => p.work === 'Quizzes');
+    const mine = tasks.filter((t: Any) => t.phase === at);
+    const quizzes = mine.filter((t: Any) => t.kind === 'quiz');
+    expect(quizzes.length).toBe(phases[at].items);
+    expect(Math.max(...quizzes.map((t: Any) => t.minutes))).toBeLessThanOrEqual(120);
+    const days = T.stNewPlanStudyDays(plan()).filter((d: Any) => d.date >= phases[at].start && d.date <= phases[at].end);
+    expect(new Set(mine.map((t: Any) => t.date)).size).toBe(days.length);
+  });
+
   it('with more hours than work, goes through everything again instead of stretching the reading', () => {
     const small = { units: [{ id: 1, name: 'Mack', pages: 40, questions: 20, problems: 20, hard: 0, cards: 0 }], exams: [] };
     const { phases, tasks } = laid(plan(), small);
@@ -103,9 +114,13 @@ describe('a campaign', () => {
   const phase = { name: 'Cookbook Campaign', start: '2027-02-15', end: '2027-03-28', pick: { kind: 'problem', from: '', paperId: 0 }, perDay: 9 };
   it('is so many a study day until all of it has been gone through, and says so', () => {
     const tasks = T.stLayCampaign(plan(), phase, 312);
-    expect(tasks.length).toBe(35);
     expect(sum(tasks, (t) => t.count)).toBe(312);
-    expect(tasks.at(-1).title).toBe('6 problems, Cookbook Campaign');
+    // Nine take 135 minutes: a two-hour day has eight, and the longer days have the rest.
+    const hours = new Map(T.stNewPlanStudyDays(plan()).map((d: Any) => [d.date, d.hours]));
+    for (const t of tasks) expect(t.minutes, t.date).toBeLessThanOrEqual((hours.get(t.date) as number) * 60 + 5);
+    expect(tasks[0].title).toBe('8 problems, Cookbook Campaign');
+    // More than the days hold is shared out all the same, none of it dropped.
+    expect(sum(T.stLayCampaign(plan(), { ...phase, perDay: 40 }, 1000), (t) => t.count)).toBe(1000);
     expect(T.stCampaignCover(plan(), phase, 312)).toBe('All 312 problems, over 36 study days');
     expect(T.stCampaignCover(plan(), { ...phase, perDay: 5 }, 312)).toBe('180 of 312 problems, over 36 study days');
     expect(T.stCampaignPerDay(plan(), phase, 312)).toBe(9);
@@ -150,12 +165,13 @@ describe('the quiz a task is', () => {
 });
 
 describe('a campaign on the record', () => {
-  async function world() {
+  async function world(exams = 0) {
     const h = studyHarness(['__testables']);
     const X: Any = h.S.__testables;
     X.__setApi({ ...h.api, editors: { openEditor: async () => undefined, openEditors: [] } });
     h.sql.exec("INSERT INTO st_banks (id, name, kind, imported_at) VALUES (5, 'Exam 7', 'provider', 1); INSERT INTO st_subjects (id, name, bank_id, created_at) VALUES (1, 'Exam 7', 5, 1); INSERT INTO st_papers (id, subject_id, name, guide_pages, created_at) VALUES (1, 1, 'Mack', 40, 1)");
     await X.stAddProblems(Array.from({ length: 40 }, (_, i) => ({ title: `P${i}`, workbook: '{}', paperId: 1, source: 'rf' })));
+    if (exams) await X.stAddProblems(Array.from({ length: exams }, (_, i) => ({ title: `E${i}`, workbook: '{}', paperId: 0, source: 'exam', group: `pe${i}`, groupLabel: `Practice Exam ${i + 1}` })));
     const id = await X.stNewPlanMake({ subjectId: 1, name: 'Spring', start: '2027-01-04', exam: '2027-03-01', studyDays: week, timeOff: [] });
     return { h, X, id };
   }
@@ -254,5 +270,37 @@ describe('a campaign on the record', () => {
     await X.stRecReplanUndo(id);
     const strip = (r: Any) => ({ ...r, updated_at: 0 });
     expect(h.all('SELECT * FROM st_tasks ORDER BY id').map(strip)).toEqual(before.map(strip));
+  });
+
+  it('a break lays the plan again around it in one step, no question before its page, and Undo takes both back', async () => {
+    const { h, X, id } = await world();
+    const today = '2027-01-05';
+    const strip = (r: Any) => ({ ...r, updated_at: 0 });
+    const before = h.all('SELECT * FROM st_tasks ORDER BY id').map(strip);
+    expect(await X.stRecBreakAdd(id, { name: 'Trip', start: '2027-01-13', end: '2027-01-17' }, { moves: true, today })).toBeGreaterThan(0);
+    expect(h.all("SELECT title FROM st_tasks WHERE date BETWEEN '2027-01-13' AND '2027-01-17'")).toEqual([]);
+    for (const p of h.all("SELECT DISTINCT paper_id AS id FROM st_tasks WHERE kind = 'read' AND done_at = 0")) {
+      const first = (kind: string) => (h.one('SELECT MIN(date) AS d FROM st_tasks WHERE paper_id = ? AND kind = ? AND done_at = 0', p.id, kind) || {}).d;
+      for (const kind of ['questions', 'problems']) if (first(kind)) expect(first(kind) >= first('read'), `${p.id} ${kind}`).toBe(true);
+    }
+    await X.stRecReplanUndo(id);
+    expect(h.all('SELECT * FROM st_tasks ORDER BY id').map(strip)).toEqual(before);
+    expect(h.all('SELECT id FROM st_plan_breaks')).toEqual([]);
+  });
+
+  it('a new exam date takes the practice exams with it, each once, none after the exam', async () => {
+    const { h, X, id } = await world(2);
+    const today = '2027-01-08';
+    const names = () => h.all("SELECT title FROM st_tasks WHERE kind = 'exam' ORDER BY title").map((r: Any) => r.title);
+    const was = names(); expect(was.length).toBeGreaterThan(0);
+    for (const exam of ['2027-02-23', '2027-03-16']) {
+      expect(await X.stRecPlanSet(id, { exam })).toBe('');
+      await X.stRecReplanApply(id, today);
+      expect(names()).toEqual(was);
+      const last = h.one('SELECT MAX(date) AS d FROM st_tasks').d;
+      expect(last < exam, exam).toBe(true);
+      expect((Date.parse(exam) - Date.parse(last)) / 864e5, exam).toBeLessThanOrEqual(3);
+      expect(h.one("SELECT end_date FROM st_plan_phases WHERE work = 'Practice Exams'").end_date).toBe(X.stPlanAddDays(exam, -1));
+    }
   });
 });

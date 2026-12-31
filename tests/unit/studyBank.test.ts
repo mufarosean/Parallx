@@ -137,6 +137,14 @@ describe('a workbook read in', () => {
     expect((await T.stLatestSheetWork(id)).work).toBe('mine');
   });
 
+  it('knows a problem again when the file has another name, and never doubles it', async () => {
+    const { h, T } = await world();
+    await read(T, h, [sheet('M1'), sheet('M2')]);
+    const n = (await T.stBankRows(1)).length;
+    expect(await read(T, h, [sheet('M1'), sheet('M2'), sheet('M3')], '/ws/Book 2027.xlsx')).toMatchObject({ added: 1 });
+    expect((await T.stBankRows(1)).length).toBe(n + 1);
+  });
+
   it('says so when no tool shows sheets', async () => {
     const { h, T } = await world();
     T.__setApi({ ...h.api, sheets: { available: false } });

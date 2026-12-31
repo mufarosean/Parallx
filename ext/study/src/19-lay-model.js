@@ -23,8 +23,15 @@ const ST_LAY_WORKS = [
 ];
 /** Fewer problems than this make no series of coverage quizzes: they are one quiz. */
 const ST_LAY_COVERAGE_FROM = 30;
-/** How many problems a coverage quiz holds, about. */
+/** How many problems a coverage quiz holds, at most. */
 const ST_LAY_COVERAGE_SIZE = 20;
+
+/** How many quizzes a series over `problems` has on these days: each short enough for the shortest of them. */
+function stLaySeries(problems, days) {
+  const least = Math.min(...days.map((d) => d.hours * 60));
+  const size = Math.max(8, Math.min(ST_LAY_COVERAGE_SIZE, Math.floor(least / ST_LAY_MIN.again)));
+  return Math.max(1, Math.ceil(problems / size));
+}
 
 /** What a subject holds to lay: its papers' pages, questions, problems, those rated hard (a quarter stands for them before he has rated), and practice exams. */
 function stLayCounts({ units = [], exams = [], loose = 0 } = {}) {
@@ -67,7 +74,7 @@ function stLayPhases(plan, counts) {
     .map((p) => ({ name: p.name, work: p.work, minutes: p.need(c) + (p.work === 'Learn' ? c.bare * 60 : 0) })).filter((p) => p.minutes > 0);
   const exams = examDays.length ? [{ name: 'Practice exams', work: 'Practice Exams', items: c.exams, start: cut, end: last }] : [];
   if (!want.length) return exams.length && cut > plan.start ? [{ name: 'Study', work: '', items: 0, start: plan.start, end: stPlanAddDays(cut, -1) }, ...exams] : [{ name: 'Study', work: '', items: 0, start: plan.start, end: last }];
-  const items = { Learn: 0, Mixed: c.problems + c.questions, 'Hard Ones': c.hard, Quizzes: Math.max(1, Math.round(c.problems / ST_LAY_COVERAGE_SIZE)) };
+  const items = { Learn: 0, Mixed: c.problems + c.questions, 'Hard Ones': c.hard };
   const have = days.reduce((a, d) => a + d.hours * 60, 0);
   const mixed = want.find((p) => p.work === 'Mixed'); const learn = want.find((p) => p.work === 'Learn');
   const spare = have - want.reduce((a, p) => a + p.minutes, 0);
@@ -78,7 +85,7 @@ function stLayPhases(plan, counts) {
   }
   const runs = stPlanRunsByShare(days, want.map((p) => p.minutes / 60));
   const end = exams.length ? stPlanAddDays(cut, -1) : last;
-  return [...runs.map((r, i) => ({ name: want[i].name, work: want[i].work, items: items[want[i].work], start: i === 0 ? plan.start : days[r.from].date, end: i === runs.length - 1 ? end : stPlanAddDays(days[runs[i + 1].from].date, -1) })), ...exams];
+  return [...runs.map((r, i) => ({ name: want[i].name, work: want[i].work, items: want[i].work === 'Quizzes' ? stLaySeries(c.problems, days.slice(r.from, r.to + 1)) : items[want[i].work], start: i === 0 ? plan.start : days[r.from].date, end: i === runs.length - 1 ? end : stPlanAddDays(days[runs[i + 1].from].date, -1) })), ...exams];
 }
 
 const stLayN = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
@@ -125,6 +132,12 @@ function stLayPaper(unit, days) {
 /** The study days of a phase, in order: [{ date, hours }]. */
 const stLayDaysOf = (plan, phase, from = '') => stNewPlanStudyDays(plan).filter((d) => d.date >= phase.start && d.date <= phase.end && (!from || d.date >= from));
 
+/** What is due again, for the time a day of the last weeks has left ([] when that is less than two questions' time). */
+function stLayDue(day, taken, counts) {
+  const n = Math.min(12, Math.floor((day.hours * 60 - taken) / ST_LAY_MIN.again));
+  return n >= 2 && counts.problems + counts.questions ? [{ kind: 'due', title: `${n} due again`, count: n, minutes: n * ST_LAY_MIN.again }] : [];
+}
+
 /** One phase's tasks over its days, each with the minutes it takes by itself (stLayFit fits a day's to its hours). */
 function stLayPhaseTasks(phase, days, { units = [], exams = [], loose = 0 } = {}) {
   if (!days.length) return [];
@@ -150,7 +163,11 @@ function stLayPhaseTasks(phase, days, { units = [], exams = [], loose = 0 } = {}
   }
   if (phase.work === 'Quizzes') {
     const of = Math.max(1, Number(phase.items) || 1);
-    return stPlanSpread([of], weights).flatMap((x, k) => (x[0] ? Array.from({ length: x[0].to - x[0].from + 1 }, (_, i) => task(days[k], { kind: 'quiz', title: `Coverage quiz ${x[0].from + i} of ${of}`, from: x[0].from + i, to: of, minutes: Math.ceil(counts.problems / of) * ST_LAY_MIN.again })) : []));
+    const each = Math.ceil(counts.problems / of) * ST_LAY_MIN.again;
+    return stPlanSpread([of], weights).flatMap((x, k) => {
+      const quizzes = x[0] ? Array.from({ length: x[0].to - x[0].from + 1 }, (_, i) => task(days[k], { kind: 'quiz', title: `Coverage quiz ${x[0].from + i} of ${of}`, from: x[0].from + i, to: of, minutes: each })) : [];
+      return [...quizzes, ...stLayDue(days[k], quizzes.length * each, counts).map((t) => task(days[k], t))];
+    });
   }
   if (phase.work === 'Practice Exams') {
     // One a week, on its longest day (never the last two before the exam while there is another), the hard ones and what is due again on the days between.
@@ -169,9 +186,7 @@ function stLayPhaseTasks(phase, days, { units = [], exams = [], loose = 0 } = {}
     return days.flatMap((d) => {
       if (sat.has(d.date)) return [task(d, { kind: 'exam', title: `Practice exam: ${sat.get(d.date)}`, minutes: ST_LAY_MIN.exam })];
       const h = hard.get(d.date) || 0;
-      const left = Math.floor((d.hours * 60 - h * ST_LAY_MIN.problem) / ST_LAY_MIN.again);
-      return [...(h ? [task(d, { kind: 'hard', title: stLayN(h, 'hard problem'), count: h, minutes: h * ST_LAY_MIN.problem })] : []),
-        ...(left >= 2 && counts.problems + counts.questions ? [task(d, { kind: 'due', title: 'Due again', count: Math.min(left, 12), minutes: Math.min(left, 12) * ST_LAY_MIN.again })] : [])];
+      return [...(h ? [task(d, { kind: 'hard', title: stLayN(h, 'hard problem'), count: h, minutes: h * ST_LAY_MIN.problem })] : []), ...stLayDue(d, h * ST_LAY_MIN.problem, counts).map((t) => task(d, t))];
     });
   }
   return [];
@@ -225,23 +240,37 @@ function stCampaignWords(pick, n, name) {
   return `${what}, ${name}`;
 }
 
+/** `amount` over days that each hold `room` of it: `per` a day where it fits, the rest where there is still room, and only past that over what a day holds. */
+function stCampaignDays(room, per, amount) {
+  const out = []; let left = amount;
+  for (const r of room) { const n = Math.min(per, Math.max(0, r), left); out.push(n); left -= n; }
+  while (left > 0 && room.length) {
+    let to = -1;
+    room.forEach((r, i) => { const free = r - out[i]; if (free > 0 && (to < 0 || free > room[to] - out[to])) to = i; });
+    if (to < 0) to = out.indexOf(Math.min(...out));
+    out[to]++; left--;
+  }
+  return out;
+}
+
 /**
  * A campaign's tasks: `phase` { name, start, end, pick, perDay } over the
  * plan's study days from `from` on, so many a day until the pool (`total`)
- * has been gone through once. [{ date, kind: 'campaign', title, paperId,
+ * has been gone through once; what a short day has no time for goes to the
+ * longer ones. [{ date, kind: 'campaign', title, paperId,
  * count, minutes }].
  */
 function stLayCampaign(plan, phase, total, from = '') {
   const per = Math.max(1, Math.floor(Number(phase.perDay) || 1));
   const each = phase.pick.kind === 'question' ? ST_LAY_MIN.question : phase.pick.kind === 'problem' ? ST_LAY_MIN.problem : (ST_LAY_MIN.question + ST_LAY_MIN.problem) / 2;
-  let left = stCampaignRefills(phase.pick) ? Infinity : Math.max(0, Math.floor(Number(total) || 0));
+  const days = stLayDaysOf(plan, phase, from);
+  const pool = stCampaignRefills(phase.pick) ? Infinity : Math.max(0, Math.floor(Number(total) || 0));
+  const counts = stCampaignDays(days.map((d) => Math.floor((d.hours * 60 + 4) / each)), per, Math.min(pool, per * days.length));
   const out = [];
-  for (const d of stLayDaysOf(plan, phase, from)) {
-    const n = Math.min(per, left);
-    if (!n) break;
-    left -= n;
-    out.push({ date: d.date, kind: 'campaign', title: stCampaignWords(phase.pick, n, phase.name), paperId: Number(phase.pick.paperId) || 0, from: 0, to: 0, count: n, minutes: stLayMinutes(n * each) });
-  }
+  days.forEach((d, i) => {
+    const n = counts[i];
+    if (n) out.push({ date: d.date, kind: 'campaign', title: stCampaignWords(phase.pick, n, phase.name), paperId: Number(phase.pick.paperId) || 0, from: 0, to: 0, count: n, minutes: stLayMinutes(n * each) });
+  });
   return out;
 }
 

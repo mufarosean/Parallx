@@ -84,7 +84,11 @@ async function stImportWorkbook(path, { subjectId = 0, onProgress } = {}) {
   if (!sheets.length) throw new Error('No problems were found in that workbook.');
   const papers = await stWorkbookPapers(subjectId, sheets);
   const here = new Map();
-  for (const r of await db.all('SELECT q.id, q.paper_id, q.source_uri, s.sheet_name, s.points, s.recipe FROM st_questions q JOIN st_sheets s ON s.question_id = q.id')) here.set(stWorkbookKey(r.source_uri, r.sheet_name), r);
+  for (const r of await db.all('SELECT q.id, q.paper_id, q.source_uri, s.sheet_name, s.grp, s.points, s.recipe FROM st_questions q JOIN st_sheets s ON s.question_id = q.id')) {
+    here.set(stWorkbookKey(r.source_uri, r.sheet_name), r);
+    // The file under another name: the same sheet of the same reading is the same problem.
+    if (r.grp && r.sheet_name && !here.has(`${r.grp}|${r.sheet_name}`)) here.set(`${r.grp}|${r.sheet_name}`, r);
+  }
   const rated = new Set((await db.all('SELECT DISTINCT question_id FROM st_sheet_work WHERE completed = 1')).map((r) => r.question_id));
   const byPaper = new Map();
   let added = 0; let updated = 0; let unplaced = 0;
@@ -93,7 +97,7 @@ async function stImportWorkbook(path, { subjectId = 0, onProgress } = {}) {
     const now = stNow();
     const ops = [];
     for (const s of sheets.slice(at, at + ST_WORKBOOK_PAGE)) {
-      const known = here.get(stWorkbookKey(path, s.name));
+      const known = here.get(stWorkbookKey(path, s.name)) || here.get(`${s.group}|${s.name}`);
       const paperId = papers.get(s.group) || 0;
       if (known) {
         const full = { ...known, ...(await db.get('SELECT workbook, givens, solution FROM st_sheets WHERE question_id = ?', [known.id])) };
