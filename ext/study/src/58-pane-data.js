@@ -43,17 +43,14 @@ function stConceptsInScope(concepts, scope) {
   return list;
 }
 
-/** The questions a set of session items point at, by id. stListQuestions
- *  filters by material, so the scope's materials come first and the whole
- *  table only when an item's question is still missing (a bank question
- *  not yet mapped to a material). */
-async function stQuestionMap(scope, ids) {
-  const wanted = new Set(ids);
+/** The questions a set of session items point at, by id, problems and hidden ones among them. */
+async function stQuestionMap(_scope, ids) {
+  const wanted = stIdList(ids);
   const map = new Map();
-  const add = (list) => { for (const q of list || []) if (wanted.has(q.id)) map.set(q.id, q); };
-  const materialIds = scope && Array.isArray(scope.materialIds) && scope.materialIds.length ? scope.materialIds : undefined;
-  add(await stListQuestions({ materialIds, includeHidden: true }));
-  if (map.size < wanted.size && materialIds) add(await stListQuestions({ includeHidden: true }));
+  for (let i = 0; i < wanted.length; i += 400) {
+    const some = wanted.slice(i, i + 400);
+    for (const r of await db.all(`SELECT * FROM st_questions WHERE id IN (${stPlaceholders(some)})`, some)) map.set(r.id, stRowToQuestion(r));
+  }
   return map;
 }
 
@@ -198,7 +195,8 @@ function stEnsureTestGrades(sessionId, items, questions, opts) {
     if (it.status !== 'answered') continue;
     if (g && g.pending.has(it.id)) continue;
     const q = questions.get(it.questionId);
-    if (q) stQueueTestGrade(sessionId, it, q, opts);
+    // A problem is rated by him, on its sheet.
+    if (q && q.format !== 'sheet') stQueueTestGrade(sessionId, it, q, opts);
   }
   return stPendingGrades(sessionId);
 }
@@ -254,4 +252,50 @@ async function stSheetModels() {
     try { activeModel = typeof _api.lm.getActiveModel === 'function' ? (_api.lm.getActiveModel() || '') : ''; } catch { activeModel = ''; }
   }
   return { models, activeModel };
+}
+
+/** What the eyebrow says of a bank question's origin beside its label. What
+ *  it is graded against (a report, points from its answer) is not said. */
+function stRubricOriginText(q) {
+  if (q.origin === 'rising-fellow') return 'Rising Fellow';
+  if (q.origin === 'provider' && q.originLabel) return '';
+  return '';
+}
+
+function stSourceLabel(q) {
+  return q.rubricOrigin === 'report' ? 'Show Report' : 'Show Source';
+}
+
+function stPageLabel(q, page) {
+  const prefix = q.rubricOrigin === 'report' ? 'Report p.' : 'p.';
+  return page ? `${prefix} ${page}` : 'Source';
+}
+
+/** A scope's label and the Start-time StScope from the sheet's choices. */
+function stBuildScope(st, materials, sections, route) {
+  const primary = materials[0];
+  if (st.kind === 'chapter') {
+    const s = sections.find((x) => x.id === st.sectionId) || sections[0];
+    return {
+      kind: 'chapter', materialIds: [primary.id], sectionIds: s ? [s.id] : [],
+      pageFrom: s ? stProp(s, 'pageFrom', 0) : 0, pageTo: s ? stProp(s, 'pageTo', 0) : 0,
+      label: `${stTruncate(primary.label, 32)} · ${s ? stTruncate(s.title, 40) : 'chapter'}`,
+    };
+  }
+  if (st.kind === 'pages') {
+    const from = Math.max(1, Number(st.pageFrom) || 1);
+    const to = Math.max(from, Number(st.pageTo) || from);
+    return { kind: 'pages', materialIds: [primary.id], pageFrom: from, pageTo: to, label: `${stTruncate(primary.label, 32)} · pp. ${from}–${to}` };
+  }
+  if (st.kind === 'selection') {
+    const page = Number(route.selectionPage) || 0;
+    return {
+      kind: 'selection', materialIds: [primary.id], selectionText: route.selectionText || '', selectionPage: page,
+      pageFrom: page, pageTo: page, label: `${stTruncate(primary.label, 32)} · ${page ? `p. ${page}` : 'selection'}`,
+    };
+  }
+  if (st.kind === 'materials') {
+    return { kind: 'materials', materialIds: materials.map((m) => m.id), label: materials.map((m) => stTruncate(m.label, 20)).join(' + ') };
+  }
+  return { kind: 'document', materialIds: [primary.id], label: primary.label };
 }

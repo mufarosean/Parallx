@@ -166,6 +166,45 @@ function injectStyles() {
 /* The action row stays where it is from question to question: under the card's scrolling area, one measure wide. */
 .st-foot { flex: none; display: flex; flex-direction: column; align-items: center; padding: var(--px-space-3) var(--px-space-6); border-top: 1px solid var(--px-divider); background: var(--px-bg); }
 .st-ctl { display: flex; align-items: center; gap: var(--px-space-2); width: 100%; max-width: var(--st-measure); }
+.st-strand i.mid { background: var(--px-warning); }
+/* A quiz's bar holds its actions and its clock: the sheet under it needs the height. It wraps in a narrow pane. */
+.st-sess-tb--quiz { height: auto; min-height: 44px; flex-wrap: wrap; padding-block: var(--px-space-1); }
+.st-sess-tb--quiz .st-sess-tb__scope { flex: 0 1 auto; }
+.st-sess-tb--quiz .st-sp:first-of-type { display: none; }
+.st-sess-tb--quiz .st-strand { flex: 0 1 200px; min-width: 60px; }
+.st-sess-tb__acts { display: flex; align-items: center; gap: var(--px-space-3); margin-left: auto; }
+.st-sess-tb__acts .st-ctl { width: auto; }
+.st-sess-tb__acts .st-ctl > .st-sp { display: none; }
+.st-sess-tb__clock { font-size: var(--px-text-sm); color: var(--px-text-muted); font-variant-numeric: tabular-nums; }
+.st-sess-tb__clock--over { color: var(--px-warning); font-weight: 600; }
+/* A problem: its title line, then its sheet over all that is left. */
+.st-sess-main--sheet { padding: 0; overflow: hidden; }
+.st-sess-main--sheet > .st-qwrap { flex: 1; min-height: 0; max-width: none; display: flex; flex-direction: column; }
+.st-sess-main--sheet > .st-qwrap[hidden] { display: none; }
+.st-problem { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.st-problem__head { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--px-space-2) var(--px-space-4); padding: var(--px-space-2) var(--px-space-4); }
+.st-problem__titles { flex: 1 1 240px; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--px-space-3); }
+.st-problem__title { margin: 0; font-size: var(--px-text-base); font-weight: 600; }
+.st-problem__about, .st-problem__time { font-size: var(--px-text-sm); color: var(--px-text-muted); }
+.st-problem__time { font-variant-numeric: tabular-nums; }
+.st-problem__acts { display: flex; align-items: center; gap: var(--px-space-2); }
+.st-problem__acts .px-btn.st-mark--on { color: var(--px-accent-text); }
+.px-btn.st-mark--star.st-mark--on svg { fill: currentColor; }
+.st-problem__note, .st-problem__question { flex: none; padding: 0 var(--px-space-4) var(--px-space-2); }
+.st-problem__note[hidden], .st-problem__question[hidden] { display: none; }
+.st-problem__question { max-height: 30%; overflow-y: auto; font-size: var(--px-text-read); }
+.st-problem__notetext { width: 100%; resize: vertical; padding: var(--px-space-2); border: 1px solid var(--px-border); border-radius: var(--px-radius-md); background: var(--px-bg-inset); color: var(--px-text); font: inherit; }
+.st-problem__notetext:focus-visible { outline: none; border-color: var(--px-accent); }
+.st-problem__sheet { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; }
+.st-quizrows { list-style: none; margin: var(--px-space-4) 0 0; padding: 0; }
+.st-quizrows__item + .st-quizrows__item { border-top: 1px solid var(--px-divider); }
+.st-quizrows__row { display: grid; grid-template-columns: 2em minmax(0, 1fr) auto; align-items: center; gap: var(--px-space-3); width: 100%; min-height: 40px; text-align: left; }
+.st-quizrows__n { color: var(--px-text-muted); font-variant-numeric: tabular-nums; }
+.st-quizrows__t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-quizrows__r { font-size: var(--px-text-sm); color: var(--px-text-muted); }
+.st-quizrows__r--good { color: var(--px-success); }
+.st-quizrows__r--middling { color: var(--px-warning); }
+.st-quizrows__r--poor { color: var(--px-danger); }
 .st-ctl__where { font-size: var(--px-text-sm); color: var(--px-text-muted); }
 .st-k { margin-left: var(--px-space-1); font-size: var(--px-text-xs); font-weight: 400; }
 /* Editing a question: its wording and answer in two fields where the card was. */

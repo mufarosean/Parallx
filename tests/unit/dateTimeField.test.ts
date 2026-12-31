@@ -115,6 +115,20 @@ describe('kit date and time fields', () => {
     expect(document.querySelector('.px-datepicker')).toBeNull();
   });
 
+  it('a digit typed over the open month begins a date in the field, so Enter takes what is typed and not the day under the keys', () => {
+    const f = createDateField(host, { id: 'test.type-over', label: 'Exam date', value: '', prefill: '2027-05-03' });
+    f.element.click();
+    const day = document.activeElement as HTMLElement;
+    expect(day.closest('.px-datepicker')).not.toBeNull();
+    key(day, '2');
+    const input = document.querySelector<HTMLInputElement>('.px-datepicker__input')!;
+    expect([document.activeElement, input.value]).toEqual([input, '2']);
+    input.value = '2027-04-27';
+    input.dispatchEvent(new Event('input', { bubbles: true }));
+    key(input, 'Enter');
+    expect(f.value).toBe('2027-04-27');
+  });
+
   it('a date field is typed into as well as picked: a digit on the field opens it with the typed field holding it, and Enter takes the date', () => {
     const changes: string[] = [];
     const f = createDateField(host, { id: 'test.type-on', label: 'Exam date', value: '2026-12-07', onChange: (v) => changes.push(v) });

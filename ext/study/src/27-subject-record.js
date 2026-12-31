@@ -218,6 +218,10 @@ async function stQuestionsReconcile(sessionId, { seconds = 0 } = {}) {
   const session = await stGetSession(sessionId);
   if (!session) return false;
   session.seconds = Math.max(Number(session.seconds) || 0, Number(seconds) || 0);
+  // Its time on problems is on the log already, by day and paper (stSheetWorkReport): here it would count twice.
+  const onSheets = await db.get('SELECT COALESCE(SUM(seconds), 0) AS s FROM st_sheet_time WHERE session_id = ?', [session.id]);
+  session.seconds = Math.max(0, session.seconds - (Number(onSheets && onSheets.s) || 0));
+  const ofPaper = session.scope && session.scope.kind === 'quiz' ? Number(session.scope.paperId) || 0 : 0;
   const all = await stListSessionItems(sessionId);
   const qids = [...new Set(all.map((i) => Number(i.questionId)).filter((n) => n > 0))];
   if (!qids.length) return false;
@@ -244,7 +248,7 @@ async function stQuestionsReconcile(sessionId, { seconds = 0 } = {}) {
     if (!(await db.get('SELECT id FROM st_subjects WHERE id = ?', [sid]))) continue;
     const want = stSubjectLogValues(session, items, []);
     if (!want) continue;
-    await stRecLogUpsert({ subjectId: sid, paperId: 0, day: String(want.values.Date || '').slice(0, 10), source: 'study:session', slot: `session:${session.id}`, kind: 'Questions', tool: 'Study', minutes: want.values.Minutes, items: want.values.Items, right: want.values.Right, origin: 'App' });
+    await stRecLogUpsert({ subjectId: sid, paperId: ofPaper, day: String(want.values.Date || '').slice(0, 10), source: 'study:session', slot: `session:${session.id}`, kind: 'Questions', tool: 'Study', minutes: want.values.Minutes, items: want.values.Items, right: want.values.Right, origin: 'App' });
   }
   if (ops.length) _emitDataChanged();
   return ops.length > 0;

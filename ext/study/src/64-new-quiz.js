@@ -15,7 +15,7 @@ const stQuizAskClose = () => { const ask = _stQuizAsk; _stQuizAsk = null; if (as
 const ST_QUIZ_LIMITS = [0, 15, 30, 45, 60, 90, 120, 180, 240];
 const stQuizLimitWords = (m) => (!m ? 'None' : m < 60 ? `${m} min` : `${stHomeNum(m / 60)} h`);
 /** The minutes of a practice exam, as the plan counts a sitting. */
-const stQuizExamMinutes = () => (ST_NEW_PLAN_WORKS.find((w) => w.of === 'exams') || { minutes: 240 }).minutes;
+const stQuizExamMinutes = () => ST_LAY_MIN.exam;
 
 /** The days a quiz can be put on: now, then each study day to the exam. */
 function stQuizDays(plan, today) {

@@ -60,6 +60,8 @@ async function stWorkSources() {
   for (const p of providers) {
     try { out.push({ id: `tool:${p.id}`, tool: String(p.displayName || p.id), kind: String(p.kind || ''), entries: (await p.work()) || [] }); } catch (err) { console.warn(`[Study] the work of ${p.id} could not be read:`, err && err.message); }
   }
+  // Problems worked on their sheets in Study's own sessions (60-sheet-card.js).
+  out.push({ id: 'study:sheets', tool: 'Study', kind: 'Problems', own: true, entries: await stSheetWorkReport() });
   const own = await db.all('SELECT day, subject_id, unit_row, kind, seconds FROM st_work_time WHERE seconds > 0');
   // Reading and discussion, and whatever kind of work a session's bar counted that nothing else measures (74-start.js).
   // A kind stays listed when its seconds were taken back to nothing, so its row of today is brought down too (stWorkGone).

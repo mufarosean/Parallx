@@ -380,6 +380,14 @@ export async function seedAfterLaunch(page, pre) {
     { front: 'Explain the Bornhuetter-Ferguson method.', back: 'It blends expected losses with reported losses by the expected unreported share.', recallMode: 'conceptual', rubric: ['blends expected and reported'], tags: ['seeded'] },
   ] }));
 
+  /** A problem of Study's on its sheet, in a quiz of one. */
+  const openProblem = async () => {
+    const dbPath = ['study', 'parallx-community.study'].map((id) => path.join(pre.workspace, '.parallx', 'extensions', id, 'data.db')).find((p) => existsSync(p));
+    const d = new DatabaseSync(dbPath, { readOnly: true });
+    const q = d.prepare("SELECT id FROM st_questions WHERE format = 'sheet' ORDER BY id LIMIT 1").get(); d.close();
+    if (q) await run(page, 'study.openProblem', Number(q.id));
+    await page.waitForTimeout(4_000);
+  };
   return {
     // A deck's place (its Browse, with the Add Card form the command opens) and a study session in the Study place.
     'seed:flashcards.deck': async () => { await run(page, 'flashcards.newCard'); await page.waitForTimeout(1_500); },
@@ -438,6 +446,13 @@ export async function seedAfterLaunch(page, pre) {
     },
     // Papers (piece 3 of the Study rebuild): Mack open with what it holds and the whole exam's files, and a whole-exam
     // file's menu opened from the keyboard (Open, then what the tools that are on offer for it).
+    // A problem on its sheet in a quiz of one, then that quiz's results.
+    'seed:study.quiz': openProblem,
+    'seed:study.quiz.results': async () => {
+      await openProblem();
+      await page.locator('.st-problem__rate [data-value="easy"]').last().click(); await page.waitForTimeout(800);
+      await page.locator('.st-root [data-px-id="study.session.next"]').last().click(); await page.waitForTimeout(1_500);
+    },
     'seed:study.papers': async () => { await run(page, 'study.openPapers', { subjectId: studyPapers.subjectId, paperId: studyPapers.mackId }); await page.waitForTimeout(1_500); },
     'seed:study.papers.fileMenu': async () => {
       await run(page, 'study.openPapers', { subjectId: studyPapers.subjectId, paperId: studyPapers.mackId });

@@ -56,6 +56,11 @@ function registerSessionCommands(context) {
     ['study.markAnswerWrong', (id) => stSessionAction('overrule', id, 'wrong')],
     ['study.gradeAgain', (id) => stSessionAction('gradeAgain', id)],
     ['study.discussInChat', (id) => stSessionAction('discuss', id)],
+    ['study.openProblem', (id) => stOpenProblem(id)],
+    ['study.showSolution', (id) => stSessionAction('solution', id)],
+    ['study.problemNote', (id) => stSessionAction('note', id)],
+    ['study.problemActions', (id) => stSessionAction('menu', id)],
+    ['study.quizMissed', (id) => stQuizMissed(id)],
   ];
   for (const [id, handler] of cmds) context.subscriptions.push(_api.commands.registerCommand(id, handler));
 }
@@ -117,13 +122,15 @@ function stPastControls(row, { sessionId, canBack, where }) {
 }
 
 /** The mark on a question to come back to it: a toggle in the eyebrow, kept in the database. */
-function stMarkToggle(parent, q, { sessionId, onChange } = {}) {
-  const btn = _api.ui.createIconButton(parent, { id: 'study.markQuestion', icon: q.marked ? 'bookmark-check' : 'bookmark', title: 'Mark to Come Back To (M)', size: 'sm', command: 'study.markQuestion', args: [sessionId] });
+function stMarkToggle(parent, q, { sessionId, onChange, star = false, id = 'study.markQuestion' } = {}) {
+  const iconNow = () => (star ? 'star' : q.marked ? 'bookmark-check' : 'bookmark');
+  const btn = _api.ui.createIconButton(parent, { id, icon: iconNow(), title: star ? 'Star (M)' : 'Mark to Come Back To (M)', size: 'sm', command: 'study.markQuestion', args: [sessionId] });
   const paint = () => {
     btn.setAttribute('aria-pressed', q.marked ? 'true' : 'false');
     btn.classList.toggle('st-mark--on', !!q.marked);
+    btn.classList.toggle('st-mark--star', star);
     btn.replaceChildren();
-    stIconEl(btn, '', q.marked ? 'bookmark-check' : 'bookmark', 14);
+    stIconEl(btn, '', iconNow(), 14);
   };
   let busy = false;
   async function toggle() {

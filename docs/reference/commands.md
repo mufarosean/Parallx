@@ -391,6 +391,7 @@ Every command the app and its tools register, with the tool that owns it (`core`
 | `study.openHome` | Open Home | study | Study |  |  |
 | `study.openPapers` | Open Papers | study | Study |  |  |
 | `study.openPlan` | Open Plan | study | Study |  |  |
+| `study.openProblem` | Open a Problem | study | Study |  |  |
 | `study.openProgress` | Open Progress | study | Study |  |  |
 | `study.openQuestions` | Open Questions | study | Study |  |  |
 | `study.openSubject` | Open a Subject's Papers | study | Study |  |  |
@@ -419,10 +420,14 @@ Every command the app and its tools register, with the tool that owns it (`core`
 | `study.plan.showWeek` | Show or Hide a Week of the Plan | study | Study |  |  |
 | `study.plan.undo` | Undo the Last Replan | study | Study |  |  |
 | `study.previousQuestion` | Previous Question | study | Study |  |  |
+| `study.problemActions` | Show a Problem's Actions | study | Study |  |  |
+| `study.problemNote` | Write a Note on a Problem | study | Study |  |  |
 | `study.questions.action` | Do Something to Questions | study | Study |  |  |
 | `study.quizDue` | Quiz What Is Due Again | study | Study |  |  |
+| `study.quizMissed` | Quiz What a Quiz Missed | study | Study |  |  |
 | `study.quizSelection` | Quiz This Selection | study | Study |  |  |
 | `study.record.importAgain` | Read the Plans and Papers Again | study | Study |  |  |
+| `study.showSolution` | Show or Hide a Problem's Solution | study | Study |  |  |
 | `study.start.done` | Finish the Task of the Study Session | study | Study |  |  |
 | `study.start.pause` | Pause the Study Timer | study | Study |  |  |
 | `study.start.resume` | Resume the Study Timer | study | Study |  |  |

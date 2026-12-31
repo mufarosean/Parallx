@@ -175,6 +175,7 @@ export const __testables = {
   stDeleteBank, stCloseGoneSessionTabs, stBankDeal, stBankExamOrder, stBankKindChoices, stBankFilterWords, stBankSetPaper, stBankSetTags, stBankHide, stWaitingQuizzes, stQuizOnDay, stImportWorkbook, stPlaceBankQuestions,
   stQuestionsFilterOf, stQuestionsRouteOf, stQuestionsPaperChoices, stQuizPlanOf,
   stBankWord, stBankDue, stBankFilter, stBankPick, stBankCounts, stQuizName, stBankRows, stStartQuiz, stQuizOfKey, stHeldByQuizzes,
+  stWorkForQuiz, stSheetWorkOfQuiz, stKeepSheetAttempt, stRateSheetItem, stFollowSheetRatings, stSheetWorkReport, stQuizClockWords, stSheetCellsText, stQuizProgress, stOpenProblem, stQuizItemResult, stExamPoints, stExamMarks, stSetExamPoints, stItemRight, stMissedName, stListSessionItems,
   stListProblems, stProblemSheet, stAddProblems, stOpenSheetWork, stLatestSheetWork, stSaveSheetWork, stDiscardSheetWork, stSetSheetWorkAside, stAddSheetSeconds, stSheetSecondsByDay,
   stSetTag, stSetQuestionNote, stSheetXp, stSheetXpOf, stCashOut, stTakeOver, stListQuestions, stListSessions, stListMarkedQuestions, stSetMarked,
   stBankOriginText,

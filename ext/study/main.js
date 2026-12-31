@@ -11200,14 +11200,14 @@ async function stNoWeakSpotsText() {
 
 /** A scope nothing is written for: a question bank, or the Marked set. */
 function stFixedScope(scope) {
-  return !!scope && (scope.kind === 'bank' || scope.kind === 'marked' || scope.kind === 'quiz');
+  return !!scope && (scope.kind === 'bank' || scope.kind === 'marked' || scope.kind === 'quiz' || scope.kind === 'problems');
 }
 
 /** Every question a fixed scope holds, hidden ones included (the caller filters). */
 async function stFixedScopeQuestions(scope) {
   if (scope.kind === 'marked') return stListMarkedQuestions();
   // A quiz is the questions it was made of, in its order.
-  if (scope.kind === 'quiz') { const map = await stQuestionMap(scope, scope.questionIds || []); return (scope.questionIds || []).map((id) => map.get(Number(id))).filter(Boolean); }
+  if (scope.kind === 'quiz' || scope.kind === 'problems') { const map = await stQuestionMap(scope, scope.questionIds || []); return (scope.questionIds || []).map((id) => map.get(Number(id))).filter(Boolean); }
   // A subject's unit is its bank narrowed to the questions of that unit.
   return stScopeUnitFilter(scope, await stListQuestions({ bankIds: Array.isArray(scope.bankIds) ? scope.bankIds : [] }));
 }
@@ -11711,6 +11711,10 @@ async function stQuestionsReconcile(sessionId, { seconds = 0 } = {}) {
   const session = await stGetSession(sessionId);
   if (!session) return false;
   session.seconds = Math.max(Number(session.seconds) || 0, Number(seconds) || 0);
+  // Its time on problems is on the log already, by day and paper (stSheetWorkReport): here it would count twice.
+  const onSheets = await db.get('SELECT COALESCE(SUM(seconds), 0) AS s FROM st_sheet_time WHERE session_id = ?', [session.id]);
+  session.seconds = Math.max(0, session.seconds - (Number(onSheets && onSheets.s) || 0));
+  const ofPaper = session.scope && session.scope.kind === 'quiz' ? Number(session.scope.paperId) || 0 : 0;
   const all = await stListSessionItems(sessionId);
   const qids = [...new Set(all.map((i) => Number(i.questionId)).filter((n) => n > 0))];
   if (!qids.length) return false;
@@ -11737,7 +11741,7 @@ async function stQuestionsReconcile(sessionId, { seconds = 0 } = {}) {
     if (!(await db.get('SELECT id FROM st_subjects WHERE id = ?', [sid]))) continue;
     const want = stSubjectLogValues(session, items, []);
     if (!want) continue;
-    await stRecLogUpsert({ subjectId: sid, paperId: 0, day: String(want.values.Date || '').slice(0, 10), source: 'study:session', slot: `session:${session.id}`, kind: 'Questions', tool: 'Study', minutes: want.values.Minutes, items: want.values.Items, right: want.values.Right, origin: 'App' });
+    await stRecLogUpsert({ subjectId: sid, paperId: ofPaper, day: String(want.values.Date || '').slice(0, 10), source: 'study:session', slot: `session:${session.id}`, kind: 'Questions', tool: 'Study', minutes: want.values.Minutes, items: want.values.Items, right: want.values.Right, origin: 'App' });
   }
   if (ops.length) _emitDataChanged();
   return ops.length > 0;
@@ -14681,6 +14685,8 @@ async function stWorkSources() {
   for (const p of providers) {
     try { out.push({ id: `tool:${p.id}`, tool: String(p.displayName || p.id), kind: String(p.kind || ''), entries: (await p.work()) || [] }); } catch (err) { console.warn(`[Study] the work of ${p.id} could not be read:`, err && err.message); }
   }
+  // Problems worked on their sheets in Study's own sessions (60-sheet-card.js).
+  out.push({ id: 'study:sheets', tool: 'Study', kind: 'Problems', own: true, entries: await stSheetWorkReport() });
   const own = await db.all('SELECT day, subject_id, unit_row, kind, seconds FROM st_work_time WHERE seconds > 0');
   // Reading and discussion, and whatever kind of work a session's bar counted that nothing else measures (74-start.js).
   // A kind stays listed when its seconds were taken back to nothing, so its row of today is brought down too (stWorkGone).
@@ -15804,6 +15810,45 @@ function injectStyles() {
 /* The action row stays where it is from question to question: under the card's scrolling area, one measure wide. */
 .st-foot { flex: none; display: flex; flex-direction: column; align-items: center; padding: var(--px-space-3) var(--px-space-6); border-top: 1px solid var(--px-divider); background: var(--px-bg); }
 .st-ctl { display: flex; align-items: center; gap: var(--px-space-2); width: 100%; max-width: var(--st-measure); }
+.st-strand i.mid { background: var(--px-warning); }
+/* A quiz's bar holds its actions and its clock: the sheet under it needs the height. It wraps in a narrow pane. */
+.st-sess-tb--quiz { height: auto; min-height: 44px; flex-wrap: wrap; padding-block: var(--px-space-1); }
+.st-sess-tb--quiz .st-sess-tb__scope { flex: 0 1 auto; }
+.st-sess-tb--quiz .st-sp:first-of-type { display: none; }
+.st-sess-tb--quiz .st-strand { flex: 0 1 200px; min-width: 60px; }
+.st-sess-tb__acts { display: flex; align-items: center; gap: var(--px-space-3); margin-left: auto; }
+.st-sess-tb__acts .st-ctl { width: auto; }
+.st-sess-tb__acts .st-ctl > .st-sp { display: none; }
+.st-sess-tb__clock { font-size: var(--px-text-sm); color: var(--px-text-muted); font-variant-numeric: tabular-nums; }
+.st-sess-tb__clock--over { color: var(--px-warning); font-weight: 600; }
+/* A problem: its title line, then its sheet over all that is left. */
+.st-sess-main--sheet { padding: 0; overflow: hidden; }
+.st-sess-main--sheet > .st-qwrap { flex: 1; min-height: 0; max-width: none; display: flex; flex-direction: column; }
+.st-sess-main--sheet > .st-qwrap[hidden] { display: none; }
+.st-problem { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.st-problem__head { flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--px-space-2) var(--px-space-4); padding: var(--px-space-2) var(--px-space-4); }
+.st-problem__titles { flex: 1 1 240px; min-width: 0; display: flex; flex-wrap: wrap; align-items: baseline; gap: 0 var(--px-space-3); }
+.st-problem__title { margin: 0; font-size: var(--px-text-base); font-weight: 600; }
+.st-problem__about, .st-problem__time { font-size: var(--px-text-sm); color: var(--px-text-muted); }
+.st-problem__time { font-variant-numeric: tabular-nums; }
+.st-problem__acts { display: flex; align-items: center; gap: var(--px-space-2); }
+.st-problem__acts .px-btn.st-mark--on { color: var(--px-accent-text); }
+.px-btn.st-mark--star.st-mark--on svg { fill: currentColor; }
+.st-problem__note, .st-problem__question { flex: none; padding: 0 var(--px-space-4) var(--px-space-2); }
+.st-problem__note[hidden], .st-problem__question[hidden] { display: none; }
+.st-problem__question { max-height: 30%; overflow-y: auto; font-size: var(--px-text-read); }
+.st-problem__notetext { width: 100%; resize: vertical; padding: var(--px-space-2); border: 1px solid var(--px-border); border-radius: var(--px-radius-md); background: var(--px-bg-inset); color: var(--px-text); font: inherit; }
+.st-problem__notetext:focus-visible { outline: none; border-color: var(--px-accent); }
+.st-problem__sheet { flex: 1; min-height: 0; position: relative; display: flex; flex-direction: column; }
+.st-quizrows { list-style: none; margin: var(--px-space-4) 0 0; padding: 0; }
+.st-quizrows__item + .st-quizrows__item { border-top: 1px solid var(--px-divider); }
+.st-quizrows__row { display: grid; grid-template-columns: 2em minmax(0, 1fr) auto; align-items: center; gap: var(--px-space-3); width: 100%; min-height: 40px; text-align: left; }
+.st-quizrows__n { color: var(--px-text-muted); font-variant-numeric: tabular-nums; }
+.st-quizrows__t { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-quizrows__r { font-size: var(--px-text-sm); color: var(--px-text-muted); }
+.st-quizrows__r--good { color: var(--px-success); }
+.st-quizrows__r--middling { color: var(--px-warning); }
+.st-quizrows__r--poor { color: var(--px-danger); }
 .st-ctl__where { font-size: var(--px-text-sm); color: var(--px-text-muted); }
 .st-k { margin-left: var(--px-space-1); font-size: var(--px-text-xs); font-weight: 400; }
 /* Editing a question: its wording and answer in two fields where the card was. */
@@ -17458,17 +17503,14 @@ function stConceptsInScope(concepts, scope) {
   return list;
 }
 
-/** The questions a set of session items point at, by id. stListQuestions
- *  filters by material, so the scope's materials come first and the whole
- *  table only when an item's question is still missing (a bank question
- *  not yet mapped to a material). */
-async function stQuestionMap(scope, ids) {
-  const wanted = new Set(ids);
+/** The questions a set of session items point at, by id, problems and hidden ones among them. */
+async function stQuestionMap(_scope, ids) {
+  const wanted = stIdList(ids);
   const map = new Map();
-  const add = (list) => { for (const q of list || []) if (wanted.has(q.id)) map.set(q.id, q); };
-  const materialIds = scope && Array.isArray(scope.materialIds) && scope.materialIds.length ? scope.materialIds : undefined;
-  add(await stListQuestions({ materialIds, includeHidden: true }));
-  if (map.size < wanted.size && materialIds) add(await stListQuestions({ includeHidden: true }));
+  for (let i = 0; i < wanted.length; i += 400) {
+    const some = wanted.slice(i, i + 400);
+    for (const r of await db.all(`SELECT * FROM st_questions WHERE id IN (${stPlaceholders(some)})`, some)) map.set(r.id, stRowToQuestion(r));
+  }
   return map;
 }
 
@@ -17613,7 +17655,8 @@ function stEnsureTestGrades(sessionId, items, questions, opts) {
     if (it.status !== 'answered') continue;
     if (g && g.pending.has(it.id)) continue;
     const q = questions.get(it.questionId);
-    if (q) stQueueTestGrade(sessionId, it, q, opts);
+    // A problem is rated by him, on its sheet.
+    if (q && q.format !== 'sheet') stQueueTestGrade(sessionId, it, q, opts);
   }
   return stPendingGrades(sessionId);
 }
@@ -17669,6 +17712,52 @@ async function stSheetModels() {
     try { activeModel = typeof _api.lm.getActiveModel === 'function' ? (_api.lm.getActiveModel() || '') : ''; } catch { activeModel = ''; }
   }
   return { models, activeModel };
+}
+
+/** What the eyebrow says of a bank question's origin beside its label. What
+ *  it is graded against (a report, points from its answer) is not said. */
+function stRubricOriginText(q) {
+  if (q.origin === 'rising-fellow') return 'Rising Fellow';
+  if (q.origin === 'provider' && q.originLabel) return '';
+  return '';
+}
+
+function stSourceLabel(q) {
+  return q.rubricOrigin === 'report' ? 'Show Report' : 'Show Source';
+}
+
+function stPageLabel(q, page) {
+  const prefix = q.rubricOrigin === 'report' ? 'Report p.' : 'p.';
+  return page ? `${prefix} ${page}` : 'Source';
+}
+
+/** A scope's label and the Start-time StScope from the sheet's choices. */
+function stBuildScope(st, materials, sections, route) {
+  const primary = materials[0];
+  if (st.kind === 'chapter') {
+    const s = sections.find((x) => x.id === st.sectionId) || sections[0];
+    return {
+      kind: 'chapter', materialIds: [primary.id], sectionIds: s ? [s.id] : [],
+      pageFrom: s ? stProp(s, 'pageFrom', 0) : 0, pageTo: s ? stProp(s, 'pageTo', 0) : 0,
+      label: `${stTruncate(primary.label, 32)} · ${s ? stTruncate(s.title, 40) : 'chapter'}`,
+    };
+  }
+  if (st.kind === 'pages') {
+    const from = Math.max(1, Number(st.pageFrom) || 1);
+    const to = Math.max(from, Number(st.pageTo) || from);
+    return { kind: 'pages', materialIds: [primary.id], pageFrom: from, pageTo: to, label: `${stTruncate(primary.label, 32)} · pp. ${from}–${to}` };
+  }
+  if (st.kind === 'selection') {
+    const page = Number(route.selectionPage) || 0;
+    return {
+      kind: 'selection', materialIds: [primary.id], selectionText: route.selectionText || '', selectionPage: page,
+      pageFrom: page, pageTo: page, label: `${stTruncate(primary.label, 32)} · ${page ? `p. ${page}` : 'selection'}`,
+    };
+  }
+  if (st.kind === 'materials') {
+    return { kind: 'materials', materialIds: materials.map((m) => m.id), label: materials.map((m) => stTruncate(m.label, 20)).join(' + ') };
+  }
+  return { kind: 'document', materialIds: [primary.id], label: primary.label };
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -17825,23 +17914,6 @@ function stAfterAnimation(node, timeoutMs) {
   });
 }
 
-/** What the eyebrow says of a bank question's origin beside its label. What
- *  it is graded against (a report, points from its answer) is not said. */
-function stRubricOriginText(q) {
-  if (q.origin === 'rising-fellow') return 'Rising Fellow';
-  if (q.origin === 'provider' && q.originLabel) return '';
-  return '';
-}
-
-function stSourceLabel(q) {
-  return q.rubricOrigin === 'report' ? 'Show Report' : 'Show Source';
-}
-
-function stPageLabel(q, page) {
-  const prefix = q.rubricOrigin === 'report' ? 'Report p.' : 'p.';
-  return page ? `${prefix} ${page}` : 'Source';
-}
-
 /** Append the anchor quote with the warning rule and the page link. A
  *  question with no anchor (most imported ones) shows none; Show Source in
  *  the actions still opens what it came from. */
@@ -17864,7 +17936,8 @@ function stAppendQuote(parent, q, quote, page, onOpen) {
 function stToolbar(host, { name, meta, strand, closeTitle, onClose }) {
   const tb = el('div', 'st-sess-tb');
   const scope = el('span', 'st-sess-tb__scope', `${name} `);
-  if (meta) scope.appendChild(el('span', 'm', `· ${meta}`));
+  const metaEl = meta ? stBlock(null, 'span', 'm', String(meta)) : null;
+  if (metaEl) { scope.append('· ', metaEl); }
   tb.appendChild(scope);
   tb.appendChild(el('span', 'st-sp'));
   let strandEl = null;
@@ -17875,7 +17948,7 @@ function stToolbar(host, { name, meta, strand, closeTitle, onClose }) {
   }
   if (onClose) _api.ui.createIconButton(tb, { id: 'study.close', icon: 'x', title: closeTitle || 'Close', size: 'sm', onClick: () => void onClose() });
   host.appendChild(tb);
-  return { tb, strand: strandEl };
+  return { tb, strand: strandEl, metaEl };
 }
 
 /** A state → class for the results coverage bar. */
@@ -17883,35 +17956,6 @@ function stCovClass(state) {
   if (state === 'clean') return 'c';
   if (state === 'weak') return 'w';
   return 'n';
-}
-
-/** A scope's label and the Start-time StScope from the sheet's choices. */
-function stBuildScope(st, materials, sections, route) {
-  const primary = materials[0];
-  if (st.kind === 'chapter') {
-    const s = sections.find((x) => x.id === st.sectionId) || sections[0];
-    return {
-      kind: 'chapter', materialIds: [primary.id], sectionIds: s ? [s.id] : [],
-      pageFrom: s ? stProp(s, 'pageFrom', 0) : 0, pageTo: s ? stProp(s, 'pageTo', 0) : 0,
-      label: `${stTruncate(primary.label, 32)} · ${s ? stTruncate(s.title, 40) : 'chapter'}`,
-    };
-  }
-  if (st.kind === 'pages') {
-    const from = Math.max(1, Number(st.pageFrom) || 1);
-    const to = Math.max(from, Number(st.pageTo) || from);
-    return { kind: 'pages', materialIds: [primary.id], pageFrom: from, pageTo: to, label: `${stTruncate(primary.label, 32)} · pp. ${from}–${to}` };
-  }
-  if (st.kind === 'selection') {
-    const page = Number(route.selectionPage) || 0;
-    return {
-      kind: 'selection', materialIds: [primary.id], selectionText: route.selectionText || '', selectionPage: page,
-      pageFrom: page, pageTo: page, label: `${stTruncate(primary.label, 32)} · ${page ? `p. ${page}` : 'selection'}`,
-    };
-  }
-  if (st.kind === 'materials') {
-    return { kind: 'materials', materialIds: materials.map((m) => m.id), label: materials.map((m) => stTruncate(m.label, 20)).join(' + ') };
-  }
-  return { kind: 'document', materialIds: [primary.id], label: primary.label };
 }
 
 // ── Answers and marking shared by the session, results and review ──────────
@@ -18596,13 +18640,17 @@ async function renderSession(host, route, ctx) {
   let modelId = stProp(session, 'model', '');
   if (!modelId) { try { modelId = (await stPickModel(materials.get(materialIds[0]) || null)) || ''; } catch { modelId = ''; } }
   const numCtx = Number(stProp(session, 'numCtx', 0)) || 0;
-  const isTest = session.mode === 'test';
+  // A quiz of chosen questions: problems on their sheets among them (60-sheet-card.js).
+  const quiz = stIsQuizScope(scope);
+  const more = await stQuizRow(session.id);
+  const isTest = stQuizIsExam(session, scope);
+  if (quiz) await stFollowSheetRatings(session, allItems, questions);
 
   const sess = el('div', 'st-sess');
   host.appendChild(sess);
-  const { strand } = stToolbar(sess, {
+  const { tb, strand, metaEl } = stToolbar(sess, {
     name: session.name,
-    meta: `${ST_MODE_LABELS[session.mode] || session.mode} · ${ST_ANSWER_LABELS[answerFormat] || answerFormat}`,
+    meta: quiz ? `1 of ${drawItems.length}` : `${ST_MODE_LABELS[session.mode] || session.mode} · ${ST_ANSWER_LABELS[answerFormat] || answerFormat}`,
     strand: true, closeTitle: 'End Session', onClose: () => endSession(),
   });
   const clockLine = stBlock(sess, 'div', 'st-sess-clock');
@@ -18610,10 +18658,18 @@ async function renderSession(host, route, ctx) {
   const qwrap = stBlock(main, 'div', 'st-qwrap');
   // An answered question he went back to (Previous) shows here, the live card kept as it was.
   const pastWrap = stBlock(main, 'div', 'st-qwrap st-past');
-  // The action row stays in one place from question to question, under the scrolling card.
-  const foot = stBlock(sess, 'div', 'st-foot');
+  let seconds = Number(stProp(session, 'seconds', 0)) || 0;
+  let current = null;
+  // Looking back: the place among the answered ones (-1: he is not), and the sheet of a problem he went back to.
+  const past = { at: -1 };
+  let pastSheet = null;
+  // The action row stays in one place from question to question: under the scrolling card, and for a quiz, whose
+  // sheets need the height, in its bar.
+  const foot = quiz ? stBlock(tb, 'div', 'st-sess-tb__acts') : stBlock(sess, 'div', 'st-foot');
+  const quizClock = quiz ? stQuizClock(foot, { startedAt: session.startedAt, minutes: more.minutes, seconds: () => seconds }) : null;
   const ctl = stBlock(foot, 'div', 'st-ctl');
   const pastCtl = stBlock(foot, 'div', 'st-ctl');
+  if (quiz) { tb.classList.add('st-sess-tb--quiz'); tb.insertBefore(foot, tb.lastElementChild === foot ? foot.previousElementSibling : tb.lastElementChild); }
   pastWrap.hidden = true;
   pastCtl.hidden = true;
 
@@ -18621,7 +18677,6 @@ async function renderSession(host, route, ctx) {
   // window would never be taken away).
   if (ctx.disposed()) return;
   // ── Timing: seconds while this tab is showing and he is at the desk (the app's clock), stored every 30 s and on close ──
-  let seconds = Number(stProp(session, 'seconds', 0)) || 0;
   // The timer belongs to this activation: once Study goes off it stops, and
   // a save that lands after that is dropped quietly.
   const timerToken = stActivation();
@@ -18645,7 +18700,14 @@ async function renderSession(host, route, ctx) {
     if (Math.floor(seconds / 30) !== Math.floor(before / 30)) saveSeconds();
   };
   const work = stWorkApi();
-  const clock = work ? work.createClock({ showing, onCount: (whole) => { if (stIsCurrent(timerToken)) count(whole); } }) : null;
+  /** The problem on screen, the live one or one he went back to: its seconds are the problem's (st_sheet_time). */
+  const sheetNow = () => (past.at >= 0 ? pastSheet : current && current.sheet) || null;
+  const clock = work ? work.createClock({
+    showing,
+    bucket: () => { const s = sheetNow(); return s ? String(s.id) : ''; },
+    credit: (credits, final) => stKeepSheetCredits(session.id, credits, final, timerToken),
+    onCount: (whole) => { if (!stIsCurrent(timerToken)) return; count(whole); const s = sheetNow(); if (s) s.count(whole); if (quizClock) quizClock.paint(); },
+  }) : null;
   // The stop for idleness, and the return, said in a line under the session's bar.
   const clockStatus = clock ? work.createClockStatus(clockLine, clock, { bar: true }) : null;
   // The tab closing is told too, with the time as it stands (a subject's Work Log row follows it).
@@ -18660,7 +18722,7 @@ async function renderSession(host, route, ctx) {
       const i = el('i', '');
       // Test shows no verdict until the results: an answered item is neutral.
       if (isTest && stItemAnswered(it)) i.className = 'ans';
-      else if (it.status === 'right') i.className = 'ok';
+      else if (it.status === 'right') i.className = it.chosen === 'medium' ? 'mid' : 'ok';
       else if (it.status === 'wrong') i.className = 'no';
       else if (it.id === currentId) i.className = 'cur';
       strand.appendChild(i);
@@ -18668,6 +18730,8 @@ async function renderSession(host, route, ctx) {
     }
     const answered = drawItems.filter((i) => stItemAnswered(i)).length;
     strand.setAttribute('aria-label', `${answered} of ${drawItems.length} answered`);
+    const at = drawItems.findIndex((i) => i.id === currentId);
+    if (quiz && at >= 0) metaEl.textContent = `${at + 1} of ${drawItems.length}`;
     // The tab's live word, where open editors are listed: how far the session is.
     stSessionWord(session.id, drawItems.length ? `${answered} of ${drawItems.length}` : undefined);
   }
@@ -18679,14 +18743,12 @@ async function renderSession(host, route, ctx) {
   }
 
   let index = 0;
-  let current = null;
   // The source Show Source opened beside the session; it stays open across
   // cards until Esc closes it.
   const source = { open: false, uri: '' };
 
   // ── Looking back: what he answered, in the order he answered it ──
   const history = drawItems.filter((i) => stItemAnswered(i)).sort((a, b) => ((a.answeredAt || 0) - (b.answeredAt || 0)) || ((a.ord || 0) - (b.ord || 0)));
-  const past = { at: -1 };
   // The last answered item before the one on screen (the card on screen is not "before" itself).
   const lastPast = () => history.length - 1 - (current && current.answered && history[history.length - 1] === current.item ? 1 : 0);
   function showPast(k) {
@@ -18694,13 +18756,20 @@ async function renderSession(host, route, ctx) {
     const q = item && questions.get(item.questionId);
     if (!q) return;
     past.at = k;
+    closePastSheet();
+    // One sheet is up at a time: the live one is put down with its work kept, and comes back with Next.
+    if (current && current.sheet) { current.sheetDown = current.sheet.close(); current.sheet.element.remove(); current.sheet = null; }
     pastWrap.replaceChildren();
     pastCtl.replaceChildren();
-    stPastView(pastWrap, { item, q, concept: concepts.get(q.conceptId) || null, isTest, onSource: () => void stShowSource(q) });
+    main.classList.toggle('st-sess-main--sheet', q.format === 'sheet');
+    if (q.format === 'sheet') {
+      pastSheet = stSheetCard(pastWrap, { q, session, item, exam: isTest, onRate: async (rating) => { await stRateSheetItem(session, item, q, rating); paintStrand(current ? current.item.id : 0); } });
+    } else stPastView(pastWrap, { item, q, concept: concepts.get(q.conceptId) || null, isTest, onSource: () => void stShowSource(q) });
     stPastControls(pastCtl, { sessionId: session.id, canBack: k > 0, where: `${k + 1} of ${history.length} answered` });
     qwrap.hidden = true; ctl.hidden = true; pastWrap.hidden = false; pastCtl.hidden = false;
     ctx.root.focus();
   }
+  function closePastSheet() { if (pastSheet) { pastSheet.dispose(); pastSheet = null; } }
   function previous() {
     if (past.at > 0) showPast(past.at - 1);
     else if (past.at < 0 && lastPast() >= 0) { if (current && current.saver) current.saver.flush(); showPast(lastPast()); }
@@ -18709,7 +18778,10 @@ async function renderSession(host, route, ctx) {
     if (past.at < 0) return;
     if (past.at < lastPast()) { showPast(past.at + 1); return; }
     past.at = -1;
+    closePastSheet();
     pastWrap.replaceChildren(); pastCtl.replaceChildren();
+    main.classList.toggle('st-sess-main--sheet', !!(current && current.fmt === 'sheet'));
+    if (current && current.sheetDown) { const cur = current; const down = cur.sheetDown; cur.sheetDown = null; void down.then(() => { if (current === cur && past.at < 0 && !cur.sheet && !ctx.disposed()) openSheet(cur); }); }
     pastWrap.hidden = true; pastCtl.hidden = true; qwrap.hidden = false; ctl.hidden = false;
     if (current && current.typedField && !current.answered) current.typedField.focus(); else ctx.root.focus();
   }
@@ -18773,6 +18845,7 @@ async function renderSession(host, route, ctx) {
     let fmt = item.formatUsed || '';
     if (!fmt) { try { fmt = stResolveFormat(concept, q, answerFormat); } catch { fmt = ''; } }
     if (!fmt) fmt = q.format || 'mc';
+    if (q.format === 'sheet') fmt = 'sheet';
     if (fmt === 'mc' && !(Array.isArray(q.options) && q.options.length)) fmt = 'short';
     // Test is Type: a multiple-choice question is answered as a short typed answer.
     if (isTest && fmt === 'mc') fmt = 'short';
@@ -18782,6 +18855,8 @@ async function renderSession(host, route, ctx) {
     paintStrand(item.id);
     qwrap.replaceChildren();
     ctl.replaceChildren();
+    main.classList.toggle('st-sess-main--sheet', fmt === 'sheet');
+    if (fmt === 'sheet') { renderSheet(cur); return; }
 
     // Eyebrow: the concept; a bank question's origin and what it is graded
     // against; for a session over several materials, the material first.
@@ -18800,7 +18875,7 @@ async function renderSession(host, route, ctx) {
       cur.cptEl = stBlock(eyebrow, 'span', 'st-eyebrow__cpt', `Question ${drawItems.indexOf(item) + 1}`);
     }
     const eyeActs = stBlock(eyebrow, 'span', 'st-eyebrow__acts');
-    cur.mark = stMarkToggle(eyeActs, q, { sessionId: session.id });
+    cur.mark = stMarkToggle(eyeActs, q, { sessionId: session.id, star: quiz });
     _api.ui.createIconButton(eyeActs, { id: 'study.editQuestion', icon: 'pencil', title: 'Edit Question…', size: 'sm', command: 'study.editQuestion', args: [session.id] });
     _api.ui.createIconButton(eyeActs, { id: 'study.session.hide', icon: 'thumbs-down', title: 'Hide This Question…', size: 'sm', onClick: () => void hideQuestion() });
     qwrap.appendChild(eyebrow);
@@ -18818,6 +18893,15 @@ async function renderSession(host, route, ctx) {
     qwrap.appendChild(fb);
     cur.fb = fb;
 
+    actionRow(cur);
+
+    queueMicrotask(() => { if (current !== cur || ctx.disposed()) return; if (cur.typedField) cur.typedField.focus(); else ctx.root.focus(); });
+    prefetchAhead();
+  }
+
+  /** Previous, Skip and Next, the same three for every kind of question. */
+  function actionRow(cur) {
+    const fmt = cur.fmt;
     cur.prevBtn = previousButton();
     stBlock(ctl, 'span', 'st-sp');
     cur.skipBtn = _api.ui.createButton(ctl, { id: 'study.session.skip',
@@ -18827,14 +18911,60 @@ async function renderSession(host, route, ctx) {
     });
     cur.skipBtn.appendChild(el('span', 'st-k', 'K'));
     cur.nextBtn = _api.ui.createButton(ctl, { id: 'study.session.next',
-      label: fmt === 'mc' || isTest ? 'Next' : 'Check', kind: 'primary', disabled: fmt === 'mc',
-      title: isTest ? 'Next (Enter). Every answer is marked at the end.' : fmt === 'mc' ? 'Next (Enter)' : 'Check (Enter)',
-      onClick: () => { if (cur.fmt !== 'mc' && !cur.answered) void check(); else void next(); },
+      label: fmt === 'mc' || fmt === 'sheet' || isTest ? 'Next' : 'Check', kind: 'primary', disabled: fmt === 'mc' || (fmt === 'sheet' && !isTest),
+      title: fmt === 'sheet' && !isTest ? 'Next (Enter), once you have rated it.' : isTest ? 'Next (Enter). Every answer is marked at the end.' : fmt === 'mc' ? 'Next (Enter)' : 'Check (Enter)',
+      onClick: () => { if (cur.fmt !== 'mc' && cur.fmt !== 'sheet' && !cur.answered) void check(); else void next(); },
     });
     cur.nextBtn.appendChild(el('span', 'st-k', '↵'));
+  }
 
-    queueMicrotask(() => { if (current !== cur || ctx.disposed()) return; if (cur.typedField) cur.typedField.focus(); else ctx.root.focus(); });
+  // ── A problem, on its sheet ──
+  function renderSheet(cur) {
+    actionRow(cur);
+    cur.fb = stBlock(null, 'div', 'st-fb');
+    cur.mark = { toggle: () => cur.sheet && cur.sheet.mark.toggle() };
+    openSheet(cur);
+    queueMicrotask(() => { if (current === cur && !ctx.disposed()) ctx.root.focus(); });
     prefetchAhead();
+  }
+
+  function openSheet(cur) {
+    cur.sheet = stSheetCard(qwrap, {
+      q: cur.q, session, item: cur.item, exam: isTest, alone: more.key.startsWith('problem:'),
+      onRate: async (rating) => {
+        await stRateSheetItem(session, cur.item, cur.q, rating);
+        if (!history.includes(cur.item)) history.push(cur.item);
+        cur.answered = true;
+        await stUpdateSession(session.id, { position: Math.max(0, drawItems.indexOf(cur.item)), seconds });
+        if (current !== cur || ctx.disposed()) return;
+        cur.nextBtn.disabled = false;
+        cur.skipBtn.disabled = true;
+        pulseSeg(cur.item.id, rating === 'hard' ? 'no' : rating === 'medium' ? 'mid' : 'ok');
+      },
+      // Nothing shows sheets: there is nothing to rate, and Next passes it.
+      onNoSheet: (none) => { cur.noSheet = none; if (current === cur && !cur.answered && !isTest) cur.nextBtn.disabled = !none; },
+      onHide: () => void hideQuestion(),
+    });
+    cur.card = cur.sheet.element;
+  }
+
+  /** Next on a problem not rated: in an exam it is handed in as it stands; with nothing to show it on, it is passed. */
+  async function passSheet(cur) {
+    if (!isTest && !cur.noSheet) return;
+    const status = isTest && !cur.noSheet ? 'answered' : 'skipped';
+    cur.busy = true;
+    try {
+      await cur.sheet.flush();
+      const now = stNow();
+      await stAnswerItem(cur.item.id, { status, chosen: '', typed: '', verdict: null, retried: 0, formatUsed: 'sheet' }, now);
+      Object.assign(cur.item, { status, formatUsed: 'sheet', answeredAt: now });
+      if (status === 'answered' && !history.includes(cur.item)) history.push(cur.item);
+      await stTouchQuiz(session.id);
+      await stUpdateSession(session.id, { position: Math.max(0, drawItems.indexOf(cur.item)), seconds });
+      bus.emit('session', { sessionId: session.id, itemId: cur.item.id, status });
+      cur.answered = true;
+    } finally { cur.busy = false; }
+    if (current === cur && !ctx.disposed()) await next();
   }
 
   // ── Marking points made just ahead ──
@@ -19206,7 +19336,7 @@ async function renderSession(host, route, ctx) {
   function editQuestion(step) {
     const cur = current;
     if (cur && cur.editing && cur.editForm) { if (step === 'save') cur.editForm.submit(); else if (step === 'cancel') cur.editForm.cancel(); return; }
-    if (!cur || cur.busy || cur.editing || step) return;
+    if (!cur || cur.busy || cur.editing || step || cur.sheet) return;
     cur.editing = true;
     if (cur.saver) cur.saver.flush();
     // The form is the one thing to act on while it is open: the card and the action row step aside.
@@ -19258,7 +19388,7 @@ async function renderSession(host, route, ctx) {
   async function explain() {
     const cur = current;
     // Asked once per card; Enter after it moves on (the pane takes the focus back from the button).
-    if (!cur || !cur.answered || cur.explaining || cur.explained) return;
+    if (!cur || !cur.answered || cur.explaining || cur.explained || cur.sheet) return;
     cur.explaining = true;
     ctx.root.focus();
     let block = cur.fb.querySelector('.st-explain');
@@ -19320,6 +19450,7 @@ async function renderSession(host, route, ctx) {
   }
 
   function leave(cur) {
+    if (cur.sheet) { const sheet = cur.sheet; cur.sheet = null; return sheet.close(); }
     if (cur.saver) cur.saver.flush();
     cur.fb.classList.remove('st-fb--show');
     cur.card.classList.add('st-card--leaving');
@@ -19329,7 +19460,7 @@ async function renderSession(host, route, ctx) {
   async function next() {
     const cur = current;
     if (!cur || cur.busy) return;
-    if (!cur.answered) { if (cur.fmt !== 'mc') void check(); return; }
+    if (!cur.answered) { if (cur.sheet) void passSheet(cur); else if (cur.fmt !== 'mc') void check(); return; }
     cur.busy = true;
     if (cur.ungraded) {
       await stAnswerItem(cur.item.id, { status: 'skipped', chosen: '', typed: cur.typed || '', verdict: null, retried: 0, formatUsed: cur.fmt }, stNow());
@@ -19343,9 +19474,18 @@ async function renderSession(host, route, ctx) {
 
   async function finishDraw() {
     current = null;
+    await finish({ position: drawItems.length });
+  }
+
+  /** The session is over: kept, said once to whatever waits for it, and its results shown. */
+  async function finish(patch = {}) {
+    if (current && current.sheet) await current.sheet.close();
+    closePastSheet();
     stStopRun(session.id);
-    await stUpdateSession(session.id, { position: drawItems.length, finishedAt: stNow(), seconds });
+    await stUpdateSession(session.id, { ...patch, finishedAt: stNow(), seconds });
+    await stTouchQuiz(session.id);
     bus.emit('session', { sessionId: session.id, seconds });
+    if (more.key) bus.emit('quiz-done', { sessionId: session.id, key: more.key, seconds, items: drawItems.filter((i) => stItemAnswered(i)).length, right: drawItems.filter(stItemRight).length });
     _emitDataChanged();
     ctx.setRoute({ view: 'results', sessionId: session.id });
   }
@@ -19353,22 +19493,21 @@ async function renderSession(host, route, ctx) {
   async function endSession() {
     const answered = drawItems.filter((i) => stItemAnswered(i)).length;
     const ok = await _api.window.showConfirmModal({
-      message: 'End this session?',
-      detail: `${answered} of ${drawItems.length} answered. The results stay; Refresh picks the scope up again.`,
+      message: quiz ? 'End this quiz?' : 'End this session?',
+      detail: quiz ? `${answered} of ${drawItems.length} answered. To carry on later, close the tab instead: the quiz stays open where you are.`
+        : `${answered} of ${drawItems.length} answered. The results stay; Refresh picks the scope up again.`,
       confirmLabel: 'End Session',
     });
     if (!ok || ctx.disposed()) return;
-    stStopRun(session.id);
-    await stUpdateSession(session.id, { finishedAt: stNow(), seconds });
-    bus.emit('session', { sessionId: session.id, seconds });
-    _emitDataChanged();
-    ctx.setRoute({ view: 'results', sessionId: session.id });
+    await finish();
   }
 
   // ── Keys, scoped to the focusable pane root ──
   const onKey = (e) => {
     const cur = current;
     const t = e.target;
+    // Keys typed in a sheet are the sheet's, and a note's are the note's.
+    if (t && typeof t.closest === 'function' && t.closest('.st-problem__sheet, .st-problem__note')) return;
     const onControl = !!(t && typeof t.closest === 'function' && t.closest('button, summary, a'));
     // Looking back: Enter or → goes forward, ← further back, Esc back to the question he was on.
     if (past.at >= 0) {
@@ -19394,6 +19533,11 @@ async function renderSession(host, route, ctx) {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (e.key === 'ArrowLeft') { e.preventDefault(); previous(); return; }
     if (cur.fmt === 'mc' && /^[1-5]$/.test(e.key)) { e.preventDefault(); void choose(Number(e.key) - 1); return; }
+    if (cur.sheet) {
+      const act = { Enter: () => void next(), k: () => void skip(), m: () => void cur.mark.toggle(), d: () => void cur.sheet.ask() }[e.key.length === 1 ? e.key.toLowerCase() : e.key];
+      if (act && !(t && typeof t.closest === 'function' && t.closest('[role="radiogroup"]'))) { e.preventDefault(); act(); }
+      return;
+    }
     if (e.key === 'Enter') { e.preventDefault(); if (cur.fmt !== 'mc' && !cur.answered) void check(); else void next(); return; }
     const k = String(e.key).toLowerCase();
     if (k === 's') { if (cur.answered) { e.preventDefault(); void showSource(); } return; }
@@ -19405,13 +19549,16 @@ async function renderSession(host, route, ctx) {
     if (k === 'd') { if (cur.answered && !cur.ungraded) { e.preventDefault(); void stDiscussInChat(cur.q, stItemAsShown(cur)); } return; }
   };
   ctx.root.addEventListener('keydown', onKey);
-  ctx.add({ dispose: () => { ctx.root.removeEventListener('keydown', onKey); if (current && current.saver) current.saver.flush(); stSetOnScreen(session.id, 0); } });
+  ctx.add({ dispose: () => { ctx.root.removeEventListener('keydown', onKey); if (current && current.saver) current.saver.flush(); if (current && current.sheet) current.sheet.dispose(); closePastSheet(); if (quizClock) quizClock.dispose(); stSetOnScreen(session.id, 0); } });
   // What the session's commands (Previous Question, Mark Question…, Edit Question…) do on this screen.
   ctx.add(stOfferSessionActions(session.id, ctx.root, {
     previous, edit: editQuestion, gradeAgain, overrule: (to) => void overruleAnswer(to),
-    next: () => { if (past.at >= 0) forward(); else if (current && current.fmt !== 'mc' && !current.answered) void check(); else void next(); },
-    mark: () => { if (current && current.mark) void current.mark.toggle(); },
-    discuss: () => { if (past.at < 0 && current && current.answered && !current.ungraded) void stDiscussInChat(current.q, stItemAsShown(current)); },
+    next: () => { if (past.at >= 0) forward(); else if (current && current.typedField && !current.answered) void check(); else void next(); },
+    mark: () => { const s = sheetNow(); if (s) void s.mark.toggle(); else if (current && current.mark) void current.mark.toggle(); },
+    solution: () => { const s = sheetNow(); if (s) s.solution(); },
+    note: () => { const s = sheetNow(); if (s) s.note(); },
+    menu: () => { const s = sheetNow(); if (s) s.menu(); },
+    discuss: () => { const s = sheetNow(); if (s) { void s.ask(); return; } if (past.at < 0 && current && current.answered && !current.ungraded) void stDiscussInChat(current.q, stItemAsShown(current)); },
   }));
 
   const making = stMakingStrip(sess, session, ctx, { before: main, size: Number(stProp(session, 'size', 0)) || Number(cfg('sessionSize', 20)) || 20, onFed: absorb });
@@ -19419,23 +19566,36 @@ async function renderSession(host, route, ctx) {
   if (making.live()) absorb(); // what arrived while this screen was being built
 }
 
-/** The small line under a missed concept when the verdict carried no note:
- *  what was chosen, or how many points a typed answer missed. */
-function stMissedNote(item, q) {
-  if (!item || !q) return '';
-  const fmt = item.formatUsed || q.format;
-  if (fmt === 'mc') {
-    const i = Number(item.chosen);
-    const text = Array.isArray(q.options) && item.chosen !== '' && q.options[i] !== undefined ? q.options[i] : '';
-    const chose = text ? `Chose “${stTruncate(String(text), 60)}”` : 'No option chosen';
-    return item.retried ? `${chose} · retried` : chose;
+/** Send Missed, when a tool that takes cards is on: `items` are what it would send from, counted by the same function that sends. */
+async function stSendMissedButton(acts, session, items, { marking = false, disposed = () => false } = {}) {
+  const taker = stCardsTaker();
+  let cardCount = 0;
+  if (taker && !marking) {
+    try {
+      const groups = typeof stMissedCardGroups === 'function' ? await stMissedCardGroups(session, items) : [];
+      cardCount = (groups || []).reduce((n, g) => n + ((g && g.cards) || []).length, 0);
+    } catch { cardCount = 0; }
   }
-  const v = item.verdict && typeof item.verdict === 'object' ? item.verdict : null;
-  const points = v && Array.isArray(v.points) ? v.points : [];
-  const missedPts = points.filter((p) => p && p.status !== 'hit').length;
-  if (v && v.contradiction) return 'Typed answer contradicted the source';
-  if (points.length) return `Typed answer missed ${missedPts} of ${points.length} ${points.length === 1 ? 'point' : 'points'}`;
-  return item.typed ? 'Typed answer missed the mark' : 'Nothing written down';
+  const sent = await stMissedSent(session.id);
+  if (taker && !disposed()) {
+    const sendBtn = _api.ui.createButton(acts, { id: 'study.results.sendMissed',
+      label: `Send Missed to ${taker.label}`, icon: 'layers', kind: 'secondary', disabled: marking || cardCount === 0 || sent,
+      title: marking ? 'Offered once every answer is marked.' : sent ? `Already sent to ${taker.label}.` : cardCount ? 'One card per missed concept, with the anchor as its source.' : 'Nothing missed this session.',
+      onClick: async () => {
+        sendBtn.disabled = true;
+        try {
+          const r = await stSendMissed(session, { items: items });
+          const n = r && typeof r.count === 'number' ? r.count : 0;
+          sendBtn.title = `Already sent to ${(r && r.label) || taker.label}.`;
+          await _api.window.showInformationMessage(r && r.already ? `Already sent to ${r.label || taker.label}.` : `${n} ${n === 1 ? 'card' : 'cards'} sent to ${(r && r.label) || taker.label}.`);
+        } catch (err) {
+          sendBtn.disabled = false;
+          try { await _api.window.showErrorMessage(`Could not send: ${stSentence(stErrText(err))}`); } catch { /* noop */ }
+        }
+      },
+    });
+    if (!marking) sendBtn.appendChild(el('span', 'st-faint', `· ${cardCount}`));
+  }
 }
 
 // ── Results ─────────────────────────────────────────────────────────────────
@@ -19446,6 +19606,7 @@ async function renderResults(host, route, ctx) {
   if (!session) throw new Error('This session no longer exists.');
   stSessionWord(session.id, undefined); // finished: the tab says no more than its name
   const scope = stSessionScope(session);
+  if (stIsQuizScope(scope)) { await renderQuizResults(host, session, ctx); return; }
   const isBank = scope.kind === 'bank';
   const isTest = session.mode === 'test';
   const materialIds = Array.isArray(scope.materialIds) ? scope.materialIds : [];
@@ -19493,15 +19654,6 @@ async function renderResults(host, route, ctx) {
   }
   const marking = pending.length > 0;
 
-  // What Send Missed would send, counted by the same function that sends it.
-  let cardCount = 0;
-  if (taker && !marking) {
-    try {
-      const groups = typeof stMissedCardGroups === 'function' ? await stMissedCardGroups(session, drawItems) : [];
-      cardCount = (groups || []).reduce((n, g) => n + ((g && g.cards) || []).length, 0);
-    } catch { cardCount = 0; }
-  }
-
   const sess = el('div', 'st-sess');
   host.appendChild(sess);
   stToolbar(sess, {
@@ -19533,26 +19685,7 @@ async function renderResults(host, route, ctx) {
   left.appendChild(under);
   top.appendChild(left);
   const acts = el('div', 'st-res__acts');
-  const sent = await stMissedSent(session.id);
-  if (taker) {
-    const sendBtn = _api.ui.createButton(acts, { id: 'study.results.sendMissed',
-      label: `Send Missed to ${taker.label}`, icon: 'layers', kind: 'secondary', disabled: marking || cardCount === 0 || sent,
-      title: marking ? 'Offered once every answer is marked.' : sent ? `Already sent to ${taker.label}.` : cardCount ? 'One card per missed concept, with the anchor as its source.' : 'Nothing missed this session.',
-      onClick: async () => {
-        sendBtn.disabled = true;
-        try {
-          const r = await stSendMissed(session, { items: drawItems });
-          const n = r && typeof r.count === 'number' ? r.count : 0;
-          sendBtn.title = `Already sent to ${(r && r.label) || taker.label}.`;
-          await _api.window.showInformationMessage(r && r.already ? `Already sent to ${r.label || taker.label}.` : `${n} ${n === 1 ? 'card' : 'cards'} sent to ${(r && r.label) || taker.label}.`);
-        } catch (err) {
-          sendBtn.disabled = false;
-          try { await _api.window.showErrorMessage(`Could not send: ${stSentence(stErrText(err))}`); } catch { /* noop */ }
-        }
-      },
-    });
-    if (!marking) sendBtn.appendChild(el('span', 'st-faint', `· ${cardCount}`));
-  }
+  await stSendMissedButton(acts, session, drawItems, { marking, disposed: ctx.disposed });
   _api.ui.createButton(acts, { id: 'study.results.refresh',
     label: 'Refresh', icon: 'refresh-cw', kind: 'primary', title: willRepeat ? `Draws ${sessionSize} again from the same scope, missed questions first.` : `Draws the next ${sessionSize} from the same scope, weak concepts first.`,
     onClick: async () => {
@@ -19661,35 +19794,6 @@ async function renderResults(host, route, ctx) {
   res.appendChild(ft);
 }
 
-// ── Review ──────────────────────────────────────────────────────────────────
-
-async function renderReview(host, route, ctx) {
-  const session = await stGetSession(route.sessionId);
-  if (!session) throw new Error('This session no longer exists.');
-  const scope = stSessionScope(session);
-  const materialIds = Array.isArray(scope.materialIds) ? scope.materialIds : [];
-  const items = ((await stListSessionItems(session.id)) || []).slice().sort((a, b) => ((a.draw || 0) - (b.draw || 0)) || ((a.ord || 0) - (b.ord || 0)));
-  const questions = await stQuestionMap(scope, items.map((i) => i.questionId));
-  const concepts = new Map((await stSessionConcepts(materialIds, questions)).map((c) => [c.id, c]));
-
-  const sess = el('div', 'st-sess');
-  host.appendChild(sess);
-  stToolbar(sess, { name: session.name, meta: 'Review', strand: false, closeTitle: 'Back to Results', onClose: () => ctx.setRoute({ view: 'results', sessionId: session.id }) });
-  const main = el('div', 'st-sess-main');
-  sess.appendChild(main);
-  const list = el('div', 'st-review');
-  main.appendChild(list);
-
-  let n = 0;
-  for (const item of items) {
-    const q = questions.get(item.questionId);
-    if (!q) continue;
-    n++;
-    list.appendChild(stReviewItemEl(item, q, concepts.get(q.conceptId), n));
-  }
-  if (!n) list.appendChild(el('div', 'st-muted', 'No answers yet.'));
-}
-
 // ── Learn ───────────────────────────────────────────────────────────────────
 
 async function renderLearn(host, route, ctx) {
@@ -19750,6 +19854,433 @@ async function renderLearn(host, route, ctx) {
     onClick: () => void stOpenSetup({ materialIds: [material.id], sectionId: section ? section.id : undefined }),
   });
   learn.appendChild(ft);
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// SECTION 60c: A PROBLEM IN A SESSION — its sheet, the work on it, his rating
+// ═══════════════════════════════════════════════════════════════════════════
+//
+// A problem is a question of format 'sheet': it is worked in cells, on a sheet
+// the core's sheet point puts in the pane (api.sheets; Study knows no tool by
+// name, and with none on the problem says what it needs). stSheetCard draws
+// one: the title line with the rating, the star, the note and the rest behind
+// ⋯, then the sheet. It keeps the work as he goes, on one attempt per quiz:
+// what was open from before the quiz is set aside, so a quiz starts clean.
+// Under exam conditions neither the solution nor the rating is offered until
+// the quiz is over; the results (66-quiz-results.js) open each problem again
+// with both.
+//
+// His rating is the verdict: Easy is right, Medium is partly there (counted as
+// answered, not as right), Hard is a miss.
+
+const ST_SHEET_RATING_WORDS = { easy: 'Easy', medium: 'Medium', hard: 'Hard' };
+const ST_SHEET_SAVE_MS = 5000;
+
+/** Is a session's scope a quiz of chosen questions (its own, or one taken over with its problems)? */
+const stIsQuizScope = (scope) => !!scope && (scope.kind === 'quiz' || scope.kind === 'problems');
+/** Exam conditions: chosen for the quiz; a quiz taken over unfinished was begun under them. */
+const stQuizIsExam = (session, scope) => session.mode === 'test' || (!!scope && scope.kind === 'problems');
+/** Is this item answered right? A problem only when it was easy. */
+const stItemRight = (item) => !!item && item.status === 'right' && item.chosen !== 'medium';
+/** The rating a problem's item carries, '' when he has not rated it. */
+const stItemRating = (item) => (item && Object.prototype.hasOwnProperty.call(ST_SHEET_RATING_WORDS, item.chosen) && item.formatUsed === 'sheet' ? item.chosen : '');
+
+/** What a quiz's own row holds beside the session's: { minutes, key, paperId, taken }. */
+async function stQuizRow(sessionId) {
+  const r = await db.get('SELECT minutes_limit, work_key, paper_id, src FROM st_sessions WHERE id = ?', [Number(sessionId) || 0]);
+  return { minutes: Number(r && r.minutes_limit) || 0, key: (r && r.work_key) || '', paperId: Number(r && r.paper_id) || 0, taken: !!(r && r.src) };
+}
+
+/** A quiz taken over from another tool is Study's from the moment he changes it here. */
+async function stTouchQuiz(sessionId) {
+  await db.run("UPDATE st_sessions SET touched_at = ? WHERE id = ? AND src <> ''", [stNow(), Number(sessionId) || 0]);
+}
+
+/** How far a quiz is, for whatever opened it: { answered, total, finished, seconds }, or null when it is gone. */
+async function stQuizProgress(sessionId) {
+  const session = await stGetSession(sessionId);
+  if (!session) return null;
+  const items = await stListSessionItems(session.id);
+  return { answered: items.filter((i) => stItemAnswered(i)).length, total: items.length, finished: !!session.finishedAt, seconds: session.seconds };
+}
+
+/** One problem opened by itself: a practice quiz of one, on his latest work. */
+async function stOpenProblem(questionId) {
+  const q = await db.get("SELECT id, stem, paper_id FROM st_questions WHERE id = ? AND format = 'sheet'", [Number(questionId) || 0]);
+  if (!q) return null;
+  const key = `problem:${q.id}`;
+  // The one still open is carried on; a finished one is not reopened.
+  const open = await stQuizOfKey(key);
+  if (open && open.finishedAt) await db.run("UPDATE st_sessions SET work_key = '' WHERE work_key = ?", [key]);
+  return stStartQuiz({ questionIds: [q.id], name: q.stem, paperId: Number(q.paper_id) || 0, key });
+}
+
+/**
+ * PURE. The attempt a problem goes on with: { attempt, aside }. In a quiz only
+ * the quiz's own (`own`), so it starts clean and two quizzes with one problem
+ * never write over each other; what else is unfinished is put aside. A problem
+ * opened by itself (`alone`) goes on with what is unfinished.
+ */
+function stWorkForQuiz(own, open, alone = false) {
+  if (own) return { attempt: own, aside: open && open.id !== own.id ? open : null };
+  return alone ? { attempt: open || null, aside: null } : { attempt: null, aside: open || null };
+}
+
+/** A quiz's own attempt at a problem, put aside since or not; null when it has none. */
+async function stSheetWorkOfQuiz(questionId, sessionId) {
+  const r = await db.get('SELECT * FROM st_sheet_work WHERE question_id = ? AND session_id = ? AND session_id > 0 AND imported = 0 ORDER BY updated_at DESC, id DESC LIMIT 1', [Number(questionId) || 0, Number(sessionId) || 0]);
+  return r ? stSheetWorkOf(r) : null;
+}
+
+/** Change an attempt that exists, a rated one too: { work, seconds, worked, rating, sessionId }, only what is given. */
+async function stKeepSheetAttempt(id, { work, seconds, worked = false, rating = '', sessionId = 0 } = {}) {
+  const was = await db.get('SELECT worked_at, rating FROM st_sheet_work WHERE id = ?', [Number(id) || 0]);
+  if (!was) return false;
+  const now = stNow();
+  const set = { updated_at: now, set_aside_at: 0 };
+  if (work !== undefined) set.work = String(work);
+  if (seconds !== undefined) set.seconds = Math.max(0, Math.round(Number(seconds) || 0));
+  if (worked && !was.worked_at) set.worked_at = now;
+  if (ST_SHEET_RATINGS.includes(rating)) { set.rating = rating; set.completed = 1; }
+  if (sessionId) set.session_id = Number(sessionId);
+  const cols = Object.keys(set);
+  await db.run(`UPDATE st_sheet_work SET ${cols.map((c) => `${c} = ?`).join(', ')} WHERE id = ?`, [...cols.map((c) => set[c]), Number(id)]);
+  if (set.rating || set.worked_at) _emitDataChanged();
+  return true;
+}
+
+/** His rating on a problem of a session: the item, its row among the answers, and whoever follows the session. Rated again, the same rows change. */
+async function stRateSheetItem(session, item, q, rating) {
+  const now = stNow();
+  const hard = rating === 'hard';
+  const status = hard ? 'wrong' : 'right';
+  await stAnswerItem(item.id, { status, chosen: rating, typed: '', verdict: null, retried: 0, formatUsed: 'sheet' }, now);
+  const correct = rating === 'easy';
+  const mark = hard ? AGAIN : correct ? EASY : HARD;
+  const row = await db.get('SELECT id FROM st_answers WHERE session_id = ? AND question_id = ? ORDER BY at DESC, id DESC LIMIT 1', [session.id, q.id]);
+  if (row) await stSetAnswerVerdict(row.id, { correct, rating: mark });
+  else await stLogAnswer({ questionId: q.id, conceptId: 0, sessionId: session.id, formatUsed: 'sheet', correct, rating: mark, retried: 0 }, now);
+  Object.assign(item, { status, chosen: rating, formatUsed: 'sheet', answeredAt: item.answeredAt || now });
+  await stTouchQuiz(session.id);
+  bus.emit('session', { sessionId: session.id, itemId: item.id, status });
+  stWorkTouch();
+}
+
+/** A quiz taken over says nothing on its items of what was rated in it: read here from the work itself, and only shown (nothing is written until he changes something). */
+async function stFollowSheetRatings(session, items, questions) {
+  const wanted = items.filter((i) => !stItemRating(i) && (questions.get(i.questionId) || {}).format === 'sheet');
+  if (!wanted.length) return;
+  const rows = await db.all("SELECT question_id, rating, updated_at FROM st_sheet_work WHERE session_id = ? AND completed = 1 AND rating <> '' ORDER BY updated_at", [session.id]);
+  const rated = new Map(rows.map((r) => [Number(r.question_id), r]));
+  for (const i of wanted) {
+    const r = rated.get(i.questionId);
+    if (r) Object.assign(i, { status: r.rating === 'hard' ? 'wrong' : 'right', chosen: r.rating, formatUsed: 'sheet', answeredAt: i.answeredAt || Number(r.updated_at) || 0 });
+  }
+}
+
+/** The clock's seconds on problems, each to its day and problem; the work log follows. `final`: the screen went, so the session's own row is made again without them. */
+let _stSheetCrediting = Promise.resolve();
+function stKeepSheetCredits(sessionId, credits, final, token) {
+  const mine = (credits || []).filter((c) => c && c.bucket && c.seconds);
+  if (!mine.length) return;
+  _stSheetCrediting = _stSheetCrediting.then(async () => {
+    for (const c of mine) { if (!stIsCurrent(token)) return; await stAddSheetSeconds(c.day, Number(c.bucket), sessionId, c.seconds); }
+    stWorkTouch(token);
+    if (final && sessionId) bus.emit('session', { sessionId });
+  }).catch((err) => { if (stIsCurrent(token) && !stIsStopped(err)) console.warn('[Study] time on a problem not kept:', err); });
+}
+
+/** Problems worked in Study's own sessions, by day and paper, as the work log takes a source's report (32-work.js). Work taken over is its tool's to report. */
+async function stSheetWorkReport() {
+  const [time, rated] = await Promise.all([
+    db.all("SELECT t.day, q.paper_id, p.subject_id, SUM(t.seconds) AS s FROM st_sheet_time t JOIN st_questions q ON q.id = t.question_id JOIN st_papers p ON p.id = q.paper_id WHERE t.src = '' GROUP BY t.day, q.paper_id"),
+    db.all("SELECT w.question_id, w.updated_at, w.rating, q.paper_id, p.subject_id FROM st_sheet_work w JOIN st_questions q ON q.id = w.question_id JOIN st_papers p ON p.id = q.paper_id WHERE w.src = '' AND w.completed = 1 AND w.imported = 0 ORDER BY w.updated_at"),
+  ]);
+  const out = time.map((r) => ({ day: r.day, subjectId: Number(r.subject_id), unitRow: String(r.paper_id), minutes: (Number(r.s) || 0) / 60, items: 0, right: 0 }));
+  // A problem rated twice in a day is one problem, at its last rating.
+  const day = new Map();
+  for (const r of rated) { const d = stLocalDay(Number(r.updated_at)); day.set(`${d}|${r.question_id}`, { ...r, day: d }); }
+  for (const r of day.values()) out.push({ day: r.day, subjectId: Number(r.subject_id), unitRow: String(r.paper_id), minutes: 0, items: 1, right: r.rating === 'easy' ? 1 : 0 });
+  return out;
+}
+
+/** A moment's local day, by the app's clock. */
+function stLocalDay(ms) {
+  const work = stWorkApi();
+  if (work && typeof work.dayOf === 'function') return work.dayOf(ms);
+  return stSubjectLocalDateTime(ms).slice(0, 10);
+}
+
+/** What is left of a time limit begun at `startedAt`, or the time so far when there is none: { words, over }. */
+function stQuizClockWords({ startedAt = 0, minutes = 0, seconds = 0, now = 0 }) {
+  const s = minutes > 0 ? Math.floor((startedAt + minutes * 60000 - now) / 1000) : Math.max(0, Math.floor(seconds));
+  if (minutes > 0 && s <= 0) return { words: 'Time', over: true };
+  const h = Math.floor(s / 3600);
+  const mm = Math.floor((s % 3600) / 60);
+  const ss = String(s % 60).padStart(2, '0');
+  return { words: h ? `${h}:${String(mm).padStart(2, '0')}:${ss}` : `${mm}:${ss}`, over: false };
+}
+
+/** The quiz's clock in its bar: the time so far, or its limit counting down. Running out says Time and stops nothing. */
+function stQuizClock(host, { startedAt, minutes, seconds }) {
+  const node = stBlock(host, 'span', 'st-sess-tb__clock');
+  node.setAttribute('role', 'timer');
+  node.title = minutes ? `${minutes} minutes from the start of the quiz.` : 'Time on this quiz.';
+  const paint = () => {
+    const w = stQuizClockWords({ startedAt, minutes, seconds: seconds(), now: Date.now() });
+    if (node.textContent !== w.words) node.textContent = w.words;
+    node.classList.toggle('st-sess-tb__clock--over', w.over);
+  };
+  paint();
+  const timer = minutes ? setInterval(paint, 1000) : 0;
+  return { paint, dispose: () => clearInterval(timer) };
+}
+
+/** A sheet's filled cells as words, at most `max` of them: "B5: 1200 (=C4*2)". */
+function stSheetCellsText(json, max = 400) {
+  const book = stParseJson(json, null);
+  const sheets = (book && book.sheets) || {};
+  const names = (Array.isArray(book && book.sheetOrder) ? book.sheetOrder : Object.keys(sheets)).filter((id) => sheets[id]);
+  const letters = (c) => { let s = ''; for (let n = c + 1; n > 0; n = Math.floor((n - 1) / 26)) s = String.fromCharCode(65 + ((n - 1) % 26)) + s; return s; };
+  const lines = [];
+  let left = 0;
+  for (const id of names) {
+    const cells = sheets[id].cellData || {};
+    if (names.length > 1) lines.push(`[${sheets[id].name || id}]`);
+    for (const row of Object.keys(cells).map(Number).sort((a, b) => a - b)) {
+      for (const col of Object.keys(cells[row] || {}).map(Number).sort((a, b) => a - b)) {
+        const c = cells[row][col] || {};
+        if (c.v === undefined && c.f === undefined) continue;
+        if (lines.length >= max) { left += 1; continue; }
+        lines.push(`${letters(col)}${row + 1}: ${c.v === undefined ? '' : c.v}${c.f ? ` (${c.f})` : ''}`.trim());
+      }
+    }
+  }
+  if (left) lines.push(`[${left} more filled cells]`);
+  return lines.join('\n');
+}
+
+/** A problem and his work on it, staged in the chat: his cells and the solution attached, a brief in the box, nothing sent. */
+async function stAskAboutProblem(q, sheet, work) {
+  if (!(await stChatAvailable())) { await _api.window.showInformationMessage('The chat is not available.'); return false; }
+  const mine = stSheetCellsText(work);
+  const text = [
+    `Problem: ${q.stem}`, sheet.question ? `\nQuestion:\n${sheet.question}` : '',
+    `\nMy sheet as it stands:\n${mine || 'Nothing on it yet.'}`,
+    `\nThe problem's own sheet, its worked solution included:\n${stSheetCellsText(sheet.solution || sheet.workbook || sheet.givens)}`,
+    q.explanation ? `\nNotes on the solution:\n${q.explanation}` : '',
+  ].filter(Boolean).join('\n');
+  await _api.commands.executeCommand('chat.show');
+  await _api.commands.executeCommand('chat.addSelectionContext', { kind: 'selection', id: `study:problem/${q.id}/${Date.now()}`, name: `${q.stem}: my work`, fullPath: `study:problem/${q.id}`, isImplicit: false, selectedText: text, surface: 'study' });
+  await _api.commands.executeCommand('chat.stagePrompt', { text: `Look at my work on "${q.stem}" against the solution in the attached context. Give feedback, not a score: what I got right, each place I part from the solution (name the cell, what I did, why it matters), and whether my method is also valid. Be concrete.\n\n` });
+  const paper = Number(q.paperId) ? await stRecPaper(q.paperId) : null;
+  if (paper) await stWorkTieChat(paper.subjectId, paper.id).catch((err) => { if (!stIsStopped(err)) console.warn('[Study] the chat could not be tied to the paper:', err && err.message); });
+  return true;
+}
+
+/**
+ * One problem on screen, in `host`. `o`: { q, session, item, exam (no
+ * solution and no rating yet), over (the quiz is over: its own work shows,
+ * nothing is put aside), alone (opened by itself), onRate(rating), onNoSheet(none), onHide }. Returns
+ * { id, element, mark, count(seconds), ask(), flush(), close(), dispose() }:
+ * close keeps the work and takes the sheet down.
+ */
+function stSheetCard(host, { q, session, item, exam = false, over = false, alone = false, onRate, onNoSheet, onHide }) {
+  const token = stActivation();
+  const ui = _api.ui;
+  const root = stBlock(host, 'section', 'st-problem');
+  root.setAttribute('aria-label', q.stem);
+  const head = stBlock(root, 'div', 'st-problem__head');
+  const titles = stBlock(head, 'div', 'st-problem__titles');
+  const heading = stBlock(titles, 'div', 'st-problem__title', q.stem);
+  heading.setAttribute('role', 'heading');
+  heading.setAttribute('aria-level', '2');
+  const about = stBlock(titles, 'span', 'st-problem__about');
+  const acts = stBlock(head, 'div', 'st-problem__acts');
+  const timeEl = stBlock(acts, 'span', 'st-problem__time');
+  const noteBox = stBlock(root, 'div', 'st-problem__note');
+  noteBox.hidden = true;
+  const asked = stBlock(root, 'div', 'st-problem__question');
+  asked.hidden = true;
+  const sheetEl = stBlock(root, 'div', 'st-problem__sheet');
+
+  let sheet = null;       // what st_sheets holds of the problem
+  let mounted = null;     // the sheet on screen
+  let attemptId = 0;
+  let seconds = 0;
+  let shownSeconds = 0;
+  let text = '';          // the workbook as it goes up next
+  let worked = false;     // he changed a cell: from here on the sheet is his work
+  let dirty = false;
+  let aside = false;      // the worked solution is up in the sheet's place (a problem whose solution is a sheet of its own)
+  let solution = false;
+  let gone = false;
+  let saving = Promise.resolve();
+  let rate = null;
+  let solutionBtn = null;
+  const quiet = (what) => (err) => { if (stIsCurrent(token) && !stIsStopped(err)) console.warn(`[Study] ${what}:`, err); };
+  const paintTime = () => { timeEl.textContent = stQuizClockWords({ seconds: shownSeconds }).words; };
+
+  /** Write what is on the sheet (and the rating, given one), one write after another. */
+  function save(rating = '') {
+    if (mounted && !aside && worked && dirty) { const now = mounted.read(); if (now) text = now; }
+    const patch = { ...(worked ? { work: text } : {}), seconds, worked, rating, sessionId: session.id };
+    if (!rating && !(worked && dirty) && !attemptId) return saving;
+    dirty = false;
+    saving = saving.then(async () => {
+      if (!stIsCurrent(token)) return;
+      if (!attemptId || !(await stKeepSheetAttempt(attemptId, patch))) attemptId = await stSaveSheetWork(q.id, patch);
+    }).catch(quiet('work on a problem not kept'));
+    return saving;
+  }
+  const autosave = setInterval(() => { if (dirty && worked) void save(); }, ST_SHEET_SAVE_MS);
+
+  async function reset() {
+    const ok = await _api.window.showConfirmModal({ message: 'Reset your work on this problem?', detail: 'Everything you typed on this sheet goes. Ratings and time stay. This cannot be undone.', confirmLabel: 'Reset', danger: true });
+    if (!ok || gone || !mounted) return;
+    await saving;
+    worked = false; dirty = false; aside = false;
+    if (attemptId && !(rate && rate.value)) { await stDiscardSheetWork(q.id); attemptId = 0; }
+    text = sheet.workbook || sheet.givens;
+    if (mounted) await mounted.load(text);
+    dirty = false;
+  }
+
+  async function mount() {
+    if (gone || mounted || !sheet) return;
+    sheetEl.replaceChildren();
+    const point = _api.sheets;
+    const made = point && point.available ? await point.mount(sheetEl, {
+      workbook: text || sheet.workbook || sheet.givens, original: sheet.workbook || sheet.givens, title: q.stem,
+      solution: { column: sheet.solutionCol, row: sheet.solutionRow }, solutionShown: solution && !exam,
+      onEdited: () => { if (aside) return; const first = !worked; worked = true; dirty = true; if (first) void save(); },
+      onChanged: () => { if (!aside && worked) dirty = true; },
+      onSolutionShown: (on) => { solution = on; paintSolution(); },
+      onReset: () => void reset(),
+      onGone: (workbook) => { if (!aside && worked && workbook) { text = workbook; dirty = true; } mounted = null; void save(); },
+    }) : null;
+    if (gone) { if (made) made.dispose(); return; }
+    mounted = made;
+    if (onNoSheet) onNoSheet(!made);
+    if (!made) {
+      ui.createEmptyState(sheetEl, { icon: 'table', headline: 'This problem is worked on a sheet.', hint: 'No tool that shows sheets is on. Turn one on in Tools and Extensions, or skip the problem.' });
+    }
+  }
+  const off = _api.sheets && typeof _api.sheets.onDidChange === 'function' ? _api.sheets.onDidChange(() => { if (!mounted || !_api.sheets.available) { mounted = null; void mount(); } }) : null;
+
+  function takeDown() {
+    if (!mounted) return;
+    const m = mounted;
+    void save();
+    mounted = null;
+    m.dispose();
+  }
+
+  // ── The title line ──
+  const paintSolution = () => { if (solutionBtn) solutionBtn.setAttribute('aria-pressed', solution ? 'true' : 'false'); asked.classList.toggle('st-problem__question--solved', solution); paintQuestion(); };
+  /** The words of a problem whose sheet does not carry them, and the notes on its solution once that shows. */
+  function paintQuestion() {
+    const words = sheet && !sheet.workbook ? sheet.question : '';
+    const notes = solution && q.explanation ? q.explanation : '';
+    asked.replaceChildren(...[words, notes].filter(Boolean).map((t) => stMd(t)));
+    asked.hidden = !words && !notes;
+  }
+  async function toggleSolution() {
+    if (!mounted || !sheet || exam) return;
+    solution = !solution;
+    paintSolution();
+    if (!sheet.solution) { await mounted.showSolution(solution); return; }
+    if (solution) { await save(); if (worked && mounted) text = mounted.read() || text; aside = true; await mounted.load(sheet.solution); }
+    else { await mounted.load(text || sheet.workbook || sheet.givens); aside = false; }
+  }
+  async function rated(rating) {
+    await save(rating);
+    if (gone) return;
+    await onRate(rating);
+  }
+  function drawActs() {
+    if (!exam) {
+      if (sheet.solution || sheet.solutionCol >= 0 || sheet.solutionRow >= 0) {
+        solutionBtn = ui.createButton(acts, { id: 'study.problem.solution', label: 'Solution', icon: 'eye', kind: 'ghost', size: 'sm', title: 'The worked solution, shown or hidden. Your work stays.', command: 'study.showSolution', args: [session.id] });
+        solutionBtn.setAttribute('aria-pressed', 'false');
+      }
+      rate = ui.createSegmented(acts, { id: 'study.problem.rating', ariaLabel: 'How it went', items: ST_SHEET_RATINGS.map((v) => ({ value: v, label: ST_SHEET_RATING_WORDS[v] })), value: stItemRating(item), onChange: (v) => void rated(v).catch(quiet('rating not kept')) });
+      rate.element.classList.add('st-problem__rate');
+    }
+    const mark = stMarkToggle(acts, q, { sessionId: session.id, star: true, id: 'study.problem.star' });
+    card.mark = mark;
+    const note = ui.createIconButton(acts, { id: 'study.problem.note', icon: 'notebook-pen', title: 'Note', size: 'sm', command: 'study.problemNote', args: [session.id] });
+    card.note = () => { noteBox.hidden = !noteBox.hidden; note.setAttribute('aria-expanded', String(!noteBox.hidden)); if (!noteBox.hidden) noteBox.querySelector('textarea').focus(); else note.focus(); };
+    note.setAttribute('aria-expanded', 'false');
+    note.classList.toggle('st-mark--on', !!sheet.note);
+    drawNote(note);
+    const items = [
+      ...(exam ? [] : [{ label: 'Ask in Chat', icon: 'messages-square', onSelect: () => void card.ask() }]),
+      ...(onHide ? [{ label: 'Hide Problem…', icon: 'thumbs-down', onSelect: onHide }] : []),
+    ];
+    if (items.length) {
+      const more = ui.createIconButton(acts, { id: 'study.problem.more', icon: 'ellipsis', title: 'More Actions', size: 'sm', command: 'study.problemActions', args: [session.id] });
+      card.menu = () => { const r = more.getBoundingClientRect(); ui.showContextMenu({ x: r.left, y: r.bottom }, items); };
+      more.setAttribute('aria-haspopup', 'menu');
+    }
+  }
+  function drawNote(btn) {
+    const field = stTextArea(noteBox, 'st-problem__notetext', sheet.note, 'study.problem.noteText', 'Note on this problem');
+    field.rows = 2;
+    field.addEventListener('keydown', (e) => { if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); noteBox.hidden = true; btn.setAttribute('aria-expanded', 'false'); btn.focus(); } });
+    field.addEventListener('change', () => { sheet.note = field.value.trim(); btn.classList.toggle('st-mark--on', !!sheet.note); void stSetQuestionNote(q.id, field.value).catch(quiet('note not kept')); });
+  }
+
+  const card = {
+    id: q.id,
+    element: root,
+    mark: { toggle: async () => {} },
+    note() {},
+    menu() {},
+    solution: () => void toggleSolution(),
+    count(whole) { seconds = Math.max(0, seconds + whole); shownSeconds = Math.max(0, shownSeconds + whole); paintTime(); },
+    async ask() { if (exam || !sheet) return false; await save(); return stAskAboutProblem(q, sheet, text || sheet.workbook || sheet.givens); },
+    flush: () => save(),
+    async close() { const last = mounted ? save() : saving; card.dispose(); await last; },
+    dispose() {
+      if (gone) return;
+      takeDown();
+      gone = true;
+      clearInterval(autosave);
+      if (off && typeof off.dispose === 'function') off.dispose();
+    },
+  };
+
+  const ready = (async () => {
+    const [problem] = await stListProblems({ ids: [q.id], includeHidden: true });
+    const held = await stProblemSheet(q.id);
+    if (gone) return;
+    if (!problem || !held) { stBlock(sheetEl, 'div', 'st-muted', 'This problem no longer has its sheet.'); if (onNoSheet) onNoSheet(true); return; }
+    sheet = { ...held, question: problem.question, note: problem.note };
+    about.textContent = [problem.groupLabel, problem.sourceLabel].filter(Boolean).join(' · ');
+    shownSeconds = problem.seconds;
+    paintTime();
+    const own = await stSheetWorkOfQuiz(q.id, session.id);
+    const at = over ? { attempt: own, aside: null } : stWorkForQuiz(own, await stOpenSheetWork(q.id), alone);
+    if (at.aside) await stSetSheetWorkAside(at.aside.id);
+    if (gone) return;
+    const fits = (a) => !!a && !!a.work && a.updatedAt >= sheet.sheetAt; // work from before the sheet was replaced sits on the old layout
+    if (at.attempt) {
+      attemptId = at.attempt.id;
+      seconds = at.attempt.seconds;
+      if (fits(at.attempt)) { text = at.attempt.work; worked = !!at.attempt.workedAt; }
+    } else if (alone) {
+      // Shown as he last left it; what he does now is a new attempt.
+      const last = await stLatestSheetWork(q.id);
+      if (gone) return;
+      if (fits(last)) text = last.work;
+    }
+    drawActs();
+    paintQuestion();
+    await mount();
+  })().catch((err) => { quiet('a problem could not be shown')(err); if (!gone) stBlock(sheetEl, 'div', 'st-muted', 'This problem could not be shown.'); });
+  card.ready = ready;
+  return card;
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -23208,7 +23739,7 @@ const stQuizAskClose = () => { const ask = _stQuizAsk; _stQuizAsk = null; if (as
 const ST_QUIZ_LIMITS = [0, 15, 30, 45, 60, 90, 120, 180, 240];
 const stQuizLimitWords = (m) => (!m ? 'None' : m < 60 ? `${m} min` : `${stHomeNum(m / 60)} h`);
 /** The minutes of a practice exam, as the plan counts a sitting. */
-const stQuizExamMinutes = () => (ST_NEW_PLAN_WORKS.find((w) => w.of === 'exams') || { minutes: 240 }).minutes;
+const stQuizExamMinutes = () => ST_LAY_MIN.exam;
 
 /** The days a quiz can be put on: now, then each study day to the exam. */
 function stQuizDays(plan, today) {
@@ -23329,6 +23860,63 @@ async function stNewQuizAsk(arg) {
   return true;
 }
 
+// ═══════════════════════════════════════════════════════════════════════════
+// SECTION 65b: REVIEW — a session's answers as they were marked
+// ═══════════════════════════════════════════════════════════════════════════
+//
+// renderReview: every answer of a session, or one problem of a quiz on its
+// sheet, to see its solution and rate it (66-quiz-results.js). The results
+// themselves are renderResults (60-pane.js).
+
+/** The small line under a missed concept when the verdict carried no note:
+ *  what was chosen, or how many points a typed answer missed. */
+function stMissedNote(item, q) {
+  if (!item || !q) return '';
+  const fmt = item.formatUsed || q.format;
+  if (fmt === 'mc') {
+    const i = Number(item.chosen);
+    const text = Array.isArray(q.options) && item.chosen !== '' && q.options[i] !== undefined ? q.options[i] : '';
+    const chose = text ? `Chose “${stTruncate(String(text), 60)}”` : 'No option chosen';
+    return item.retried ? `${chose} · retried` : chose;
+  }
+  const v = item.verdict && typeof item.verdict === 'object' ? item.verdict : null;
+  const points = v && Array.isArray(v.points) ? v.points : [];
+  const missedPts = points.filter((p) => p && p.status !== 'hit').length;
+  if (v && v.contradiction) return 'Typed answer contradicted the source';
+  if (points.length) return `Typed answer missed ${missedPts} of ${points.length} ${points.length === 1 ? 'point' : 'points'}`;
+  return item.typed ? 'Typed answer missed the mark' : 'Nothing written down';
+}
+
+// ── Review ──────────────────────────────────────────────────────────────────
+
+async function renderReview(host, route, ctx) {
+  const session = await stGetSession(route.sessionId);
+  if (!session) throw new Error('This session no longer exists.');
+  if (route.itemId) { await renderProblemReview(host, session, route.itemId, ctx); return; }
+  const scope = stSessionScope(session);
+  const materialIds = Array.isArray(scope.materialIds) ? scope.materialIds : [];
+  const items = ((await stListSessionItems(session.id)) || []).slice().sort((a, b) => ((a.draw || 0) - (b.draw || 0)) || ((a.ord || 0) - (b.ord || 0)));
+  const questions = await stQuestionMap(scope, items.map((i) => i.questionId));
+  const concepts = new Map((await stSessionConcepts(materialIds, questions)).map((c) => [c.id, c]));
+
+  const sess = stBlock(null, 'div', 'st-sess');
+  host.appendChild(sess);
+  stToolbar(sess, { name: session.name, meta: 'Review', strand: false, closeTitle: 'Back to Results', onClose: () => ctx.setRoute({ view: 'results', sessionId: session.id }) });
+  const main = stBlock(null, 'div', 'st-sess-main');
+  sess.appendChild(main);
+  const list = stBlock(null, 'div', 'st-review');
+  main.appendChild(list);
+
+  let n = 0;
+  for (const item of items) {
+    const q = questions.get(item.questionId);
+    if (!q) continue;
+    n++;
+    list.appendChild(stReviewItemEl(item, q, concepts.get(q.conceptId), n));
+  }
+  if (!n) list.appendChild(stBlock(null, 'div', 'st-muted', 'No answers yet.'));
+}
+
 // ═══════════════════════════════════════════════════════════════════════════════
 // SECTION 65: THE SESSION, HIS TO CORRECT — looking back, marks, edits, his verdict, drafts
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -23387,6 +23975,11 @@ function registerSessionCommands(context) {
     ['study.markAnswerWrong', (id) => stSessionAction('overrule', id, 'wrong')],
     ['study.gradeAgain', (id) => stSessionAction('gradeAgain', id)],
     ['study.discussInChat', (id) => stSessionAction('discuss', id)],
+    ['study.openProblem', (id) => stOpenProblem(id)],
+    ['study.showSolution', (id) => stSessionAction('solution', id)],
+    ['study.problemNote', (id) => stSessionAction('note', id)],
+    ['study.problemActions', (id) => stSessionAction('menu', id)],
+    ['study.quizMissed', (id) => stQuizMissed(id)],
   ];
   for (const [id, handler] of cmds) context.subscriptions.push(_api.commands.registerCommand(id, handler));
 }
@@ -23448,13 +24041,15 @@ function stPastControls(row, { sessionId, canBack, where }) {
 }
 
 /** The mark on a question to come back to it: a toggle in the eyebrow, kept in the database. */
-function stMarkToggle(parent, q, { sessionId, onChange } = {}) {
-  const btn = _api.ui.createIconButton(parent, { id: 'study.markQuestion', icon: q.marked ? 'bookmark-check' : 'bookmark', title: 'Mark to Come Back To (M)', size: 'sm', command: 'study.markQuestion', args: [sessionId] });
+function stMarkToggle(parent, q, { sessionId, onChange, star = false, id = 'study.markQuestion' } = {}) {
+  const iconNow = () => (star ? 'star' : q.marked ? 'bookmark-check' : 'bookmark');
+  const btn = _api.ui.createIconButton(parent, { id, icon: iconNow(), title: star ? 'Star (M)' : 'Mark to Come Back To (M)', size: 'sm', command: 'study.markQuestion', args: [sessionId] });
   const paint = () => {
     btn.setAttribute('aria-pressed', q.marked ? 'true' : 'false');
     btn.classList.toggle('st-mark--on', !!q.marked);
+    btn.classList.toggle('st-mark--star', star);
     btn.replaceChildren();
-    stIconEl(btn, '', q.marked ? 'bookmark-check' : 'bookmark', 14);
+    stIconEl(btn, '', iconNow(), 14);
   };
   let busy = false;
   async function toggle() {
@@ -24695,6 +25290,162 @@ async function renderPlan(host, route, ctx) {
   }, () => { if (shown === today) shown = stPlanToday(); });
   schedule = pageOf.schedule;
   await pageOf.load();
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// SECTION 66b: A QUIZ, OVER — its score, every question, the problems to rate
+// ═══════════════════════════════════════════════════════════════════════════
+//
+// The results of a quiz of chosen questions: how many were right, how the
+// problems went, each question as a row. A problem opens on its sheet with
+// its solution, to be rated (after an exam that is where the rating is given)
+// and, when the exam gives it points, marked. Quiz Missed starts a new quiz
+// of what went wrong.
+
+/** What a quiz's item came to, in the bank's words: { state, word }. */
+function stQuizItemResult(item, q) {
+  if (q.format === 'sheet') {
+    const rating = stItemRating(item);
+    if (!rating) return { state: 'rest', word: item.status === 'skipped' || item.status === 'pending' ? 'Not done' : 'Not rated' };
+    return { state: { easy: 'good', medium: 'middling', hard: 'poor' }[rating], word: ST_SHEET_RATING_WORDS[rating] };
+  }
+  if (item.status === 'answered') return { state: 'rest', word: 'Marking…' };
+  if (item.status === 'right') return { state: 'good', word: 'Right' };
+  return item.status === 'wrong' ? { state: 'poor', word: 'Wrong' } : { state: 'rest', word: 'Not answered' };
+}
+
+/** The points an exam's problems came to: { got, of, marked }; null when none carries points. */
+function stExamPoints(problems, marks) {
+  const list = (problems || []).filter((p) => p.points !== null && p.points > 0);
+  if (!list.length) return null;
+  const done = list.filter((p) => marks.has(p.id));
+  const round = (n) => Math.round(n * 100) / 100;
+  return { got: round(done.reduce((a, p) => a + Math.max(0, p.points - marks.get(p.id)), 0)), of: round(list.reduce((a, p) => a + p.points, 0)), marked: done.length, total: list.length };
+}
+
+/** Points lost on problems, as he marked them: Map(question id -> lost). */
+async function stExamMarks(ids) {
+  const list = stIdList(ids);
+  return list.length ? new Map((await db.all(`SELECT question_id, lost FROM st_exam_marks WHERE question_id IN (${stPlaceholders(list)})`, list)).map((r) => [Number(r.question_id), Number(r.lost)])) : new Map();
+}
+async function stSetExamPoints(questionId, points, got) {
+  const lost = Math.min(points, Math.max(0, points - got));
+  await db.run("INSERT INTO st_exam_marks (question_id, points, lost, cause, at) VALUES (?, ?, ?, '', ?) ON CONFLICT(question_id) DO UPDATE SET points = excluded.points, lost = excluded.lost, at = excluded.at", [Number(questionId) || 0, points, lost, stNow()]);
+  _emitDataChanged();
+}
+
+async function renderQuizResults(host, session, ctx) {
+  const scope = stSessionScope(session);
+  const items = ((await stListSessionItems(session.id)) || []).sort((a, b) => (a.ord || 0) - (b.ord || 0));
+  const questions = await stQuestionMap(scope, items.map((i) => i.questionId));
+  await stFollowSheetRatings(session, items, questions);
+  const problems = await stListProblems({ ids: items.map((i) => i.questionId), includeHidden: true });
+  const marks = await stExamMarks(problems.map((p) => p.id));
+  // Typed answers of an exam are marked behind this; the page is drawn again when they are.
+  const pending = stEnsureTestGrades(session.id, items, questions, { modelId: stProp(session, 'model', ''), numCtx: Number(stProp(session, 'numCtx', 0)) || 0 });
+  if (pending.length) void Promise.allSettled(pending).then(() => { if (!ctx.disposed()) ctx.rerender(); });
+  if (ctx.disposed()) return;
+
+  const sess = stBlock(host, 'div', 'st-sess');
+  stToolbar(sess, { name: session.name, meta: '', strand: false, closeTitle: 'Close', onClose: () => ctx.closeTab() });
+  const res = stBlock(stBlock(sess, 'div', 'st-sess-main'), 'div', 'st-res');
+  const top = stBlock(res, 'div', 'st-res__top');
+  const left = stBlock(top, 'div', '');
+  const big = stBlock(left, 'div', 'st-res__big', String(items.filter(stItemRight).length));
+  stBlock(big, 'small', '', `of ${items.length}`);
+  const points = stExamPoints(problems, marks);
+  if (points && points.marked) stBlock(left, 'div', 'st-res__under', `${points.got} of ${points.of} points`);
+  const acts = stBlock(top, 'div', 'st-res__acts');
+  const missed = items.filter((i) => i.status === 'wrong').map((i) => i.questionId);
+  // Of the questions answered in words: a card is made from an answer, and a problem has a sheet.
+  await stSendMissedButton(acts, session, items.filter((i) => (questions.get(i.questionId) || {}).format !== 'sheet'), { marking: pending.length > 0, disposed: ctx.disposed });
+  _api.ui.createButton(acts, { id: 'study.results.quizMissed', label: 'Quiz Missed', icon: 'rotate-ccw', kind: 'primary', disabled: !missed.length,
+    title: missed.length ? `A new quiz of the ${missed.length} you missed.` : 'Nothing missed.',
+    command: 'study.quizMissed', args: [session.id] });
+
+  const list = stBlock(res, 'ul', 'st-quizrows');
+  items.forEach((item, i) => {
+    const q = questions.get(item.questionId);
+    if (!q) return;
+    const row = stBlock(list, 'li', 'st-quizrows__item');
+    const r = stQuizItemResult(item, q);
+    const isSheet = q.format === 'sheet';
+    const btn = _api.ui.createRecord(row, {
+      id: `study.results.item.${item.id}`, label: `${q.stem}: ${r.word}`, className: 'st-quizrows__row',
+      onOpen: () => {
+        if (isSheet) { ctx.setRoute({ view: 'review', sessionId: session.id, itemId: item.id }); return; }
+        // A question answered in words opens where it stands.
+        const open = row.querySelector('.st-review__item');
+        btn.setAttribute('aria-expanded', open ? 'false' : 'true');
+        if (open) open.remove(); else row.appendChild(stReviewItemEl(item, q, null, i + 1));
+      },
+    });
+    stBlock(btn, 'span', 'st-quizrows__n', String(i + 1));
+    stBlock(btn, 'span', 'st-quizrows__t', q.stem.replace(/\s+/g, ' '));
+    stBlock(btn, 'span', `st-quizrows__r st-quizrows__r--${r.state}`, r.word);
+    if (!isSheet) btn.setAttribute('aria-expanded', 'false');
+  });
+}
+
+/** A quiz of what was missed is called so once, however often it is made again. */
+const stMissedName = (name) => (/ · missed$/.test(name) ? name : `${name} · missed`);
+
+/** A new quiz of what a finished one missed. */
+async function stQuizMissed(sessionId) {
+  const session = await stGetSession(sessionId);
+  if (!session) return null;
+  const scope = stSessionScope(session);
+  const items = await stListSessionItems(session.id);
+  await stFollowSheetRatings(session, items, await stQuestionMap(scope, items.map((i) => i.questionId)));
+  return stStartQuiz({ subjectId: scope.subjectId, questionIds: items.filter((i) => i.status === 'wrong').map((i) => i.questionId), name: stMissedName(session.name), paperId: scope.paperId });
+}
+
+/** One problem of a quiz that is over, on its sheet: the solution, his rating, and its points when the exam gives any. Previous and Next walk the quiz's problems. */
+async function renderProblemReview(host, session, itemId, ctx) {
+  const scope = stSessionScope(session);
+  const all = ((await stListSessionItems(session.id)) || []).sort((a, b) => (a.ord || 0) - (b.ord || 0));
+  const questions = await stQuestionMap(scope, all.map((i) => i.questionId));
+  await stFollowSheetRatings(session, all, questions);
+  const items = all.filter((i) => (questions.get(i.questionId) || {}).format === 'sheet');
+  const at = Math.max(0, items.findIndex((i) => i.id === Number(itemId)));
+  const item = items[at];
+  if (!item) { ctx.setRoute({ view: 'results', sessionId: session.id }); return; }
+  const q = questions.get(item.questionId);
+  const [problem] = await stListProblems({ ids: [q.id], includeHidden: true });
+  const marks = await stExamMarks([q.id]);
+  if (ctx.disposed()) return;
+  const token = stActivation();
+  const back = () => ctx.setRoute({ view: 'results', sessionId: session.id });
+  const go = (k) => ctx.setRoute({ view: 'review', sessionId: session.id, itemId: items[k].id });
+
+  const sess = stBlock(host, 'div', 'st-sess');
+  const { tb } = stToolbar(sess, { name: session.name, meta: `${at + 1} of ${items.length}`, strand: false, closeTitle: 'Back to Results', onClose: back });
+  tb.classList.add('st-sess-tb--quiz');
+  const row = stBlock(null, 'div', 'st-sess-tb__acts');
+  tb.insertBefore(row, tb.lastElementChild);
+  if (problem && problem.points) {
+    _api.ui.createNumberField(row, { id: 'study.review.points', label: 'Points', min: 0, max: problem.points, step: 0.25, unit: `of ${problem.points} points`,
+      value: marks.has(q.id) ? Math.max(0, problem.points - marks.get(q.id)) : null, onChange: (v) => { if (v !== null) void stSetExamPoints(q.id, problem.points, v); } });
+  }
+  const ctl = stBlock(row, 'div', 'st-ctl');
+  _api.ui.createButton(ctl, { id: 'study.review.previous', label: 'Previous', icon: 'chevron-left', kind: 'ghost', disabled: at < 1, title: 'The problem before.', command: 'study.previousQuestion', args: [session.id] });
+  _api.ui.createButton(ctl, { id: 'study.review.next', label: 'Next', icon: 'chevron-right', kind: 'primary', disabled: at >= items.length - 1, title: 'The next problem.', command: 'study.nextQuestion', args: [session.id] });
+  const main = stBlock(sess, 'div', 'st-sess-main st-sess-main--sheet');
+  const clockLine = stBlock(sess, 'div', 'st-sess-clock');
+  sess.insertBefore(clockLine, main);
+  const card = stSheetCard(stBlock(main, 'div', 'st-qwrap'), { q, session, item, over: true, onRate: (rating) => stRateSheetItem(session, item, q, rating) });
+  ctx.add(stOfferSessionActions(session.id, ctx.root, {
+    previous: () => { if (at > 0) go(at - 1); }, next: () => { if (at < items.length - 1) go(at + 1); },
+    mark: () => void card.mark.toggle(), solution: () => card.solution(), note: () => card.note(), menu: () => card.menu(), discuss: () => void card.ask(),
+  }));
+  const work = stWorkApi();
+  // Looking a problem over is study too: its seconds are the problem's, not the finished quiz's.
+  const clock = work ? work.createClock({ showing: () => !ctx.disposed() && host.isConnected && host.getClientRects().length > 0, bucket: () => String(q.id), credit: (c, final) => stKeepSheetCredits(0, c, final, token), onCount: (n) => card.count(n) }) : null;
+  const status = clock ? work.createClockStatus(clockLine, clock, { bar: true }) : null;
+  const onKey = (e) => { if (e.key === 'Escape' && !(e.target && e.target.closest && e.target.closest('.st-problem__sheet, .st-problem__note'))) { e.preventDefault(); back(); } };
+  ctx.root.addEventListener('keydown', onKey);
+  ctx.add({ dispose: () => { ctx.root.removeEventListener('keydown', onKey); if (status) status.dispose(); if (clock) clock.dispose(); card.dispose(); } });
+  ctx.root.focus();
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -27898,6 +28649,7 @@ export const __testables = {
   stDeleteBank, stCloseGoneSessionTabs, stBankDeal, stBankExamOrder, stBankKindChoices, stBankFilterWords, stBankSetPaper, stBankSetTags, stBankHide, stWaitingQuizzes, stQuizOnDay, stImportWorkbook, stPlaceBankQuestions,
   stQuestionsFilterOf, stQuestionsRouteOf, stQuestionsPaperChoices, stQuizPlanOf,
   stBankWord, stBankDue, stBankFilter, stBankPick, stBankCounts, stQuizName, stBankRows, stStartQuiz, stQuizOfKey, stHeldByQuizzes,
+  stWorkForQuiz, stSheetWorkOfQuiz, stKeepSheetAttempt, stRateSheetItem, stFollowSheetRatings, stSheetWorkReport, stQuizClockWords, stSheetCellsText, stQuizProgress, stOpenProblem, stQuizItemResult, stExamPoints, stExamMarks, stSetExamPoints, stItemRight, stMissedName, stListSessionItems,
   stListProblems, stProblemSheet, stAddProblems, stOpenSheetWork, stLatestSheetWork, stSaveSheetWork, stDiscardSheetWork, stSetSheetWorkAside, stAddSheetSeconds, stSheetSecondsByDay,
   stSetTag, stSetQuestionNote, stSheetXp, stSheetXpOf, stCashOut, stTakeOver, stListQuestions, stListSessions, stListMarkedQuestions, stSetMarked,
   stBankOriginText,

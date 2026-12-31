@@ -1,0 +1,155 @@
+// ═══════════════════════════════════════════════════════════════════════════
+// SECTION 66b: A QUIZ, OVER — its score, every question, the problems to rate
+// ═══════════════════════════════════════════════════════════════════════════
+//
+// The results of a quiz of chosen questions: how many were right, how the
+// problems went, each question as a row. A problem opens on its sheet with
+// its solution, to be rated (after an exam that is where the rating is given)
+// and, when the exam gives it points, marked. Quiz Missed starts a new quiz
+// of what went wrong.
+
+/** What a quiz's item came to, in the bank's words: { state, word }. */
+function stQuizItemResult(item, q) {
+  if (q.format === 'sheet') {
+    const rating = stItemRating(item);
+    if (!rating) return { state: 'rest', word: item.status === 'skipped' || item.status === 'pending' ? 'Not done' : 'Not rated' };
+    return { state: { easy: 'good', medium: 'middling', hard: 'poor' }[rating], word: ST_SHEET_RATING_WORDS[rating] };
+  }
+  if (item.status === 'answered') return { state: 'rest', word: 'Marking…' };
+  if (item.status === 'right') return { state: 'good', word: 'Right' };
+  return item.status === 'wrong' ? { state: 'poor', word: 'Wrong' } : { state: 'rest', word: 'Not answered' };
+}
+
+/** The points an exam's problems came to: { got, of, marked }; null when none carries points. */
+function stExamPoints(problems, marks) {
+  const list = (problems || []).filter((p) => p.points !== null && p.points > 0);
+  if (!list.length) return null;
+  const done = list.filter((p) => marks.has(p.id));
+  const round = (n) => Math.round(n * 100) / 100;
+  return { got: round(done.reduce((a, p) => a + Math.max(0, p.points - marks.get(p.id)), 0)), of: round(list.reduce((a, p) => a + p.points, 0)), marked: done.length, total: list.length };
+}
+
+/** Points lost on problems, as he marked them: Map(question id -> lost). */
+async function stExamMarks(ids) {
+  const list = stIdList(ids);
+  return list.length ? new Map((await db.all(`SELECT question_id, lost FROM st_exam_marks WHERE question_id IN (${stPlaceholders(list)})`, list)).map((r) => [Number(r.question_id), Number(r.lost)])) : new Map();
+}
+async function stSetExamPoints(questionId, points, got) {
+  const lost = Math.min(points, Math.max(0, points - got));
+  await db.run("INSERT INTO st_exam_marks (question_id, points, lost, cause, at) VALUES (?, ?, ?, '', ?) ON CONFLICT(question_id) DO UPDATE SET points = excluded.points, lost = excluded.lost, at = excluded.at", [Number(questionId) || 0, points, lost, stNow()]);
+  _emitDataChanged();
+}
+
+async function renderQuizResults(host, session, ctx) {
+  const scope = stSessionScope(session);
+  const items = ((await stListSessionItems(session.id)) || []).sort((a, b) => (a.ord || 0) - (b.ord || 0));
+  const questions = await stQuestionMap(scope, items.map((i) => i.questionId));
+  await stFollowSheetRatings(session, items, questions);
+  const problems = await stListProblems({ ids: items.map((i) => i.questionId), includeHidden: true });
+  const marks = await stExamMarks(problems.map((p) => p.id));
+  // Typed answers of an exam are marked behind this; the page is drawn again when they are.
+  const pending = stEnsureTestGrades(session.id, items, questions, { modelId: stProp(session, 'model', ''), numCtx: Number(stProp(session, 'numCtx', 0)) || 0 });
+  if (pending.length) void Promise.allSettled(pending).then(() => { if (!ctx.disposed()) ctx.rerender(); });
+  if (ctx.disposed()) return;
+
+  const sess = stBlock(host, 'div', 'st-sess');
+  stToolbar(sess, { name: session.name, meta: '', strand: false, closeTitle: 'Close', onClose: () => ctx.closeTab() });
+  const res = stBlock(stBlock(sess, 'div', 'st-sess-main'), 'div', 'st-res');
+  const top = stBlock(res, 'div', 'st-res__top');
+  const left = stBlock(top, 'div', '');
+  const big = stBlock(left, 'div', 'st-res__big', String(items.filter(stItemRight).length));
+  stBlock(big, 'small', '', `of ${items.length}`);
+  const points = stExamPoints(problems, marks);
+  if (points && points.marked) stBlock(left, 'div', 'st-res__under', `${points.got} of ${points.of} points`);
+  const acts = stBlock(top, 'div', 'st-res__acts');
+  const missed = items.filter((i) => i.status === 'wrong').map((i) => i.questionId);
+  // Of the questions answered in words: a card is made from an answer, and a problem has a sheet.
+  await stSendMissedButton(acts, session, items.filter((i) => (questions.get(i.questionId) || {}).format !== 'sheet'), { marking: pending.length > 0, disposed: ctx.disposed });
+  _api.ui.createButton(acts, { id: 'study.results.quizMissed', label: 'Quiz Missed', icon: 'rotate-ccw', kind: 'primary', disabled: !missed.length,
+    title: missed.length ? `A new quiz of the ${missed.length} you missed.` : 'Nothing missed.',
+    command: 'study.quizMissed', args: [session.id] });
+
+  const list = stBlock(res, 'ul', 'st-quizrows');
+  items.forEach((item, i) => {
+    const q = questions.get(item.questionId);
+    if (!q) return;
+    const row = stBlock(list, 'li', 'st-quizrows__item');
+    const r = stQuizItemResult(item, q);
+    const isSheet = q.format === 'sheet';
+    const btn = _api.ui.createRecord(row, {
+      id: `study.results.item.${item.id}`, label: `${q.stem}: ${r.word}`, className: 'st-quizrows__row',
+      onOpen: () => {
+        if (isSheet) { ctx.setRoute({ view: 'review', sessionId: session.id, itemId: item.id }); return; }
+        // A question answered in words opens where it stands.
+        const open = row.querySelector('.st-review__item');
+        btn.setAttribute('aria-expanded', open ? 'false' : 'true');
+        if (open) open.remove(); else row.appendChild(stReviewItemEl(item, q, null, i + 1));
+      },
+    });
+    stBlock(btn, 'span', 'st-quizrows__n', String(i + 1));
+    stBlock(btn, 'span', 'st-quizrows__t', q.stem.replace(/\s+/g, ' '));
+    stBlock(btn, 'span', `st-quizrows__r st-quizrows__r--${r.state}`, r.word);
+    if (!isSheet) btn.setAttribute('aria-expanded', 'false');
+  });
+}
+
+/** A quiz of what was missed is called so once, however often it is made again. */
+const stMissedName = (name) => (/ · missed$/.test(name) ? name : `${name} · missed`);
+
+/** A new quiz of what a finished one missed. */
+async function stQuizMissed(sessionId) {
+  const session = await stGetSession(sessionId);
+  if (!session) return null;
+  const scope = stSessionScope(session);
+  const items = await stListSessionItems(session.id);
+  await stFollowSheetRatings(session, items, await stQuestionMap(scope, items.map((i) => i.questionId)));
+  return stStartQuiz({ subjectId: scope.subjectId, questionIds: items.filter((i) => i.status === 'wrong').map((i) => i.questionId), name: stMissedName(session.name), paperId: scope.paperId });
+}
+
+/** One problem of a quiz that is over, on its sheet: the solution, his rating, and its points when the exam gives any. Previous and Next walk the quiz's problems. */
+async function renderProblemReview(host, session, itemId, ctx) {
+  const scope = stSessionScope(session);
+  const all = ((await stListSessionItems(session.id)) || []).sort((a, b) => (a.ord || 0) - (b.ord || 0));
+  const questions = await stQuestionMap(scope, all.map((i) => i.questionId));
+  await stFollowSheetRatings(session, all, questions);
+  const items = all.filter((i) => (questions.get(i.questionId) || {}).format === 'sheet');
+  const at = Math.max(0, items.findIndex((i) => i.id === Number(itemId)));
+  const item = items[at];
+  if (!item) { ctx.setRoute({ view: 'results', sessionId: session.id }); return; }
+  const q = questions.get(item.questionId);
+  const [problem] = await stListProblems({ ids: [q.id], includeHidden: true });
+  const marks = await stExamMarks([q.id]);
+  if (ctx.disposed()) return;
+  const token = stActivation();
+  const back = () => ctx.setRoute({ view: 'results', sessionId: session.id });
+  const go = (k) => ctx.setRoute({ view: 'review', sessionId: session.id, itemId: items[k].id });
+
+  const sess = stBlock(host, 'div', 'st-sess');
+  const { tb } = stToolbar(sess, { name: session.name, meta: `${at + 1} of ${items.length}`, strand: false, closeTitle: 'Back to Results', onClose: back });
+  tb.classList.add('st-sess-tb--quiz');
+  const row = stBlock(null, 'div', 'st-sess-tb__acts');
+  tb.insertBefore(row, tb.lastElementChild);
+  if (problem && problem.points) {
+    _api.ui.createNumberField(row, { id: 'study.review.points', label: 'Points', min: 0, max: problem.points, step: 0.25, unit: `of ${problem.points} points`,
+      value: marks.has(q.id) ? Math.max(0, problem.points - marks.get(q.id)) : null, onChange: (v) => { if (v !== null) void stSetExamPoints(q.id, problem.points, v); } });
+  }
+  const ctl = stBlock(row, 'div', 'st-ctl');
+  _api.ui.createButton(ctl, { id: 'study.review.previous', label: 'Previous', icon: 'chevron-left', kind: 'ghost', disabled: at < 1, title: 'The problem before.', command: 'study.previousQuestion', args: [session.id] });
+  _api.ui.createButton(ctl, { id: 'study.review.next', label: 'Next', icon: 'chevron-right', kind: 'primary', disabled: at >= items.length - 1, title: 'The next problem.', command: 'study.nextQuestion', args: [session.id] });
+  const main = stBlock(sess, 'div', 'st-sess-main st-sess-main--sheet');
+  const clockLine = stBlock(sess, 'div', 'st-sess-clock');
+  sess.insertBefore(clockLine, main);
+  const card = stSheetCard(stBlock(main, 'div', 'st-qwrap'), { q, session, item, over: true, onRate: (rating) => stRateSheetItem(session, item, q, rating) });
+  ctx.add(stOfferSessionActions(session.id, ctx.root, {
+    previous: () => { if (at > 0) go(at - 1); }, next: () => { if (at < items.length - 1) go(at + 1); },
+    mark: () => void card.mark.toggle(), solution: () => card.solution(), note: () => card.note(), menu: () => card.menu(), discuss: () => void card.ask(),
+  }));
+  const work = stWorkApi();
+  // Looking a problem over is study too: its seconds are the problem's, not the finished quiz's.
+  const clock = work ? work.createClock({ showing: () => !ctx.disposed() && host.isConnected && host.getClientRects().length > 0, bucket: () => String(q.id), credit: (c, final) => stKeepSheetCredits(0, c, final, token), onCount: (n) => card.count(n) }) : null;
+  const status = clock ? work.createClockStatus(clockLine, clock, { bar: true }) : null;
+  const onKey = (e) => { if (e.key === 'Escape' && !(e.target && e.target.closest && e.target.closest('.st-problem__sheet, .st-problem__note'))) { e.preventDefault(); back(); } };
+  ctx.root.addEventListener('keydown', onKey);
+  ctx.add({ dispose: () => { ctx.root.removeEventListener('keydown', onKey); if (status) status.dispose(); if (clock) clock.dispose(); card.dispose(); } });
+  ctx.root.focus();
+}
