@@ -208,7 +208,7 @@ export async function seedAfterLaunch(page, pre) {
   await page.waitForTimeout(1_500);
 
   // Study's Papers with a paper open that holds things (a guide, a source and a notes page) and the whole exam's
-  // files under it (a practice exam, a flashcards PDF, a cookbook workbook), each with its More Actions menu.
+  // files under it (a practice exam, a flashcards PDF, a cookbook workbook), each with its menu.
   // Guide and source are attached as Papers' Attach Guide… and Attach Source… do; the whole exam's files have no
   // command of their own (New Subject… writes them from the syllabus, through a model), so they are written into
   // Study's record as New Subject writes them (st_paper_files, paper 0).
@@ -437,13 +437,13 @@ export async function seedAfterLaunch(page, pre) {
       await page.waitForTimeout(1_500);
     },
     // Papers (piece 3 of the Study rebuild): Mack open with what it holds and the whole exam's files, and a whole-exam
-    // file's More Actions menu opened from the keyboard (Open, then what the tools that are on offer for it).
+    // file's menu opened from the keyboard (Open, then what the tools that are on offer for it).
     'seed:study.papers': async () => { await run(page, 'study.openPapers', { subjectId: studyPapers.subjectId, paperId: studyPapers.mackId }); await page.waitForTimeout(1_500); },
     'seed:study.papers.fileMenu': async () => {
       await run(page, 'study.openPapers', { subjectId: studyPapers.subjectId, paperId: studyPapers.mackId });
       await page.waitForTimeout(1_500);
-      const at = await page.evaluate((id) => { const b = Array.from(document.querySelectorAll(`[data-px-id="study.papers.filemore.${id}"]`)).find((x) => x.getClientRects().length); if (!b) return false; b.scrollIntoView({ block: 'center' }); b.focus(); return document.activeElement === b; }, studyPapers.fileId);
-      if (at) { await page.keyboard.press('Enter'); await page.waitForTimeout(800); }
+      const at = await page.evaluate((id) => { const b = Array.from(document.querySelectorAll(`[data-px-id="study.papers.file.${id}"]`)).find((x) => x.getClientRects().length); if (!b) return false; b.scrollIntoView({ block: 'center' }); b.focus(); return document.activeElement === b; }, studyPapers.fileId);
+      if (at) { await page.keyboard.press('Shift+F10'); await page.waitForTimeout(800); }
     },
     // Tie to This Paper… on Mack: its pick of the tools' groups that name no paper (Flashcards' "Valuation Basics").
     'seed:study.papers.tie': async () => {

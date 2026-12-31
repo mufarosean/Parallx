@@ -161,9 +161,9 @@ describe('a paper on Papers', () => {
     expect((await h.S.stPapersItems(paper)).map((it: any) => it.pageId || it.path)).toEqual(['page-two', 'Guides/Mack summary.pdf', 'page-one']);
     await h.toasts.at(-1).undo();
     expect((await h.S.stPapersItems(paper)).map((it: any) => it.pageId || it.path)).toEqual(['page-two', 'Guides/Mack summary.pdf', 'Guides/Mack guide.pdf', 'page-one']);
-    // The menu: Open Notes while it has one, Make Notes Page when it has none.
+    // The menu: Make Notes Page only while it has none (the Notes door opens the one it has).
     const labels = (has: boolean) => h.S.stPaperMenuItems(paper, { first: true, last: true }, has).map((i: any) => i.label).filter(Boolean);
-    expect(labels(true)).toEqual(expect.arrayContaining(['Open Notes', 'Attach Another Notes Page…']));
+    expect(labels(true)).toEqual(expect.arrayContaining(['Attach Another Notes Page…']));
     expect(labels(true)).not.toContain('Make Notes Page');
     expect(labels(false)).toEqual(expect.arrayContaining(['Make Notes Page', 'Attach Notes Page…']));
     expect(h.writes).toEqual([]);

@@ -3513,11 +3513,14 @@ Looked at in the real app, sample exam. The same fact shown two or three times, 
   - A right-click on a day opens its menu without changing the day shown. A day off from the calendar has Move Its Tasks… in its menu and no Remove (it is removed in the calendar).
   - Checked, hidden: Plan 86 checks, Home 50, Papers 52, the calendar as time off 37, starting a session 38, the plan from the chat, quizzes in a plan, the header at several widths, keys and touch, the keyboard audit on Plan (all 0). The chat run found its New Plan tool still reading the old list of weeks; fixed, with a unit test.
   - Dropped with the words beside the day: "Hours set by you", "put there by you". The strip still marks a day he set.
-- **Papers**, drawn 31 December ("Draw Study Papers"), his word owed: https://claude.ai/artifact/F3iSLaX2JoQUawQkvossmZ
+- **Papers**, drawn 31 December ("Draw Study Papers") and built the same day ("Build Study Papers"): https://claude.ai/artifact/F3iSLaX2JoQUawQkvossmZ
   - A paper is one line: a circle (empty, half, ticked) for not started, in progress and done, its name, and the day it is next planned. A screen reader hears the state in words.
-  - The open paper is its name and its doors. A file that is none of guide, source or notes is a door by its own name ("Recipe").
+  - The open paper is its name and its doors. A file that is none of guide, source or notes, and a second guide or notes page, is a door by its own name without the paper's ("Recipe").
   - Gone: the state and the day a second time, "1 of 18 tasks ticked", the Attached list (it repeated the doors), the page count on the page, the row of attach and tie buttons, the heading "Papers", the same book on every row.
   - In menus: the paper's (Study…, Discuss in Chat, attach, tie, rename, move, remove), a door's by right-click (Open, Change Page Count… on the guide, Remove from the paper), the page's (Add Paper…).
   - A paper with nothing attached shows Attach Guide…, Attach Source… and Make Notes Page where its doors will be.
   - It rests on his rules and on Home and Plan as he approved them; no other product was read for it.
+  - Checked, hidden: Papers 52 checks, a paper's doors 28, getting around Study 58, the keyboard audit on Papers (all 0), and 11,965 unit tests.
+  - A right-click on a door gives the same menu on Home as on Papers. What a tool offers for a whole-exam file ("Import into …") moved from a ⋯ beside it to its right-click.
+  - A paper whose only open tasks are behind says "Behind since Monday" where the day stands.
 - Left alone: a question, the Study bar, the form that starts a session. The results page was not seen: `study-app-probe` stops at a photograph before it (page.screenshot, 30 s), alone too, in the cloud container; the cause is not found.

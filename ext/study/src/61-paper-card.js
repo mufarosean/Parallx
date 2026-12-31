@@ -14,8 +14,10 @@
 //
 // The card is self-contained: stPaperCard(host, paperId) draws itself from
 // the record and draws again when the record or the tools' reports change.
-// Home and Papers (62-papers.js) use it; on Home it also offers "Open
-// <paper>", which shows the paper on Papers.
+// Home and Papers (62-papers.js) use it; on Papers it also shows every other
+// file the paper holds, each a door by its own name, and the paper's menu. A
+// right-click on a door opens its menu: Open, and Remove from the paper for a
+// file or a page (the guide's page count too), or something new in a tool.
 
 /** The ties of the record (st_paper_ties) as last read: what a paper's groups are worked out from, wherever that has to be at once. */
 let _stTies = [];
@@ -48,11 +50,13 @@ const stPaperGroupKeys = (paper, groups, providerId) => [...new Set(stPaperGroup
 /**
  * A paper's doors, in their order: [{ door: 'guide' | 'source' | 'notes' |
  * 'tool', ref (the file's id, or the provider's), label, icon, figure,
- * figureLabel, hint }]. `files` are the paper's (stRecPaperFiles),
+ * figureLabel, hint, item (a file's or page's key on the paper, as
+ * stPapersItemsOf gives it), pages (the guide's count) }]. With `all`, the
+ * files behind no other door have one each, by name. `files` are the paper's (stRecPaperFiles),
  * `providers` the tools' reports ([{ id, name, canOpen, groups }]). Only a
  * door with something behind it is in the list.
  */
-function stPaperDoors(paper, files, providers = []) {
+function stPaperDoors(paper, files, providers = [], all = false) {
   if (!paper) return [];
   const out = [];
   const list = files || [];
@@ -60,12 +64,22 @@ function stPaperDoors(paper, files, providers = []) {
   if (guide) {
     const pages = Number(guide.pages) || Number(paper.guidePages) || 0;
     const at = Math.max(1, Math.min(pages || Infinity, Number(guide.pageReached) || 1));
-    out.push({ door: 'guide', ref: guide.id, label: 'Guide', icon: 'book-open', figure: pages ? `p. ${at}` : '', figureLabel: pages ? `page ${at} of ${pages}` : '', hint: `Open the guide of ${paper.name}${pages ? ` at page ${at}` : ''}.` });
+    out.push({ door: 'guide', ref: guide.id, label: 'Guide', icon: 'book-open', figure: pages ? `p. ${at}` : '', figureLabel: pages ? `page ${at} of ${pages}` : '', hint: `Open the guide of ${paper.name}${pages ? ` at page ${at}` : ''}.`, item: String(guide.id), pages });
   }
   const source = list.find((f) => f.kind === 'source' && f.path);
-  if (source) out.push({ door: 'source', ref: source.id, label: 'Source', icon: 'file-text', figure: '', figureLabel: '', hint: `Open the source of ${paper.name}.` });
+  if (source) out.push({ door: 'source', ref: source.id, label: 'Source', icon: 'file-text', figure: '', figureLabel: '', hint: `Open the source of ${paper.name}.`, item: String(source.id) });
   const notesFile = list.find((f) => f.kind === 'notes' && f.pageId);
-  if (paper.notesPageId || notesFile) out.push({ door: 'notes', ref: paper.notesPageId || notesFile.pageId, label: 'Notes', icon: 'pencil', figure: '', figureLabel: '', hint: `Open your notes on ${paper.name}.` });
+  if (paper.notesPageId || notesFile) out.push({ door: 'notes', ref: paper.notesPageId || notesFile.pageId, label: 'Notes', icon: 'pencil', figure: '', figureLabel: '', hint: `Open your notes on ${paper.name}.`, item: paper.notesPageId ? 'notes' : String(notesFile.id) });
+  if (all) {
+    const have = new Set(out.map((d) => d.item));
+    for (const it of stPapersItemsOf(paper, list)) {
+      if (have.has(it.key)) continue;
+      // Its own name, unless another door has it already (a second guide called "Clark (2003) guide"): then the whole of it.
+      const short = stPaperFileName(it.label, paper.name).replace(/^\p{Ll}/u, (c) => c.toUpperCase());
+      const label = out.some((d) => d.label.toLowerCase() === short.toLowerCase()) ? stUnitStem(it.label) : short;
+      out.push({ door: 'item', ref: it.key, label, icon: it.kind === 'guide' ? 'book-open' : it.kind === 'notes' ? 'pencil' : 'file-text', figure: '', figureLabel: '', hint: `Open ${stUnitStem(it.label)}.`, item: it.key });
+    }
+  }
   for (const p of providers || []) {
     if (!p || !p.canOpen) continue;
     const mine = stPaperGroups(paper, p.groups, p.id);
@@ -120,12 +134,12 @@ async function stPaperProvidersFor(paper) {
 }
 
 /** A paper with its files and doors, read now: { paper, files, doors }, or null when Study has no such paper. */
-async function stPaperCardData(paperId) {
+async function stPaperCardData(paperId, all = false) {
   const paper = await stRecPaper(paperId);
   if (!paper) return null;
   await stTiesLoad();
   const files = await stRecPaperFiles(paper.subjectId, paper.id);
-  return { paper, files, doors: stPaperDoors(paper, files, await stPaperProvidersFor(paper)) };
+  return { paper, files, doors: stPaperDoors(paper, files, await stPaperProvidersFor(paper), all) };
 }
 
 /** Open a file of a paper, at a page when one is given. */
@@ -250,18 +264,31 @@ async function stPaperOpen(paperId, door, ref = '', page = 0) {
     await _api.commands.executeCommand('canvas.openPage', pageId);
     return true;
   }
+  if (door === 'item') return stPapersOpenItem(paper.id, ref);
   if (door === 'tool') return stPaperOpenTool(paper, ref);
   if (door === 'saved') return stPaperOpenSaved(paper, ref, page);
   if (door === 'new') return stPaperOpenNew(paper, ref);
   return false;
 }
 
+/** A door's menu: Open; a file or page can be taken off the paper, the guide's page count changed; a tool's own new thing ("New Quiz") begun. */
+function stPaperDoorMenu(paper, d) {
+  const run = (...args) => () => void _api.commands.executeCommand(...args);
+  if (d.item) return stPapersItemMenuItems(paper, d.item, d.door === 'guide');
+  return [
+    { label: 'Open', icon: 'arrow-up-right', onSelect: run('study.paper.open', paper.id, d.door, d.ref) },
+    ...(d.make ? [{ label: d.make, icon: 'plus', onSelect: run('study.paper.open', paper.id, 'new', d.ref) }] : []),
+  ];
+}
+
 /**
- * Draw a paper in `host`: its name (a heading of `level`), a note after it
- * when one is given, and its doors. Returns { element, refresh(), dispose() }: it draws itself again
+ * Draw a paper in `host`: its name (a heading of `level`) and its doors.
+ * With `whole` (Papers), every file it holds has a door, its menu is on its
+ * name's line, and a paper that holds nothing offers what to give it.
+ * Returns { element, refresh(), dispose() }: it draws itself again
  * when the record or a tool's report changes; refresh() asks for that now.
  */
-function stPaperCard(host, paperId, { level = 3, note = '' } = {}) {
+function stPaperCard(host, paperId, { level = 3, whole = false } = {}) {
   const ui = _api.ui;
   const root = ui.createBlock(host, 'div', { className: 'st-paper', attrs: { 'data-paper-id': String(paperId) } });
   const head = ui.createBlock(root, 'div', { className: 'st-paper__head' });
@@ -271,20 +298,32 @@ function stPaperCard(host, paperId, { level = 3, note = '' } = {}) {
   let shown = '';
   const draw = async () => {
     const mine = ++seq;
-    const data = await stPaperCardData(paperId).catch(() => null);
+    const data = await stPaperCardData(paperId, whole).catch(() => null);
     if (gone || mine !== seq || !data) return;
-    const key = JSON.stringify([data.paper.name, note, data.doors]);
+    const bare = whole && !data.doors.some((d) => d.item);
+    const key = JSON.stringify([data.paper.name, bare, data.doors]);
     if (key === shown) return;
     shown = key;
     // The door the focus was on keeps it.
     const active = document.activeElement;
     const held = active && doors.contains(active) ? active.getAttribute('data-door') : null;
+    const heldMore = !!active && head.contains(active);
     head.replaceChildren();
     ui.createBlock(head, 'span', { className: 'st-paper__name', text: data.paper.name, attrs: { role: 'heading', 'aria-level': String(level) } });
-    if (note) ui.createBlock(head, 'span', { className: 'st-paper__note', text: note });
+    if (whole) {
+      const more = ui.createIconButton(head, { id: `study.papers.more.${paperId}`, icon: 'ellipsis', title: `More Actions for ${data.paper.name}`, size: 'sm', command: 'study.papers.action', args: [paperId, 'menu'] });
+      more.setAttribute('aria-haspopup', 'menu');
+      if (heldMore) more.focus();
+    }
     doors.replaceChildren();
     doors.setAttribute('aria-label', `${data.paper.name}: ways in`);
-    doors.hidden = !data.doors.length;
+    doors.hidden = !data.doors.length && !bare;
+    // Nothing of its own yet: what to give it stands where its doors will be.
+    if (bare) for (const [what, label, icon, title] of [
+      ['attachGuide', 'Attach Guide…', 'book-open', `A file of the workspace as the guide you read for ${data.paper.name}.`],
+      ['attachSource', 'Attach Source…', 'file-text', 'A file of the workspace as the paper itself.'],
+      ['makeNotes', 'Make Notes Page', 'file-plus', `A page for your notes on ${data.paper.name}, made now.`],
+    ]) ui.createFigureButton(doors, { id: `study.papers.${what}.${paperId}`, label, icon, size: 'sm', title, figure: '', command: 'study.papers.action', args: [paperId, what] }).element.classList.add('st-paper__door');
     for (const d of data.doors) {
       const b = ui.createFigureButton(doors, { id: `study.paper.${paperId}.${d.door}.${d.ref}`, label: d.label, icon: d.icon, size: 'sm', title: d.hint, figure: d.figure, figureLabel: d.figureLabel, command: 'study.paper.open', args: [paperId, d.door, d.ref] });
       b.element.classList.add('st-paper__door');
@@ -298,13 +337,10 @@ function stPaperCard(host, paperId, { level = 3, note = '' } = {}) {
         one.element.setAttribute('data-door', key);
         if (held === key) one.element.focus();
       }
-      // Something new on the paper in the tool, in its own words: in the door's menu (right-click, press and hold, the menu key).
-      if (d.make) b.element.addEventListener('contextmenu', (e) => {
+      // Its menu: a right-click, a press held, the menu key.
+      b.element.addEventListener('contextmenu', (e) => {
         e.preventDefault();
-        ui.showContextMenu(e.button === 2 ? { x: e.clientX, y: e.clientY } : b.element, [
-          { label: 'Open', onSelect: () => void _api.commands.executeCommand('study.paper.open', paperId, d.door, d.ref) },
-          { label: d.make, onSelect: () => void _api.commands.executeCommand('study.paper.open', paperId, 'new', d.ref) },
-        ]);
+        ui.showContextMenu(e.button === 2 ? { x: e.clientX, y: e.clientY } : b.element, stPaperDoorMenu(data.paper, d));
       });
     }
   };

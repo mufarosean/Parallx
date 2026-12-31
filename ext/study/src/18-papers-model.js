@@ -50,6 +50,29 @@ function stPaperLine(standing, next, today) {
   return parts.filter(Boolean).join(' · ');
 }
 
+/** The day beside a paper in the list: "Today", "Monday", "21 January"; "Behind since Monday" for one left behind; '' when nothing of it is planned. */
+function stPaperDay(next, today) {
+  if (!next) return '';
+  return next.behind ? `Behind since ${stHomeDayName(next.date, today).replace(/^Yesterday$/, 'yesterday')}` : stHomeDayName(next.date, today);
+}
+
+/** The mark of where a paper stands, as the list draws it (its words are in the row's spoken name). */
+const ST_PAPER_MARKS = { none: 'circle', some: 'px-circle-half', done: 'circle-check' };
+
+/**
+ * What a paper's own file is called on its door: its name without the
+ * extension and without the paper's name in front ("Mack 1994 Recipe" on
+ * Mack (1994) is "Recipe"); the whole of it when nothing else is left.
+ */
+function stPaperFileName(label, paperName) {
+  const stem = stUnitStem(label).trim();
+  const words = (x) => String(x || '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const drop = words(paperName);
+  const rest = stem.split(/\s+/);
+  while (drop.length && rest.length && words(rest[0]).join('') === drop[0]) { rest.shift(); drop.shift(); }
+  return (!drop.length && rest.join(' ').replace(/^[^\p{L}\p{N}]+/u, '')) || stem;
+}
+
 /**
  * The papers under their sections, in the record's order: [{ section,
  * papers }], a section where its first paper is; papers of no section are a

@@ -13,7 +13,7 @@ import { installKitCommands, createSurface } from '../../src/ui/kit';
 import { closeDialogCommand } from '../../src/commands/viewCommands';
 import { createCalendarRegistry } from '../../src/services/calendarSources';
 
-const NAMES = ['injectStyles', 'stCalAttach', 'stCalRead', 'stCalReset', '__testables', 'renderPlan', 'renderHome', 'renderPapers', 'registerPapers', 'stPapersFileMenuItems', 'stPapersWholeName', 'stPapersItemMenuItems', 'stRunWholeFileAction', 'registerPlan', 'registerHome', 'stNewPlanAsk', 'stCmdNewPlan', 'stChatPlanNewAsk', 'stTaskView', '_stTaskViews', '_emitDataChanged'];
+const NAMES = ['injectStyles', 'stCalAttach', 'stCalRead', 'stCalReset', '__testables', 'renderPlan', 'renderHome', 'renderPapers', 'registerPapers', 'stPapersFileMenuItems', 'stPapersWholeName', 'stPapersSetPages', 'stRunWholeFileAction', 'registerPlan', 'registerHome', 'stNewPlanAsk', 'stCmdNewPlan', 'stChatPlanNewAsk', 'stTaskView', '_stTaskViews', '_emitDataChanged'];
 const TODAY = '2027-01-06';
 type Any = any;
 
@@ -914,6 +914,9 @@ describe('Fix round: the day shown, Enter, Settings said', () => {
 describe('Papers, drawn with the kit', () => {
   const rows = (host: HTMLElement) => Array.from(host.querySelectorAll<HTMLElement>('.st-papers__row')).map((r) => r.getAttribute('data-name'));
   const open = (host: HTMLElement) => host.querySelector<HTMLElement>('.st-papers__row [aria-current="true"]');
+  const pick = (host: HTMLElement, name: string) => host.querySelector<HTMLElement>(`.st-papers__row[data-name="${name}"] .st-papers__pick`)!;
+  const door = (host: HTMLElement, name: string) => Array.from(host.querySelectorAll<HTMLElement>('.st-papers__detail .st-paper__door')).find((b) => text(b).startsWith(name));
+  const rightClick = (n: HTMLElement) => n.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, button: 2, clientX: 20, clientY: 20 }));
 
   it('lists the papers as controls named for them, opens one beside them, and a row pressed opens that paper', async () => {
     const s = await study();
@@ -921,36 +924,65 @@ describe('Papers, drawn with the kit', () => {
     await waitFor(() => rows(host).length === 2, 'the papers');
     expect(rows(host)).toEqual(['Mack (1994)', 'Clark (2003)']);
     expect(text(host.querySelector('.px-page-header'))).toContain('Exam 7');
-    const clark = button(host, 'Clark (2003)')!;
-    expect(clark).not.toBeNull();
-    expect(clark.querySelector('svg, .svg-icon, [data-icon]')).not.toBeNull();
+    // Named with where it stands, which is drawn as a mark; the day it is next planned beside it.
+    const clark = pick(host, 'Clark (2003)');
+    expect(clark.getAttribute('aria-label')).toBe('Clark (2003), Not started · Tuesday');
+    expect(clark.querySelector('.st-papers__mark--none')).not.toBeNull();
+    expect(text(clark.querySelector('.st-papers__day'))).toBe('Tuesday');
+    expect(text(pick(host, 'Mack (1994)').querySelector('.st-papers__day'))).toBe('Today');
+    await s.T.stRecTaskTick(s.ids.today, { minutes: 5 });
+    await waitFor(() => pick(host, 'Mack (1994)').querySelector('.st-papers__mark--some'), 'Mack in progress');
+    // Each fact once: no second state or day, no page count, no Attached, no heading that says Papers again.
+    expect(text(host)).not.toMatch(/ticked|Attached|pages|Not started|In progress/);
     // The list is a landmark of its own, named.
     expect(host.querySelector('[role="navigation"][aria-label="Papers of the subject"]')).not.toBeNull();
     clark.click();
-    await waitFor(() => text(open(host)) === 'Clark (2003)', 'Clark open');
+    await waitFor(() => open(host)?.dataset.paperId === '8', 'Clark open');
     await waitFor(() => text(host.querySelector('.st-papers__detail [role="heading"], .st-papers__detail h2')) === 'Clark (2003)', 'Clark as the heading beside the list');
-    expect(document.activeElement).toBe(button(host, 'Clark (2003)'));
+    expect(document.activeElement).toBe(pick(host, 'Clark (2003)'));
   });
 
-  it('lists under the paper open everything it holds, each with its menu to open it or take it off; no item is a control named for the paper', async () => {
+  it('gives everything the paper open holds a door, each with its menu to open it or take it off; the guide\'s page count is in its own', async () => {
     const s = await study();
-    s.sql.prepare("INSERT INTO st_paper_files (id, subject_id, paper_id, kind, path, page_id, label, pages, ord) VALUES (61, 1, 8, 'guide', 'Guides/Clark summary.pdf', '', 'Clark summary.pdf', 0, 0), (62, 1, 8, 'guide', 'Guides/Clark (2003) guide.pdf', '', 'Clark (2003) guide.pdf', 0, 1)").run();
+    s.sql.prepare("INSERT INTO st_paper_files (id, subject_id, paper_id, kind, path, page_id, label, pages, ord) VALUES (61, 1, 8, 'guide', 'Guides/Clark summary.pdf', '', 'Clark summary.pdf', 0, 0), (62, 1, 8, 'guide', 'Guides/Clark (2003) guide.pdf', '', 'Clark (2003) guide.pdf', 0, 1), (63, 1, 8, 'other', 'Clark 2003 Recipe.pdf', '', 'Clark 2003 Recipe.pdf', 0, 2)").run();
     const host = await s.mount('papers');
     await waitFor(() => rows(host).length === 2, 'the papers');
-    button(host, 'Clark (2003)')!.click();
-    await waitFor(() => !!host.querySelector('.st-papers__items'), 'the items of Clark');
-    const items = Array.from(host.querySelectorAll<HTMLElement>('.st-papers__item'));
-    // Each written with what it is; its one control is its menu (the paper's row stays the one control named for the paper, the doors the only ones named Guide).
-    expect(items.map((li) => [text(li.querySelector('.st-papers__itemkind')), text(li.querySelector('.st-papers__itemname'))])).toEqual([['Guide', 'Clark summary'], ['Guide', 'Clark (2003) guide']]);
-    expect(items.map((li) => Array.from(li.querySelectorAll('button')).map((b) => [b.getAttribute('aria-label'), b.getAttribute('aria-haspopup')]))).toEqual([
-      [['More Actions for Clark summary', 'menu']], [['More Actions for Clark (2003) guide', 'menu']],
-    ]);
-    const menu = s.S.stPapersItemMenuItems({ id: 8, name: 'Clark (2003)' }, '62');
-    expect(menu.map((i: Any) => i.label)).toEqual(['Open', 'Remove from Clark (2003)']);
-    menu[1].onSelect();
-    await waitFor(() => s.all('SELECT id FROM st_paper_files WHERE paper_id = 8').length === 1, 'the guide taken off');
-    expect(s.all('SELECT id FROM st_paper_files WHERE paper_id = 8')).toEqual([{ id: 61 }]);
+    pick(host, 'Clark (2003)').click();
+    await waitFor(() => door(host, 'Recipe'), 'the doors of Clark');
+    // The first guide is Guide; the rest by their own names, without the paper's.
+    expect(Array.from(host.querySelectorAll('.st-papers__detail .st-paper__door')).map(text)).toEqual(['Guidep. 1', 'Clark (2003) guide', 'Recipe']);
+    rightClick(door(host, 'Recipe')!);
+    await waitFor(() => menuItems().length, 'the menu');
+    expect(menuItems().map(text)).toEqual(['Open', 'Remove from Clark (2003)']);
+    menuItems()[1].click();
+    await waitFor(() => !door(host, 'Recipe'), 'the recipe taken off');
+    expect(s.all('SELECT id FROM st_paper_files WHERE paper_id = 8 ORDER BY id').map((x: Any) => x.id)).toEqual([61, 62]);
     expect(s.toasts.at(-1)?.message).toMatch(/taken off Clark \(2003\)$/);
+    await s.toasts.at(-1).undo();
+    await waitFor(() => door(host, 'Recipe'), 'the recipe back');
+    // The page count: asked for, a number or nothing.
+    s.api.window.showInputBox = async () => 'forty';
+    rightClick(door(host, 'Guide')!);
+    await waitFor(() => menuItems().find((i) => text(i) === 'Change Page Count…'), 'the guide\'s menu');
+    expect(menuItems().map(text)).toEqual(['Open', 'Change Page Count…', 'Remove from Clark (2003)']);
+    menuItems()[1].click();
+    await waitFor(() => /whole number/.test(s.messages.at(-1) ?? ''), 'the refusal');
+    expect(s.one('SELECT pages FROM st_paper_files WHERE id = 61').pages).toBe(0);
+    s.api.window.showInputBox = async () => '40';
+    await s.S.stPapersSetPages(8);
+    expect(s.one('SELECT pages FROM st_paper_files WHERE id = 61').pages).toBe(40);
+    await waitFor(() => /page 1 of 40/.test(door(host, 'Guide')!.getAttribute('aria-label') ?? ''), 'the guide saying its pages');
+  });
+
+  it('a paper that holds nothing offers what to give it, where its doors will be; its menu is on its name\'s line', async () => {
+    const s = await study();
+    s.sql.prepare("DELETE FROM st_paper_files WHERE paper_id = 8").run();
+    const host = await s.mount('papers');
+    await waitFor(() => rows(host).length === 2, 'the papers');
+    pick(host, 'Clark (2003)').click();
+    await waitFor(() => door(host, 'Attach Guide…'), 'what to give it');
+    expect(Array.from(host.querySelectorAll('.st-papers__detail .st-paper__door')).map(text)).toEqual(['Attach Guide…', 'Attach Source…', 'Make Notes Page']);
+    expect(host.querySelector('.st-paper__head [aria-label="More Actions for Clark (2003)"]')).not.toBeNull();
   });
 
   it('offers on a whole-exam file what the tools that are on offer for it, through api.fileActions alone, and runs the one chosen', async () => {
@@ -960,10 +992,10 @@ describe('Papers, drawn with the kit', () => {
     s.api.fileActions = { actionsFor: (f: Any) => { asked.push(f); return f.kind === 'problems' ? [{ providerId: 'tool.x', label: 'Import into Problems…', toolName: 'Problems', run: async () => { ran.push(f.name); } }] : []; } };
     const host = await s.mount('papers');
     await waitFor(() => !!host.querySelector('.st-papers__whole:not([hidden])'), 'the whole exam');
-    // The workbook has its menu; the syllabus, with nothing on offer, has none.
-    const more = host.querySelector<HTMLElement>('[data-px-id="study.papers.filemore.41"]');
-    expect(more?.getAttribute('aria-label')).toBe('More Actions for Workbook');
-    expect(host.querySelector('[data-px-id="study.papers.filemore.42"]')).toBeNull();
+    // Its menu, by a right-click on it.
+    rightClick(host.querySelector<HTMLElement>('[data-px-id="study.papers.file.41"]')!);
+    await waitFor(() => menuItems().length, 'the menu');
+    expect(menuItems().map(text)).toEqual(['Open', 'Import into Problems…']);
     expect(asked.some((f) => f.kind === 'problems' && f.name === 'Workbook.pdf' && /Exam 7\/Workbook\.pdf$/.test(f.path))).toBe(true);
     const items = s.S.stPapersFileMenuItems({ id: 41, kind: 'problems', path: 'Exam 7/Workbook.pdf', label: 'Workbook.pdf' });
     expect(items.map((i: Any) => i.label)).toEqual(['Open', 'Import into Problems…']);
@@ -990,7 +1022,7 @@ describe('Papers, drawn with the kit', () => {
     const s = await study();
     const host = await s.mount('papers');
     await waitFor(() => rows(host).length === 2, 'the papers');
-    const clark = button(host, 'Clark (2003)')!;
+    const clark = pick(host, 'Clark (2003)');
     clark.focus();
     clark.dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowUp', altKey: true, bubbles: true, cancelable: true }));
     await waitFor(() => rows(host)[0] === 'Clark (2003)', 'Clark first');

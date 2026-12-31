@@ -558,7 +558,6 @@ function injectStyles() {
 .st-paper { display: grid; gap: var(--px-space-2); min-width: 0; }
 .st-paper__head { display: flex; align-items: baseline; gap: var(--px-space-2); flex-wrap: wrap; }
 .st-paper__name { font: 500 var(--px-text-xl)/var(--px-leading-tight) var(--px-font-display); overflow-wrap: anywhere; }
-.st-paper__note { color: var(--px-text-muted); font-size: var(--px-text-sm); }
 .st-paper__doors { display: flex; flex-wrap: wrap; gap: var(--px-space-2); }
 .st-paper__door .svg-icon, .st-paper__door svg { color: var(--px-accent-text); }
 .st-home__tasks { display: grid; gap: 1px; }

@@ -1095,7 +1095,7 @@ function installPapersHelpers() {
   /** A paper's own control: named with it and with no other paper, no door, no action, no day, no task. */
   const rowOf = (nm, names) => {
     const f = fold(nm); const others = names.filter((x) => x !== nm).map(fold);
-    const c = Array.from(scope().querySelectorAll(ROW)).filter((n) => shown(n) && !inChrome(n) && !n.getAttribute('aria-haspopup') && !n.matches('[role="checkbox"], [role="switch"], input, [aria-checked]:not([role="radio"]):not([role="option"])'))
+    const c = Array.from(scope().querySelectorAll(ROW)).filter((n) => shown(n) && !inChrome(n) && !n.getAttribute('aria-haspopup') && !n.matches('[data-door]') && !n.matches('[role="checkbox"], [role="switch"], input, [aria-checked]:not([role="radio"]):not([role="option"])'))
       .map((n) => ({ n, name: accName(n), text: norm(n.textContent) }))
       .filter((h) => { const all = fold(`${h.name} ${h.text}`); return all.includes(f) && !others.some((o) => all.includes(o)) && !DOOR.test(h.name) && !NOT_ROW.test(h.name) && !A_DAY.test(h.name) && !A_TASK.test(h.name); });
     const rank = (h) => (h.n.matches(REAL) ? 0 : h.n.matches('[tabindex="0"], [role="row"], [role="listitem"]') ? 1 : 2);
@@ -1150,7 +1150,9 @@ function installPapersHelpers() {
       const ad = a && a.getAttribute('aria-activedescendant');
       if (ad && document.getElementById(ad)) a = document.getElementById(ad);
       if (!a || a === document.body || !scope().contains(a)) return { paper: '', name: a ? accName(a).slice(0, 80) : '' };
-      for (const nm of names) {
+      // The paper whose row the focus is on, whatever block holds that row; else the paper whose block it is in.
+      const here = names.find((nm) => { const r = rowOf(nm, names); return !!r && (r.n === a || r.n.contains(a)); });
+      for (const nm of here ? [here] : names) {
         const r = rowOf(nm, names);
         const onRow = !!r && (r.n === a || r.n.contains(a));
         if (onRow || blocksOf(nm, names).some((b) => b.contains(a))) return { paper: nm, onRow, name: accName(a).slice(0, 120), popup: !!a.getAttribute('aria-haspopup'), door: DOOR.test(accName(a)), tag: a.tagName };
@@ -1637,11 +1639,18 @@ async function typeInGiven(S, text, fieldRe = /./) {
   await confirmIfOpen(S, /^(add|save|done|create|ok|rename|set)\b/i);
   return where === 'form' ? 'a form' : 'a field with the focus in it';
 }
-/** Add Paper: its button, the name typed, Enter (or its Add button). */
+/** Papers' own More Actions (its header's ⋯), opened; its items' names. Papers drawn again 2026-12-31: docs/master-list/study.md, "The clutter". */
+async function pageMenu(S) {
+  const at = await S.page.evaluate(() => { const n = [...document.querySelectorAll('.st-home__side [data-px-id="pageHeader.more"]')].find((x) => x.getClientRects().length); if (!n) return null; n.scrollIntoView({ block: 'center' }); const r = n.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; });
+  if (!at) return [];
+  await S.page.mouse.click(at.x, at.y); await sleep(400);
+  return S.page.evaluate(() => [...document.querySelectorAll('.context-menu [role^="menuitem"]')].map((n) => n.textContent.trim()));
+}
+/** Add Paper…: in Papers' More Actions, the name typed, Enter (or its Add button). */
 async function addPaper(S, name) {
-  const btn = (await S.find('editor', /^add paper$/i, 'button, [role="button"]')).find((h) => !h.disabled);
-  if (!btn) return { ok: false, why: `no "Add Paper" button on Papers (buttons: ${(await hm(S, 'buttons', '.', '')).map((b) => b.name.slice(0, 22)).slice(0, 14).join(' / ')})` };
-  await S.click(btn);
+  const items = await pageMenu(S);
+  const got = await takeItem(S, /^add paper…$/i, 'More Actions');
+  if (!got.ok) return { ok: false, why: `no "Add Paper…" in Papers' More Actions (${items.join(' / ')})` };
   let how = await typeInGiven(S, name, /name|paper|title/i);
   if (!how) {
     const f = (await hm(S, 'fields', 'paper|name|title|new', 'i', 'pages?|minutes?'))[0];
@@ -1811,9 +1820,9 @@ phase(1, 'Papers on a subject and a plan in the record: the list, a paper and it
   T1: 'today\'s reading of Mack ticked on Home: Study\'s record has the tick and Papers no longer says Mack is not started (in progress or done)',
   T2: 'Goldfarb\'s reading ticked on Plan: Papers no longer says Goldfarb is not started',
   T3: 'one record: Home\'s "k of n papers" is the number of papers Papers says are done (at least one), and n the number of papers',
-  C1: 'Add Paper ("Friedland (2010)"): the record has the paper, after the others; Papers lists it',
+  C1: 'Add Paper… ("Friedland (2010)"): the record has the paper, after the others; Papers lists it',
   C2: 'a guide file attached to Friedland (2010): the record has it as the paper\'s guide; the paper has a Guide door and it opens that file',
-  C3: 'its pages set to 6: the record has 6',
+  C3: 'its pages set to 6 from the Guide door\'s menu: the record has 6',
   C4: 'a source file attached to Venter (1998): the record has it; the paper has a Source door and it opens that file',
   C5: 'Brehm\'s notes page made: the canvas has one page more and no database more; the record has that page as the paper\'s notes; the Notes door opens it',
   C6: 'a page he already has attached as Clark\'s notes: no page is made; the record has that page; the Notes door opens it',
@@ -1829,7 +1838,7 @@ phase(1, 'Papers on a subject and a plan in the record: the list, a paper and it
   X4: 'a paper added ("Quokka (2015)"), Export again: still one database, with one row more, for that paper',
   O1: 'the old views\' commands (study.openSubject, study.openProgress, study.openUnit) are each either gone or put Papers (or Home) in Study\'s one tab: no canvas page, no second Study tab, no tab named Progress',
   O2: 'in Study\'s sidebar nothing is named Progress, and the subject\'s row pressed (where there is one) shows Papers or Home in Study\'s one tab',
-  K1: 'every control on Papers has a name a screen reader reads; no label is in capitals, holds an em dash or three dots for "…"; "Add Paper" is named so',
+  K1: 'every control on Papers has a name a screen reader reads; no label is in capitals, holds an em dash or three dots for "…"; "Add Paper…" is in its More Actions',
   K2: 'by the keys alone: Tab reaches a paper, the arrows (or Tab) another, Enter opens it; Tab then reaches its Guide door and Enter opens the file; the focus is shown at each stop',
   K4: 'a paper\'s menu is in Title Case, without an em dash or three dots, and offers to rename, to remove and to move the paper',
   R1: 'after the app is closed and opened Papers is as he left it: the record the same; the names, the order, where each stands, Friedland\'s Guide door and Brehm\'s Notes door',
@@ -2093,11 +2102,13 @@ phase(1, 'Papers on a subject and a plan in the record: the list, a paper and it
     if (!friedland) return [false, 'no Friedland (2010) (C1)'];
     await openPaper(S, FRIEDLAND);
     let how = '';
-    const f = (await pp(S, 'fields', FRIEDLAND, N(), '\\bpages?\\b', 'i'))[0];
-    if (f) { await S.page.mouse.click(f.x, f.y); await typeOver(S, 6); await S.page.keyboard.press('Enter'); how = `the field "${f.name}"`; }
-    else {
-      const act = await paperAction(S, FRIEDLAND, /\bpages?\b/i);
-      if (!act.ok) return [false, act.why];
+    {
+      // In the Guide door's own menu.
+      const d = doorOf(await openPaper(S, FRIEDLAND), 'guide');
+      if (!d) return [false, 'no Guide door to right-click'];
+      await S.page.mouse.click(d.x, d.y, { button: 'right' }); await sleep(400);
+      const act = await takeItem(S, /^change page count…$/i, 'a right click on the Guide door');
+      if (!act.ok) return [false, `no "Change Page Count…" in the Guide door's menu (${(act.seen || []).join(' / ')})`];
       const typed = await typeInGiven(S, 6, /pages?/i);
       if (!typed) return [false, `${act.how}: no field for the pages came up`];
       how = `${act.how}, ${typed}`;
@@ -2370,8 +2381,9 @@ phase(1, 'Papers on a subject and a plan in the record: the list, a paper and it
     const un = await hm(S, 'unnamed');
     const caps = await hm(S, 'uppercase');
     const bad = await pp(S, 'badCopy');
-    const add = (await S.find(PANE, /^add paper$/i, PRESS)).map((h) => h.name);
-    return [un.length === 0 && caps.length === 0 && bad.length === 0 && add.includes('Add Paper'), { unnamed: un, inCapitals: caps, emDashOrThreeDots: bad, addPaper: add }];
+    const add = await pageMenu(S);
+    await closeMenus(S);
+    return [un.length === 0 && caps.length === 0 && bad.length === 0 && add.includes('Add Paper…'), { unnamed: un, inCapitals: caps, emDashOrThreeDots: bad, addPaper: add }];
   });
   await check(c, 'K2', async () => {
     await papers();
@@ -2388,7 +2400,7 @@ phase(1, 'Papers on a subject and a plan in the record: the list, a paper and it
     let how = '';
     for (const key of ['ArrowDown', 'ArrowUp']) { await S.page.keyboard.press(key); await sleep(120); a = await pp(S, 'activePaper', names); if (a.paper && a.paper !== first && a.onRow) { how = key; break; } }
     if (!how) { for (let k = 0; k < 14; k++) { await S.page.keyboard.press('Tab'); await sleep(40); a = await pp(S, 'activePaper', names); if (a.paper && a.paper !== first && a.onRow) { how = 'Tab'; break; } } }
-    if (!how) return [false, { reached: first, anotherPaperByArrowsOrTab: false, focusNowOn: await hm(S, 'activeName') }];
+    if (!how) return [false, { reached: first, anotherPaperByArrowsOrTab: false, rows: (await pp(S, 'rows', names, names)).map((x) => (x ? x.name.slice(0, 60) : null)), focusNowOn: await hm(S, 'activeName') }];
     const second = a.paper;
     rings.push(await hm(S, 'focusRing')); stops.push(second);
     await S.page.keyboard.press('Enter'); await sleep(600);

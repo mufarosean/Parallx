@@ -603,7 +603,7 @@ function installPapersHelpers() {
   /** A paper's own control: named with it and with no other paper, no door, no action, no day, no task. */
   const rowOf = (nm, names) => {
     const f = fold(nm); const others = names.filter((x) => x !== nm).map(fold);
-    const c = Array.from(scope().querySelectorAll(ROW)).filter((n) => shown(n) && !inChrome(n) && !n.getAttribute('aria-haspopup') && !n.matches('[role="checkbox"], [role="switch"], input, [aria-checked]:not([role="radio"]):not([role="option"])'))
+    const c = Array.from(scope().querySelectorAll(ROW)).filter((n) => shown(n) && !inChrome(n) && !n.getAttribute('aria-haspopup') && !n.matches('[data-door]') && !n.matches('[role="checkbox"], [role="switch"], input, [aria-checked]:not([role="radio"]):not([role="option"])'))
       .map((n) => ({ n, name: accName(n), text: norm(n.textContent) }))
       .filter((h) => { const all = fold(`${h.name} ${h.text}`); return all.includes(f) && !others.some((o) => all.includes(o)) && !DOOR.test(h.name) && !NOT_ROW.test(h.name) && !A_DAY.test(h.name) && !A_TASK.test(h.name); });
     const rank = (h) => (h.n.matches(REAL) ? 0 : h.n.matches('[tabindex="0"], [role="row"], [role="listitem"]') ? 1 : 2);
@@ -1229,8 +1229,8 @@ async function answerByKeys(S, targets, how) {
 async function tieByKeys(S) {
   const how = [];
   await focusPaperRow(S, GOLDFARB);
-  const f = await tabTo(S, (x) => x.inPane && (/^tie\b/i.test(x.name) || fold(x.name).includes(fold(TIE_GROUP))), { max: 160 });
-  if (!f) return { ok: false, how: ['Tab reached no control beginning "Tie" and none naming the group on Papers'] };
+  const f = await tabTo(S, (x) => x.inPane && (/^tie\b/i.test(x.name) || fold(x.name).includes(fold(TIE_GROUP)) || x.name === `More Actions for ${GOLDFARB}`), { max: 160 });
+  if (!f) return { ok: false, how: ['Tab reached no control beginning "Tie", none naming the group and no More Actions of the paper on Papers'] };
   how.push(`Tab to "${f.name}"`);
   if (!/^tie\b/i.test(f.name)) {
     // The group's control: its own menu, or the menu of the right-click key.

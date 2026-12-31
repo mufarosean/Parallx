@@ -5478,6 +5478,29 @@ function stPaperLine(standing, next, today) {
   return parts.filter(Boolean).join(' · ');
 }
 
+/** The day beside a paper in the list: "Today", "Monday", "21 January"; "Behind since Monday" for one left behind; '' when nothing of it is planned. */
+function stPaperDay(next, today) {
+  if (!next) return '';
+  return next.behind ? `Behind since ${stHomeDayName(next.date, today).replace(/^Yesterday$/, 'yesterday')}` : stHomeDayName(next.date, today);
+}
+
+/** The mark of where a paper stands, as the list draws it (its words are in the row's spoken name). */
+const ST_PAPER_MARKS = { none: 'circle', some: 'px-circle-half', done: 'circle-check' };
+
+/**
+ * What a paper's own file is called on its door: its name without the
+ * extension and without the paper's name in front ("Mack 1994 Recipe" on
+ * Mack (1994) is "Recipe"); the whole of it when nothing else is left.
+ */
+function stPaperFileName(label, paperName) {
+  const stem = stUnitStem(label).trim();
+  const words = (x) => String(x || '').toLowerCase().split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const drop = words(paperName);
+  const rest = stem.split(/\s+/);
+  while (drop.length && rest.length && words(rest[0]).join('') === drop[0]) { rest.shift(); drop.shift(); }
+  return (!drop.length && rest.join(' ').replace(/^[^\p{L}\p{N}]+/u, '')) || stem;
+}
+
 /**
  * The papers under their sections, in the record's order: [{ section,
  * papers }], a section where its first paper is; papers of no section are a
@@ -14453,7 +14476,6 @@ function injectStyles() {
 .st-paper { display: grid; gap: var(--px-space-2); min-width: 0; }
 .st-paper__head { display: flex; align-items: baseline; gap: var(--px-space-2); flex-wrap: wrap; }
 .st-paper__name { font: 500 var(--px-text-xl)/var(--px-leading-tight) var(--px-font-display); overflow-wrap: anywhere; }
-.st-paper__note { color: var(--px-text-muted); font-size: var(--px-text-sm); }
 .st-paper__doors { display: flex; flex-wrap: wrap; gap: var(--px-space-2); }
 .st-paper__door .svg-icon, .st-paper__door svg { color: var(--px-accent-text); }
 .st-home__tasks { display: grid; gap: 1px; }
@@ -14558,30 +14580,23 @@ const ST_CSS_PAPERS = `
 .st-papers__main { display: grid; grid-template-columns: minmax(14rem, 20rem) minmax(0, 1fr); gap: var(--px-space-8); align-items: start; }
 .st-papers__main[hidden], .st-papers__whole[hidden] { display: none; }
 .st-papers__list { display: grid; gap: var(--px-space-4); min-width: 0; }
-.st-papers__h { font: 600 var(--px-text-base)/var(--px-leading-tight) var(--px-font-ui); color: var(--px-text); }
 .st-papers__section { display: grid; gap: var(--px-space-1); }
-.st-papers__sech { font-size: var(--px-text-sm); font-weight: 500; color: var(--px-text-secondary); padding: 0 var(--px-space-2); }
-.st-papers__rows { list-style: none; margin: 0; padding: 0; display: grid; gap: 0; }
-.st-papers__row { display: grid; gap: 0; padding: var(--px-space-1) 0; border-radius: var(--px-radius-md); }
-.st-papers__row--open { background: var(--px-accent-faint); box-shadow: inset 0 0 0 1px var(--px-accent-soft); }
-.st-papers__pick { justify-content: flex-start; width: 100%; text-align: left; font-weight: 500; }
-.st-papers__pick .px-btn__label { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.st-papers__row--open .st-papers__pick { color: var(--px-accent-text); }
-.st-papers__line { font-size: var(--px-text-sm); color: var(--px-text-muted); padding: 0 var(--px-space-2); }
-.st-papers__row--done .st-papers__line { color: var(--px-text-secondary); }
+.st-papers__sech { font-size: var(--px-text-sm); font-weight: 500; color: var(--px-text-muted); }
+.st-papers__rows { list-style: none; margin: 0; padding: 0; display: grid; }
+.st-papers__pick { display: grid; grid-template-columns: 16px minmax(0, 1fr) auto; column-gap: var(--px-space-3); align-items: center; width: 100%; min-height: 38px; padding: var(--px-space-1) var(--px-space-3); border-radius: var(--px-radius-md); text-align: left; }
+.st-papers__pick:hover { background: var(--px-surface-hover); }
+.st-papers__row--open .st-papers__pick { background: var(--px-surface-selected); }
+.st-papers__mark { display: inline-flex; color: var(--px-text-muted); }
+.st-papers__mark--some { color: var(--px-accent-text); }
+.st-papers__mark--done { color: var(--px-success); }
+.st-papers__name { min-width: 0; overflow-wrap: anywhere; }
+.st-papers__day { font-size: var(--px-text-sm); color: var(--px-text-muted); }
 .st-papers__add { justify-self: start; }
 .st-papers__none { color: var(--px-text-muted); font-size: var(--px-text-sm); }
-.st-papers__detail { display: grid; gap: var(--px-space-4); min-width: 0; padding: var(--px-space-5); border-radius: var(--px-radius-lg); background: var(--px-bg-elevated); box-shadow: inset 0 0 0 1px var(--px-divider); }
-.st-papers__acts { display: flex; flex-wrap: wrap; gap: var(--px-space-2); align-items: center; }
-.st-papers__itemsh { font-size: var(--px-text-sm); font-weight: 500; color: var(--px-text-secondary); }
-.st-papers__items { list-style: none; margin: calc(-1 * var(--px-space-3)) 0 0; padding: 0; display: grid; gap: 0; }
-.st-papers__item { display: flex; align-items: center; gap: var(--px-space-1); min-width: 0; }
-.st-papers__itemkind { flex: none; width: 4rem; font-size: var(--px-text-sm); color: var(--px-text-muted); }
-.st-papers__itemname { flex: 1; min-width: 0; overflow-wrap: anywhere; font-size: var(--px-text-sm); }
-.st-papers__wholeitem { display: inline-flex; align-items: center; gap: 0; }
-.st-papers__pages { display: flex; align-items: center; gap: var(--px-space-2); }
-.st-papers__whole { display: grid; gap: var(--px-space-2); padding-top: var(--px-space-4); border-top: 1px solid var(--px-divider); }
-.st-papers__wholefiles { display: flex; flex-wrap: wrap; gap: var(--px-space-2); }
+.st-papers__detail { min-width: 0; padding: var(--px-space-5); border-radius: var(--px-radius-xl); background: var(--px-bg-elevated); box-shadow: inset 0 0 0 1px var(--px-border); }
+.st-papers__detail .st-paper { gap: var(--px-space-3); }
+.st-papers__detail .st-paper__head { flex-wrap: nowrap; align-items: center; justify-content: space-between; }
+.st-papers__whole { display: grid; gap: var(--px-space-3); padding-top: var(--px-space-4); border-top: 1px solid var(--px-divider); }
 @container st-home (max-width: 40rem) {
   .st-papers__main { grid-template-columns: 1fr; gap: var(--px-space-5); }
 }
@@ -18582,8 +18597,10 @@ function stHomeNoneWords(eff, tasks, plan) {
 //
 // The card is self-contained: stPaperCard(host, paperId) draws itself from
 // the record and draws again when the record or the tools' reports change.
-// Home and Papers (62-papers.js) use it; on Home it also offers "Open
-// <paper>", which shows the paper on Papers.
+// Home and Papers (62-papers.js) use it; on Papers it also shows every other
+// file the paper holds, each a door by its own name, and the paper's menu. A
+// right-click on a door opens its menu: Open, and Remove from the paper for a
+// file or a page (the guide's page count too), or something new in a tool.
 
 /** The ties of the record (st_paper_ties) as last read: what a paper's groups are worked out from, wherever that has to be at once. */
 let _stTies = [];
@@ -18616,11 +18633,13 @@ const stPaperGroupKeys = (paper, groups, providerId) => [...new Set(stPaperGroup
 /**
  * A paper's doors, in their order: [{ door: 'guide' | 'source' | 'notes' |
  * 'tool', ref (the file's id, or the provider's), label, icon, figure,
- * figureLabel, hint }]. `files` are the paper's (stRecPaperFiles),
+ * figureLabel, hint, item (a file's or page's key on the paper, as
+ * stPapersItemsOf gives it), pages (the guide's count) }]. With `all`, the
+ * files behind no other door have one each, by name. `files` are the paper's (stRecPaperFiles),
  * `providers` the tools' reports ([{ id, name, canOpen, groups }]). Only a
  * door with something behind it is in the list.
  */
-function stPaperDoors(paper, files, providers = []) {
+function stPaperDoors(paper, files, providers = [], all = false) {
   if (!paper) return [];
   const out = [];
   const list = files || [];
@@ -18628,12 +18647,22 @@ function stPaperDoors(paper, files, providers = []) {
   if (guide) {
     const pages = Number(guide.pages) || Number(paper.guidePages) || 0;
     const at = Math.max(1, Math.min(pages || Infinity, Number(guide.pageReached) || 1));
-    out.push({ door: 'guide', ref: guide.id, label: 'Guide', icon: 'book-open', figure: pages ? `p. ${at}` : '', figureLabel: pages ? `page ${at} of ${pages}` : '', hint: `Open the guide of ${paper.name}${pages ? ` at page ${at}` : ''}.` });
+    out.push({ door: 'guide', ref: guide.id, label: 'Guide', icon: 'book-open', figure: pages ? `p. ${at}` : '', figureLabel: pages ? `page ${at} of ${pages}` : '', hint: `Open the guide of ${paper.name}${pages ? ` at page ${at}` : ''}.`, item: String(guide.id), pages });
   }
   const source = list.find((f) => f.kind === 'source' && f.path);
-  if (source) out.push({ door: 'source', ref: source.id, label: 'Source', icon: 'file-text', figure: '', figureLabel: '', hint: `Open the source of ${paper.name}.` });
+  if (source) out.push({ door: 'source', ref: source.id, label: 'Source', icon: 'file-text', figure: '', figureLabel: '', hint: `Open the source of ${paper.name}.`, item: String(source.id) });
   const notesFile = list.find((f) => f.kind === 'notes' && f.pageId);
-  if (paper.notesPageId || notesFile) out.push({ door: 'notes', ref: paper.notesPageId || notesFile.pageId, label: 'Notes', icon: 'pencil', figure: '', figureLabel: '', hint: `Open your notes on ${paper.name}.` });
+  if (paper.notesPageId || notesFile) out.push({ door: 'notes', ref: paper.notesPageId || notesFile.pageId, label: 'Notes', icon: 'pencil', figure: '', figureLabel: '', hint: `Open your notes on ${paper.name}.`, item: paper.notesPageId ? 'notes' : String(notesFile.id) });
+  if (all) {
+    const have = new Set(out.map((d) => d.item));
+    for (const it of stPapersItemsOf(paper, list)) {
+      if (have.has(it.key)) continue;
+      // Its own name, unless another door has it already (a second guide called "Clark (2003) guide"): then the whole of it.
+      const short = stPaperFileName(it.label, paper.name).replace(/^\p{Ll}/u, (c) => c.toUpperCase());
+      const label = out.some((d) => d.label.toLowerCase() === short.toLowerCase()) ? stUnitStem(it.label) : short;
+      out.push({ door: 'item', ref: it.key, label, icon: it.kind === 'guide' ? 'book-open' : it.kind === 'notes' ? 'pencil' : 'file-text', figure: '', figureLabel: '', hint: `Open ${stUnitStem(it.label)}.`, item: it.key });
+    }
+  }
   for (const p of providers || []) {
     if (!p || !p.canOpen) continue;
     const mine = stPaperGroups(paper, p.groups, p.id);
@@ -18688,12 +18717,12 @@ async function stPaperProvidersFor(paper) {
 }
 
 /** A paper with its files and doors, read now: { paper, files, doors }, or null when Study has no such paper. */
-async function stPaperCardData(paperId) {
+async function stPaperCardData(paperId, all = false) {
   const paper = await stRecPaper(paperId);
   if (!paper) return null;
   await stTiesLoad();
   const files = await stRecPaperFiles(paper.subjectId, paper.id);
-  return { paper, files, doors: stPaperDoors(paper, files, await stPaperProvidersFor(paper)) };
+  return { paper, files, doors: stPaperDoors(paper, files, await stPaperProvidersFor(paper), all) };
 }
 
 /** Open a file of a paper, at a page when one is given. */
@@ -18818,18 +18847,31 @@ async function stPaperOpen(paperId, door, ref = '', page = 0) {
     await _api.commands.executeCommand('canvas.openPage', pageId);
     return true;
   }
+  if (door === 'item') return stPapersOpenItem(paper.id, ref);
   if (door === 'tool') return stPaperOpenTool(paper, ref);
   if (door === 'saved') return stPaperOpenSaved(paper, ref, page);
   if (door === 'new') return stPaperOpenNew(paper, ref);
   return false;
 }
 
+/** A door's menu: Open; a file or page can be taken off the paper, the guide's page count changed; a tool's own new thing ("New Quiz") begun. */
+function stPaperDoorMenu(paper, d) {
+  const run = (...args) => () => void _api.commands.executeCommand(...args);
+  if (d.item) return stPapersItemMenuItems(paper, d.item, d.door === 'guide');
+  return [
+    { label: 'Open', icon: 'arrow-up-right', onSelect: run('study.paper.open', paper.id, d.door, d.ref) },
+    ...(d.make ? [{ label: d.make, icon: 'plus', onSelect: run('study.paper.open', paper.id, 'new', d.ref) }] : []),
+  ];
+}
+
 /**
- * Draw a paper in `host`: its name (a heading of `level`), a note after it
- * when one is given, and its doors. Returns { element, refresh(), dispose() }: it draws itself again
+ * Draw a paper in `host`: its name (a heading of `level`) and its doors.
+ * With `whole` (Papers), every file it holds has a door, its menu is on its
+ * name's line, and a paper that holds nothing offers what to give it.
+ * Returns { element, refresh(), dispose() }: it draws itself again
  * when the record or a tool's report changes; refresh() asks for that now.
  */
-function stPaperCard(host, paperId, { level = 3, note = '' } = {}) {
+function stPaperCard(host, paperId, { level = 3, whole = false } = {}) {
   const ui = _api.ui;
   const root = ui.createBlock(host, 'div', { className: 'st-paper', attrs: { 'data-paper-id': String(paperId) } });
   const head = ui.createBlock(root, 'div', { className: 'st-paper__head' });
@@ -18839,20 +18881,32 @@ function stPaperCard(host, paperId, { level = 3, note = '' } = {}) {
   let shown = '';
   const draw = async () => {
     const mine = ++seq;
-    const data = await stPaperCardData(paperId).catch(() => null);
+    const data = await stPaperCardData(paperId, whole).catch(() => null);
     if (gone || mine !== seq || !data) return;
-    const key = JSON.stringify([data.paper.name, note, data.doors]);
+    const bare = whole && !data.doors.some((d) => d.item);
+    const key = JSON.stringify([data.paper.name, bare, data.doors]);
     if (key === shown) return;
     shown = key;
     // The door the focus was on keeps it.
     const active = document.activeElement;
     const held = active && doors.contains(active) ? active.getAttribute('data-door') : null;
+    const heldMore = !!active && head.contains(active);
     head.replaceChildren();
     ui.createBlock(head, 'span', { className: 'st-paper__name', text: data.paper.name, attrs: { role: 'heading', 'aria-level': String(level) } });
-    if (note) ui.createBlock(head, 'span', { className: 'st-paper__note', text: note });
+    if (whole) {
+      const more = ui.createIconButton(head, { id: `study.papers.more.${paperId}`, icon: 'ellipsis', title: `More Actions for ${data.paper.name}`, size: 'sm', command: 'study.papers.action', args: [paperId, 'menu'] });
+      more.setAttribute('aria-haspopup', 'menu');
+      if (heldMore) more.focus();
+    }
     doors.replaceChildren();
     doors.setAttribute('aria-label', `${data.paper.name}: ways in`);
-    doors.hidden = !data.doors.length;
+    doors.hidden = !data.doors.length && !bare;
+    // Nothing of its own yet: what to give it stands where its doors will be.
+    if (bare) for (const [what, label, icon, title] of [
+      ['attachGuide', 'Attach Guide…', 'book-open', `A file of the workspace as the guide you read for ${data.paper.name}.`],
+      ['attachSource', 'Attach Source…', 'file-text', 'A file of the workspace as the paper itself.'],
+      ['makeNotes', 'Make Notes Page', 'file-plus', `A page for your notes on ${data.paper.name}, made now.`],
+    ]) ui.createFigureButton(doors, { id: `study.papers.${what}.${paperId}`, label, icon, size: 'sm', title, figure: '', command: 'study.papers.action', args: [paperId, what] }).element.classList.add('st-paper__door');
     for (const d of data.doors) {
       const b = ui.createFigureButton(doors, { id: `study.paper.${paperId}.${d.door}.${d.ref}`, label: d.label, icon: d.icon, size: 'sm', title: d.hint, figure: d.figure, figureLabel: d.figureLabel, command: 'study.paper.open', args: [paperId, d.door, d.ref] });
       b.element.classList.add('st-paper__door');
@@ -18866,13 +18920,10 @@ function stPaperCard(host, paperId, { level = 3, note = '' } = {}) {
         one.element.setAttribute('data-door', key);
         if (held === key) one.element.focus();
       }
-      // Something new on the paper in the tool, in its own words: in the door's menu (right-click, press and hold, the menu key).
-      if (d.make) b.element.addEventListener('contextmenu', (e) => {
+      // Its menu: a right-click, a press held, the menu key.
+      b.element.addEventListener('contextmenu', (e) => {
         e.preventDefault();
-        ui.showContextMenu(e.button === 2 ? { x: e.clientX, y: e.clientY } : b.element, [
-          { label: 'Open', onSelect: () => void _api.commands.executeCommand('study.paper.open', paperId, d.door, d.ref) },
-          { label: d.make, onSelect: () => void _api.commands.executeCommand('study.paper.open', paperId, 'new', d.ref) },
-        ]);
+        ui.showContextMenu(e.button === 2 ? { x: e.clientX, y: e.clientY } : b.element, stPaperDoorMenu(data.paper, d));
       });
     }
   };
@@ -19868,12 +19919,12 @@ async function renderNewSubject(host, route, ctx) {
 // ═══════════════════════════════════════════════════════════════════════════════
 //
 // One place of Study's one tab ('papers'), beside Home and Plan. On the left,
-// every paper of the subject in the syllabus's order under its section, each
-// saying where it stands (from the plan's tasks, as Home's "So far" counts)
-// and when it is next planned; on the right, the paper open: the same card
-// Home shows (its name and its doors, 61-paper-card.js), and what it still
-// lacks offered as buttons (Attach Guide…, Make Notes Page…). Under them the
-// whole exam's files, each opening its file.
+// every paper of the subject in the syllabus's order under its section, one
+// line each: a mark for where it stands (from the plan's tasks, as Home's So
+// Far counts), its name and the day it is next planned; on the right, the
+// paper open: the card Home shows (61-paper-card.js) with every file it holds
+// and its menu. Under them the whole exam's files, each opening its file.
+// What changes a paper is in its menu and its doors' menus.
 //
 // Everything is read from and written to the record (st_papers,
 // st_paper_files, st_tasks): a paper added, renamed, removed (with Undo),
@@ -20008,11 +20059,19 @@ async function stPapersAttach(paperId, kind, givenPath) {
   return true;
 }
 
-/** The guide's pages: on its file and on the paper, so a reading is cut to them. */
+/** The guide's pages: on its file and on the paper, so a reading is cut to them. Asked for when none are given (Change Page Count…). */
 async function stPapersSetPages(paperId, pages) {
-  const n = Math.max(0, Math.floor(Number(pages) || 0));
   const paper = await stRecPaper(paperId);
   if (!paper) return false;
+  let given = pages;
+  if (given === undefined || given === null) {
+    const guide = (await stRecPaperFiles(paper.subjectId, paper.id)).find((f) => f.kind === 'guide' && f.path);
+    const typed = await _api.window.showInputBox({ prompt: `How many pages has the guide of ${paper.name}?`, value: String((guide && Number(guide.pages)) || Number(paper.guidePages) || '') });
+    if (typed === undefined || typed === null || !String(typed).trim()) return false;
+    if (!/^\d{1,5}$/.test(String(typed).trim())) { void _api.window.showInformationMessage('Give the page count as a whole number.'); return false; }
+    given = typed;
+  }
+  const n = Math.max(0, Math.floor(Number(given) || 0));
   await db.runAll([
     { sql: 'UPDATE st_papers SET guide_pages = ? WHERE id = ?', params: [n, paper.id] },
     // The guide its door opens (a paper may hold several).
@@ -20179,25 +20238,14 @@ async function stPapersOpenItem(paperId, key) {
   return stPapersOpenFile(it.fileId);
 }
 
-/** What an item of a paper offers: Open, and Remove from the paper (Undo puts it back). */
-function stPapersItemMenuItems(paper, key) {
+/** What a file or page of a paper offers in its door's menu: Open, the guide's page count, and Remove from the paper (Undo puts it back). */
+function stPapersItemMenuItems(paper, key, guide = false) {
+  const run = (...args) => () => void _api.commands.executeCommand('study.papers.action', paper.id, ...args);
   return [
-    { label: 'Open', icon: 'file-text', onSelect: () => void _api.commands.executeCommand('study.papers.action', paper.id, 'openItem', key) },
-    { label: `Remove from ${paper.name}`, icon: 'x', onSelect: () => void _api.commands.executeCommand('study.papers.action', paper.id, 'detach', key) },
+    { label: 'Open', icon: 'arrow-up-right', onSelect: guide ? () => void _api.commands.executeCommand('study.paper.open', paper.id, 'guide', key) : run('openItem', key) },
+    ...(guide ? [{ label: 'Change Page Count…', icon: 'hash', onSelect: run('pages') }] : []),
+    { label: `Remove from ${paper.name}`, icon: 'x', onSelect: run('detach', key) },
   ];
-}
-
-/** An item's menu at its More Actions button, else as a pick. */
-async function stPapersItemMenu(paperId, key) {
-  const paper = await stRecPaper(paperId);
-  if (!paper) return false;
-  const items = stPapersItemMenuItems(paper, String(key));
-  const at = Array.from(document.querySelectorAll('[data-px-id]')).find((n) => n.getAttribute('data-px-id') === `study.papers.itemmore.${paper.id}.${key}` && n.getClientRects().length);
-  if (at) { _api.ui.showContextMenu(at, items, { anchorPosition: 'below' }); return true; }
-  const pick = await _api.window.showQuickPick(items.map((i) => ({ label: i.label })), { placeholder: paper.name });
-  const chosen = pick && !Array.isArray(pick) ? items.find((i) => i.label === pick.label) : null;
-  if (chosen) chosen.onSelect();
-  return !!chosen;
 }
 
 /** Take one item off a paper ('notes': its notes page; else a file's id); Undo puts it back as it was. The file or page itself stays. */
@@ -20262,35 +20310,35 @@ function stPapersFileMenuItems(f) {
   ];
 }
 
-/** A whole-exam file's menu at its More Actions button, else as a pick. */
-async function stPapersFileMenu(fileId) {
+/** A whole-exam file's menu: where it was pressed (`at`), else at its door, else as a pick. */
+async function stPapersFileMenu(fileId, at = null) {
   const r = await db.get('SELECT * FROM st_paper_files WHERE id = ? AND paper_id = 0', [Number(fileId) || 0]);
   if (!r) return false;
   const items = stPapersFileMenuItems(stRecFileOf(r));
-  const at = Array.from(document.querySelectorAll('[data-px-id]')).find((n) => n.getAttribute('data-px-id') === `study.papers.filemore.${r.id}` && n.getClientRects().length);
-  if (at) { _api.ui.showContextMenu(at, items, { anchorPosition: 'below' }); return true; }
+  const on = at || stPapersShown(`study.papers.file.${r.id}`);
+  if (on) { _api.ui.showContextMenu(on, items, { anchorPosition: 'below' }); return true; }
   const pick = await _api.window.showQuickPick(items.map((i) => ({ label: i.label })), { placeholder: r.label || 'File' });
   const chosen = pick && !Array.isArray(pick) ? items.find((i) => i.label === pick.label) : null;
   if (chosen) chosen.onSelect();
   return !!chosen;
 }
 
-/** A paper's actions, in Title Case, for its More Actions menu, its right-click and Shift+F10. `hasNotes`: it has a notes page (Open Notes, not Make Notes Page). */
+/** A paper's actions, in Title Case, for its More Actions menu, its right-click and Shift+F10. `hasNotes`: it has a notes page (its door opens it; Make Notes Page is not offered). */
 function stPaperMenuItems(paper, place, hasNotes = !!(paper && paper.notesPageId)) {
   const run = (what) => () => void _api.commands.executeCommand('study.papers.action', paper.id, what);
   return [
-    { label: 'Rename…', icon: 'pencil', onSelect: run('rename') },
-    { label: 'Move Up', icon: 'arrow-up', disabled: !place || place.first, onSelect: run('up') },
-    { label: 'Move Down', icon: 'arrow-down', disabled: !place || place.last, onSelect: run('down') },
+    { label: 'Study…', icon: 'px-study', onSelect: run('study') },
+    { label: 'Discuss in Chat', icon: 'message-square', onSelect: run('discuss') },
     { separator: true },
     { label: 'Attach Guide…', icon: 'book-open', onSelect: run('attachGuide') },
     { label: 'Attach Source…', icon: 'file-text', onSelect: run('attachSource') },
-    hasNotes ? { label: 'Open Notes', icon: 'pencil', onSelect: run('openNotes') } : { label: 'Make Notes Page', icon: 'file-plus', onSelect: run('makeNotes') },
+    ...(hasNotes ? [] : [{ label: 'Make Notes Page', icon: 'file-plus', onSelect: run('makeNotes') }]),
     { label: hasNotes ? 'Attach Another Notes Page…' : 'Attach Notes Page…', icon: 'link', onSelect: run('attachNotes') },
     { label: 'Tie to This Paper…', icon: 'link-2', onSelect: run('tie') },
     { separator: true },
-    { label: 'Study…', icon: 'px-study', onSelect: run('study') },
-    { label: 'Discuss in Chat', icon: 'message-square', onSelect: run('discuss') },
+    { label: 'Rename…', icon: 'pencil', onSelect: run('rename') },
+    { label: 'Move Up', icon: 'arrow-up', disabled: !place || place.first, onSelect: run('up') },
+    { label: 'Move Down', icon: 'arrow-down', disabled: !place || place.last, onSelect: run('down') },
     { separator: true },
     { label: 'Remove', icon: 'trash-2', danger: true, onSelect: run('remove') },
   ];
@@ -20304,13 +20352,15 @@ async function stPaperPlace(paper) {
   return { first: i === 0, last: i === group.papers.length - 1 };
 }
 
-/** A paper's menu, at its More Actions button on screen, else at its row, else as a pick. */
-async function stPapersMenu(paperId) {
+/** The control with this id, when it is on screen. */
+const stPapersShown = (id) => Array.from(document.querySelectorAll('[data-px-id]')).find((n) => n.getAttribute('data-px-id') === id && n.getClientRects().length) || null;
+
+/** A paper's menu, where it was pressed (`press`), else at its More Actions button, else at its row, else as a pick. */
+async function stPapersMenu(paperId, press = null) {
   const paper = await stRecPaper(paperId);
   if (!paper) return false;
   const items = stPaperMenuItems(paper, await stPaperPlace(paper), (await stPapersItems(paper)).some((it) => it.kind === 'notes'));
-  const shown = (id) => Array.from(document.querySelectorAll('[data-px-id]')).find((n) => n.getAttribute('data-px-id') === id && n.getClientRects().length);
-  const at = shown(`study.papers.more.${paper.id}`) || shown(`study.papers.row.${paper.id}`);
+  const at = press || stPapersShown(`study.papers.more.${paper.id}`) || stPapersShown(`study.papers.row.${paper.id}`);
   if (at) { _api.ui.showContextMenu(at, items, { anchorPosition: 'below' }); return true; }
   const pick = await _api.window.showQuickPick(items.filter((i) => !i.separator && !i.disabled).map((i) => ({ label: i.label })), { placeholder: paper.name });
   const chosen = pick && !Array.isArray(pick) ? items.find((i) => i.label === pick.label) : null;
@@ -20344,11 +20394,9 @@ async function stPapersAction(paperId, what, value) {
     case 'pages': return stPapersSetPages(id, value);
     case 'makeNotes': return stPapersMakeNotes(id);
     case 'attachNotes': return stPapersAttachNotes(id, value);
-    case 'menu': return stPapersMenu(id);
+    case 'menu': return stPapersMenu(id, value && typeof value === 'object' ? value : null);
     case 'openItem': return stPapersOpenItem(id, value);
     case 'detach': return stPapersDetach(id, value);
-    case 'itemMenu': return stPapersItemMenu(id, value);
-    case 'openNotes': return stPaperOpen(id, 'notes');
     case 'tie': return stPapersTie(id, value);
     case 'discuss': { const p = await stRecPaper(id); return p ? stCmdDiscussUnit(p.subjectId, p.id) : false; }
     case 'study': {
@@ -20366,7 +20414,7 @@ function registerPapers(context) {
     ['study.papers.add', (subjectId, name) => stPapersAdd(subjectId, name)],
     ['study.papers.action', (paperId, what, value) => stPapersAction(paperId, String(what || ''), value)],
     ['study.papers.openFile', (fileId) => (fileId ? stPapersOpenFile(fileId) : undefined)],
-    ['study.papers.fileMenu', (fileId) => (fileId ? stPapersFileMenu(fileId) : undefined)],
+    ['study.papers.fileMenu', (fileId, at) => (fileId ? stPapersFileMenu(fileId, at && typeof at === 'object' ? at : null) : undefined)],
   ]) context.subscriptions.push(_api.commands.registerCommand(name, handler));
 }
 
@@ -20394,9 +20442,8 @@ async function renderPapers(host, route, ctx) {
 
   let reorders = [];
   let card = null;
-  let pagesField = null;
   const dropReorders = () => { for (const r of reorders) r.dispose(); reorders = []; };
-  ctx.add({ dispose: () => { dropReorders(); if (card) card.dispose(); if (pagesField) pagesField.dispose(); } });
+  ctx.add({ dispose: () => { dropReorders(); if (card) card.dispose(); } });
 
   const live = () => (data && data.papers) || [];
   const openPaper = () => live().find((x) => x.id === openId) || null;
@@ -20436,22 +20483,26 @@ async function renderPapers(host, route, ctx) {
     const heldId = a && listCol.contains(a) ? Number((a.closest('[data-paper-id]') || {}).getAttribute?.('data-paper-id')) || 0 : 0;
     dropReorders();
     listCol.replaceChildren();
-    block(listCol, 'st-papers__h', { text: 'Papers', attrs: { role: 'heading', 'aria-level': '2' } });
     const groups = stPaperSections(live());
-    if (!groups.length) block(listCol, 'st-papers__none', { text: 'No papers yet. Add Paper puts one here.', attrs: { role: 'status' } });
+    if (!groups.length) {
+      block(listCol, 'st-papers__none', { text: 'No papers yet.', attrs: { role: 'status' } });
+      ui.createButton(listCol, { id: 'study.papers.add', label: 'Add Paper…', icon: 'plus', kind: 'secondary', size: 'sm', title: 'A paper of the subject the syllabus did not list.', command: 'study.papers.add', args: [data.subject.id] }).classList.add('st-papers__add');
+    }
     for (const g of groups) {
       const sec = block(listCol, 'st-papers__section');
-      if (g.section) block(sec, 'st-papers__sech', { text: g.section, attrs: { role: 'heading', 'aria-level': '3' } });
-      else if (groups.length > 1) block(sec, 'st-papers__sech', { text: 'Other papers', attrs: { role: 'heading', 'aria-level': '3' } });
+      if (g.section) block(sec, 'st-papers__sech', { text: g.section, attrs: { role: 'heading', 'aria-level': '2' } });
+      else if (groups.length > 1) block(sec, 'st-papers__sech', { text: 'Other papers', attrs: { role: 'heading', 'aria-level': '2' } });
       const ul = block(sec, 'st-papers__rows', { tag: 'ul', attrs: { 'aria-label': g.section || 'Papers' } });
       for (const x of g.papers) {
         const standing = stPaperStanding(x.id, data.tasks);
-        const line = stPaperLine(standing, stPaperNext(x.id, data.tasks, today), today);
-        const li = block(ul, `st-papers__row st-papers__row--${standing.state}`, { tag: 'li', attrs: { 'data-paper-id': String(x.id), 'data-name': x.name } });
-        const b = ui.createButton(li, { id: `study.papers.row.${x.id}`, label: x.name, kind: 'ghost', size: 'sm', icon: 'book-open', title: `Show ${x.name}: its files, its notes and its work.`, command: 'study.papers.action', args: [x.id, 'show'] });
-        b.classList.add('st-papers__pick');
+        const next = stPaperNext(x.id, data.tasks, today);
+        const li = block(ul, 'st-papers__row', { tag: 'li', attrs: { 'data-paper-id': String(x.id), 'data-name': x.name } });
+        // One line: the mark, the name, the day. Spoken, the mark is its words: "Mack (1994), In progress · today".
+        const b = ui.createRecord(li, { id: `study.papers.row.${x.id}`, label: `${x.name}, ${stPaperLine(standing, next, today)}`, title: `Show ${x.name}: its files, its notes and its work.`, className: 'st-papers__pick', command: 'study.papers.action', args: [x.id, 'show'] });
         b.setAttribute('data-paper-id', String(x.id));
-        block(li, 'st-papers__line', { tag: 'span', text: line });
+        stIconEl(b, `st-papers__mark st-papers__mark--${standing.state}`, ST_PAPER_MARKS[standing.state], 16);
+        block(b, 'st-papers__name', { tag: 'span', text: x.name });
+        block(b, 'st-papers__day', { tag: 'span', text: stPaperDay(next, today) });
       }
       const rows = () => Array.from(ul.children).filter((n) => n.classList.contains('st-papers__row'));
       reorders.push(ui.makeReorderable(ul, {
@@ -20461,8 +20512,6 @@ async function renderPapers(host, route, ctx) {
         onMove: (from, to) => { const row = rows()[from]; if (row) run('study.papers.action', Number(row.getAttribute('data-paper-id')), 'to', to); },
       }));
     }
-    const add = ui.createButton(listCol, { id: 'study.papers.add', label: 'Add Paper', icon: 'plus', kind: 'ghost', size: 'sm', title: 'A paper of the subject the syllabus did not list.', command: 'study.papers.add', args: [data.subject.id] });
-    add.classList.add('st-papers__add');
     markOpen();
     // The keys stay on the paper they were on (it moved, or the list was drawn again).
     if (heldId) { const back = rowButtons().find((x) => Number(x.getAttribute('data-paper-id')) === heldId); if (back) back.focus(); }
@@ -20478,7 +20527,7 @@ async function renderPapers(host, route, ctx) {
     const go = (j) => { const n = all[Math.max(0, Math.min(all.length - 1, j))]; if (n) { for (const x of all) x.tabIndex = -1; n.tabIndex = 0; n.focus(); } };
     if (!e.altKey && !e.shiftKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) { e.preventDefault(); go(i + (e.key === 'ArrowDown' ? 1 : -1)); }
     else if (!e.altKey && !e.shiftKey && (e.key === 'Home' || e.key === 'End')) { e.preventDefault(); go(e.key === 'Home' ? 0 : all.length - 1); }
-    else if ((e.key === 'F10' && e.shiftKey) || e.key === 'ContextMenu') { e.preventDefault(); run('study.papers.action', id, 'menu'); }
+    else if ((e.key === 'F10' && e.shiftKey) || e.key === 'ContextMenu') { e.preventDefault(); run('study.papers.action', id, 'menu', b); }
     else if (!e.altKey && !e.shiftKey && e.key === 'Delete') { e.preventDefault(); run('study.papers.action', id, 'remove'); }
     else if (!e.altKey && !e.shiftKey && e.key === 'F2') { e.preventDefault(); run('study.papers.action', id, 'rename'); }
   });
@@ -20486,7 +20535,7 @@ async function renderPapers(host, route, ctx) {
     const row = e.target && e.target.closest ? e.target.closest('.st-papers__row') : null;
     if (!row) return;
     e.preventDefault();
-    run('study.papers.action', Number(row.getAttribute('data-paper-id')), 'menu');
+    run('study.papers.action', Number(row.getAttribute('data-paper-id')), 'menu', e.button === 2 ? { x: e.clientX, y: e.clientY } : row.querySelector('.st-papers__pick'));
   });
   // Alt+ArrowUp and Alt+ArrowDown from any control of the paper open move it too.
   detail.addEventListener('keydown', (e) => {
@@ -20499,57 +20548,11 @@ async function renderPapers(host, route, ctx) {
   // ── The paper open ──
   const drawDetail = () => {
     const x = openPaper();
-    const held = document.activeElement && detail.contains(document.activeElement) ? document.activeElement.getAttribute('data-px-id') : '';
     if (card) { card.dispose(); card = null; }
-    if (pagesField) { pagesField.dispose(); pagesField = null; }
     detail.replaceChildren();
     if (!x) { block(detail, 'st-papers__none', { text: live().length ? 'Choose a paper to see its files and notes.' : 'Add a paper to give it its files and notes.' }); return; }
-    const standing = stPaperStanding(x.id, data.tasks);
-    const next = stPaperNext(x.id, data.tasks, today);
-    const note = standing.n ? `${stPaperLine(standing, next, today)}, ${standing.done} of ${standing.n} ${standing.n === 1 ? 'task' : 'tasks'} ticked` : 'Not started, no tasks planned yet';
-    card = stPaperCard(detail, x.id, { level: 2, note });
-    const files = data.files.get(x.id) || [];
-    const has = (kind) => files.some((f) => f.kind === kind && (f.path || f.pageId));
-    const hasNotes = !!x.notesPageId || files.some((f) => f.kind === 'notes' && f.pageId);
-    const acts = block(detail, 'st-papers__acts', { attrs: { role: 'group', 'aria-label': `${x.name}: what to add` } });
-    const act = (what, label, icon, title) => ui.createButton(acts, { id: `study.papers.${what}.${x.id}`, label, icon, kind: 'ghost', size: 'sm', title, command: 'study.papers.action', args: [x.id, what] });
-    if (!has('guide')) act('attachGuide', 'Attach Guide…', 'book-open', `A file of the workspace as the guide you read for ${x.name}.`);
-    if (!has('source')) act('attachSource', 'Attach Source…', 'file-text', `A file of the workspace as the paper itself.`);
-    if (!hasNotes) {
-      act('makeNotes', 'Make Notes Page', 'file-plus', `A page for your notes on ${x.name}, made now.`);
-      act('attachNotes', 'Attach Notes Page…', 'link', 'A page you already have, as your notes on the paper.');
-    }
-    // A tool's work under another name (a tag, a deck): tied here, it gets the paper's door.
-    act('tie', 'Tie to This Paper…', 'link-2', `A group of a tool's work that is ${x.name}'s under another name, tied to it: its door shows here.`);
-    const more = ui.createIconButton(acts, { id: `study.papers.more.${x.id}`, icon: 'ellipsis', title: `More Actions for ${x.name}`, size: 'sm', command: 'study.papers.action', args: [x.id, 'menu'] });
-    more.setAttribute('aria-haspopup', 'menu');
-    // Everything the paper holds, each reachable and each taken off on its own (the door opens the first of a kind).
-    const items = stPapersItemsOf(x, files);
-    if (items.length) {
-      block(detail, 'st-papers__itemsh', { text: 'Attached', attrs: { role: 'heading', 'aria-level': '3' } });
-      const ul = block(detail, 'st-papers__items', { tag: 'ul', attrs: { 'aria-label': `${x.name}: attached` } });
-      for (const it of items) {
-        // An item: what it is and its name, written; Open and Remove in its menu. Its name is often the paper's own
-        // ("Mack (1994) guide"), so it is not a control of its own: the paper's row stays the one control named for the paper,
-        // and the doors above the only ones named Guide, Source or Notes.
-        const li = block(ul, 'st-papers__item', { tag: 'li' });
-        const word = ST_PAPERS_ITEM_WORDS[it.kind] || 'File';
-        const name = it.key === 'notes' ? 'Main notes page' : stUnitStem(it.label);
-        block(li, 'st-papers__itemkind', { tag: 'span', text: word });
-        block(li, 'st-papers__itemname', { tag: 'span', text: name, attrs: { title: it.path || name } });
-        const more = ui.createIconButton(li, { id: `study.papers.itemmore.${x.id}.${it.key}`, icon: 'ellipsis', title: `More Actions for ${name}`, size: 'sm', command: 'study.papers.action', args: [x.id, 'itemMenu', it.key] });
-        more.setAttribute('aria-haspopup', 'menu');
-      }
-    }
-    const guide = files.find((f) => f.kind === 'guide' && f.path);
-    if (guide) {
-      const box = block(detail, 'st-papers__pages');
-      pagesField = ui.createNumberField(box, {
-        id: `study.papers.pages.${x.id}`, label: 'Guide pages', value: Number(guide.pages) || Number(x.guidePages) || null, min: 0, max: 5000, step: 1, unit: 'pages',
-        onSubmit: (v) => { if (v !== null) run('study.papers.action', x.id, 'pages', v); },
-      });
-    }
-    if (held) { const n = Array.from(detail.querySelectorAll('[data-px-id]')).find((m) => m.getAttribute('data-px-id') === held); if (n) n.focus(); }
+    // The card draws itself again when the record or a tool's report changes.
+    card = stPaperCard(detail, x.id, { level: 2, whole: true });
   };
 
   // ── The whole exam's files ──
@@ -20558,18 +20561,15 @@ async function renderPapers(host, route, ctx) {
     const files = (data.files.get(0) || []).filter((f) => f.path);
     whole.hidden = !files.length;
     if (!files.length) return;
-    block(whole, 'st-papers__h', { text: 'For the whole exam', attrs: { role: 'heading', 'aria-level': '2' } });
-    const row = block(whole, 'st-papers__wholefiles');
+    block(whole, 'st-papers__sech', { text: 'For the whole exam', attrs: { role: 'heading', 'aria-level': '2' } });
+    const row = block(whole, 'st-paper__doors');
     const named = files.map((f) => stPapersWholeName(f, files));
     files.forEach((f, i) => {
       const { name, icon } = named[i];
-      const one = block(row, 'st-papers__wholeitem');
-      ui.createButton(one, { id: `study.papers.file.${f.id}`, label: name, icon, kind: 'ghost', size: 'sm', title: `Open ${f.label || name}.`, command: 'study.papers.openFile', args: [f.id] });
-      // What the tools that are on offer for it ("Import into …"), in its menu.
-      if (stWholeFileActions(stPapersWholeFile(f)).length) {
-        const more = ui.createIconButton(one, { id: `study.papers.filemore.${f.id}`, icon: 'ellipsis', title: `More Actions for ${name}`, size: 'sm', command: 'study.papers.fileMenu', args: [f.id] });
-        more.setAttribute('aria-haspopup', 'menu');
-      }
+      const b = ui.createFigureButton(row, { id: `study.papers.file.${f.id}`, label: name, icon, size: 'sm', title: `Open ${f.label || name}.`, figure: '', command: 'study.papers.openFile', args: [f.id] }).element;
+      b.classList.add('st-paper__door');
+      // What the tools that are on offer for it ("Import into …") is in its menu.
+      b.addEventListener('contextmenu', (e) => { e.preventDefault(); run('study.papers.fileMenu', f.id, e.button === 2 ? { x: e.clientX, y: e.clientY } : b); });
     });
   };
 
@@ -20586,8 +20586,11 @@ async function renderPapers(host, route, ctx) {
     }
     if (!openId || !live().some((x) => x.id === openId)) openId = soonest();
     const more = [
+      { label: 'Add Paper…', icon: 'plus', onSelect: () => run('study.papers.add', data.subject.id) },
+      { separator: true },
       { label: 'Export to a Database…', icon: 'database', onSelect: () => run('study.exportToDatabase', data.subject.id) },
       { label: 'Attach Questions Database…', icon: 'list-checks', onSelect: () => run('study.attachQuestions', data.subject.id) },
+      { separator: true },
       { label: 'New Subject…', icon: 'plus', onSelect: () => run('study.newSubject') },
       ...data.others.map((o) => ({ label: `Show ${o.name}`, icon: 'files', onSelect: () => run('study.openPapers', { subjectId: o.id }) })),
     ];
@@ -20597,8 +20600,8 @@ async function renderPapers(host, route, ctx) {
     part('list', listKey, drawList);
     markOpen();
     const x = openPaper();
-    const files = x ? data.files.get(x.id) || [] : [];
-    part('detail', [openId, x ? [x.name, x.notesPageId, x.guidePages] : null, files.map((f) => [f.id, f.kind, f.path, f.pageId, f.pages]), x ? stPaperLine(stPaperStanding(x.id, data.tasks), stPaperNext(x.id, data.tasks, today), today) : ''], drawDetail);
+    // Which paper it is, and that there is one: the card follows the record by itself.
+    part('detail', [openId, !!x, live().length > 0], drawDetail);
     const wf = (data.files.get(0) || []).map((f) => [f.id, f.label, f.path, stWholeFileActions(stPapersWholeFile(f)).map((a) => a.providerId)]);
     part('whole', wf, drawWhole);
   };
