@@ -92,7 +92,7 @@ function stCalWrite() {
     if (!reg) return false;
     // No calendar tool on: nothing is worked out or put; the next one to come gets the days afresh.
     if (!reg.hasSource()) { _stCalPutKey = ''; return false; }
-    const plans = await stRecPlans();
+    const plans = (await stRecPlans()).filter((p) => !p.replaced);
     const tasksByPlan = {};
     const papers = [];
     const subjects = new Set();
@@ -125,7 +125,7 @@ function stCalSchedule(kind) {
 async function stCalOpenDay(sourceId) {
   const date = stPlanDateOf(String(sourceId || ''));
   if (!date || !_api) return false;
-  const plans = await stRecPlans();
+  const plans = (await stRecPlans()).filter((p) => !p.replaced);
   let plan = null;
   for (const p of plans) if ((await stRecTasks(p.id, date)).length) { plan = p; break; }
   plan = plan || plans.find((p) => p.start <= date && date < p.exam) || null;

@@ -261,7 +261,10 @@ async function stRecPlans() {
   const rows = await db.all("SELECT id FROM st_plans WHERE start_date <> '' AND exam_date <> '' ORDER BY exam_date, id");
   const out = [];
   for (const r of rows) { const p = await stRecPlan(r.id); if (p) out.push(p); }
-  return out;
+  // A new plan takes the place of the subject's one still running; the older (`replaced`) stays in the record, last.
+  const today = stPlanToday();
+  for (const p of out) p.replaced = p.exam >= today && out.some((q) => q.id > p.id && Number(q.subjectId) === Number(p.subjectId) && q.exam >= today);
+  return [...out.filter((p) => !p.replaced), ...out.filter((p) => p.replaced)];
 }
 
 /**

@@ -9241,6 +9241,37 @@ async function stRecPinPaper(planId, date, paperId, today = stPlanToday()) {
 
 // ── Replan and its Undo ─────────────────────────────────────────────────────
 
+/** What a subject's plan still running gives the next one: his hours, exam date, time off ahead and order of papers; null with none. */
+async function stRecPlanBefore(subjectId, today = stPlanToday()) {
+  const p = await stRecPlanOfSubject(subjectId, today);
+  if (!p || p.exam <= today) return null;
+  return { id: p.id, name: p.name, exam: p.exam, studyDays: p.studyDays, paperOrder: p.paperOrder, timeoffSource: p.timeoffSource, start: today, timeOff: (p.breaks || []).filter((b) => b.end >= today && !b.calendar).map((b) => ({ name: b.name, start: b.start < today ? today : b.start, end: b.end })) };
+}
+
+/** What he placed himself on the days ahead of the plan before, on the new one's days too, and the calendar it reads as time off. */
+async function stRecPlanCarry(fromId, toId) {
+  const to = await stRecPlan(toId); const from = await stRecPlan(fromId);
+  if (!to || !from) return 0;
+  const rows = await db.all("SELECT * FROM st_tasks WHERE plan_id = ? AND done_at = 0 AND placed_by = 'user' AND kind <> 'campaign' AND date >= ? AND date < ?", [from.id, to.start, to.exam]);
+  await db.runAll([
+    { sql: 'UPDATE st_plans SET timeoff_source = ? WHERE id = ?', params: [from.timeoffSource || '', to.id] },
+    ...rows.map((r) => { const c = { ...r, plan_id: to.id, phase_id: 0 }; delete c.id; const k = Object.keys(c); return { sql: `INSERT INTO st_tasks (${k.join(', ')}) VALUES (${stPlaceholders(k)})`, params: k.map((x) => c[x]) }; }),
+  ]);
+  await stRecKeptRead();
+  stRecordChanged('plan');
+  return rows.length;
+}
+
+/** Take back a plan just made (its Undo), unless he has ticked something of it. */
+async function stRecPlanTakeBack(planId) {
+  const id = Number(planId) || 0;
+  if (await db.get('SELECT id FROM st_tasks WHERE plan_id = ? AND done_at > 0 LIMIT 1', [id])) return false;
+  await db.runAll([...['st_tasks', 'st_plan_phases', 'st_plan_breaks', 'st_plan_days', 'st_plan_undo'].map((t) => ({ sql: `DELETE FROM ${t} WHERE plan_id = ?`, params: [id] })), { sql: 'DELETE FROM st_plans WHERE id = ?', params: [id] }]);
+  await stRecKeptRead();
+  stRecordChanged('plan');
+  return true;
+}
+
 /** What stRelay lays a plan from: its papers and problems as they are now, and its tasks whose quiz is going on. */
 async function stRelayMaterial(plan) {
   const begun = (await db.all("SELECT s.work_key FROM st_sessions s WHERE s.finished_at = 0 AND s.work_key LIKE 'task:%' AND EXISTS (SELECT 1 FROM st_session_items i WHERE i.session_id = s.id AND i.answered_at > 0)")).map((r) => Number(r.work_key.slice(5)));
@@ -9894,7 +9925,10 @@ async function stRecPlans() {
   const rows = await db.all("SELECT id FROM st_plans WHERE start_date <> '' AND exam_date <> '' ORDER BY exam_date, id");
   const out = [];
   for (const r of rows) { const p = await stRecPlan(r.id); if (p) out.push(p); }
-  return out;
+  // A new plan takes the place of the subject's one still running; the older (`replaced`) stays in the record, last.
+  const today = stPlanToday();
+  for (const p of out) p.replaced = p.exam >= today && out.some((q) => q.id > p.id && Number(q.subjectId) === Number(p.subjectId) && q.exam >= today);
+  return [...out.filter((p) => !p.replaced), ...out.filter((p) => p.replaced)];
 }
 
 /**
@@ -23866,8 +23900,10 @@ function stNewPlanPapers(ask, units) {
 
 /** The New Plan dialog for a subject; `filled` ({ name, exam, start, studyDays, timeOff }) is what it opens holding, each his to change. */
 async function stNewPlanAsk(subject, filled = null) {
-  const had = filled || {};
-  const hadWeek = filled ? stNewPlanWeekOf(filled) : {};
+  // What the plan he has now says already is not asked again.
+  const before = await stRecPlanBefore(subject.id).catch(() => null);
+  const had = { ...(before || {}), ...(filled || {}) };
+  const hadWeek = before || filled ? stNewPlanWeekOf(had) : {};
   const ui = _api.ui;
   const today = stPlanToday();
   const ask = { subjectId: subject.id, dialog: null, fields: {}, inputs: {}, days: {}, off: [], offSeq: 0, order: [], reorder: null, material: null, why: null, busy: false, update: () => {}, say: () => {} };
@@ -23938,7 +23974,8 @@ async function stNewPlanAsk(subject, filled = null) {
   // What the tools hold is counted before a task is laid: their reports are awaited (a few seconds at most).
   await stProgressReady(5000).catch(() => false);
   if (_stNewPlanAsk !== ask) return;
-  ask.material = await stNewPlanMaterial(subject.id).catch(() => ({ units: [], exams: [] }));
+  ask.before = before;
+  ask.material = await stNewPlanMaterial(subject.id, had.paperOrder).catch(() => ({ units: [], exams: [] }));
   if (_stNewPlanAsk !== ask) return;
   stNewPlanPapers(ask, ask.material.units);
   paint();
@@ -23996,8 +24033,10 @@ async function stNewPlanConfirm() {
   ask.busy = true;
   try {
     const id = await stNewPlanMake(form, ask.material);
+    if (ask.before) await stRecPlanCarry(ask.before.id, id);
     stNewPlanAskClose();
     await stOpenPlan(id);
+    if (ask.before) _api.ui.showUndoToast({ message: 'The new plan takes the place of the one before.', undo: async () => { if (await stRecPlanTakeBack(id)) await stOpenPlan(ask.before.id); } });
     return id;
   } catch (err) {
     ask.busy = false;
@@ -27646,7 +27685,7 @@ function stCalWrite() {
     if (!reg) return false;
     // No calendar tool on: nothing is worked out or put; the next one to come gets the days afresh.
     if (!reg.hasSource()) { _stCalPutKey = ''; return false; }
-    const plans = await stRecPlans();
+    const plans = (await stRecPlans()).filter((p) => !p.replaced);
     const tasksByPlan = {};
     const papers = [];
     const subjects = new Set();
@@ -27679,7 +27718,7 @@ function stCalSchedule(kind) {
 async function stCalOpenDay(sourceId) {
   const date = stPlanDateOf(String(sourceId || ''));
   if (!date || !_api) return false;
-  const plans = await stRecPlans();
+  const plans = (await stRecPlans()).filter((p) => !p.replaced);
   let plan = null;
   for (const p of plans) if ((await stRecTasks(p.id, date)).length) { plan = p; break; }
   plan = plan || plans.find((p) => p.start <= date && date < p.exam) || null;
@@ -29151,7 +29190,7 @@ export const __testables = {
   stXpOf, stXpTurned, stXpFullDays, stXpRow, ST_XP, stXpLogged, stXpCents, ST_REWARDS, stRewardFacts, stRewardsEarned, stRecXp, stStudiedByDay, stStudiedIn, stRecStudied,
   stProgressWeeks, stProgressPapers, stProgressToolPapers, stProgressQuizzes, stProgressLoad, stCmdCashOut, stCmdQuizDue,
   stReplanMovable, stReplan, stReplanScoped, stPlanDayOfWords, stPlanChangeOf, stReplanSnapshot, stReplanRestores, stReplanLines, stBreakOf, stBreakProblem, stBreakSpanWords, stPinPaperPicks,
-  stNewPlanWeek, stNewPlanProblem, stNewPlanStudyDays, stRelay, stCanRelay, stLayCounts, stLayPhases, stLayTasks, stLayPaper, stLayCampaign, stCampaignCover, stCampaignPerDay, stCampaignFilter, stTaskQuizOf, stRecCampaignSave, stCampaignCuts, stRecPhaseRemove, stRecPhaseRename, stCmdCampaign, stTaskQuizOpen, stTaskQuizDone, stTaskAutoTitle, stNewPlanMaterial, stNewPlanMake, stSetupPaperOf, stSetupPapers, stSetupNameOf, stSetupIsNotes, stSetupOrder, stSetupFolderOf, stSetupQuestionsOf, stSetupRead, stSetupMake, stSetupCounts, stQuizOnDay, stPlanTaskLists,
+  stNewPlanWeek, stNewPlanProblem, stNewPlanStudyDays, stRelay, stCanRelay, stRecPlanBefore, stRecPlanCarry, stRecPlanTakeBack, stLayCounts, stLayPhases, stLayTasks, stLayPaper, stLayCampaign, stCampaignCover, stCampaignPerDay, stCampaignFilter, stTaskQuizOf, stRecCampaignSave, stCampaignCuts, stRecPhaseRemove, stRecPhaseRename, stCmdCampaign, stTaskQuizOpen, stTaskQuizDone, stTaskAutoTitle, stNewPlanMaterial, stNewPlanMake, stSetupPaperOf, stSetupPapers, stSetupNameOf, stSetupIsNotes, stSetupOrder, stSetupFolderOf, stSetupQuestionsOf, stSetupRead, stSetupMake, stSetupCounts, stQuizOnDay, stPlanTaskLists,
   // 61-task-rows, 64-new-plan, 66-plan: the day's rows Home and Plan share, New Plan, Plan
   stTaskView, stTaskMoveDays, stTaskRows, stRecordPage, stNewPlanWeekOf, stCmdNewPlan, stPlanSetDay, stPlanPinPaper, stPlanReplan, stPlanAddBreak, stPlanLoad, stPlanFirstShown, stPlanStrip, stPlanPane, renderPlan, registerPlan,
   // 61-page-parts, 64-new-plan, 66-plan, 66-plan-ask: the second round (one header, a refusal said, New Plan's preview, the plan's settings)

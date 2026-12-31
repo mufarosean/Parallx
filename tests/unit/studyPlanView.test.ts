@@ -446,7 +446,8 @@ describe('New Plan…', () => {
     const writes = s.writes.length;
     typeDate(dateField(d, 'Exam date')!, '2027-02-15');
     button(d, 'Create')!.click();
-    await waitFor(() => s.all('SELECT id FROM st_plans').length === 1, 'the plan');
+    // The plan's row is written first, its phases and tasks together after it.
+    await waitFor(() => s.all('SELECT id FROM st_plan_phases').length > 0, 'the plan and its phases');
     const made = s.one('SELECT * FROM st_plans');
     expect([made.subject_id, made.name, made.start_date, made.exam_date, made.hours_week, JSON.parse(made.study_days_json), made.page_id, made.plan_db, made.days_db]).toEqual([1, 'Summer Sitting', TODAY, '2027-02-15', 7, { Mon: 2, Tue: 2, Sat: 3 }, '', '', '']);
     expect(made.imported_at).toBeGreaterThan(0);

@@ -218,6 +218,37 @@ async function stRecPinPaper(planId, date, paperId, today = stPlanToday()) {
 
 // ── Replan and its Undo ─────────────────────────────────────────────────────
 
+/** What a subject's plan still running gives the next one: his hours, exam date, time off ahead and order of papers; null with none. */
+async function stRecPlanBefore(subjectId, today = stPlanToday()) {
+  const p = await stRecPlanOfSubject(subjectId, today);
+  if (!p || p.exam <= today) return null;
+  return { id: p.id, name: p.name, exam: p.exam, studyDays: p.studyDays, paperOrder: p.paperOrder, timeoffSource: p.timeoffSource, start: today, timeOff: (p.breaks || []).filter((b) => b.end >= today && !b.calendar).map((b) => ({ name: b.name, start: b.start < today ? today : b.start, end: b.end })) };
+}
+
+/** What he placed himself on the days ahead of the plan before, on the new one's days too, and the calendar it reads as time off. */
+async function stRecPlanCarry(fromId, toId) {
+  const to = await stRecPlan(toId); const from = await stRecPlan(fromId);
+  if (!to || !from) return 0;
+  const rows = await db.all("SELECT * FROM st_tasks WHERE plan_id = ? AND done_at = 0 AND placed_by = 'user' AND kind <> 'campaign' AND date >= ? AND date < ?", [from.id, to.start, to.exam]);
+  await db.runAll([
+    { sql: 'UPDATE st_plans SET timeoff_source = ? WHERE id = ?', params: [from.timeoffSource || '', to.id] },
+    ...rows.map((r) => { const c = { ...r, plan_id: to.id, phase_id: 0 }; delete c.id; const k = Object.keys(c); return { sql: `INSERT INTO st_tasks (${k.join(', ')}) VALUES (${stPlaceholders(k)})`, params: k.map((x) => c[x]) }; }),
+  ]);
+  await stRecKeptRead();
+  stRecordChanged('plan');
+  return rows.length;
+}
+
+/** Take back a plan just made (its Undo), unless he has ticked something of it. */
+async function stRecPlanTakeBack(planId) {
+  const id = Number(planId) || 0;
+  if (await db.get('SELECT id FROM st_tasks WHERE plan_id = ? AND done_at > 0 LIMIT 1', [id])) return false;
+  await db.runAll([...['st_tasks', 'st_plan_phases', 'st_plan_breaks', 'st_plan_days', 'st_plan_undo'].map((t) => ({ sql: `DELETE FROM ${t} WHERE plan_id = ?`, params: [id] })), { sql: 'DELETE FROM st_plans WHERE id = ?', params: [id] }]);
+  await stRecKeptRead();
+  stRecordChanged('plan');
+  return true;
+}
+
 /** What stRelay lays a plan from: its papers and problems as they are now, and its tasks whose quiz is going on. */
 async function stRelayMaterial(plan) {
   const begun = (await db.all("SELECT s.work_key FROM st_sessions s WHERE s.finished_at = 0 AND s.work_key LIKE 'task:%' AND EXISTS (SELECT 1 FROM st_session_items i WHERE i.session_id = s.id AND i.answered_at > 0)")).map((r) => Number(r.work_key.slice(5)));

@@ -329,4 +329,19 @@ describe('a campaign on the record', () => {
     expect((await X.stRecCarried(id, '2027-02-28')).length).toBeGreaterThan(0);
     expect(await X.stRecCarried(id, '2027-03-01')).toEqual([]);
   });
+
+  it('a new plan takes the place of the running one: what Study knows is not asked again, his own tasks come along, and taking it back brings the old one', async () => {
+    const { h, X, id } = await world();
+    const today = '2027-01-08';
+    await X.stRecBreakAdd(id, { name: 'Trip', start: '2027-01-30', end: '2027-02-02' });
+    await X.stRecTaskAdd(id, '2027-01-20', { kind: 'other', title: 'Call the proctor', minutes: 10 });
+    const before = await X.stRecPlanBefore(1, today);
+    expect(before).toMatchObject({ id, exam: '2027-03-01', studyDays: week, start: today, timeOff: [{ name: 'Trip', start: '2027-01-30', end: '2027-02-02' }] });
+    const next = await X.stNewPlanMake({ ...before, subjectId: 1 });
+    await X.stRecPlanCarry(id, next);
+    expect(h.all("SELECT title, placed_by FROM st_tasks WHERE plan_id = ? AND title = 'Call the proctor'", next)).toEqual([{ title: 'Call the proctor', placed_by: 'user' }]);
+    expect((await X.stRecPlanBefore(1, today)).id).toBe(next);
+    expect(await X.stRecPlanTakeBack(next)).toBe(true);
+    expect((await X.stRecPlanBefore(1, today)).id).toBe(id);
+  });
 });

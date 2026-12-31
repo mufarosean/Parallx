@@ -193,8 +193,10 @@ function stNewPlanPapers(ask, units) {
 
 /** The New Plan dialog for a subject; `filled` ({ name, exam, start, studyDays, timeOff }) is what it opens holding, each his to change. */
 async function stNewPlanAsk(subject, filled = null) {
-  const had = filled || {};
-  const hadWeek = filled ? stNewPlanWeekOf(filled) : {};
+  // What the plan he has now says already is not asked again.
+  const before = await stRecPlanBefore(subject.id).catch(() => null);
+  const had = { ...(before || {}), ...(filled || {}) };
+  const hadWeek = before || filled ? stNewPlanWeekOf(had) : {};
   const ui = _api.ui;
   const today = stPlanToday();
   const ask = { subjectId: subject.id, dialog: null, fields: {}, inputs: {}, days: {}, off: [], offSeq: 0, order: [], reorder: null, material: null, why: null, busy: false, update: () => {}, say: () => {} };
@@ -265,7 +267,8 @@ async function stNewPlanAsk(subject, filled = null) {
   // What the tools hold is counted before a task is laid: their reports are awaited (a few seconds at most).
   await stProgressReady(5000).catch(() => false);
   if (_stNewPlanAsk !== ask) return;
-  ask.material = await stNewPlanMaterial(subject.id).catch(() => ({ units: [], exams: [] }));
+  ask.before = before;
+  ask.material = await stNewPlanMaterial(subject.id, had.paperOrder).catch(() => ({ units: [], exams: [] }));
   if (_stNewPlanAsk !== ask) return;
   stNewPlanPapers(ask, ask.material.units);
   paint();
@@ -323,8 +326,10 @@ async function stNewPlanConfirm() {
   ask.busy = true;
   try {
     const id = await stNewPlanMake(form, ask.material);
+    if (ask.before) await stRecPlanCarry(ask.before.id, id);
     stNewPlanAskClose();
     await stOpenPlan(id);
+    if (ask.before) _api.ui.showUndoToast({ message: 'The new plan takes the place of the one before.', undo: async () => { if (await stRecPlanTakeBack(id)) await stOpenPlan(ask.before.id); } });
     return id;
   } catch (err) {
     ask.busy = false;
