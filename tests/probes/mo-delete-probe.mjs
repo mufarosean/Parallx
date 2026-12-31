@@ -3,7 +3,7 @@
 //
 // Usage: node tests/probes/mo-delete-probe.mjs   (after `npm run build`)
 import fs from 'node:fs/promises';
-import { existsSync } from 'node:fs';
+import { existsSync, readdirSync, watch } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -22,8 +22,8 @@ await fs.mkdir(photos, { recursive: true });
 await fs.writeFile(path.join(appRoot, 'data', 'last-workspace.json'), JSON.stringify({ path: workspace }));
 await fs.symlink(path.join(PROJECT_ROOT, 'ext'), path.join(appRoot, 'ext'), 'junction');
 const names = ['boxing.jpg', 'card.jpg', 'fractal.jpg', 'bars.jpg'];
-for (const n of names) {
-  const r = spawnSync(path.join(PROJECT_ROOT, 'data', 'programs', 'ffmpeg', 'ffmpeg.exe'), ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', 'testsrc2=size=800x600', '-frames:v', '1', path.join(photos, n)], { windowsHide: true });
+for (const n of names) { // each its own picture: two alike share a preview
+  const r = spawnSync(path.join(PROJECT_ROOT, 'data', 'programs', 'ffmpeg', 'ffmpeg.exe'), ['-loglevel', 'error', '-y', '-f', 'lavfi', '-i', `testsrc2=size=800x600,hue=h=${40 * names.indexOf(n)}`, '-frames:v', '1', path.join(photos, n)], { windowsHide: true });
   if (r.status !== 0) throw new Error(`ffmpeg: ${r.stderr || r.error}`);
 }
 const spec = path.join(appRoot, 'spec.json');
@@ -44,6 +44,16 @@ try {
   const card = page.locator('.mo-feed-card', { has: page.locator('[aria-label*="card"], [title*="card"], img[alt*="card"]') }).or(page.locator('.mo-feed-card').filter({ hasText: 'card' })).first();
   await card.waitFor({ timeout: 8_000 }).catch(async (e) => { console.log('[probe] on screen:', JSON.stringify(await page.evaluate(() => ({ keys: [...document.querySelectorAll('[data-key]')].map((x) => x.dataset.key + (x.getClientRects().length ? '' : ' hidden')), text: document.body.innerText.slice(0, 900) })))); throw e; });
   await card.click({ modifiers: ['Control'] });
+  // Its preview, where the library keeps them: named after the photo's checksum.
+  const store = path.join(workspace, '.parallx');
+  const previews = () => readdirSync(store, { recursive: true }).map(String).filter((n) => /_1536\.jpg$/.test(n));
+  const sum = dbs.map((db) => asNode(['-e', `const d=new(require('better-sqlite3'))(${JSON.stringify(db)},{readonly:true});const r=d.prepare("SELECT f.value v FROM mo_fingerprints f JOIN mo_photos_files p ON p.file_id=f.file_id WHERE f.type='md5' AND p.photo_id=?").get(${ids['card.jpg']});console.log(r?r.v:'')`])).find(Boolean) || '';
+  const shelf = path.join(workspace, '.parallx/extensions/media-organizer/thumbnails', sum.slice(0, 2), sum.slice(2, 4));
+  await fs.mkdir(shelf, { recursive: true });
+  await fs.copyFile(path.join(photos, 'card.jpg'), path.join(shelf, `${sum}_1536.jpg`));
+  const mine = () => previews().filter((n) => sum && path.basename(n).startsWith(sum));
+  check('the photo has a preview on disk', await until(() => mine().length > 0, 15_000), { sum, previews: previews() });
+  const erased = []; const watcher = watch(store, { recursive: true }, (_e, n) => { if (/\.erasing$/.test(String(n))) erased.push(String(n)); });
   await page.keyboard.press('Delete');
   const confirm = page.locator('[data-px-id="media-organizer.bulkDelete.confirm"]');
   await confirm.waitFor({ timeout: 10_000 });
@@ -53,6 +63,9 @@ try {
   check('the file leaves the disk', await until(() => !existsSync(gone), 30_000));
   check('its photo leaves the library view', await until(async () => await card.count() === 0, 10_000));
   check('its row goes once the file has', await until(() => rows().some((r) => r.length === 3 && !r.includes(ids['card.jpg'])), 20_000), rows());
+  check('its preview is erased too, not just deleted', await until(() => mine().length === 0 && erased.length > 0, 10_000), { mine: mine(), erased });
+  check('and nothing half erased is left', await until(() => !readdirSync(store, { recursive: true }).some((n) => /\.erasing$/.test(String(n))), 15_000));
+  watcher.close();
   check('the photos beside it stay', names.filter((n) => n !== 'card.jpg').every((n) => existsSync(path.join(photos, n))));
 } catch (err) { check('the run', false, String(err).slice(0, 600)); } finally {
   await app.close().catch(() => {});

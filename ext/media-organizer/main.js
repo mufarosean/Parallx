@@ -4623,7 +4623,7 @@ async function cleanOrphanThumbnails(api, options = {}) {
           console.log(`[MediaOrganizer] Dry run — would delete orphan: ${fullPath}`);
         } else {
           try {
-            await window.parallxElectron.fs.delete(fullPath);
+            if ((await moEraseFiles([fullPath])).failed.length) throw new Error('refused');
             deleted++;
           } catch (err) {
             console.warn(`[MediaOrganizer] Failed to delete orphan thumbnail: ${fullPath}`, err);
@@ -5059,7 +5059,7 @@ async function deleteEntityThumbnails(api, checksum) {
     const exists = await window.parallxElectron.fs.exists(p);
     if (!exists) continue;
     try {
-      await window.parallxElectron.fs.delete(p);
+      if ((await moEraseFiles([p])).failed.length) throw new Error('refused');
       deleted++;
       console.log(`[MediaOrganizer] Deleted cached thumbnail: ${p}`);
     } catch (err) {
@@ -23832,7 +23832,7 @@ function moBuildClipEditor(api, container, instanceId, videoPath, duration, init
   async function cleanupTimelineDir() {
     if (!tlDir) return;
     const d = tlDir; tlDir = null;
-    await window.parallxElectron.fs.delete(d).catch(() => {});
+    await moEraseFiles([d]);
   }
   async function buildTimelineMedia() {
     if (!_toolPaths.ffmpeg || !(duration > 0)) return;
@@ -24352,7 +24352,7 @@ function moBuildClipEditor(api, container, instanceId, videoPath, duration, init
     if (!trackDir) return;
     const d = trackDir;
     trackDir = null;
-    await window.parallxElectron.fs.delete(d).catch(() => {});
+    await moEraseFiles([d]);
   }
 
   async function runAutoTrack(runOpts = {}) {
@@ -24638,9 +24638,7 @@ function moBuildClipEditor(api, container, instanceId, videoPath, duration, init
     // Wipe previous frames in the dir
     const prev = await window.parallxElectron.fs.readdir(dir).catch(() => null);
     if (prev && prev.entries) {
-      for (const e of prev.entries) {
-        await window.parallxElectron.fs.delete(dir + sepCh + e.name).catch(() => {});
-      }
+      await moEraseFiles(prev.entries.map((e) => dir + sepCh + e.name));
     }
 
     const ff = shellInvoke(_toolPaths.ffmpeg);
@@ -24758,7 +24756,7 @@ function moBuildClipEditor(api, container, instanceId, videoPath, duration, init
 
   async function cleanupStripDir() {
     if (!stripDir) return;
-    await window.parallxElectron.fs.delete(stripDir).catch(() => {});
+    await moEraseFiles([stripDir]);
     stripDir = null;
   }
 
@@ -27890,7 +27888,7 @@ async function moComputeSimilarPhotoIds(photoId, threshold) {
 // Returns { purged, filesFailed, filesErased, filesGone }: a file taken for erasing leaves the disk later.
 
 /**
- * Erase files for good: the app overwrites each one and then removes it
+ * Erase files (or folders) for good: the app overwrites each one and then removes it
  * (electron/secureErase.cjs), one after another, also after Parallx closes. A
  * file taken leaves its place at once and the disk when its turn is done; one
  * in use stays where it is until it is let go.
@@ -28330,9 +28328,7 @@ async function _sweepOrphanThumbs(api, checksums) {
     deadPaths.push(getThumbnailPath(thumbDir, ck, THUMB_MAX_SIZE), getCoverFramePath(thumbDir, ck));
   }
   if (deadPaths.length === 0) return;
-  await mapBounded(deadPaths, 16, (p) =>
-    window.parallxElectron.fs.delete(p, { useTrash: false }).catch(() => { /* missing thumbs are fine */ })
-  );
+  await moEraseFiles(deadPaths); // a preview shows the photo: it goes the way the photo does
   _revokeCachedBlobUrlsFor(deadPaths);
 }
 
