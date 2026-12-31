@@ -98,6 +98,8 @@ not get asked for again. Short source tags: **IDEAS** = `IDEAS_2026-10-23`,
      routine editor's Enable/Disable became an On switch. The rule is in the
      authoring guide (6.3) and `wordButtonRatchet.test.ts` holds the count:
      79 left (Atelier plans, Study, Budget), and it can only fall.
+     (Misread: corrected by him on 2026-12-31, see CLAUDE.md. The check is now
+     `phraseButtonRatchet.test.ts`.)
    - The routine editor no longer opens zoomed far out.
    - Welcome lost its developer rows (/init, .parallx/).
    - Already fixed since the Oct 1 audit: chat without Ollama shows a setup

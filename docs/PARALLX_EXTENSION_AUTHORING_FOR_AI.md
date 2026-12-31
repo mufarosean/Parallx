@@ -1545,10 +1545,12 @@ api.ui.createPageHeader(root, {
 });
 
 // Buttons: kind 'primary' | 'secondary' (default) | 'ghost' | 'danger'; size 'md' (28) | 'sm' (24).
-// A button in a toolbar, a row or a card leads with an icon. The words that
-// answer a dialog (Cancel, Close, Done, Save) stay words. A state is a switch
-// (createToggle), never a button whose word flips (Enable / Disable).
-// wordButtonRatchet.test.ts counts the rest per file; the count only falls.
+// A button is never an action written out as a phrase ("Save Over Original"),
+// and an icon does not excuse one. The title, or the place it stands in, says
+// what it acts on; the button is the verb ("Replace"). A choice between two
+// ways is a switch or a menu, not two long buttons. A plain word needs no icon.
+// A state is a switch (createToggle), never a button whose word flips.
+// phraseButtonRatchet.test.ts counts the phrases per file; the count only falls.
 api.ui.createButton(toolbar, { label: 'Add Account', icon: 'plus', onClick: add });
 api.ui.createButton(row, { label: 'Remove', icon: 'trash-2', kind: 'danger', size: 'sm', onClick: remove });
 

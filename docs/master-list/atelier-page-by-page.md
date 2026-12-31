@@ -44,9 +44,9 @@ Mock-up: https://claude.ai/artifact/Mbqd1y5D3inxjyAMQYcpQk
   pointed at); the page itself was not opened.
 - Built in `ext/media-organizer/tag-review.js`, out of `main.js`; every action
   is a command.
-- Not as drawn: the buttons lead with an icon, because the app's rule for
-  worded buttons asks for one; the × has its room in a tag at rest, so
-  pointing at a row moves nothing.
+- Not as drawn: the × has its room in a tag at rest, so pointing at a row
+  moves nothing. The buttons had icons for an hour, for a rule he never made
+  (below); they are plain words again, as drawn.
 - After Approve or Skip the next row is in use, with the keys on its Approve;
   after a tag is added the keys stay in the field.
 - Found and fixed: the list under Add tag was not said to a screen reader.
@@ -58,3 +58,18 @@ Mock-up: https://claude.ai/artifact/Mbqd1y5D3inxjyAMQYcpQk
   the page. It and `mo-parent-tags-probe` find a row by its photo's title (the
   name is off the page) and make a picture when his own is not on the
   computer. No check was removed.
+
+## Buttons that say a phrase (his rule, 2026-12-31)
+
+His words, of the icons put on Tag Review's buttons: "I never made a rule
+about buttons with words, the rule is that we can't just have an action we
+want to perform, write it in a sentence or phrase and then slap a button on it
+and call it a button. This is an issue with the buttons for save over original
+in editor, the answer isn't to just slap an icon on it, the fucking answer is
+to find smarter ways to condense those kinds of buttons."
+
+- For the image editor's drawing: one button, Save. How it saves (Copy or
+  Original) is a switch, not two buttons; the question over an original names
+  the photo in its title, and its buttons are Cancel and Replace. The same for
+  several photos at once and for Remove From Other Photos ("Remove And Save
+  Over 4 Originals"). Proposed, not agreed.

@@ -111,9 +111,9 @@ export function moRenderTagReview(container, api) {
   header.appendChild(actions);
   const main = moEl('div', 'px-btn-row');
   actions.appendChild(main);
-  const resumeBtn = ui.createButton(main, { id: 'media-organizer.tagReview.resume', label: 'Resume', icon: 'play', command: 'media-organizer.tagReview.resume' });
-  const stopBtn = ui.createButton(main, { id: 'media-organizer.tagReview.stop', label: 'Stop', icon: 'square', title: 'Stops after the photo in progress', command: 'media-organizer.tagReview.stop' });
-  const approveAllBtn = ui.createButton(main, { id: 'media-organizer.tagReview.approveAll', label: 'Approve All', icon: 'check-check', kind: 'primary', command: 'media-organizer.tagReview.approveAll' });
+  const resumeBtn = ui.createButton(main, { id: 'media-organizer.tagReview.resume', label: 'Resume', command: 'media-organizer.tagReview.resume' });
+  const stopBtn = ui.createButton(main, { id: 'media-organizer.tagReview.stop', label: 'Stop', title: 'Stops after the photo in progress', command: 'media-organizer.tagReview.stop' });
+  const approveAllBtn = ui.createButton(main, { id: 'media-organizer.tagReview.approveAll', label: 'Approve All', kind: 'primary', command: 'media-organizer.tagReview.approveAll' });
   const moreBtn = ui.createIconButton(actions, { id: 'media-organizer.tagReview.more', icon: 'ellipsis', title: 'More Actions', command: 'media-organizer.tagReview.more' });
   const openMore = async () => {
     const crops = (await deps.getSetting(deps.CROPS_KEY, '0')) === '1';
@@ -275,7 +275,7 @@ export function moRenderTagReview(container, api) {
     if (r.status === 'failed' || r.status === 'nomatch') can.push({ act: 'retry', label: 'Retry', icon: 'refresh-cw' });
     const buttons = moEl('div', 'mo-tr-row-actions px-btn-row');
     for (const c of can) {
-      const b = ui.createButton(buttons, { id: `media-organizer.tagReview.photo.${c.act}`, label: c.label, icon: c.icon, kind: c.kind, disabled: c.disabled, command: `media-organizer.tagReview.${c.act}`, args: [r.id] });
+      const b = ui.createButton(buttons, { id: `media-organizer.tagReview.photo.${c.act}`, label: c.label, kind: c.kind, disabled: c.disabled, command: `media-organizer.tagReview.${c.act}`, args: [r.id] });
       b.setAttribute('aria-label', `${c.label} ${name}`);
     }
     row.appendChild(buttons);

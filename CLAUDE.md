@@ -158,6 +158,13 @@ for pages and PDFs gets exactly that. So:
   kit's `createSegmented` does it for a switch; the answers go in a
   `px-btn-row` (`src/theme/px-controls.css`). `equalPartsCompliance` and
   `frame-equal-parts-probe` hold it.
+- A button is not an action written out (his rule, 2026-12-31: "we can't just
+  have an action we want to perform, write it in a sentence or phrase and then
+  slap a button on it and call it a button ... the answer isn't to just slap an
+  icon on it"). Find the smarter form: the title or the place says what it acts
+  on and the button is the verb; a choice between two ways is a switch or a
+  menu. There is no rule that a worded button needs an icon.
+  `phraseButtonRatchet` counts the phrases; the count only falls.
 - A page shows where things stand; it does not analyse (his rule, 2026-12-30,
   of Budget and "a lot" of the other extensions: "You are mixing insights with
   UI, which is the issue"). A number stands alone: no line under it, no
