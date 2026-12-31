@@ -680,7 +680,16 @@ async function stRecXp() {
     await stRewardsEarned();
     const subjects = await db.all('SELECT id FROM st_subjects');
     const marks = await db.all("SELECT i.question_id AS questionId, m.result AS result, i.answered_at AS at FROM st_subject_marks m JOIN st_session_items i ON i.id = m.item_id JOIN st_questions q ON q.id = i.question_id WHERE q.format <> 'sheet'");
-    const logs = (await Promise.all(subjects.map((s) => stRecLog(s.id)))).flat();
+    // One paper in two subjects (two sittings) is one piece of work in both their logs; and what was worked in Study is counted by its record, not by its log.
+    const names = new Map((await db.all('SELECT id, name FROM st_papers')).map((r) => [Number(r.id), stSubjectFold(r.name)]));
+    const once = new Map();
+    for (const s of subjects) for (const r of await stRecLog(s.id)) {
+      if (r.source === 'study:sheets') continue;
+      const key = /^(tool|study):/.test(String(r.source)) && !r.slot ? `${r.source}|${r.day}|${r.kind}|${names.get(Number(r.paperId)) || r.paperId}` : `row:${s.id}|${r.id}`;
+      const had = once.get(key);
+      if (!had || Number(r.items) > Number(had.items)) once.set(key, r);
+    }
+    const logs = [...once.values()];
     // A day full in two plans of a subject is one full day.
     const full = new Set();
     for (const plan of await stRecPlans()) for (const day of stXpFullDays(await stRecStudied(plan), plan)) full.add(`${plan.subjectId}|${day}`);

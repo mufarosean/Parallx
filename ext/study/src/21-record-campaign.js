@@ -70,7 +70,8 @@ async function stRecCampaignSave(planId, d, today = stPlanToday()) {
   const kept = await stCampaignKeep(plan.id);
   const from = today > d.start ? today : d.start;
   const rows = stBankFilter(await stBankRows(plan.subjectId), stCampaignFilter(d.pick), stNow());
-  const total = stCampaignLeft(rows, d.pick, d.id ? 'left' : '');
+  const total = stCampaignLeft(rows, d.pick, d.id || d.left ? 'left' : '');
+  const begun = new Set(await stBegunTasks());
   const at = stNow();
   const pick = stJsonCol({ kind: d.pick.kind || '', from: d.pick.from || '', paperId: Number(d.pick.paperId) || 0 }, '{}');
   const name = String(d.name).replace(/\s+/g, ' ').trim();
@@ -83,7 +84,8 @@ async function stRecCampaignSave(planId, d, today = stPlanToday()) {
   const id = d.id || Number((await db.run("INSERT INTO st_plan_phases (plan_id, name, work, start_date, end_date, items, ord, pick_json, per_day) VALUES (?, ?, 'Campaign', ?, ?, ?, (SELECT COALESCE(MAX(ord), 0) + 1 FROM st_plan_phases WHERE plan_id = ?), ?, ?)", [plan.id, name, d.start, d.end, total, plan.id, pick, per])).lastInsertRowid);
   plan = await stRecPlan(plan.id);
   // A day with a practice exam on it is the exam's.
-  const exams = new Set((await db.all("SELECT date FROM st_tasks WHERE plan_id = ? AND kind = 'exam'", [plan.id])).map((r) => r.date));
+  // So is one whose part of this campaign is ticked: he has done it.
+  const exams = new Set((await db.all("SELECT date FROM st_tasks WHERE plan_id = ? AND (kind = 'exam' OR (phase_id = ? AND kind = 'campaign' AND done_at > 0))", [plan.id, id])).map((r) => r.date));
   const free = { ...plan, days: new Map([...plan.days, ...[...exams].map((x) => [x, { ...(plan.days.get(x) || { paperId: 0 }), hours: 0, off: true }])]) };
   const phase = { name, start: d.start, end: d.end, pick: d.pick, perDay: per };
   const tasks = stLayCampaign(free, phase, total, from).map((t) => ({ ...t, phaseId: id }));
@@ -91,7 +93,7 @@ async function stRecCampaignSave(planId, d, today = stPlanToday()) {
   // The mixed practice on these days keeps the time that is left.
   const days = new Set(tasks.map((t) => t.date));
   const works = new Map(plan.phases.map((p) => [p.id, p]));
-  const gives = (t) => days.has(t.date) && t.placedBy === 'study' && !t.pinned && !stDayTaskDone(t) && !!works.get(t.phaseId) && ST_CAMPAIGN_OVER.includes(works.get(t.phaseId).work);
+  const gives = (t) => !begun.has(t.id) && days.has(t.date) && t.placedBy === 'study' && !t.pinned && !stDayTaskDone(t) && !!works.get(t.phaseId) && ST_CAMPAIGN_OVER.includes(works.get(t.phaseId).work);
   const before = await stRecTasksBetween(plan.id, from, d.end);
   const trims = []; const emptied = new Set();
   for (const date of days) {

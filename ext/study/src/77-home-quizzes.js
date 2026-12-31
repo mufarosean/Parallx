@@ -9,7 +9,8 @@
 
 const ST_HOME_QUIZZES_SQL = `SELECT s.id, s.name, s.started_at, s.finished_at, s.touched_at, p.name AS paper,
     (SELECT COUNT(*) FROM st_session_items i WHERE i.session_id = s.id) AS n,
-    (SELECT COUNT(*) FROM st_session_items i WHERE i.session_id = s.id AND i.answered_at > 0) AS answered,
+    (SELECT COUNT(*) FROM st_session_items i WHERE i.session_id = s.id AND (i.answered_at > 0 OR EXISTS (SELECT 1 FROM st_sheet_work w WHERE w.session_id = s.id AND w.question_id = i.question_id AND w.completed = 1))) AS answered,
+    EXISTS (SELECT 1 FROM st_sheet_work w WHERE w.session_id = s.id AND w.worked_at > 0) AS worked,
     (SELECT MAX(i.answered_at) FROM st_session_items i WHERE i.session_id = s.id) AS last_at
   FROM st_sessions s LEFT JOIN st_papers p ON p.id = s.paper_id`;
 
@@ -35,7 +36,7 @@ function stHomeQuizItem(r, open) {
 
 /** The quizzes that were begun, last used first. */
 async function stHomeQuizzes(where = '', params = []) {
-  const rows = (await db.all(`${ST_HOME_QUIZZES_SQL}${where}`, params)).filter((r) => Number(r.n) > 0 && (Number(r.finished_at) || Number(r.answered)));
+  const rows = (await db.all(`${ST_HOME_QUIZZES_SQL}${where}`, params)).filter((r) => Number(r.n) > 0 && (Number(r.finished_at) || Number(r.answered) || Number(r.worked)));
   return rows.sort((a, b) => stHomeQuizAt(b) - stHomeQuizAt(a));
 }
 

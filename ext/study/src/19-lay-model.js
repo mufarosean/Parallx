@@ -13,9 +13,12 @@
 /** The minutes one of each takes to begin with. */
 const ST_LAY_MIN = { page: 8, question: 3, problem: 15, again: 10, card: 0.5, exam: 240 };
 
+/** The minutes a paper's cards take at the end of it, at most. */
+const ST_LAY_CARDS = 20;
+
 /** The kinds of phase a new plan can have, in order. `need(c)`: the minutes of it, from stLayCounts. */
 const ST_LAY_WORKS = [
-  { work: 'Learn', name: 'Learn the papers', need: (c) => c.pages * ST_LAY_MIN.page + c.questions * ST_LAY_MIN.question + c.problems * ST_LAY_MIN.problem },
+  { work: 'Learn', name: 'Learn the papers', need: (all) => { const c = all.learn || all; return c.pages * ST_LAY_MIN.page + c.questions * ST_LAY_MIN.question + c.problems * ST_LAY_MIN.problem + (c.cards || 0) * ST_LAY_CARDS; } },
   { work: 'Mixed', name: 'Everything, mixed', need: (c) => c.problems * ST_LAY_MIN.again + c.questions * ST_LAY_MIN.question },
   { work: 'Hard Ones', name: 'The hard ones', need: (c) => c.hard * ST_LAY_MIN.problem },
   { work: 'Quizzes', name: 'Coverage quizzes', need: (c) => (c.problems >= ST_LAY_COVERAGE_FROM ? c.problems * ST_LAY_MIN.again * ST_LAY_WHOLE : 0) },
@@ -38,8 +41,42 @@ function stLaySeries(problems, days) {
 /** What a subject holds to lay: its papers' pages, questions, problems, those rated hard (a quarter stands for them before he has rated), and practice exams. */
 function stLayCounts({ units = [], exams = [], loose = 0 } = {}) {
   const sum = (k) => units.reduce((a, u) => a + Math.max(0, Math.floor(Number(u[k]) || 0)), 0);
-  const problems = sum('problems') + Math.max(0, Math.floor(Number(loose) || 0));
-  return { pages: sum('pages'), questions: sum('questions'), problems, hard: problems ? Math.max(sum('hard'), Math.ceil(problems / 4)) : 0, exams: exams.length, bare: units.filter((u) => !(u.pages || u.questions || u.problems)).length };
+  const extra = Math.max(0, Math.floor(Number(loose) || 0));
+  const problems = sum('problems') + extra;
+  const mine = stLayLearnUnits(units); const of = (k) => mine.reduce((a, u) => a + Math.max(0, Math.floor(Number(u[k]) || 0)), 0);
+  const learn = { pages: of('pages'), questions: of('questions'), problems: of('problems') + extra, cards: mine.filter((u) => u.cards > 0).length };
+  return { learn, pages: sum('pages'), questions: sum('questions'), problems, hard: problems ? Math.max(sum('hard'), Math.ceil(problems / 4)) : 0, exams: exams.length, bare: mine.filter((u) => u.whole !== false && !(u.pages || u.questions || u.problems)).length };
+}
+
+/** The papers there is still something of to learn, each with what is left of it (`left`, stLayLeft) in place of the whole. */
+function stLayLearnUnits(units) {
+  return units.map((u) => (u.left ? { ...u, ...u.left } : u)).filter((u) => !u.left || u.pages || u.questions || u.problems || u.cards || u.whole);
+}
+
+/** What is left of a paper once these tasks of it are ticked: { ranges (the pages not read), pages, questions, problems, cards, whole (it has no pages to count and is not read) }. */
+function stLayLeft(unit, done) {
+  const read = done.filter((t) => t.kind === 'read');
+  const seen = new Set(read.filter((t) => t.from).flatMap((t) => Array.from({ length: Math.max(1, t.to - t.from + 1) }, (_, i) => t.from + i)));
+  const ranges = [];
+  for (let p = 1; p <= (unit.pages || 0); p++) if (!seen.has(p)) { const last = ranges[ranges.length - 1]; if (last && last.to === p - 1) last.to = p; else ranges.push({ from: p, to: p }); }
+  const count = (kind) => done.filter((t) => t.kind === kind).reduce((a, t) => a + (Number(t.count) || 0), 0);
+  return {
+    ranges, pages: ranges.reduce((a, r) => a + r.to - r.from + 1, 0), whole: !unit.pages && !read.length,
+    questions: Math.max(0, (unit.questions || 0) - count('questions')), problems: Math.max(0, (unit.problems || 0) - count('problems')),
+    cards: done.some((t) => t.kind === 'cards') ? 0 : unit.cards || 0,
+  };
+}
+
+/** The pages `from` to `to` of what is left of a paper, as its guide numbers them: a range for each stretch, since what he has read may lie between. */
+function stLayRanges(unit, from, to) {
+  if (!unit.ranges) return [{ from, to }];
+  const out = []; let at = 1;
+  for (const r of unit.ranges) {
+    const size = r.to - r.from + 1; const a = Math.max(from, at); const b = Math.min(to, at + size - 1);
+    if (a <= b) out.push({ from: r.from + a - at, to: r.from + b - at });
+    at += size;
+  }
+  return out;
 }
 
 /** How far learning the papers may stretch when there are more hours than work: past it, the hours go to seeing everything again. */
@@ -122,8 +159,9 @@ function stLayPaper(unit, days) {
     const out = [];
     const put = (t) => out.push({ date: d.date, paperId: Number(unit.id) || 0, from: 0, to: 0, count: 0, ...t });
     const of = (p) => (p ? p.to - p.from + 1 : 0);
-    if (pages[i]) put({ kind: 'read', title: stPlanTaskWords('Read', unit.name, pages[i], false), from: pages[i].from, to: pages[i].to, minutes: of(pages[i]) * ST_LAY_MIN.page });
-    if (!unit.pages && i === 0) put({ kind: 'read', title: `Read ${unit.name}`, minutes: 60 });
+    if (pages[i]) for (const r of stLayRanges(unit, pages[i].from, pages[i].to)) put({ kind: 'read', title: stPlanTaskWords('Read', unit.name, r, false), from: r.from, to: r.to, minutes: of(r) * ST_LAY_MIN.page });
+    // One with no pages to count is read whole; one whose reading is over is not read again.
+    if (!unit.pages && unit.whole !== false && i === 0) put({ kind: 'read', title: `Read ${unit.name}`, minutes: 60 });
     if (questions[i]) put({ kind: 'questions', title: `${stLayN(of(questions[i]), 'question')} on ${unit.name}`, count: of(questions[i]), minutes: of(questions[i]) * ST_LAY_MIN.question });
     if (problems[i]) put({ kind: 'problems', title: `${stLayN(of(problems[i]), 'problem')} on ${unit.name}`, count: of(problems[i]), minutes: of(problems[i]) * ST_LAY_MIN.problem });
     if (unit.cards > 0 && i === n - 1) put({ kind: 'cards', title: `Cards on ${unit.name}`, minutes: Math.min(20, unit.cards * ST_LAY_MIN.card) });
@@ -140,18 +178,22 @@ function stLayDue(day, taken, counts) {
   return n >= 2 && counts.problems + counts.questions ? [{ kind: 'due', title: `${n} due again`, count: n, minutes: n * ST_LAY_MIN.again }] : [];
 }
 
+/** The papers over the days that learn them. */
+function stLayLearn(units, days) {
+  if (!units.length) return [];
+  const needs = units.map((u) => Math.max(1, ((u.pages || 0) * ST_LAY_MIN.page + (u.questions || 0) * ST_LAY_MIN.question + (u.problems || 0) * ST_LAY_MIN.problem + (u.cards > 0 ? ST_LAY_CARDS : 0)) || 60));
+  // Every paper has whole days of its own while there are days enough; else two or more share one.
+  if (days.length >= units.length) return stPlanRunsByShare(days, needs).flatMap((r, i) => stLayPaper(units[i], days.slice(r.from, r.to + 1)));
+  return stPlanSpread(units.map(() => 1), days.map((d) => d.hours)).flatMap((pieces, k) => pieces.flatMap((p) => stLayPaper(units[p.item], [days[k]])));
+}
+
 /** One phase's tasks over its days, each with the minutes it takes by itself (stLayFit fits a day's to its hours). */
 function stLayPhaseTasks(phase, days, { units = [], exams = [], loose = 0 } = {}) {
   if (!days.length) return [];
   const weights = days.map((d) => d.hours);
   const task = (d, t) => ({ date: d.date, paperId: 0, from: 0, to: 0, count: 0, ...t });
   const counts = stLayCounts({ units, exams, loose });
-  if (phase.work === 'Learn') {
-    const needs = units.map((u) => Math.max(1, ((u.pages || 0) * ST_LAY_MIN.page + (u.questions || 0) * ST_LAY_MIN.question + (u.problems || 0) * ST_LAY_MIN.problem) || 60));
-    // Every paper has whole days of its own while there are days enough; else two or more share one.
-    if (days.length >= units.length) return stPlanRunsByShare(days, needs).flatMap((r, i) => stLayPaper(units[i], days.slice(r.from, r.to + 1)));
-    return stPlanSpread(units.map(() => 1), weights).flatMap((pieces, k) => pieces.flatMap((p) => stLayPaper(units[p.item], [days[k]])));
-  }
+  if (phase.work === 'Learn') return stLayLearn(stLayLearnUnits(units), days);
   if (phase.work === 'Mixed') {
     const times = Math.max(1, Math.round((Number(phase.items) || 0) / Math.max(1, counts.problems + counts.questions)));
     const p = stPlanSpread([counts.problems * times], weights); const q = stPlanSpread([counts.questions * times], weights);

@@ -14,6 +14,13 @@ const ST_WORKBOOK_PAGE = 20;
 
 const stWorkbookKey = (file, sheet) => `${stFileNameOf(stFsPathOf(String(file || ''))).toLowerCase()}|${sheet}`;
 
+/** PURE. A sheet's workbook without the id the reader gives it each time it reads the file: two readings of one sheet are the same. */
+const stSheetBare = (text) => String(text || '').replace(/\bws-(?:xlsx|xl)-\d+-\d+\b/g, '');
+
+/** PURE. Is a problem here (from another path) this sheet of the file: the same words, or the same cells. Two files with a sheet of one name are two problems. */
+const stSameSheet = (have, p) => (stSubjectFold(have.stem) === stSubjectFold(p.title) && String(have.question || '').trim() !== '' && String(have.question).trim() === String(p.question || '').trim())
+  || (stSheetBare(have.workbook) === stSheetBare(p.workbook) && stSheetBare(have.givens) === stSheetBare(p.givens));
+
 /** The papers of a subject each group of a file belongs to: Map(group -> paper id). A group tied by hand to a paper decides. */
 async function stWorkbookPapers(subjectId, sheets) {
   const groups = [...new Map(sheets.filter((s) => s.group).map((s) => [s.group, { group: s.group, label: s.groupLabel || s.group }])).values()];
@@ -41,7 +48,7 @@ function stWorkbookProblem(path, s, paperId) {
 function stWorkbookUpdateOps(have, s, paperId, now) {
   const p = stWorkbookProblem('', s, 0);
   const ops = [];
-  if (have.workbook !== p.workbook || have.givens !== p.givens || have.solution !== p.solution) {
+  if (['workbook', 'givens', 'solution'].some((k) => stSheetBare(have[k]) !== stSheetBare(p[k]))) {
     ops.push({ sql: 'UPDATE st_sheets SET question = ?, workbook = ?, givens = ?, solution = ?, solution_col = ?, solution_row = ?, sheet_at = ? WHERE question_id = ?', params: [p.question || '', p.workbook, p.givens, p.solution, p.solutionCol, p.solutionRow, now, have.id] });
   }
   if (p.points != null && have.points == null) ops.push({ sql: 'UPDATE st_sheets SET points = ? WHERE question_id = ?', params: [p.points, have.id] });
@@ -85,12 +92,28 @@ async function stImportWorkbook(path, { subjectId = 0, onProgress, counted = fal
   const sheets = (file && file.sheets) || [];
   if (!sheets.length) throw new Error('No problems were found in that workbook.');
   const papers = await stWorkbookPapers(subjectId, sheets);
-  const here = new Map();
+  const here = new Map(); const exact = new Map(); const taken = new Set();
+  const keep = (key, r) => { if (!here.has(key)) here.set(key, []); here.get(key).push(r); };
+  const pathOf = (uri, sheet) => `${stFsPathOf(String(uri || '')).replace(/\\/g, '/').toLowerCase()}|${sheet}`;
   for (const r of await db.all('SELECT q.id, q.paper_id, q.source_uri, s.sheet_name, s.grp, s.points, s.recipe FROM st_questions q JOIN st_sheets s ON s.question_id = q.id')) {
-    here.set(stWorkbookKey(r.source_uri, r.sheet_name), r);
+    exact.set(pathOf(r.source_uri, r.sheet_name), r);
+    keep(stWorkbookKey(r.source_uri, r.sheet_name), r);
     // The file under another name: the same sheet of the same reading is the same problem.
-    if (r.grp && r.sheet_name && !here.has(`${r.grp}|${r.sheet_name}`)) here.set(`${r.grp}|${r.sheet_name}`, r);
+    if (r.grp && r.sheet_name) keep(`${r.grp}|${r.sheet_name}`, r);
   }
+  const cells = (id) => db.get('SELECT s.workbook, s.givens, s.solution, s.question, q.stem FROM st_sheets s JOIN st_questions q ON q.id = s.question_id WHERE s.question_id = ?', [id]);
+  /** The problem a sheet of the file is, as it is here: by the file's path, else the same sheet of a file moved or renamed. */
+  const find = async (s) => {
+    const own = exact.get(pathOf(path, s.name));
+    if (own && !taken.has(own.id)) return { ...own, ...(await cells(own.id)) };
+    const p = stWorkbookProblem('', s, 0);
+    for (const r of new Set([...(here.get(stWorkbookKey(path, s.name)) || []), ...(here.get(`${s.group}|${s.name}`) || [])])) {
+      if (taken.has(r.id)) continue;
+      const full = { ...r, ...(await cells(r.id)) };
+      if (stSameSheet(full, p)) return full;
+    }
+    return null;
+  };
   const rated = new Set((await db.all('SELECT DISTINCT question_id FROM st_sheet_work WHERE completed = 1')).map((r) => r.question_id));
   const byPaper = new Map();
   let added = 0; let updated = 0; let unplaced = 0;
@@ -99,11 +122,11 @@ async function stImportWorkbook(path, { subjectId = 0, onProgress, counted = fal
     const now = stNow();
     const ops = [];
     for (const s of sheets.slice(at, at + ST_WORKBOOK_PAGE)) {
-      const known = here.get(stWorkbookKey(path, s.name)) || here.get(`${s.group}|${s.name}`);
+      const known = await find(s);
       const paperId = papers.get(s.group) || 0;
       if (known) {
-        const full = { ...known, ...(await db.get('SELECT workbook, givens, solution FROM st_sheets WHERE question_id = ?', [known.id])) };
-        const changes = stWorkbookUpdateOps(full, s, paperId, now);
+        taken.add(known.id);
+        const changes = stWorkbookUpdateOps(known, s, paperId, now);
         if (changes.length) { updated += 1; ops.push(...changes); }
         if (s.rating && !rated.has(known.id)) ops.push(stWorkbookRating('?', [known.id], s.rating, now));
         count(Number(known.paper_id) || paperId, s);

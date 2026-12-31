@@ -29,7 +29,7 @@ const stNewPlanAskClose = () => { const ask = _stNewPlanAsk; _stNewPlanAsk = nul
  * from the tool that holds them), loose (problems of no paper), exams (the
  * practice exams' names: the bank's, else its files') }.
  */
-async function stNewPlanMaterial(subjectId, order = []) {
+async function stNewPlanMaterial(subjectId, order = [], { left = false } = {}) {
   const at = (p) => { const i = (order || []).map(Number).indexOf(Number(p.id)); return i < 0 ? 1e6 : i; };
   const papers = (await stRecPapers(subjectId)).sort((a, b) => at(a) - at(b));
   const files = await stRecFilesOfSubject(subjectId);
@@ -49,6 +49,8 @@ async function stNewPlanMaterial(subjectId, order = []) {
       cards: cards.reduce((a, { provider, groups }) => a + stPaperGroups(p, groups || [], provider.id).reduce((b, g) => b + stProgressCountsOf(g).reduce((x, y) => x + y, 0), 0), 0),
     });
   }
+  // For a plan that takes a running one's place: what he has ticked of its papers is learned (stLayLearnUnits).
+  if (left) { const done = await stLearnedTasks(subjectId); for (const u of units) { const mine = done.filter((t) => t.paperId === u.id); if (mine.length) u.left = stLayLeft(u, mine); } }
   const banked = [...new Set(rows.map((r) => r.exam).filter(Boolean))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
   const filed = (files.get(0) || []).filter((f) => f.kind === 'exam').map((f) => stUnitStem(f.label || f.path.split(/[\\/]/).pop() || '')).filter(Boolean);
   return { units, loose: rows.filter((r) => r.kind === 'problem' && !r.paperId && !r.exam).length, exams: banked.length ? banked : filed };
@@ -62,7 +64,7 @@ async function stNewPlanMaterial(subjectId, order = []) {
  */
 async function stNewPlanMake(form, material = null) {
   let m = material;
-  if (!m) { await stProgressReady(5000).catch(() => false); m = await stNewPlanMaterial(Number(form.subjectId) || 0); }
+  if (!m) { await stProgressReady(5000).catch(() => false); m = await stNewPlanMaterial(Number(form.subjectId) || 0, [], { left: true }); }
   const v = stNewPlanPreview(form, m);
   const plan = { subjectId: v.plan.subjectId, name: v.plan.name, start: v.plan.start, exam: v.plan.exam, studyDays: v.plan.studyDays, breaks: v.plan.breaks, days: new Map() };
   return stRecPlanCreate({ ...plan, paperOrder: stNewPlanOrdered(m, form.paperOrder).units.map((u) => u.id) }, v.phases, v.tasks);
@@ -191,6 +193,12 @@ function stNewPlanPapers(ask, units) {
   ask.paperBox.hidden = units.length < 2;
 }
 
+/** The tasks ticked in a subject's plans still running: what of its papers is learned. */
+async function stLearnedTasks(subjectId, today = stPlanToday()) {
+  const rows = await db.all("SELECT t.* FROM st_tasks t JOIN st_plans p ON p.id = t.plan_id WHERE p.subject_id = ? AND p.exam_date >= ? AND t.done_at > 0 AND t.kind IN ('read', 'questions', 'problems', 'cards')", [Number(subjectId) || 0, today]);
+  return rows.map(stRecTaskOf);
+}
+
 /** The New Plan dialog for a subject; `filled` ({ name, exam, start, studyDays, timeOff }) is what it opens holding, each his to change. */
 async function stNewPlanAsk(subject, filled = null) {
   // What the plan he has now says already is not asked again.
@@ -268,7 +276,7 @@ async function stNewPlanAsk(subject, filled = null) {
   await stProgressReady(5000).catch(() => false);
   if (_stNewPlanAsk !== ask) return;
   ask.before = before;
-  ask.material = await stNewPlanMaterial(subject.id, had.paperOrder).catch(() => ({ units: [], exams: [] }));
+  ask.material = await stNewPlanMaterial(subject.id, had.paperOrder, { left: !!before }).catch(() => ({ units: [], exams: [] }));
   if (_stNewPlanAsk !== ask) return;
   stNewPlanPapers(ask, ask.material.units);
   paint();
@@ -282,7 +290,7 @@ async function stNewPlanAsk(subject, filled = null) {
  */
 function stNewPlanPreview(form, material, today = stPlanToday()) {
   const ordered = stNewPlanOrdered(material, form.paperOrder);
-  const plan = { subjectId: Number(form.subjectId) || 0, name: String(form.name || '').trim(), start: stPlanDateOf(form.start), exam: stPlanDateOf(form.exam), studyDays: stNewPlanWeek(form.studyDays), breaks: stNewPlanTimeOff(form.timeOff), days: new Map() };
+  const plan = { subjectId: Number(form.subjectId) || 0, name: String(form.name || '').trim(), start: stPlanDateOf(form.start), exam: stPlanDateOf(form.exam), studyDays: stNewPlanWeek(form.studyDays), breaks: stNewPlanTimeOff(form.timeOff), days: form.days || new Map() };
   const counts = stLayCounts(ordered);
   const phases = stLayPhases(plan, counts);
   const { tasks, need } = stLayTasks(plan, phases, ordered);
@@ -313,7 +321,7 @@ function stNewPlanFormOf(ask) {
   return {
     subjectId: ask.subjectId, name: ask.fields.name.value, exam: ask.fields.exam.value, start: ask.fields.start.value, studyDays,
     timeOff: ask.off.map((r) => ({ name: 'Time off', start: r.startField.value, end: r.endField.value })),
-    paperOrder: ask.order.slice(),
+    paperOrder: ask.order.slice(), ...(ask.before ? { days: ask.before.days } : {}),
   };
 }
 
@@ -326,10 +334,10 @@ async function stNewPlanConfirm() {
   ask.busy = true;
   try {
     const id = await stNewPlanMake(form, ask.material);
-    if (ask.before) await stRecPlanCarry(ask.before.id, id);
+    const carried = ask.before ? await stRecPlanCarry(ask.before.id, id) : null;
     stNewPlanAskClose();
     await stOpenPlan(id);
-    if (ask.before) _api.ui.showUndoToast({ message: 'The new plan takes the place of the one before.', undo: async () => { if (await stRecPlanTakeBack(id)) await stOpenPlan(ask.before.id); } });
+    if (ask.before) _api.ui.showUndoToast({ message: 'The new plan takes the place of the one before.', undo: async () => { if (await stRecPlanTakeBack(id, carried)) await stOpenPlan(ask.before.id); } });
     return id;
   } catch (err) {
     ask.busy = false;

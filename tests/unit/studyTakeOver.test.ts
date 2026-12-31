@@ -246,3 +246,12 @@ describe('taken again', () => {
     expect((await T.stListProblems({ ids: [taken(6)] }))[0].note).toBe('Changed here');
   });
 });
+
+it('XP shown while the record is being taken over keeps no reward the finished record would not give', async () => {
+  // All of it from before the work that earns.
+  ws.sql.exec('UPDATE ws_attempts SET started_at = started_at - 9000000000, updated_at = updated_at - 9000000000, worked_at = CASE WHEN worked_at > 0 THEN worked_at - 9000000000 ELSE 0 END, set_aside_at = 0');
+  const rec = worksheetPracticeRecord();
+  await T.stTakeOver({ ...rec, marks: async () => { await T.stRecXp(); return rec.marks(); } });
+  await T.stRecXp();
+  expect(h.all('SELECT id FROM st_rewards')).toEqual([]);
+});

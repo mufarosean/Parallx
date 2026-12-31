@@ -76,16 +76,19 @@ async function stSheetWorkOfQuiz(questionId, sessionId) {
 
 /** Change an attempt that exists, a rated one too: { work, seconds, worked, rating, sessionId }, only what is given. */
 async function stKeepSheetAttempt(id, { work, seconds, worked = false, rating = '', sessionId = 0 } = {}) {
-  const was = await db.get('SELECT worked_at, rating FROM st_sheet_work WHERE id = ?', [Number(id) || 0]);
+  const was = await db.get('SELECT worked_at, rating, completed FROM st_sheet_work WHERE id = ?', [Number(id) || 0]);
   if (!was) return false;
   const now = stNow();
-  const set = { updated_at: now, set_aside_at: 0 };
+  // One rated already is dated by its rating: looked at again, or its cells tidied, it stays where it stands among his ratings.
+  const says = ST_SHEET_RATINGS.includes(rating) && (!was.completed || rating !== was.rating);
+  const set = was.completed && !says ? {} : { updated_at: now, set_aside_at: 0 };
   if (work !== undefined) set.work = String(work);
   if (seconds !== undefined) set.seconds = Math.max(0, Math.round(Number(seconds) || 0));
   if (worked && !was.worked_at) set.worked_at = now;
-  if (ST_SHEET_RATINGS.includes(rating)) { set.rating = rating; set.completed = 1; }
+  if (says) { set.rating = rating; set.completed = 1; }
   if (sessionId) set.session_id = Number(sessionId);
   const cols = Object.keys(set);
+  if (!cols.length) return true;
   await db.run(`UPDATE st_sheet_work SET ${cols.map((c) => `${c} = ?`).join(', ')} WHERE id = ?`, [...cols.map((c) => set[c]), Number(id)]);
   if (set.rating || set.worked_at) _emitDataChanged();
   return true;
@@ -407,6 +410,8 @@ function stSheetCard(host, { q, session, item, exam = false, over = false, alone
     if (at.aside) await stSetSheetWorkAside(at.aside.id);
     if (gone) return;
     const fits = (a) => !!a && !!a.work && a.updatedAt >= sheet.sheetAt; // work from before the sheet was replaced sits on the old layout
+    // Work on the sheet as it was before the file changed is kept as it is; what he does now is a new attempt.
+    if (at.attempt && at.attempt.work && !fits(at.attempt) && !over) { if (!at.attempt.completed) await stSetSheetWorkAside(at.attempt.id); at.attempt = null; }
     if (at.attempt) {
       attemptId = at.attempt.id;
       seconds = at.attempt.seconds;

@@ -6,6 +6,10 @@
 async function stRewardsEarned() {
   const have = new Set((await db.all('SELECT id FROM st_rewards')).map((r) => String(r.id)));
   if (ST_REWARDS.every((r) => have.has(r.id))) return;
+  // A record still being taken over says last from when its work earns: until then nothing is judged by it.
+  if (_stTake.running) return;
+  const offered = _api && _api.records ? _api.records.list() : [];
+  if (offered.length) { const whole = new Set((await db.all('SELECT * FROM st_takeover WHERE at > 0')).map((r) => String(r.src))); if (offered.some((r) => !whole.has(String(r.id)))) return; }
   const [problems, work, taken, quizzes] = await Promise.all([
     db.all('SELECT q.id, q.paper_id, s.grp, s.earns FROM st_questions q JOIN st_sheets s ON s.question_id = q.id WHERE q.hidden = 0'),
     db.all('SELECT question_id, rating, updated_at, worked_at, imported, completed FROM st_sheet_work'),

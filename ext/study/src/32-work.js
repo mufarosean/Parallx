@@ -77,8 +77,12 @@ async function stWorkTicks(subjectId) {
   // A task whose quiz ran here was measured by that quiz, not by a tool (stStudiedByDay).
   // A task tied to no paper is of the paper its title names (as Start finds its guide): its tick takes the reading of that paper's guide, too.
   const rows = await db.all('SELECT t.kind, t.title, t.date, t.done_on, t.minutes_planned, t.minutes_done, p.name FROM st_tasks t JOIN st_plans pl ON pl.id = t.plan_id LEFT JOIN st_papers p ON p.id = t.paper_id WHERE pl.subject_id = ? AND t.done_at > 0 AND NOT EXISTS (SELECT 1 FROM st_sessions s WHERE s.work_key = \'task:\' || t.id AND s.src = \'\')', [Number(subjectId) || 0]);
+  // The time a task's quiz spent on sheets is in the task's minutes: it comes off the sheets' own, paper by paper and day by day.
+  const onSheets = await db.all("SELECT t.id, t.minutes_done AS done, w.day, p.name, SUM(w.seconds) AS s FROM st_tasks t JOIN st_plans pl ON pl.id = t.plan_id JOIN st_sessions q ON q.work_key = 'task:' || t.id JOIN st_sheet_time w ON w.session_id = q.id AND w.src = '' JOIN st_questions x ON x.id = w.question_id JOIN st_papers p ON p.id = x.paper_id WHERE pl.subject_id = ? AND t.done_at > 0 GROUP BY t.id, w.day, p.id ORDER BY t.id, w.day", [subjectId]);
+  const room = new Map(onSheets.map((r) => [r.id, r.done === null ? Infinity : Number(r.done) || 0]));
+  const quizzed = onSheets.map((r) => { const minutes = Math.min(room.get(r.id), (Number(r.s) || 0) / 60); room.set(r.id, room.get(r.id) - minutes); return { day: r.day, unit: r.name, kind: 'Problems', minutes }; });
   const named = (title) => { const at = stTodayTarget(title); return (at && at.unit) || ''; };
-  return rows.map((r) => ({ day: r.done_on || r.date, unit: r.name || named(r.title), kind: ST_REC_KIND_WORDS[r.kind] || 'Tasks', minutes: r.minutes_done === null || r.minutes_done === undefined ? Number(r.minutes_planned) || 0 : Number(r.minutes_done) || 0 }));
+  return [...quizzed, ...rows.map((r) => ({ day: r.done_on || r.date, unit: r.name || named(r.title), kind: ST_REC_KIND_WORDS[r.kind] || 'Tasks', minutes: r.minutes_done === null || r.minutes_done === undefined ? Number(r.minutes_planned) || 0 : Number(r.minutes_done) || 0 }))];
 }
 
 /** Make one subject's work log say what the sources say, paper by paper; returns how many rows were written. */

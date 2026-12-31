@@ -212,6 +212,11 @@ async function stTakeCashRate(rate) {
 
 /** Take over what is new in a record. Returns whether anything changed. */
 async function stTakeOver(record, token = stActivation()) {
+  _stTake.running = (_stTake.running || 0) + 1;
+  try { return await stTakeOverNow(record, token); } finally { _stTake.running -= 1; }
+}
+
+async function stTakeOverNow(record, token) {
   const live = () => stIsCurrent(token);
   const state = await stTakeState(record.id);
   // Read before the pages: what is saved while they are read makes another version, and is taken then.

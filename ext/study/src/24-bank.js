@@ -111,7 +111,7 @@ async function stQuizOnDay({ planId, date, rows = [], ...o }) {
 
 /** The quizzes made for a day, or a question opened, that hold no answer yet: they are waiting, not going on. */
 async function stWaitingQuizzes() {
-  const rows = await db.all("SELECT s.id FROM st_sessions s WHERE s.finished_at = 0 AND s.work_key <> '' AND NOT EXISTS (SELECT 1 FROM st_session_items i WHERE i.session_id = s.id AND i.answered_at > 0)");
+  const rows = await db.all("SELECT s.id FROM st_sessions s WHERE s.finished_at = 0 AND s.work_key <> '' AND NOT EXISTS (SELECT 1 FROM st_session_items i WHERE i.session_id = s.id AND i.answered_at > 0) AND NOT EXISTS (SELECT 1 FROM st_sheet_work w WHERE w.session_id = s.id AND w.worked_at > 0)");
   return new Set(rows.map((r) => Number(r.id)));
 }
 
