@@ -44,62 +44,76 @@ program that turned a trimmer into a small editor and the recorder into a camera
 - End card: a title and a line on a plain background for a few seconds.
 - Smart Zoom: from a screen recording's cursor path, a camera that zooms to where
   you dwelt and pans between dwells.
-- Preview Render: three real seconds through ffmpeg, so the look, blur and text you
+- Preview: three real seconds through ffmpeg, so the look, blur and text you
   see are the ones you get.
 - Destination presets (Slack, GitHub, Twitter/X, Discord, Email, Custom) set format,
   size and fps in one click. After an export: Reveal and Copy Path.
 - The Pastel, Fade and Vintage looks now change the picture. They were lifting the
   input floor (crushing blacks) instead of the output floor.
 
-## The editor's layout (redesign 2026-10-01)
+## The editor's layout (redesign 2026-10-01; decluttered 2026-12-31)
 
-Built to the approved mockups, `docs/mockups/clip-editor-redesign.html`. The editor
-is a page, not a dialog in a tab. It opens on the whole video.
+The editor is a page, not a dialog in a tab. It opens on the whole video. The
+drawing and his words: `docs/master-list/atelier-page-by-page.md`.
 
-- **Toolbar**: file name, length and size; Undo and Redo (Ctrl+Z, Ctrl+Shift+Z: every
-  settled edit is a snapshot); Queue with a count; Export, whose button carries the
-  format and the size estimate and, while a clip renders, the progress and Cancel.
-- **Stage**: the video fills the left side, with chips for the source (size and frame
-  rate) and, while cropping with keys, which key the playhead is on. The crop frame
-  shows its size. On the Crop tab the aspect ratios and Preview Crop float on the
-  video; on the Text and Blur tabs, Add Text (T) and Add Blur Region. Text and blur
-  boxes are objects: click selects (and opens their tab), drag moves.
-- **Transport**: Set In, frame back, play, frame forward, Set Out, timecode, the clip's
-  length (and after speed), loop (on: wraps; off: stops at Out), mute, Save Frame (the
-  frame under the playhead as a photo, cropped when the crop is on).
+- **Toolbar**: the name (its tooltip has size, frame rate and length); Undo and Redo
+  (Ctrl+Z, Ctrl+Shift+Z: every settled edit is a snapshot); Queue with its count once a
+  clip waits; ⋯ (Queue, Save as Preset…, Keyboard Shortcuts); Export and its arrow. While
+  a clip renders, Export is Cancel with the progress.
+- **Stage**: the video alone. The crop's frame, handles and size show on the Crop tab;
+  on the others the crop is the finished picture, the rest dark, and it moves with its
+  keys. The same for a blur's box and the Blur tab. Text and blur boxes are objects:
+  click selects (and opens their tab), drag moves. While cropping with keys a chip says
+  which key the playhead is on.
+- **Transport**: Set In, frame back, play, frame forward, Set Out, timecode, loop (on:
+  wraps; off: stops at Out), mute, Save Frame (the frame under the playhead as a photo,
+  cropped when the crop is on).
 - **Inspector**, six tabs with an in-use dot:
-  - *Trim*: Range (In, Out, Length in timecode; it edits the selected segment), the
-    segments (drag the grip to reorder, Delete removes), Split at Playhead (S) and Cut
-    Dead Air, Speed (0.5×, 1×, 1.5×, 2×, and Fit… for Fit To Length and any speed up
-    to 64×), Reverse.
-  - *Crop*: Crop with its switch (Aspect, Output size, Reset to Full Frame), Motion
-    (Add Keyframe K, Clear Keys), Follow a Subject (Auto-Track, Point Track), Smart
-    Zoom (screen recordings only).
-  - *Look*: swatches of the current frame in each look; Preview Render.
-  - *Blur*: the selected region (effect, shape, strength, Shows from–to, Track) and
-    the list.
-  - *Text*: the selected text (Text i of n with a ⋯ menu, a box where a second line
-    sits under the first, Style, colour swatches, Shows from–to) and the list.
-  - *Audio*: fade in and out (slider and field), Even Out Volume, Reduce Noise; the End
-    Card as its own group.
-- **Timeline**: ruler, Video (thumbnails; what exports is bright; segments are blocks
+  - *Trim*: the segments, once there are any (drag the grip to reorder, Delete removes;
+    speed and × on the row in use, a speed that is not 1× always); In, Out and Length
+    (of the selected segment); Speed (0.5×, 1×, 1.5×, 2×, and Fit… for a length and any
+    speed up to 64×), Reverse.
+  - *Crop*: its switch, six shapes, Reset; Motion (Keyframe K, Clear once there are any);
+    Follow (Auto; Point, then Track); Smart Zoom (screen recordings only).
+  - *Look*: Yours (the image editor's presets, below) and the editor's own looks, each a
+    swatch of the current frame; Preview.
+  - *Blur* and *Text*: the list, each row with its ⋯ (Duplicate, Remove), Add, then the
+    chosen one's settings.
+  - *Audio*: fade in and out, Even out volume, Reduce noise; Finish; End card.
+- **Timeline**, only the lanes in use: ruler, Video (thumbnails; what exports is bright; segments are blocks
   that trim from their ends and slide; cuts are hatched, labelled Cut or Paused, and
-  come back on a click), Audio (a peak envelope), Motion (keys, the glide between
+  come back on a click), Audio (a peak envelope, when there is sound), Motion (keys, the glide between
   them, zoom stretches in amber), Blur and Text (bars that drag in time). Snap (on by
-  default) settles drags on the playhead, In/Out, edges and keys. Zoom by slider,
-  buttons or Ctrl+scroll. For a GIF the video lane shows the frames over the range
+  default) settles drags on the playhead, In/Out, edges and keys. Zoom by slider
+  or Ctrl+scroll. Split (S) and Dead Air are on its bar, with what just happened for a
+  few seconds. For a GIF the video lane shows the frames over the range
   (click for a delay, right-click to drop) and the timeline zooms to it.
-- **Export menu**: presets (Slack, GitHub, X, Discord, Email, Messages, Chat GIF,
-  Custom), format, frame rate (or Source), size, mute; encoding (GIF: loop, dither
-  with Sierra, Max Size, the frames summary and Reverse; MP4/WebM: quality or target
-  size, GPU); Name; Add to Queue (Q) and Export.
+- **Export menu**: length and estimated size; the eight places (Slack, GitHub, X,
+  Discord, Email, Messages, Chat GIF, Custom); Format, Frame rate, Size, Mute, Name;
+  Encoding, folded (GIF: loop, dither with Sierra, Max size, the frames and Reverse;
+  MP4/WebM: quality or target size, GPU); Queue (Q).
 - **Queue panel**: clips with a thumbnail, name and summary, and a ⋯ menu (Rename,
-  Format, Duplicate, Remove); Save as Preset…; Update Clip while editing one; Export
+  Format, Duplicate, Remove); Update Clip while editing one; Export
   All.
 - **Narrow panes**: below 900 px the inspector is a sheet over the timeline, opened
   from the tabs as icons under the transport; below 640 px the timeline keeps Video
   and Audio, with crop keys, blur and text as marks on the video lane.
 - **?** opens the keyboard sheet.
+
+### Looks saved in the image editor (2026-12-31)
+
+A preset saved in the image editor is a look here, under Yours. `clip-looks.js` runs a
+lattice of colours (52 to a side) through the image editor's own engine and writes the
+answers as a `.cube` file, which ffmpeg's `lut3d` reads at export; the file goes when the
+export ends. The player shows each frame through the same engine, so the two agree
+(checked on the exported file). A table maps a colour to a colour, so clarity, texture,
+dehaze, sharpening, noise, grain and vignette are left out of both. The clip keeps the
+look itself: changing or deleting the preset leaves a clip, a queued clip and a project
+as they were.
+
+What works in RGB (these, and the looks built on `colorbalance` and `colorlevels`) goes
+there and back with the matrix the player reads (`moShownMatrix`) and marks the file
+BT.709. ffmpeg on its own came back as BT.601, unmarked: greens and yellows shifted.
 
 Text on the video exports where it is drawn: `moCaptionLayout` places each line (the
 export draws one drawtext per line) and the preview uses the same layout; a dragged
@@ -168,6 +182,7 @@ extracted verbatim by the unit test and by the ffmpeg probe.
 | Timelapse in the editor | `node tests/probes/ui-screenshot-probe.mjs <out> timelapse` | three segments, the middle at 4× (row 0:00.75, block "2 · 4×", readout "Clip 0:06.75 · then 0:03.50 of finish"); hold 1.5 s and before and after 2 s; a real export is 10.27 s for 10.25 s wanted, with sound; frames from the hold and the before and after checked by eye |
 | Real ffmpeg graphs | `node tests/probes/clip-graph-probe.mjs` | 44/44 (incl. segments at 1×, 2×, 8× and 32× with crop, blur, a 1.5 s hold, before and after and an end card: length exact, sound throughout, held frames identical (PSNR 70 dB); before and after on a tall picture; and a sequence of 640×360 sound, 360×640 silent and 1280×720 60 fps parts: even size, sound throughout, length = sum) |
 | Editor on screen | `node tests/probes/ui-screenshot-probe.mjs <out> clip` | split, cut, bring back, undo; blur, follow, pixelate; text dragged; a real MP4 export and a cancelled one (partial file removed); narrow sheet and tiny pane; 20 shots reviewed |
+| The editor as drawn, and saved looks | `npm run probes -- atelier-clip` | lanes in use, panels, crop brightness inside and outside, blur and text rows by keys, a saved look on the stage and in the exported file, a deleted preset |
 | Clip projects | `node tests/probes/ui-screenshot-probe.mjs <out> project` | a project from two videos; In moved and a clip queued on the first; the second opens untouched; the first comes back as left; the app quit and started again: the project is in the sidebar and opens with the same In, Out and queued clip; a clip queued on each video lines up in the Sequence; a real export of both (9.36 s file = the two clips); a heavier export cancelled mid-render stops in about a second with ffmpeg gone and the partial file removed; double-click opens a clip for editing; Delete Project closes the tab and empties the list |
 | Media stream | `npx vitest run tests/unit/mediaStreamBridge.test.ts` | 9 pass |
 | Whole suite | `npx vitest run` | green apart from the four failures CLAUDE.md lists |

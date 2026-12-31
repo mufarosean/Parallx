@@ -59,7 +59,24 @@ Mock-up: https://claude.ai/artifact/Mbqd1y5D3inxjyAMQYcpQk
   name is off the page) and make a picture when his own is not on the
   computer. No check was removed.
 
-## Clip editor (drawn 2026-12-31, "Draw Clip Editor"; his word owed)
+## Clip editor (built 2026-12-31)
+
+His words: "Draw Clip Editor", then "sure build, where is the preset for look? Is tehre
+a way to take saved presents form image editor and have the mm avialbel? Currenlty we ar
+elocked into a fixed set".
+
+- **Saved looks:** the presets saved in the image editor stand first on Look, under
+  Yours, in the preview and in the exported file. Their light and colour come along;
+  clarity, texture, dehaze, sharpening, noise, grain and vignette do not (a clip's look
+  is a table of colours). How: `docs/CLIPS.md`.
+- **Mended with it:** the crop darkened its own part too; looks that work in RGB
+  exported with greens and yellows shifted; Max size showed for MP4, where it does
+  nothing; the keys went dead after closing a preview or a finished export's note.
+- **Checks:** `tests/probes/atelier-clip-probe.mjs` (new), `moClipLooks.test.ts` (new),
+  `moClipGraph.test.ts` (three added, one longer). `ui-screenshot-probe.mjs` reads the panels by
+  their name and no longer the headings and the readout, which are gone.
+
+The drawing:
 
 Mock-up: https://claude.ai/artifact/NkH8WysJpEPrMLq9PmxWLv
 
@@ -88,13 +105,14 @@ Mock-up: https://claude.ai/artifact/NkH8WysJpEPrMLq9PmxWLv
   headings that repeat the tab with their summary, the length and the size where
   they are said again (the name's tooltip has the size and frame rate).
 - Preview Crop has no place in the drawing: on the other tabs the crop is
-  shown finished. Following a moving crop while it plays is to be kept there.
+  shown finished, and follows a moving crop while it plays.
 - Rests on his rules and on Tag Review and the image editor as he approved them;
   a search of help pages (Premiere Elements, Pinnacle) says only that Split sits
   by the playhead or on the timeline's bar.
 - Found: with Crop on, the whole video is darkened, the part that is kept too.
-  Drawn right; to mend with the build.
-- Not drawn: a GIF's frames, the queue with clips in it, a clip project's list.
+  Mended with the build.
+- Not drawn, and left as they were but for their sentences: a GIF's frames, the
+  queue with clips in it, a clip project's list.
 
 ## Buttons that say a phrase (his rule, 2026-12-31)
 

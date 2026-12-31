@@ -19,7 +19,7 @@ function loadPure(): Record<string, any> {
   const b = src.indexOf('// @mo-pure-end');
   expect(a).toBeGreaterThan(0);
   expect(b).toBeGreaterThan(a);
-  const names = ['MO_CLIP_FILTERS', 'moClipFilterVf', 'moCropKeysAt', 'moCropVfSegment', 'moSimplifyTrackKeys', 'moFfEscapeText', 'moFfEscapePath',
+  const names = ['MO_CLIP_FILTERS', 'moClipFilterVf', 'moClipLookName', 'moShownMatrix', 'moCropKeysAt', 'moCropVfSegment', 'moSimplifyTrackKeys', 'moFfEscapeText', 'moFfEscapePath',
     'moCaptionVf', 'moCaptionsVf', 'moBlurRegionsGraph', 'moAudioFxAf', 'moParseDetectLog', 'moDeadAirSegments', 'moSmartZoomKeys',
     'moBoxTrackToKeys', 'moStageOutputDims', 'moEndCardInputs', 'moSegmentsGraph', 'moClipOutputTime',
     'moTcStr', 'moParseTc', 'moTimelineStep', 'moClipSourceTime', 'moSplitSegments', 'moCaptionLayout', 'moClipStateEdited',
@@ -37,12 +37,34 @@ describe('looks', () => {
       expect(vf).not.toMatch(/\brimin=/);
     }
   });
+
+  it('a look that works in RGB goes there and back with the matrix the player reads, marked for what plays it next', () => {
+    const back = 'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,setparams=colorspace=bt709';
+    expect(P.moClipFilterVf('dusk', 'smpte170m')).toBe(`scale=in_color_matrix=smpte170m,format=gbrp,colorbalance=bs=0.1:rs=-0.05,${back},eq=contrast=1.12:saturation=0.82:brightness=-0.03`);
+    expect(P.moClipFilterVf('vivid')).toBe('eq=contrast=1.13:saturation=1.38');
+    expect(P.moClipFilterVf({ preset: 1, name: 'Mine', look: {}, lut: 'C:\\a b\\l.cube' })).toBe(`scale=in_color_matrix=bt709,format=gbrp,lut3d=file='C\\:/a b/l.cube',${back}`);
+    expect(P.moClipFilterVf({ preset: 1, name: 'Mine', look: {} })).toBe('');
+    expect(P.moClipFilterVf('none')).toBe('');
+  });
+
+  it('a video that does not say how its colours are kept is read by its height, as the player does', () => {
+    expect(['', 'unknown', undefined].map((v) => P.moShownMatrix(v, 1080))).toEqual(['bt709', 'bt709', 'bt709']);
+    expect(P.moShownMatrix('unknown', 480)).toBe('smpte170m');
+    expect(P.moShownMatrix('bt709', 480)).toBe('bt709');
+    expect(P.moShownMatrix('bt470bg', 1080)).toBe('smpte170m');
+    expect(P.moShownMatrix('bt2020nc', 2160)).toBe('bt2020');
+  });
+
+  it('a queued clip names its look, one of the editor’s or a saved one', () => {
+    expect([P.moClipLookName('fade'), P.moClipLookName('none'), P.moClipLookName('gone'), P.moClipLookName({ name: 'Night walk' })]).toEqual(['Fade', '', '', 'Night walk']);
+  });
 });
 
 describe('drawtext escaping', () => {
   it('neutralizes the characters drawtext and the filtergraph parse', () => {
     expect(P.moFfEscapeText("it's 100%: done\\")).toBe('it\u2019s 100%%\\: done\\\\');
     expect(P.moFfEscapePath('C:\\Windows\\Fonts\\arial.ttf')).toBe('C\\:/Windows/Fonts/arial.ttf');
+    expect(P.moFfEscapePath("/O'Brien/a.cube")).toBe("/O'\\\\\\''Brien/a.cube");
   });
   it('a caption is a drawtext segment with a time window and a font', () => {
     const vf = P.moCaptionVf({ text: 'Hello', style: 'lower', t0: 1, t1: 2.5 }, 'C:/f.ttf');

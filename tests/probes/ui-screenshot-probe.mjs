@@ -272,10 +272,10 @@ async function installHelpers(page) {
 async function projectScene(appRoot, clip, clip2, errors) {
   const trimState = (page) => page.evaluate(() => {
     const q = (s) => __px.all('media-organizer-clip', s);
-    const panel = q('.mo-ce-panel').find((x) => (x.querySelector('.mo-ce-panel-title')?.textContent || '') === 'Trim');
+    const panel = q('.mo-ce-panel').find((x) => x.getAttribute('aria-label') === 'Trim');
     const tcs = Array.from(panel ? panel.querySelectorAll('.mo-ce-tcfield') : []).map((i) => i.value);
     const name = q('.mo-ce-name')[0]?.textContent || '';
-    const badge = q('.mo-ce-toolbar .mo-ce-badge')[0]?.textContent || '';
+    const badge = (__px.ctl('media-organizer.clipEditor.queue')?.textContent || '').replace(/\D/g, '');
     const rows = q('.mo-cp-bin .mo-cp-row').map((r) => `${r.querySelector('.mo-cp-row-name')?.textContent}[${r.querySelector('.mo-cp-row-meta')?.textContent}]${r.classList.contains('mo-cp-row--active') ? '*' : ''}`);
     const sub = q('.mo-cp-sub')[0]?.textContent || '';
     const side = Array.from(__px.pane('mediaOrganizer.browser')?.querySelectorAll('.mo-cp-sidebar .mo-sidebar-item-label') || []).map((x) => x.textContent);
@@ -445,9 +445,9 @@ async function timelapseScene(appRoot, clip2, errors) {
     await page.waitForTimeout(500);
     const state = await page.evaluate(() => {
       const q = (s) => __px.all('media-organizer-clip', s);
-      const segs = q('.mo-clip-segrow').filter((r) => r.querySelector('.mo-ce-segspeed')).map((r) => `${r.querySelector('.mo-clip-queue-meta')?.textContent}@${r.querySelector('.mo-ce-segspeed')?.value}×=${r.querySelector('.mo-ce-seglen')?.textContent}`);
+      const segs = q('.mo-clip-segrow').filter((r) => r.querySelector('.mo-ce-segspeed')).map((r) => `${r.querySelector('.mo-clip-queue-meta')?.textContent}@${r.querySelector('.mo-ce-segspeed')?.value}× (${r.title})`);
       const blocks = q('.mo-ce-block-num').map((b) => b.textContent);
-      return `segs=[${segs.join(' | ')}] blocks=[${blocks.join(',')}] readout="${q('.mo-ce-readout')[0]?.textContent}" export="${__px.ctl('media-organizer.clipEditor.export')?.textContent}"`;
+      return `segs=[${segs.join(' | ')}] blocks=[${blocks.join(',')}] length="${q('.mo-ce-pop-title')[0]?.textContent}" export="${__px.ctl('media-organizer.clipEditor.export')?.textContent}"`;
     });
     console.log(`[probe] timelapse: ${set}; ${fin}; ${state}`);
     await shot(page, 'timelapse');
@@ -1694,7 +1694,7 @@ async function main() {
           });
           console.log(`[probe] clip stage @${label}: ${d}`);
         };
-        const popOpen = () => page.evaluate(() => !!__px.ctl('media-organizer.clipEditor.exportPopover.export')?.getClientRects().length);
+        const popOpen = () => page.evaluate(() => !!__px.ctl('media-organizer.clipEditor.queue.add')?.getClientRects().length);
         const queueOpen = () => page.evaluate(() => !!__px.ctl('media-organizer.clipEditor.queue.close')?.getClientRects().length);
         // The inspector's tabs (Trim, Crop, Look, Blur, Text, Audio); 'Export'
         // opens the toolbar's Export menu.
@@ -1783,7 +1783,7 @@ async function main() {
           // preview on the stage is in the shot.
           await page.evaluate(() => {
             const v = __px.one('media-organizer-clip', 'video');
-            const textPanel = __px.all('media-organizer-clip', '.mo-ce-panel').find((x) => (x.querySelector('.mo-ce-panel-title')?.textContent || '') === 'Text');
+            const textPanel = __px.all('media-organizer-clip', '.mo-ce-panel').find((x) => x.getAttribute('aria-label') === 'Text');
             const from = textPanel?.querySelector('.mo-ce-timerow .mo-ce-tcfield');
             const parse = (t) => t.split(':').reduce((acc, p) => acc * 60 + parseFloat(p), 0);
             if (v) { v.pause(); if (from) v.currentTime = parse(from.value) + 0.3; }
@@ -1954,12 +1954,10 @@ async function main() {
         const summary = await page.evaluate(() => {
           const q = (s) => __px.all('media-organizer-clip', s);
           const rows = q('.mo-ce-panel, .mo-ce-popgroup').map((a) => {
-            const t = a.querySelector('.mo-ce-panel-title')?.textContent || '';
-            const s = a.querySelector('.mo-ce-sum')?.textContent || '';
-            return `${t}${s ? ' [' + s + ']' : ''}`;
+            return a.getAttribute('aria-label') || a.querySelector('.mo-clip-label')?.textContent || '';
           });
           const layer = q('.mo-caption-layer')[0];
-          const textPanel = q('.mo-ce-panel').find((x) => (x.querySelector('.mo-ce-panel-title')?.textContent || '') === 'Text');
+          const textPanel = q('.mo-ce-panel').find((x) => x.getAttribute('aria-label') === 'Text');
           const nums = Array.from(textPanel ? textPanel.querySelectorAll('.mo-ce-timerow .mo-ce-tcfield') : []).map((i) => i.value).join('..') || 'none';
           const txt = __px.ctl('media-organizer.clipEditor.text.value')?.value || '';
           const vt = q('video')[0]?.currentTime;
