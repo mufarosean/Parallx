@@ -54,18 +54,20 @@ export function doneInWeek(habit, n, start, through = weekOf(n, start) + 6) {
   return count;
 }
 
+const keptOn = (h, n) => h.addedOn <= n && (h.removedOn === null || n < h.removedOn);
+
 /**
- * The habits day `n` counts: the ones done that day, and the ones kept then
- * whose week was not yet met. A later tick never changes an earlier day.
+ * The habits day `n` counts, of the ones kept then: those done that day, and
+ * those whose week was not yet met. A later tick never changes an earlier
+ * day, and a tick put on a day before its habit was added pays itself alone.
  */
 export function dueOn(habits, n, start) {
-  return habits.filter((h) => h.days.has(n)
-    || (h.addedOn <= n && (h.removedOn === null || n < h.removedOn) && doneInWeek(h, n, start, n) < h.perWeek));
+  return habits.filter((h) => keptOn(h, n) && (h.days.has(n) || doneInWeek(h, n, start, n) < h.perWeek));
 }
 
-/** How much of day `n` is done, 0 to 1. A day that needs nothing is done. */
+/** How much of day `n` is done, 0 to 1. A day that needs nothing is done; a day before any habit, as much as was put on it. */
 export function doneShare(habits, n, start) {
-  const due = dueOn(habits, n, start);
+  const due = habits.some((h) => keptOn(h, n)) ? dueOn(habits, n, start) : habits.filter((h) => h.removedOn === null);
   return due.length ? due.filter((h) => h.days.has(n)).length / due.length : 1;
 }
 

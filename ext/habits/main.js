@@ -25,11 +25,15 @@ export async function activate(api, context) {
 
   const store = createStore(api.database, { settings, today });
   const opener = createOpener(api, store, (ticked) => { for (const p of pages.values()) p.tickedItself(ticked); });
+  const latest = (id) => store.habits.find((h) => h.id === id);
   const deps = {
     store, opener, settings, today, failed,
     set: (key, value) => void Promise.resolve(api.workspace.getConfiguration('habits').update(key, value)).catch(failed),
-    edit: (habit) => void openHabitForm(api, deps, habit).catch(failed),
-    async remove(habit) {
+    // By id: a menu may hold the habit as it was before an edit.
+    edit: ({ id }) => { const habit = latest(id); if (habit) void openHabitForm(api, deps, habit).catch(failed); },
+    async remove({ id }) {
+      const habit = latest(id);
+      if (!habit) return;
       const n = habit.days.size;
       const ok = await api.window.showConfirmModal({ message: `Delete ${habit.name}?`, detail: `It leaves every view${n ? `, with its ${n === 1 ? 'one day' : `${n} days`}` : ''}. The XP it earned stays.`, confirmLabel: 'Delete', danger: true });
       if (ok) await store.remove(habit.id).catch(failed);

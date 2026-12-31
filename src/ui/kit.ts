@@ -657,7 +657,7 @@ export interface IKitSelect {
 
 /** One choice of many, the dropdown's `createSelect` declared. */
 export function createSelect(container: HTMLElement | null | undefined, options: IKitSelectOptions): IKitSelect {
-  const select = createSelectControl([...options.items], options.value, options.onChange);
+  const select = createSelectControl([...options.items], options.value, options.onChange, options.label);
   select.el.setAttribute('aria-label', options.label);
   setRole(select.el, 'combobox');
   mount(container, select.el);

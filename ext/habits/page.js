@@ -15,12 +15,15 @@ export const pages = new Map();
 
 /** `deps`: { store, opener, settings (), today (), edit (habit), remove (habit), failed (error) }. `host`: the place's. */
 export function createPage(api, container, host, deps) {
-  const { store, opener, settings, today } = deps;
+  const { store, opener, settings } = deps;
   const make = (parent, tag, className, text) => api.ui.createBlock(parent, tag, { className, text });
   const me = ++count;
   let view = 'day', chosen = null, built = '', off = null; // chosen: the day shown, null for today
   let page, body, money, when, cash, next, now, views, dusk, daylight, sun;
-  const at = () => Math.min(chosen ?? today(), today());
+  // Today as the page shows it: it turns when the page is drawn for the new day, never under a press.
+  let day = deps.today();
+  const today = () => day;
+  const at = () => Math.min(chosen ?? day, day);
   const location = () => ({ place: 'habits', params: { ...(view === 'day' ? {} : { view }), ...(at() === today() ? {} : { date: isoOf(at()) }) } });
 
   // Another view of a period that holds today opens on today: Year, then Day, is today and not the day last looked at.
@@ -53,12 +56,13 @@ export function createPage(api, container, host, deps) {
 
   // ── The views ────────────────────────────────────────────────────────────
 
-  /** A habit's tick for a day; `day` is read when it is pressed (the Day view's rings stay while the day moves). */
-  function tick(parent, habit, className, id, day, label) {
-    const n = day(), btn = paint(tickButton(api, parent, { id, label, className, on: habit.days.has(n), onPress: () => void press(habit, day(), btn) }), habit);
-    withMenu(api, btn, habit, deps, () => {
-      const words = opener.label(habit, day(), today());
-      return words ? [{ label: words, icon: 'external-link', onSelect: () => void opener.open(habit, day()).catch(deps.failed) }] : [];
+  /** A habit's tick for a day. The Day view's rings stay while the day moves and the habit is edited, so both are read when pressed. */
+  function tick(parent, { id: habitId, ...habit }, className, id, dayNow, label) {
+    const now = () => store.habits.find((h) => h.id === habitId);
+    const btn = paint(tickButton(api, parent, { id, label, className, on: habit.days.has(dayNow()), onPress: () => void press(now(), dayNow(), btn) }), habit);
+    withMenu(api, btn, { id: habitId }, deps, () => {
+      const words = dayNow() <= today() && opener.label(now(), dayNow(), today());
+      return words ? [{ label: words, icon: 'external-link', onSelect: () => void opener.open(now(), dayNow()).catch(deps.failed) }] : [];
     });
     return btn;
   }
@@ -173,6 +177,7 @@ export function createPage(api, container, host, deps) {
   async function press(habit, n, btn) {
     const id = btn.getAttribute('data-px-id');
     try {
+      if (!habit) return;
       const on = !habit.days.has(n);
       if (on && opener.ticksItself(habit)) return void await opener.open(habit, n);
       const { bonus } = await store.setTick(habit.id, n, on);
@@ -198,21 +203,27 @@ export function createPage(api, container, host, deps) {
     tickedItself: (ticked) => { waiting = ticked; },
     redraw() { built = ''; draw(); },
   });
-  // When the person comes back to the page: the day may have turned, and a journal may have ticked itself meanwhile.
-  let drawnOn = today(), waiting = null;
+  // The day turns when the person comes to the page, or moves over it, a minute apart at most: not on a press, whose button it would take away.
+  let waiting = null, looked = 0;
+  const turn = () => {
+    if (Date.now() - looked < 60_000) return;
+    looked = Date.now();
+    if (deps.today() !== day) { day = deps.today(); built = ''; draw(); }
+  };
+  // A journal that ticked itself meanwhile is cheered once he is back.
   const back = () => {
-    if (today() !== drawnOn) { drawnOn = today(); built = ''; draw(); }
     if (!waiting) return;
     const { habit, n, bonus } = waiting;
     waiting = null;
     cheer(view === 'day' && n === at() ? `habits.ring.${habit.id}` : `habits.square.${habit.id}.${isoOf(n)}`, habit, bonus);
   };
-  container.addEventListener('pointerenter', back);
-  container.addEventListener('focusin', back);
+  const heard = [[container, 'pointerenter', back], [container, 'focusin', back], [container, 'pointermove', turn], [window, 'focus', turn]];
+  for (const [on, type, run] of heard) on.addEventListener(type, run);
 
   return {
     show({ params = {} } = {}) {
       off ??= store.onChange(draw);
+      day = deps.today();
       view = VIEWS.some((v) => v.value === params.view) ? params.view : 'day';
       chosen = isDay(params.date) && dayOf(params.date) < today() ? dayOf(params.date) : null;
       built = '';
@@ -220,7 +231,7 @@ export function createPage(api, container, host, deps) {
     },
     dispose() {
       off?.dispose();
-      container.removeEventListener('pointerenter', back); container.removeEventListener('focusin', back);
+      for (const [on, type, run] of heard) on.removeEventListener(type, run);
       page?.remove(); pages.delete(me);
     },
   };

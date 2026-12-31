@@ -10,11 +10,17 @@ import { isoOf, longDay, say, templateFor, wordsWritten } from './model.js';
 export const JOURNAL_TITLE = 'Daily Journals';
 const PROMPTS = '## What happened today?\n\n## One thing to carry into tomorrow\n';
 
-/** Make the Daily Journals database, with a template for each weekday. Returns its id. */
-export async function makeJournal(api) {
+/**
+ * Make the Daily Journals database, with a template for each weekday. Returns
+ * its id. `made` remembers what was made, so a second try goes on with it.
+ */
+export async function makeJournal(api, made) {
   const db = api.canvas.databases;
-  const made = await db.create({ title: JOURNAL_TITLE, columns: [{ name: 'Name', type: 'title', width: 260 }, { name: 'Date', type: 'date' }] });
-  for (const [title, png] of Object.entries(COVERS)) await db.addTemplate(made.id, { title, markdown: PROMPTS, coverUrl: `data:image/png;base64,${png.replaceAll('-', '+').replaceAll('_', '/')}` });
+  made.id ??= (await db.create({ title: JOURNAL_TITLE, columns: [{ name: 'Name', type: 'title', width: 260 }, { name: 'Date', type: 'date' }] })).id;
+  const there = (await db.listTemplates(made.id)).map((t) => t.title);
+  for (const [title, png] of Object.entries(COVERS)) {
+    if (!there.includes(title)) await db.addTemplate(made.id, { title, markdown: PROMPTS, coverUrl: `data:image/png;base64,${png.replaceAll('-', '+').replaceAll('_', '/')}` });
+  }
   return made.id;
 }
 
@@ -49,15 +55,20 @@ export function createOpener(api, store, ticked = () => {}) {
     await tickIfWritten(entry.pageId); // an entry already written in
   }
 
-  /** The page changed: its habit is ticked when it holds more than it began with. */
+  /** The page changed: a habit it is the entry of is ticked when the page holds more than it began with. */
   async function tickIfWritten(pageId) {
-    const entry = await store.entryOfPage(pageId);
-    if (!entry || (await words(pageId)) <= entry.words) return;
-    await store.entryWritten(entry.habitId, entry.day);
-    const habit = store.habits.find((h) => h.id === entry.habitId);
-    if (!habit || habit.days.has(entry.day)) return;
-    const { bonus } = await store.setTick(habit.id, entry.day, true);
-    ticked({ habit, n: entry.day, bonus });
+    const entries = await store.entriesOfPage(pageId);
+    if (!entries.length) return;
+    const now = await words(pageId);
+    for (const entry of entries) {
+      const habit = store.habits.find((h) => h.id === entry.habitId);
+      // Only while the habit still opens the database the page is in.
+      if (now <= entry.words || habit?.opens?.kind !== 'database' || !(await api.canvas.databases.getRow(habit.opens.what, pageId).catch(() => null))) continue;
+      await store.entryWritten(habit.id, entry.day);
+      if (habit.days.has(entry.day)) continue;
+      const { bonus } = await store.setTick(habit.id, entry.day, true);
+      ticked({ habit, n: entry.day, bonus });
+    }
   }
 
   return {

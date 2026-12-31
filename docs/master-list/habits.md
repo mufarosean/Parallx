@@ -89,11 +89,43 @@ So it is one tool, drawn whole and working (`docs/mockups/habits/index.html`):
 The sections below are the first round, kept as the record; its choices 1C
 and 2A to 2C are superseded by the above.
 
-**Where it stands.** Researched and drawn twice; nothing is built. Page of
+**His go (2026-12-31):** "Build it as drawn".
+
+**Built (2026-12-31)** in `ext/habits/`, off until he turns it on in Tools and
+Extensions. What each file holds is at the head of `main.js`.
+
+- As drawn: the four views, the form, the right-click menu, Settings, Cash
+  Out, the sunrise, the full day. The habits are kept in the tool's own
+  database, one a workspace, as Budget's and Flashcards' are.
+- Different from the drawing, to use the app's own parts: habits are put in
+  order by a grip, Alt+Up and Alt+Down, or the menu, not by two arrow buttons;
+  the form's fields and the dialogs are the app's; the tool's column lists the
+  habits.
+- The journal: choosing Daily Journals (new) under Opens makes the database
+  with seven weekday templates, his covers on them. A press opens the day's
+  entry, or adds it from the template named for the weekday. Two headings
+  stand in each template (What happened today?, One thing to carry into
+  tomorrow) until he gives his own.
+- For any tool: `api.canvas.databases` gained `listTemplates`, `addTemplate`
+  and `addRow` with `templateId`. `gateCompliance.test.ts` lists the four more
+  files the door reads for it.
+- Checked: `habitsStore.test.ts`, two more in `canvasDatabaseDoor.test.ts`,
+  `habits-probe.mjs` (the real app, hidden, start to end), the keyboard audit
+  over its six screens in both modes, one correctness review. The review
+  found eight bugs, all fixed with tests: a paid full day could be taken back
+  by a later tick, or paid for days before the habits began; a ring kept the
+  habit as it was before an edit; a journal could tick a habit that no longer
+  opened it, or only one of two that share it; and four smaller ones.
+- Fixed for every tool: an open dropdown list made by the kit's select had no
+  name for a screen reader.
+- How a full day is judged: a paid one is taken back only by a tick taken
+  back. Days before a habit was added pay its ticks and no full day.
+- Not built, not asked: a dashboard widget and a page block for Today.
+
+**Where it stood before.** Researched and drawn twice. Page of
 choices: https://claude.ai/artifact/KoX2R8caQH6aBytgyMju7X (artifact
 `98433666-95d2-4a55-b1f6-cb721541cada`, kept in `docs/mockups/habits/`;
-`seed.mjs` there makes 1A and 1B in the real app). His go is asked
-on the work board (`habits-build`).
+`seed.mjs` there makes 1A and 1B in the real app). 
 
 ## The choices
 

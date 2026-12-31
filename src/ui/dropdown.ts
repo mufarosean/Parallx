@@ -39,6 +39,8 @@ export interface IDropdownOptions {
   readonly placeholder?: string;
   /** Accessible label for screen readers. */
   readonly ariaLabel?: string;
+  /** The open list's name alone, where the control around the button carries its own. */
+  readonly listLabel?: string;
   /** Whether the dropdown is disabled. */
   readonly disabled?: boolean;
 }
@@ -139,7 +141,8 @@ export class Dropdown extends Disposable {
     // Options list — built now, attached to document.body only while open.
     this._list = $('div.ui-dropdown__list');
     this._list.setAttribute('role', 'listbox');
-    if (options?.ariaLabel) this._list.setAttribute('aria-label', options.ariaLabel); // the open list says what it chooses
+    const listLabel = options?.ariaLabel ?? options?.listLabel;
+    if (listLabel) this._list.setAttribute('aria-label', listLabel); // the open list says what it chooses
     this._list.id = `ui-dropdown-list-${++_dropdownSeq}`;
     this._button.setAttribute('aria-controls', this._list.id);
     this._renderItems();
@@ -522,10 +525,10 @@ export interface CustomSelect {
  * the inline-block dropdown fill its field; `setValue` deliberately does not
  * fire `onChange`.
  */
-export function createSelect(options: SelectOption[], initial: string, onChange: (value: string) => void): CustomSelect {
+export function createSelect(options: SelectOption[], initial: string, onChange: (value: string) => void, listLabel?: string): CustomSelect {
   const wrap = document.createElement('div');
   wrap.className = 'ui-select';
-  const dropdown = new Dropdown(wrap, { items: options, selected: initial });
+  const dropdown = new Dropdown(wrap, { items: options, selected: initial, listLabel });
   dropdown.onDidChange((v) => onChange(v));
   return {
     el: wrap,

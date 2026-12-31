@@ -43,6 +43,14 @@ export function createStore(database, { settings, today }) {
   const find = (id) => { const habit = kept().find((h) => h.id === id); if (!habit) throw new Error('That habit was deleted.'); return habit; };
   const fields = ({ name, icon, color, perWeek, xp, opens }) => [name, icon, color, perWeek, xp, opens?.kind ?? null, opens?.what ?? null];
 
+  const payFullDay = (n, xp) => ({ type: 'run', sql: 'INSERT INTO habit_full_days (day, xp) VALUES (?, ?)', params: [isoOf(n), xp] });
+
+  /** A habit changed or deleted can leave today with nothing more to do: it is then the full day the page shows. */
+  async function settleToday() {
+    const { fullDayXp, start } = settings(), n = today();
+    if (fullDayXp > 0 && !fullDays.has(n) && isFull(all, n, start)) { checked(await database.runTransaction([payFullDay(n, fullDayXp)])); await load(); }
+  }
+
   /** Tick (or untick) a habit on a day. Returns the XP the day's bonus moved by. */
   const setTick = (id, n, on) => inTurn(async () => {
     const habit = find(id);
@@ -58,8 +66,9 @@ export function createStore(database, { settings, today }) {
     const full = new Map(fullDays);
     for (let d = n; d <= Math.min(weekOf(n, start) + 6, today()); d++) {
       const is = isFull(next, d, start);
-      if (is && !full.has(d) && fullDayXp > 0) { full.set(d, fullDayXp); ops.push({ type: 'run', sql: 'INSERT INTO habit_full_days (day, xp) VALUES (?, ?)', params: [isoOf(d), fullDayXp] }); }
-      if (!is && full.has(d)) { full.delete(d); ops.push({ type: 'run', sql: 'DELETE FROM habit_full_days WHERE day = ?', params: [isoOf(d)] }); }
+      if (on && is && !full.has(d) && fullDayXp > 0) { full.set(d, fullDayXp); ops.push(payFullDay(d, fullDayXp)); }
+      // Only a tick taken back takes a paid day back, and only one it had made full: a habit added or changed since does not.
+      if (!on && !is && full.has(d) && (d === n || isFull(all, d, start))) { full.delete(d); ops.push({ type: 'run', sql: 'DELETE FROM habit_full_days WHERE day = ?', params: [isoOf(d)] }); }
     }
     checked(await database.runTransaction(ops));
     const bonus = sum(full) - sum(fullDays);
@@ -89,11 +98,13 @@ export function createStore(database, { settings, today }) {
       find(id);
       await run('UPDATE habits SET name = ?, icon = ?, color = ?, per_week = ?, xp = ?, opens_kind = ?, opens_what = ? WHERE id = ?', [...fields(habit), id]);
       await load();
+      await settleToday();
     }),
     remove: (id) => inTurn(async () => {
       find(id);
       await run('UPDATE habits SET removed_on = ? WHERE id = ?', [isoOf(today()), id]);
       await load();
+      await settleToday();
     }),
     /** Put the habit at place `from` at place `to`. */
     move: (from, to) => inTurn(async () => {
@@ -110,10 +121,9 @@ export function createStore(database, { settings, today }) {
     }),
     /** The page a habit opened for a day, or null. */
     entry: async (id, n) => (await rows('SELECT page_id AS pageId, words, written FROM habit_entries WHERE habit_id = ? AND day = ?', [id, isoOf(n)]))[0] ?? null,
-    entryOfPage: async (pageId) => {
-      const [e] = await rows('SELECT habit_id AS habitId, day, words FROM habit_entries WHERE page_id = ? AND written = 0', [pageId]);
-      return e ? { habitId: e.habitId, words: e.words, day: dayOf(e.day) } : null;
-    },
+    /** The habits still waiting for something to be written in a page (two may keep one journal). */
+    entriesOfPage: async (pageId) => (await rows('SELECT habit_id AS habitId, day, words FROM habit_entries WHERE page_id = ? AND written = 0', [pageId]))
+      .map((e) => ({ habitId: e.habitId, words: e.words, day: dayOf(e.day) })),
     keepEntry: (id, n, pageId, words) => run('INSERT OR REPLACE INTO habit_entries (habit_id, day, page_id, words, written) VALUES (?, ?, ?, ?, 0)', [id, isoOf(n), pageId, words]),
     entryWritten: (id, n) => run('UPDATE habit_entries SET written = 1 WHERE habit_id = ? AND day = ?', [id, isoOf(n)]),
   };

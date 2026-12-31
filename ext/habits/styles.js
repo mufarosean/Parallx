@@ -25,7 +25,7 @@ const CSS = `
 .hb-hill { position: absolute; left: -10%; width: 120%; border-radius: 50% 50% 0 0 / 100% 100% 0 0; }
 .hb-hill-far { bottom: 0; height: 26%; transform: rotate(-3deg) translate(-14%, 14%); background: var(--px-habits-hill-far); }
 .hb-hill-near { bottom: 0; height: 17%; transform: rotate(2deg) translate(6%, 18%); background: var(--px-habits-hill-near); }
-.hb-page.is-day { color: var(--px-habits-sky-ink); }
+.hb-page.is-day, .hb-page.is-day .hb-when { color: var(--px-habits-sky-ink); }
 .hb-page.is-day .hb-bar .px-btn, .hb-page.is-day .hb-bar .ui-segmented-control { background: var(--px-habits-glass); border-color: transparent; color: var(--px-habits-sky-ink); }
 .hb-page.is-day .hb-bar .px-btn:hover:not(:disabled) { background: var(--px-habits-hill-near); }
 .hb-page.is-day .hb-bar .ui-segmented-control__segment { color: var(--px-habits-sky-ink); }

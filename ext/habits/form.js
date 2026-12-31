@@ -53,7 +53,11 @@ function iconGrid(api, host, value, onChange) {
 export async function openHabitForm(api, deps, habit = null) {
   const said = { name: '', icon: 'star', color: 'teal', perWeek: 7, xp: 10, opens: null, ...habit };
   // The canvas may be off: a habit is then added with nothing to open, or a web address.
-  const [databases, pages] = await Promise.all([api.canvas.databases.list().catch(() => null), api.workspace.getCanvasPages().catch(() => [])]);
+  const [databases, tree] = await Promise.all([api.canvas.databases.list().catch(() => null), api.workspace.getCanvasPageTree().catch(() => [])]);
+  // Every page at any depth, but a database and its rows: those are the other choice.
+  const pages = [];
+  const walk = (nodes) => { for (const p of nodes) if (!databases?.some((d) => d.id === p.id)) { pages.push(p); walk(p.children ?? []); } };
+  walk(tree);
   const dialog = api.ui.showDialog({
     id: 'habits.editor', title: habit ? 'Edit Habit' : 'Add Habit', form: true, onClose: () => { open = null; },
     primary: { label: habit ? 'Save' : 'Add Habit', icon: 'check', command: 'habits.addHabit', args: ['save'] },
@@ -96,10 +100,11 @@ export async function openHabitForm(api, deps, habit = null) {
   function drawWhat() {
     whatHost.replaceChildren(); address = null;
     if (kind === 'web') { address = api.ui.createInput(field('Web address', whatHost), { id: 'habits.editor.address', label: 'Web address', placeholder: 'https://', value: what }); return; }
-    const items = kind === 'database' ? databases ?? [] : kind === 'page' ? pages : [];
-    if (!items.length) return;
-    // The one it had may be gone: the first is then offered.
-    if (!items.some((i) => i.id === what)) what = items[0].id;
+    const found = kind === 'database' ? databases ?? [] : kind === 'page' ? pages : [];
+    // The one it had, now in the Trash or gone, stays its choice until he makes another.
+    const items = what && kind !== NEW_JOURNAL && !found.some((i) => i.id === what) ? [{ id: what, title: 'The one before (not found)' }, ...found] : found;
+    if (!items.length || kind === NEW_JOURNAL) return;
+    what ||= items[0].id;
     const label = kind === 'database' ? 'Database' : 'Page';
     api.ui.createSelect(field(label, whatHost), { id: 'habits.editor.what', label, items: items.map((i) => ({ value: i.id, label: i.title || 'Untitled' })), value: what, onChange: (v) => { what = v; } });
   }
@@ -107,6 +112,7 @@ export async function openHabitForm(api, deps, habit = null) {
   if (habit) api.ui.createButton(body, { id: 'habits.editor.delete', label: 'Delete…', icon: 'trash-2', kind: 'danger', command: 'habits.addHabit', args: ['delete'] }).style.justifySelf = 'start';
   name.element.querySelector('input')?.focus();
 
+  const journal = {}; // what making it has made, for a second try
   let saving = false;
   open = {
     async delete() { dialog.close(); await deps.remove(habit); },
@@ -124,7 +130,7 @@ export async function openHabitForm(api, deps, habit = null) {
       if (!Number.isInteger(said.xp) || said.xp < 0 || said.xp > 1000) return no('XP is a whole number up to 1,000.', xp.element);
       saving = true;
       try {
-        if (kind === NEW_JOURNAL) { what = await makeJournal(api); kind = 'database'; } // made once: a second try finds it
+        if (kind === NEW_JOURNAL) { what = await makeJournal(api, journal); kind = 'database'; }
         said.opens = kind ? { kind, what } : null;
         await (habit ? deps.store.update(habit.id, said) : deps.store.add(said));
         dialog.close();

@@ -79,7 +79,7 @@ Completely new tools, each its own extension in `ext/`, on or off by the
 user. All four came from the Papers With Code read of 2026-11-09.
 Licences are not checked for any of them; that is the first step of each.
 
-- [Habits: its own extension, not the canvas (his word 2026-12-31; XP that pays; the whole tool drawn, his go owed)](master-list/habits.md)
+- [Habits: its own extension, not the canvas (his word 2026-12-31; built 2026-12-31, his verdict owed)](master-list/habits.md)
 - [Build plan for the three (proposed 2026-11-12)](master-list/build-plan-for-the-three.md)
 - [Read Anything: a better local reader for scans and photos of pages](master-list/read-anything.md)
 - [Voice, both ways, local (dictation built 2026-12-26; speaking and conversation next)](master-list/voice-both-ways-local.md)
