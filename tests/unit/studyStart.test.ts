@@ -378,14 +378,14 @@ describe('a ticked task and the tools\' own work of its kind', () => {
     await h.S.stWorkSync(h.S.stActivation());
     expect(log(h)).toEqual([['study:tasks', 'Problems', 20, 0], ['tool:drills.items', 'Problems', 0, 3]]);
     expect(total(h)).toBe(20);
-    // The plan's Done (and Home's week line) count the tick: what the log holds of it.
     expect((await h.S.stRecHoursThisWeek(h.plan, TODAY)).minutes).toBe(20);
     // The tool counted more than the tick: what is beyond it stays on the tool's row.
     await drills.says(35, 4);
     await h.S.stWorkSync(h.S.stActivation());
     expect(log(h)).toEqual([['study:tasks', 'Problems', 20, 0], ['tool:drills.items', 'Problems', 15, 4]]);
     expect(total(h)).toBe(35);
-    expect((await h.S.stRecHoursThisWeek(h.plan, TODAY)).minutes).toBe(20);
+    // The hours are the time really studied, so what the tool counted beyond the tick is in them.
+    expect((await h.S.stRecHoursThisWeek(h.plan, TODAY)).minutes).toBe(35);
   });
 
   it('a cards task ticked by its checkbox: only work of its kind is netted, and an untick gives the tool its minutes back', async () => {

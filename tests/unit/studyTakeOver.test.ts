@@ -210,6 +210,22 @@ describe('taken again', () => {
     expect((await T.stLatestSheetWork(taken(50))).sessionId).toBe(h.one("SELECT id FROM st_sessions WHERE src_key = 'q2'").id);
   });
 
+  it('earns no less in the one XP than it did there, and takes over what XP was worth, once', async () => {
+    const before = await oldFigures(ws.sql);
+    const config: Any = {};
+    const workspace = { ...h.api.workspace, getConfiguration: () => ({ get: (k: string, f: unknown) => config[k] ?? f, update: async (k: string, v: unknown) => { config[k] = v; } }) };
+    T.__setApi({ ...h.api, workspace });
+    const record = worksheetPracticeRecord();
+    const worth = (cashRate: number, version: string) => ({ ...record, version: async () => version, marks: async () => ({ ...(await record.marks()), cashRate }) });
+    await T.stTakeOver(worth(4, 'a'));
+    expect((await T.stRecXp()).xp).toBeGreaterThanOrEqual(before.xp);
+    expect(config.xpCashRate).toBe(4);
+    // Turned off here since: it stays off.
+    config.xpCashRate = 0;
+    await T.stTakeOver(worth(4, 'b'));
+    expect(config.xpCashRate).toBe(0);
+  });
+
   it('leaves alone what he changed in Study since', async () => {
     await take();
     const seven = taken(7);

@@ -74,6 +74,7 @@ async function stPlanLoad(today, wantPlanId = 0) {
   }
   const subject = (await db.get('SELECT id, name FROM st_subjects WHERE id = ?', [Number(plan.subjectId) || 0])) || { id: plan.subjectId, name: '' };
   const tasks = await stRecTasksBetween(plan.id);
+  plan.studied = await stRecStudied(plan);
   const tasksByDate = new Map();
   for (const t of tasks) { if (!tasksByDate.has(t.date)) tasksByDate.set(t.date, []); tasksByDate.get(t.date).push(t); }
   return {

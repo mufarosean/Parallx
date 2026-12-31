@@ -111,6 +111,8 @@ export interface IRecordMarks {
   readonly earnsFrom: number;
   /** XP earned by rules that end with the giving tool, as one sum. */
   readonly fixedXp: number;
+  /** What he set XP to be worth, in dollars per 100; 0 or left out: nothing. */
+  readonly cashRate?: number;
 }
 
 export interface IPracticeRecord {

@@ -105,23 +105,37 @@ function stWorkUnticked(recs, wanted) {
  * [{ day, unitRow, kind, minutes }] (a row with no kind is of `kind`);
  * `ticks` the tasks' entries ({ day, unit, kind, minutes }); `units` [{
  * name, rowId }]. Several rows of one kind, paper and day share the ticks'
- * minutes in order.
+ * minutes in order. A quiz or a practice exam ticked is problems and
+ * questions; a task of no paper (problems, mixed) takes from any paper's.
  */
 function stWorkTicksLeft(rows, ticks, units, kind = '') {
   const told = new Map();
   const kindOf = (x) => String((x && x.kind) || kind || '').toLowerCase();
+  const loose = [];
   for (const t of ticks || []) {
     const u = t.unit ? units.find((x) => stSubjectSameName(x.name, t.unit)) : null;
-    if (!u || !kindOf(t)) continue;
+    if (!kindOf(t) || (t.unit && !u)) continue;
+    const quiz = ['quiz', 'practice exam'].includes(kindOf(t));
+    if (!u || quiz) { loose.push({ day: t.day, unitRow: u ? u.rowId : null, kinds: quiz ? ['problems', 'questions'] : [kindOf(t)], left: Math.max(0, Number(t.minutes) || 0) }); continue; }
     const k = `${kindOf(t)}\u0000${u.rowId}\u0000${t.day}`;
     told.set(k, (told.get(k) || 0) + Math.max(0, Number(t.minutes) || 0));
   }
-  return (rows || []).map((e) => {
+  const own = (rows || []).map((e) => {
     const k = `${kindOf(e)}\u0000${e.unitRow}\u0000${e.day}`;
     if (!told.has(k)) return e;
     const take = Math.min(told.get(k), Math.max(0, Number(e.minutes) || 0));
     told.set(k, told.get(k) - take);
     return { ...e, minutes: Math.max(0, (Number(e.minutes) || 0) - take) };
+  });
+  if (!loose.length) return own;
+  return own.map((e) => {
+    let minutes = Number(e.minutes) || 0;
+    for (const t of loose) {
+      if (t.day !== e.day || !t.kinds.includes(kindOf(e)) || (t.unitRow !== null && t.unitRow !== e.unitRow)) continue;
+      const take = Math.min(t.left, minutes);
+      t.left -= take; minutes -= take;
+    }
+    return minutes === e.minutes ? e : { ...e, minutes };
   });
 }
 

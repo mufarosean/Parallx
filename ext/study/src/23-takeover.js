@@ -172,7 +172,7 @@ async function stTakeMarks(record, live) {
   for (const d of m.history) ops.push({ sql: 'INSERT OR REPLACE INTO st_progress_days (day, attempted, score, source) VALUES (?, ?, ?, ?)', params: [d.day, d.attempted, d.score, d.source] });
   for (const r of m.rewards) ops.push({ sql: 'INSERT OR IGNORE INTO st_rewards (id, title, xp, at) VALUES (?, ?, ?, ?)', params: [r.id, r.title, r.xp, r.at] });
   for (const c of m.cashOuts) ops.push({ sql: 'INSERT OR IGNORE INTO st_cashouts (at, xp, cents, src, src_id) VALUES (?, ?, ?, ?, ?)', params: [c.at, c.xp, c.cents, src, c.id] });
-  return { ops, earnsFrom: m.earnsFrom, fixedXp: m.fixedXp };
+  return { ops, earnsFrom: m.earnsFrom, fixedXp: m.fixedXp, cashRate: Number(m.cashRate) || 0 };
 }
 
 /**
@@ -203,6 +203,13 @@ async function stSheetsPlace(record) {
   return moved > 0;
 }
 
+/** What XP is worth, taken over once, and only where he has not set it here: from then on the setting is Study's. */
+async function stTakeCashRate(rate) {
+  if (!(rate > 0) || (await db.get("SELECT key FROM st_import WHERE key = 'xpCashRate'"))) return;
+  if (!(Number(cfg('xpCashRate', 0)) > 0)) await _api.workspace.getConfiguration('study').update('xpCashRate', rate);
+  await db.run("INSERT OR IGNORE INTO st_import (key, state, note, at) VALUES ('xpCashRate', 'done', '', ?)", [stNow()]);
+}
+
 /** Take over what is new in a record. Returns whether anything changed. */
 async function stTakeOver(record, token = stActivation()) {
   const live = () => stIsCurrent(token);
@@ -217,6 +224,8 @@ async function stTakeOver(record, token = stActivation()) {
     const marks = live() ? await stTakeMarks(record, live) : null;
     if (!marks || !live()) return false;
     const sheets = await db.get('SELECT COALESCE(MAX(sheet_at), 0) AS n FROM st_sheets WHERE src = ?', [record.id]);
+    await stTakeCashRate(marks.cashRate);
+    if (!live()) return false;
     await db.runAll([...marks.ops, stTakeKeep(record.id, { version, sheet_since: Number(sheets.n) || 0, earns_from: marks.earnsFrom, fixed_xp: marks.fixedXp, at: stNow() })]);
     changed = true;
   }

@@ -309,7 +309,8 @@ export const __testables = {
   // 13-replan-model, 21-record: Plan's rules (the week's line, Replan and its Undo, a break, a paper on a day, New Plan)
   stIsPick, stHomeAddTask, stPickWords, stPickOfWords, stRepeatDays, stRepeatChoices, stHomeAddOn, stHomeRemoveSeries, stTodaySize,
   stWeekLine, stWeekLineWords, stPlanOver, stReplanOverWords, stDayDoneMinutesIn, stHoursFigure, stPlanSpare, stPlanWeeks, stDayRefusal, stTaskMine, stReplanOrder, stReplanPlace, stReplanLeftWords, stBreakMoves, stBreakStayWords, stNewPlanTimeOff, stNewPlanDropped, stNewPlanDroppedWords,
-  stXpOf, stXpTurned, stXpFullDays, stXpRow, ST_XP,
+  stXpOf, stXpTurned, stXpFullDays, stXpRow, ST_XP, stXpLogged, stXpCents, ST_REWARDS, stRewardFacts, stRewardsEarned, stRecXp, stStudiedByDay, stStudiedIn, stRecStudied,
+  stProgressWeeks, stProgressPapers, stProgressToolPapers, stProgressQuizzes, stProgressLoad, stCmdCashOut, stCmdQuizDue,
   stReplanMovable, stReplan, stReplanScoped, stPlanDayOfWords, stPlanChangeOf, stReplanSnapshot, stReplanRestores, stReplanLines, stBreakOf, stBreakProblem, stBreakSpanWords, stPinPaperPicks,
   stNewPlanWeek, stNewPlanProblem, stNewPlanStudyDays, stLayCounts, stLayPhases, stLayTasks, stLayPaper, stLayCampaign, stCampaignCover, stCampaignPerDay, stCampaignFilter, stTaskQuizOf, stRecCampaignSave, stCampaignCuts, stRecPhaseRemove, stRecPhaseRename, stCmdCampaign, stTaskQuizOpen, stTaskQuizDone, stTaskAutoTitle, stNewPlanMaterial, stNewPlanMake, stSetupPaperOf, stSetupPapers, stSetupNameOf, stSetupFolderOf, stSetupQuestionsOf, stSetupRead, stSetupMake, stSetupCounts, stQuizOnDay, stPlanTaskLists,
   // 61-task-rows, 64-new-plan, 66-plan: the day's rows Home and Plan share, New Plan, Plan

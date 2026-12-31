@@ -3448,7 +3448,7 @@ function stPlanSpare(plan, tasks, today) {
 /**
  * Plan's weeks as it lists them: [{ n, monday, sunday, phases (the names of
  * the phases with a day in it, and the exam in its own week), hours (of its
- * seven days), done (hours of its own tasks ticked, stDayDoneMinutesIn),
+ * seven days), done (hours studied in it, stDayDoneMinutesIn),
  * figure ("9 of 14 h" for this week and the weeks gone by, "14 h" for a
  * week to come, '' for the exam's week when it has none), now, past }].
  */
@@ -3456,8 +3456,8 @@ function stPlanWeeks(plan, tasks, today) {
   return stDayWeeks(plan.start, plan.exam, plan.phases).map((w) => {
     let hours = 0;
     for (let d = w.monday; d <= w.sunday; d = stPlanAddDays(d, 1)) hours += stDayEffective(plan, d).hours;
-    // Done of planned: the week's own tasks ticked, one count for its row and for So Far (stDayDoneMinutesIn).
-    const done = stPlanRound(stDayDoneMinutesIn(tasks || [], w.monday, w.sunday) / 60);
+    // Done of planned: what was studied in it, one count for its row and for So Far (stDayDoneMinutesIn).
+    const done = stPlanRound(stDayDoneMinutesIn(tasks || [], w.monday, w.sunday, plan.studied) / 60);
     const past = w.sunday < today;
     const now = !past && today >= w.monday;
     const exam = plan.exam >= w.monday && plan.exam <= w.sunday;
@@ -4538,23 +4538,37 @@ function stWorkUnticked(recs, wanted) {
  * [{ day, unitRow, kind, minutes }] (a row with no kind is of `kind`);
  * `ticks` the tasks' entries ({ day, unit, kind, minutes }); `units` [{
  * name, rowId }]. Several rows of one kind, paper and day share the ticks'
- * minutes in order.
+ * minutes in order. A quiz or a practice exam ticked is problems and
+ * questions; a task of no paper (problems, mixed) takes from any paper's.
  */
 function stWorkTicksLeft(rows, ticks, units, kind = '') {
   const told = new Map();
   const kindOf = (x) => String((x && x.kind) || kind || '').toLowerCase();
+  const loose = [];
   for (const t of ticks || []) {
     const u = t.unit ? units.find((x) => stSubjectSameName(x.name, t.unit)) : null;
-    if (!u || !kindOf(t)) continue;
+    if (!kindOf(t) || (t.unit && !u)) continue;
+    const quiz = ['quiz', 'practice exam'].includes(kindOf(t));
+    if (!u || quiz) { loose.push({ day: t.day, unitRow: u ? u.rowId : null, kinds: quiz ? ['problems', 'questions'] : [kindOf(t)], left: Math.max(0, Number(t.minutes) || 0) }); continue; }
     const k = `${kindOf(t)}\u0000${u.rowId}\u0000${t.day}`;
     told.set(k, (told.get(k) || 0) + Math.max(0, Number(t.minutes) || 0));
   }
-  return (rows || []).map((e) => {
+  const own = (rows || []).map((e) => {
     const k = `${kindOf(e)}\u0000${e.unitRow}\u0000${e.day}`;
     if (!told.has(k)) return e;
     const take = Math.min(told.get(k), Math.max(0, Number(e.minutes) || 0));
     told.set(k, told.get(k) - take);
     return { ...e, minutes: Math.max(0, (Number(e.minutes) || 0) - take) };
+  });
+  if (!loose.length) return own;
+  return own.map((e) => {
+    let minutes = Number(e.minutes) || 0;
+    for (const t of loose) {
+      if (t.day !== e.day || !t.kinds.includes(kindOf(e)) || (t.unitRow !== null && t.unitRow !== e.unitRow)) continue;
+      const take = Math.min(t.left, minutes);
+      t.left -= take; minutes -= take;
+    }
+    return minutes === e.minutes ? e : { ...e, minutes };
   });
 }
 
@@ -5075,26 +5089,26 @@ const stDayTaskDone = (task) => !!task && Number(task.doneAt) > 0;
 
 /**
  * "X of Y h this week": { planned, done, minutes }. Planned is the hours of
- * the seven days of today's week; done the minutes of its tasks ticked
+ * the seven days of today's week; done the minutes studied on them
  * (stDayDoneMinutesIn), in hours to two places.
  */
 function stDayHoursThisWeek(plan, tasks, today) {
   const week = stDayWeek(plan, today);
   const planned = stPlanRound(week.reduce((a, d) => a + d.hours, 0));
-  const minutes = stDayDoneMinutesIn(tasks, week[0].date, week[6].date);
+  const minutes = stDayDoneMinutesIn(tasks, week[0].date, week[6].date, plan && plan.studied);
   return { planned, done: stPlanRound(minutes / 60), minutes: Math.round(minutes) };
 }
 
 /**
  * The minutes done from `from` to `to`: the one rule for what a week has
- * done, in the header ("1 h of 13 h this week") and on each week's row of
- * Plan ("1 of 13 h"). Done of planned: the tasks of those days that are
- * ticked, whenever he ticked them. A task of last week ticked today counts in
- * last week, where it was planned, so a week's figure is done against its own
- * hours (the header counted it by the day of the tick, the row by its day,
- * and the two disagreed).
+ * done, in So Far, on each week's row of Plan and on Progress. With `studied`
+ * (Map of day to minutes, stStudiedByDay) it is the time really studied on
+ * those days, whatever it was spent on: a task left over from last week and
+ * done today counts today. Without it (a plan not made yet), the ticked
+ * tasks of those days.
  */
-function stDayDoneMinutesIn(tasks, from, to) {
+function stDayDoneMinutesIn(tasks, from, to, studied = null) {
+  if (studied) return stStudiedIn(studied, from, to);
   let minutes = 0;
   for (const t of tasks || []) if (stDayTaskDone(t) && t.date >= from && t.date <= to) minutes += stDayMinutesOf(t);
   return minutes;
@@ -5160,7 +5174,8 @@ function stDayPlanHours(plan) {
 /**
  * "So far": { papers, papersDone, hours, hoursDone, tasks, tasksDone }. A
  * paper is done when the plan gives it tasks and every one is ticked; the
- * hours done are the ticked tasks' minutes; the hours are the plan's own.
+ * hours done are the time studied (`plan.studied`; without it, the ticked
+ * tasks' minutes); the hours are the plan's own.
  * `papers` are the subject's papers ([{ id }]), `tasks` every task of the
  * plan.
  */
@@ -5175,7 +5190,7 @@ function stDaySoFar(plan, papers, tasks) {
     by.set(id, c);
   }
   const all = (papers || []).filter((p) => !p.removed);
-  const minutes = list.filter(stDayTaskDone).reduce((a, t) => a + stDayMinutesOf(t), 0);
+  const minutes = plan && plan.studied ? stStudiedIn(plan.studied) : list.filter(stDayTaskDone).reduce((a, t) => a + stDayMinutesOf(t), 0);
   return {
     papers: all.length,
     papersDone: all.filter((p) => { const c = by.get(Number(p.id)); return !!c && c.n > 0 && c.done === c.n; }).length,
@@ -5346,7 +5361,7 @@ function stHomeWeeks(plan, today) {
 /**
  * The week as the day strip takes it: seven days, Monday to Sunday, each {
  * value (its date), name ("Sat"), figure ("3 h" or "Off"), sub (its paper),
- * progress (the ticked minutes of its hours, 0 to 1; none for a day off),
+ * progress (the minutes studied of its hours, 0 to 1; none for a day off),
  * off, today, pinned (he set the day: its hours, off, or a paper on it),
  * label ("Saturday 5 December, today, 3 h, hours set by you, Mack (1994)") }.
  * `tasksByDate` is a Map of date → tasks, `paperName` gives a paper's name.
@@ -5356,7 +5371,7 @@ function stHomeStrip(plan, today, tasksByDate, paperName, { of = today, numbered
   return stDayWeek(plan, of).map((eff) => {
     const tasks = tasksByDate.get(eff.date) || [];
     const paper = paperName(stHomePaperOfDay(eff, tasks)) || '';
-    const done = tasks.filter(stDayTaskDone).reduce((a, t) => a + stDayMinutesOf(t), 0);
+    const done = plan.studied ? plan.studied.get(eff.date) || 0 : tasks.filter(stDayTaskDone).reduce((a, t) => a + stDayMinutesOf(t), 0);
     const figure = eff.off ? 'Off' : stHomeHours(eff.hours);
     const isExam = eff.date === plan.exam;
     const sub = isExam ? 'Exam' : eff.off ? (eff.breakName || (tasks.length ? paper : '')) : paper;
@@ -5723,6 +5738,123 @@ function stTaskExportPlan(tasks, rows, paperName = () => '') {
   return { add, update };
 }
 
+// ═══════════════════════════════════════════════════════════════════════════
+// SECTION 18h: THE HOURS STUDIED — one count of the time, a day at a time (pure)
+// ═══════════════════════════════════════════════════════════════════════════
+//
+// The hours done of a subject are the minutes of its work log, on the day
+// they were worked, whatever measured them: a ticked task, a quiz, a tool,
+// reading, a chat. The rule that no minute counts twice:
+//
+//   1  A ticked task and what a source measured of the same work on that day
+//      count the larger of the two. For the tools and Study's own clocks the
+//      log is written so already (stWorkTicksLeft).
+//   2  A quiz a task opened and that task are one piece of work: the quiz's
+//      minutes count only beyond the task's.
+//   3  Everything else adds up.
+//
+// A plan counts the days from its start to its exam. Work before the start
+// counts only when it is a task of the plan. Nothing here reads a table.
+
+/**
+ * The minutes studied by day: Map('YYYY-MM-DD' -> minutes). `log` the
+ * subject's rows ({ day, source, slot, minutes }); `start` and `exam` bound
+ * the days ('' none); `taskIds` the plan's own tasks (counted before the
+ * start too); `taskOfQuiz` Map(session id -> the task it was opened for).
+ */
+function stStudiedByDay(log, { start = '', exam = '', taskIds = new Set(), taskOfQuiz = new Map() } = {}) {
+  const minutesOf = (r) => Math.max(0, Number(r && r.minutes) || 0);
+  const idIn = (slot) => Number(/^(?:task|session):(\d+)$/.exec(String(slot || ''))?.[1]) || 0;
+  const told = new Map();
+  for (const r of log || []) if (r.source === ST_WORK_TASKS) { const id = idIn(r.slot); told.set(id, (told.get(id) || 0) + minutesOf(r)); }
+  const out = new Map();
+  for (const r of log || []) {
+    let minutes = minutesOf(r);
+    const task = r.source === 'study:session' ? taskOfQuiz.get(idIn(r.slot)) || 0 : 0;
+    if (task && told.has(task)) {
+      const same = Math.min(told.get(task), minutes);
+      told.set(task, told.get(task) - same);
+      minutes -= same;
+    }
+    if (!minutes || !r.day || (exam && r.day > exam)) continue;
+    if (start && r.day < start && !(r.source === ST_WORK_TASKS && taskIds.has(idIn(r.slot)))) continue;
+    out.set(r.day, (out.get(r.day) || 0) + minutes);
+  }
+  return out;
+}
+
+/** The minutes of a Map by day from `from` to `to`, both in ('' no bound). */
+function stStudiedIn(studied, from = '', to = '') {
+  let minutes = 0;
+  for (const [day, m] of studied || []) if ((!from || day >= from) && (!to || day <= to)) minutes += m;
+  return minutes;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// SECTION 18i: PROGRESS — what the page's charts and lists hold (pure)
+// ═══════════════════════════════════════════════════════════════════════════
+//
+// The weeks with what was done in each, the papers with their results, the
+// past quizzes. Nothing here reads a table, the clock or the screen.
+
+/** The most weeks shown when no plan says which they are. */
+const ST_PROGRESS_WEEKS = 12;
+
+/**
+ * The weeks up to this one: [{ label ('Week 3'; its Monday with no plan),
+ * short ('3'), monday, sunday, hours, problems, questions }]. `studied` as
+ * stStudiedByDay; `problems` and `questions` the day of each one done.
+ */
+function stProgressWeeks({ plan = null, studied = new Map(), problems = [], questions = [], today }) {
+  const counted = (days, w) => days.filter((d) => d >= w.monday && d <= w.sunday).length;
+  let weeks = plan ? stDayWeeks(plan.start, plan.exam, plan.phases).filter((w, i) => i === 0 || w.monday <= today)
+    .map((w) => ({ label: `Week ${w.n}`, short: String(w.n), monday: w.monday, sunday: w.sunday })) : [];
+  if (!plan) {
+    const first = [...studied.keys(), ...problems, ...questions].sort()[0] || today;
+    const last = stDayMonday(today);
+    for (let m = stDayMonday(first); m <= last; m = stPlanAddDays(m, 7)) weeks.push({ label: stHomeDate(m), short: `${Number(m.slice(8))}/${Number(m.slice(5, 7))}`, monday: m, sunday: stPlanAddDays(m, 6) });
+    weeks = weeks.slice(-ST_PROGRESS_WEEKS);
+  }
+  return weeks.map((w) => ({ ...w, hours: Math.round(stStudiedIn(studied, w.monday, w.sunday) / 6) / 10, problems: counted(problems, w), questions: counted(questions, w) }));
+}
+
+/**
+ * The papers with the counts of one kind: [{ paperId, name, counts: [good,
+ * middling, poor, rest], total }] in the papers' order, then what has no
+ * paper. A paper with nothing of the kind is left out.
+ */
+function stProgressPapers(papers, rows, kind) {
+  const by = stBankCounts((rows || []).filter((r) => r.kind === kind && !r.exam)).papers;
+  const line = (paperId, name) => { const counts = by.get(paperId) || stProgressZero(); return { paperId, name, counts, total: counts.reduce((a, n) => a + n, 0) }; };
+  return [...(papers || []).filter((p) => !p.removed).map((p) => line(p.id, p.name)), line(0, 'No paper')].filter((x) => x.total > 0);
+}
+
+/** The papers with what one tool reports of them, as stProgressPapers' rows, with the groups to open it on. */
+function stProgressToolPapers(papers, groups) {
+  const live = (papers || []).filter((p) => !p.removed);
+  return stProgressMatch(live.map((p) => ({ name: p.name, also: p.alsoCalled })), groups || []).matched.map((mine, i) => {
+    const counts = mine.reduce((a, g) => stProgressAdd(a, stProgressCountsOf(g)), stProgressZero());
+    return { paperId: live[i].id, name: live[i].name, counts, total: counts.reduce((a, n) => a + n, 0), groups: mine.map((g) => g.group) };
+  }).filter((x) => x.total > 0);
+}
+
+/**
+ * The quizzes as listed: the open ones first (newest first), then the
+ * finished: [{ id, name, open, figure }]. A finished one's figure is what
+ * was right or Easy of what it asked; of an exam marked in points, the
+ * points kept of the points there were; of an open one, how many are done.
+ * `sessions` are [{ id, name, startedAt, finishedAt, total, done, good,
+ * points, lost }] (points null when not every question of it is marked).
+ */
+function stProgressQuizzes(sessions) {
+  const list = (sessions || []).filter((s) => s.total > 0).map((s) => {
+    const marked = s.finishedAt && s.points !== null && s.points !== undefined;
+    const figure = marked ? `${stHomeNum(s.points - s.lost)} of ${stHomeNum(s.points)} points` : `${s.finishedAt ? s.good : s.done} of ${s.total}`;
+    return { id: s.id, name: s.name || 'Quiz', open: !s.finishedAt, at: s.finishedAt || s.startedAt, figure };
+  });
+  return list.sort((a, b) => Number(b.open) - Number(a.open) || b.at - a.at || b.id - a.id).map(({ at, ...x }) => x);
+}
+
 // ═════════════════════════════════════════════════════════════════════════════
 // SECTION 18g: WHAT PROBLEMS HAVE EARNED (pure)
 // ═════════════════════════════════════════════════════════════════════════════
@@ -6002,15 +6134,17 @@ function stTodayTarget(task) {
 // SECTION 18f: XP — what the work on a subject has earned (pure)
 // ═════════════════════════════════════════════════════════════════════════════
 //
-// One measure of the work done on a subject, across the tools he works in,
-// worked out from the record each time it is shown and kept nowhere: a
-// problem worked, a card kept, a question turned from wrong to right, and a
-// study day on which the day's hours were done. Nothing is taken away: a
-// rest day, a break and a missed day cost nothing, and there is no streak
-// to lose. Nothing here reads a table, the clock or the screen.
+// One sum of all the work, whatever the subject and the tool, worked out from
+// the record each time it is shown: a problem worked (more while it is
+// Easy), a card kept, a question turned from wrong to right, a study day on
+// which the day's hours were done, the rewards, and a fixed sum of what
+// earlier rules paid. Nothing is taken away: a rest day, a break and a missed
+// day cost nothing, and there is no streak to lose. What he cashed out comes
+// off what is left to cash, never off the level. Nothing here reads a table,
+// the clock or the screen.
 
 /** What each thing earns, and the XP of one level. */
-const ST_XP = { problem: 10, turned: 10, card: 2, fullDay: 25, level: 300 };
+const ST_XP = { problem: 10, easy: 5, turned: 10, card: 2, fullDay: 25, level: 300 };
 
 /**
  * How many questions were turned around: answered right at some time after
@@ -6029,35 +6163,77 @@ function stXpTurned(marks) {
 }
 
 /**
- * The study days on which the work logged came to the day's hours or more.
- * `log` are the subject's work-log rows ({ day, minutes }), `plan` the plan
- * as 18-day-model.js reads it. A day with no hours in the plan (a rest day,
- * a break, a day off, a day outside the plan) is not a full day and is not
- * a failed one either.
+ * The study days on which the minutes studied came to the day's hours or
+ * more: the days themselves. `studied` is Map(day -> minutes), `plan` the
+ * plan as 18-day-model.js reads it. A day with no hours in the plan (a rest
+ * day, a break, a day off, a day outside the plan) is not a full day and is
+ * not a failed one either.
  */
-function stXpFullDays(log, plan) {
-  const by = new Map();
-  for (const r of log || []) { const m = Number(r && r.minutes) || 0; if (r && r.day && m > 0) by.set(r.day, (by.get(r.day) || 0) + m); }
-  let n = 0;
-  for (const [day, minutes] of by) { const hours = stDayEffective(plan, day).hours; if (hours > 0 && minutes + 0.001 >= hours * 60) n += 1; }
-  return n;
+function stXpFullDays(studied, plan) {
+  return [...(studied || [])].filter(([day, minutes]) => { const hours = stDayEffective(plan, day).hours; return hours > 0 && minutes + 0.001 >= hours * 60; }).map(([day]) => day);
+}
+
+/** What one kind of work in the work log came to: the sum of a cell of its rows ({ kind, items, right }). */
+function stXpLogged(log, kind, cell) {
+  return (log || []).reduce((a, r) => a + (String((r && r.kind) || '').trim().toLowerCase() === kind ? Math.max(0, Math.round(Number(r[cell]) || 0)) : 0), 0);
 }
 
 /**
- * The XP of a subject: { xp, level, into (XP into this level), toNext (XP
- * to the next), parts: { problems, cards, turned, fullDays } (how many of
- * each) }. `log`: the work-log rows ({ day, kind, minutes, items, right });
- * a row of kind Problems counts its items, of kind Cards the cards answered
- * right. `marks`: see stXpTurned.
+ * The XP: { xp, level, into (XP into this level), toNext (XP to the next),
+ * parts (how many of each), cashedXp, left (XP not cashed out) }. `sheet` is
+ * the problems' own part (stSheetXpOf). `logged` is how many problems the
+ * work log counts: it knows problems of a tool whose record is not here, and
+ * the same problem on two days, so the larger of the two counts stands and
+ * no problem earns in both.
  */
-function stXpOf({ log = [], marks = [], plan = null } = {}) {
-  const kindOf = (r) => String((r && r.kind) || '').trim().toLowerCase();
-  const sum = (kind, cell) => (log || []).reduce((a, r) => a + (kindOf(r) === kind ? Math.max(0, Math.round(Number(r[cell]) || 0)) : 0), 0);
-  const parts = { problems: sum('problems', 'items'), cards: sum('cards', 'right'), turned: stXpTurned(marks), fullDays: plan ? stXpFullDays(log, plan) : 0 };
-  const xp = parts.problems * ST_XP.problem + parts.cards * ST_XP.card + parts.turned * ST_XP.turned + parts.fullDays * ST_XP.fullDay;
+function stXpOf({ sheet = null, logged = 0, cards = 0, turned = 0, fullDays = 0 } = {}) {
+  const s = sheet || { problems: 0, easy: 0, rewards: 0, fixed: 0, cashedXp: 0 };
+  const parts = { problems: s.problems, easy: s.easy, cards, turned, fullDays, rewards: s.rewards, fixed: s.fixed };
+  const problems = Math.max(s.problems * ST_XP.problem + s.easy * ST_XP.easy, Math.max(0, Number(logged) || 0) * ST_XP.problem);
+  const xp = problems + cards * ST_XP.card + turned * ST_XP.turned + fullDays * ST_XP.fullDay + s.rewards + s.fixed;
   const level = Math.floor(xp / ST_XP.level) + 1;
   const into = xp - (level - 1) * ST_XP.level;
-  return { xp, level, into, toNext: ST_XP.level - into, parts };
+  return { xp, level, into, toNext: ST_XP.level - into, parts, cashedXp: s.cashedXp, left: Math.max(0, xp - s.cashedXp) };
+}
+
+/** What XP is worth at `rate` dollars per 100, in whole cents. */
+const stXpCents = (xp, rate) => Math.max(0, Math.round((Number(xp) || 0) * Math.max(0, Number(rate) || 0)));
+const stXpDollars = (cents) => `$${(cents / 100).toFixed(2)}`;
+
+/**
+ * The milestones that add XP once each. Their ids are the ones a record
+ * taken over uses, so one earned there is not paid again. `earned` reads {
+ * done (problems worked), total, papers ([[worked, total]]), comeback (one
+ * rated Hard and Easy later), quizzes (finished) }.
+ */
+const ST_REWARDS = [
+  { id: 'first-step', title: 'First Step', xp: 25, earned: (c) => c.done >= 1 },
+  { id: 'done-25', title: 'Twenty-Five Down', xp: 100, earned: (c) => c.done >= 25 },
+  { id: 'done-50', title: 'Fifty Down', xp: 150, earned: (c) => c.done >= 50 },
+  { id: 'done-100', title: 'One Hundred', xp: 300, earned: (c) => c.done >= 100 },
+  { id: 'done-200', title: 'Two Hundred', xp: 500, earned: (c) => c.done >= 200 },
+  { id: 'done-all', title: 'Every Last One', xp: 1000, earned: (c) => c.total > 0 && c.done >= c.total },
+  { id: 'paper-1', title: 'First Paper Cleared', xp: 150, earned: (c) => stPapersCleared(c) >= 1 },
+  { id: 'paper-5', title: 'Five Papers Cleared', xp: 400, earned: (c) => stPapersCleared(c) >= 5 },
+  { id: 'papers-all', title: 'Every Paper', xp: 800, earned: (c) => c.papers.length > 0 && stPapersCleared(c) === c.papers.length },
+  { id: 'turned-around', title: 'Turned It Around', xp: 150, earned: (c) => c.comeback },
+  { id: 'quizzes-10', title: 'Ten Quizzes', xp: 200, earned: (c) => c.quizzes >= 10 },
+  { id: 'quizzes-25', title: 'Twenty-Five Quizzes', xp: 400, earned: (c) => c.quizzes >= 25 },
+];
+const stPapersCleared = (c) => c.papers.filter(([done, total]) => total > 0 && done >= total).length;
+
+/** What the rewards are judged by: `problems` [{ id, group, earns }] and `work` as stSheetCredits takes it. */
+function stRewardFacts({ problems = [], work = [], from = 0, quizzes = 0 }) {
+  const credits = stSheetCredits(work, from);
+  const earning = problems.filter((p) => p.earns !== false);
+  const papers = new Map();
+  for (const p of earning) { const g = papers.get(p.group) || [0, 0]; g[1] += 1; if (credits.has(p.id)) g[0] += 1; papers.set(p.group, g); }
+  const hardAt = new Map();
+  let comeback = false;
+  for (const w of [...work].filter((x) => x.rating && !x.imported).sort((a, b) => a.updatedAt - b.updatedAt)) {
+    if (w.rating === 'hard') { if (!hardAt.has(w.questionId)) hardAt.set(w.questionId, w.updatedAt); } else if (w.rating === 'easy' && w.updatedAt > hardAt.get(w.questionId)) comeback = true;
+  }
+  return { done: earning.filter((p) => credits.has(p.id)).length, total: earning.length, papers: [...papers.values()], comeback, quizzes };
 }
 
 /** XP as a row of "So Far": { label, figure ("217 of 300 XP": into this level, of what it takes), part }; null with none earned. */
@@ -9756,31 +9932,47 @@ async function stRecLogSetMinutes(id, minutes) {
 
 // ── What the screens ask ────────────────────────────────────────────────────
 
-/** "So far" for a plan (stDaySoFar): papers done of the subject's, hours done of the plan's, tasks done of all. */
+/** "So far" for a plan (stDaySoFar): papers done of the subject's, hours studied of the plan's, tasks done of all. */
 async function stRecSoFar(planId) {
   const plan = await stRecPlan(planId);
   if (!plan) return null;
-  return { ...stDaySoFar(plan, await stRecPapers(plan.subjectId), await stRecTasksBetween(plan.id)), xp: await stRecXp(plan) };
+  plan.studied = await stRecStudied(plan);
+  return { ...stDaySoFar(plan, await stRecPapers(plan.subjectId), await stRecTasksBetween(plan.id)), xp: await stRecXp() };
 }
 
-/** The XP of a plan's subject (stXpOf), from its work log and the marks of its sessions; null when it cannot be read. */
-async function stRecXp(plan) {
+/** The minutes studied by day for a plan (stStudiedByDay), from its subject's work log. */
+async function stRecStudied(plan) {
+  const sid = Number(plan && plan.subjectId) || 0;
+  const [log, tasks, quizzes] = await Promise.all([
+    stRecLog(sid), db.all('SELECT id FROM st_tasks WHERE plan_id = ? AND done_at > 0', [Number(plan && plan.id) || 0]),
+    db.all("SELECT id, work_key FROM st_sessions WHERE work_key LIKE 'task:%'"),
+  ]);
+  return stStudiedByDay(log, { start: (plan && plan.start) || '', exam: (plan && plan.exam) || '', taskIds: new Set(tasks.map((t) => Number(t.id))), taskOfQuiz: new Map(quizzes.map((q) => [Number(q.id), Number(q.work_key.slice(5)) || 0])) });
+}
+
+/** All the XP (stXpOf); null when it cannot be read. */
+async function stRecXp() {
   try {
-    const sid = Number(plan && plan.subjectId) || 0;
-    if (!sid) return null;
-    const marks = await db.all('SELECT i.question_id AS questionId, m.result AS result, i.answered_at AS at FROM st_subject_marks m JOIN st_session_items i ON i.id = m.item_id WHERE m.subject_id = ?', [sid]);
-    return stXpOf({ log: await stRecLog(sid), marks, plan });
-  } catch { return null; }
+    await stRewardsEarned();
+    const subjects = await db.all('SELECT id FROM st_subjects');
+    const marks = await db.all("SELECT i.question_id AS questionId, m.result AS result, i.answered_at AS at FROM st_subject_marks m JOIN st_session_items i ON i.id = m.item_id JOIN st_questions q ON q.id = i.question_id WHERE q.format <> 'sheet'");
+    const logs = (await Promise.all(subjects.map((s) => stRecLog(s.id)))).flat();
+    // A day full in two plans of a subject is one full day.
+    const full = new Set();
+    for (const plan of await stRecPlans()) for (const day of stXpFullDays(await stRecStudied(plan), plan)) full.add(`${plan.subjectId}|${day}`);
+    return stXpOf({ sheet: await stSheetXp(), logged: stXpLogged(logs, 'problems', 'items'), cards: stXpLogged(logs, 'cards', 'right'), turned: stXpTurned(marks), fullDays: full.size });
+  } catch (err) {
+    if (!stIsStopped(err)) console.warn('[Study] the XP could not be read:', err && err.message);
+    return null;
+  }
 }
 
 /** "X of Y h this week" for a plan on `today` (stDayHoursThisWeek). */
 async function stRecHoursThisWeek(planId, today = stPlanToday()) {
   const plan = await stRecPlan(planId);
   if (!plan) return null;
-  const monday = stDayMonday(today);
-  // The week's own tasks ticked, as Plan's row of the week counts them (stDayDoneMinutesIn).
-  const tasks = (await db.all('SELECT * FROM st_tasks WHERE plan_id = ? AND done_at > 0 AND date >= ? AND date <= ?', [plan.id, monday, stPlanAddDays(monday, 6)])).map(stRecTaskOf);
-  return stDayHoursThisWeek(plan, tasks, today);
+  plan.studied = await stRecStudied(plan);
+  return stDayHoursThisWeek(plan, [], today);
 }
 
 /** What the import came to: [{ key, state, note, at }] ('subject:<id>' and 'plan:<id>'; state 'done' or 'partial'). */
@@ -10315,7 +10507,7 @@ async function stTakeMarks(record, live) {
   for (const d of m.history) ops.push({ sql: 'INSERT OR REPLACE INTO st_progress_days (day, attempted, score, source) VALUES (?, ?, ?, ?)', params: [d.day, d.attempted, d.score, d.source] });
   for (const r of m.rewards) ops.push({ sql: 'INSERT OR IGNORE INTO st_rewards (id, title, xp, at) VALUES (?, ?, ?, ?)', params: [r.id, r.title, r.xp, r.at] });
   for (const c of m.cashOuts) ops.push({ sql: 'INSERT OR IGNORE INTO st_cashouts (at, xp, cents, src, src_id) VALUES (?, ?, ?, ?, ?)', params: [c.at, c.xp, c.cents, src, c.id] });
-  return { ops, earnsFrom: m.earnsFrom, fixedXp: m.fixedXp };
+  return { ops, earnsFrom: m.earnsFrom, fixedXp: m.fixedXp, cashRate: Number(m.cashRate) || 0 };
 }
 
 /**
@@ -10346,6 +10538,13 @@ async function stSheetsPlace(record) {
   return moved > 0;
 }
 
+/** What XP is worth, taken over once, and only where he has not set it here: from then on the setting is Study's. */
+async function stTakeCashRate(rate) {
+  if (!(rate > 0) || (await db.get("SELECT key FROM st_import WHERE key = 'xpCashRate'"))) return;
+  if (!(Number(cfg('xpCashRate', 0)) > 0)) await _api.workspace.getConfiguration('study').update('xpCashRate', rate);
+  await db.run("INSERT OR IGNORE INTO st_import (key, state, note, at) VALUES ('xpCashRate', 'done', '', ?)", [stNow()]);
+}
+
 /** Take over what is new in a record. Returns whether anything changed. */
 async function stTakeOver(record, token = stActivation()) {
   const live = () => stIsCurrent(token);
@@ -10360,6 +10559,8 @@ async function stTakeOver(record, token = stActivation()) {
     const marks = live() ? await stTakeMarks(record, live) : null;
     if (!marks || !live()) return false;
     const sheets = await db.get('SELECT COALESCE(MAX(sheet_at), 0) AS n FROM st_sheets WHERE src = ?', [record.id]);
+    await stTakeCashRate(marks.cashRate);
+    if (!live()) return false;
     await db.runAll([...marks.ops, stTakeKeep(record.id, { version, sheet_since: Number(sheets.n) || 0, earns_from: marks.earnsFrom, fixed_xp: marks.fixedXp, at: stNow() })]);
     changed = true;
   }
@@ -14322,8 +14523,9 @@ async function stWorkSources() {
 
 /** The tasks of a subject's plans that are ticked, by the kind of work their row in the log has, as the sources' time of that kind is lessened by them: [{ day, unit, kind, minutes }]. */
 async function stWorkTicks(subjectId) {
+  // A task whose quiz ran here was measured by that quiz, not by a tool (stStudiedByDay).
   // A task tied to no paper is of the paper its title names (as Start finds its guide): its tick takes the reading of that paper's guide, too.
-  const rows = await db.all('SELECT t.kind, t.title, t.date, t.done_on, t.minutes_planned, t.minutes_done, p.name FROM st_tasks t JOIN st_plans pl ON pl.id = t.plan_id LEFT JOIN st_papers p ON p.id = t.paper_id WHERE pl.subject_id = ? AND t.done_at > 0', [Number(subjectId) || 0]);
+  const rows = await db.all('SELECT t.kind, t.title, t.date, t.done_on, t.minutes_planned, t.minutes_done, p.name FROM st_tasks t JOIN st_plans pl ON pl.id = t.plan_id LEFT JOIN st_papers p ON p.id = t.paper_id WHERE pl.subject_id = ? AND t.done_at > 0 AND NOT EXISTS (SELECT 1 FROM st_sessions s WHERE s.work_key = \'task:\' || t.id AND s.src = \'\')', [Number(subjectId) || 0]);
   const named = (title) => { const at = stTodayTarget(title); return (at && at.unit) || ''; };
   return rows.map((r) => ({ day: r.done_on || r.date, unit: r.name || named(r.title), kind: ST_REC_KIND_WORDS[r.kind] || 'Tasks', minutes: r.minutes_done === null || r.minutes_done === undefined ? Number(r.minutes_planned) || 0 : Number(r.minutes_done) || 0 }));
 }
@@ -15864,7 +16066,7 @@ function injectStyles() {
 @media (forced-colors: active) {
   .st-home__week--now { background: Highlight; }
 }
-` + ST_CSS_PLAN + ST_CSS_PAPERS + ST_CSS_START + ST_CSS_CAMPAIGN + ST_CSS_SETUP;
+` + ST_CSS_PLAN + ST_CSS_PAPERS + ST_CSS_START + ST_CSS_CAMPAIGN + ST_CSS_SETUP + ST_CSS_PROGRESS;
   document.head.appendChild(style);
 }
 
@@ -16006,6 +16208,54 @@ const ST_CSS_SETUP = `
 .st-setup__file { display: flex; align-items: center; gap: var(--px-space-3); margin-top: var(--px-space-3); }
 .st-setup__fname { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 @container (max-width: 480px) { .st-setup__row { gap: var(--px-space-1); font-size: var(--px-text-sm); } }
+`;
+
+// ═══════════════════════════════════════════════════════════════════════════
+// SECTION 44: CSS OF PROGRESS — its blocks, the weeks' bars, the papers' lines
+// ═══════════════════════════════════════════════════════════════════════════
+//
+// Written into the same <style id="study-styles"> as 40-css.js. The page and
+// its header are Home's; a paper's bar is the kit's (.px-stacked-bar).
+
+const ST_CSS_PROGRESS = `
+/* No actions beside the views: their edge is the page's own. */
+.st-home__side:not(:has(.px-page-header__actions button)) { margin-inline-end: 0; }
+.st-prog__main { display: grid; grid-template-columns: minmax(0, 1fr) minmax(14rem, 16rem); gap: var(--px-space-5); align-items: start; }
+.st-prog__main[hidden], .st-prog__card[hidden] { display: none; }
+.st-prog__col { display: grid; gap: var(--px-space-5); min-width: 0; }
+.st-prog__card { display: grid; gap: var(--px-space-4); min-width: 0; padding: var(--px-space-5); border: 1px solid var(--px-border); border-radius: var(--px-radius-xl); background: var(--px-bg-elevated); }
+.st-prog__top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: var(--px-space-2); }
+.st-prog__title { margin: 0; font-size: var(--px-text-md); font-weight: 600; }
+.st-prog__body { display: grid; gap: var(--px-space-3); min-width: 0; }
+.st-prog__plot { display: flex; align-items: stretch; gap: var(--px-space-2); height: 10rem; }
+.st-prog__week { flex: 1 1 0; display: flex; flex-direction: column; align-items: center; gap: var(--px-space-2); min-width: 0; }
+.st-prog__rise { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; width: 100%; min-height: 0; }
+.st-prog__bar { flex: 0 1 auto; width: min(100%, 2.75rem); min-height: 2px; border-radius: var(--px-radius-sm) var(--px-radius-sm) 0 0; background: var(--px-accent); }
+.st-prog__week:hover .st-prog__bar { background: var(--px-accent-hover); }
+.st-prog__value, .st-prog__weekname, .st-prog__legend { font-size: var(--px-text-xs); color: var(--px-text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.st-prog__value { flex: none; margin-bottom: var(--px-space-1); }
+.st-prog__legend { display: flex; flex-wrap: wrap; gap: var(--px-space-1) var(--px-space-4); }
+.st-prog__key { display: inline-flex; align-items: center; gap: var(--px-space-1); }
+.st-prog__papers, .st-prog__list { list-style: none; margin: 0; padding: 0; }
+.st-prog__list--long { max-height: 15rem; overflow-y: auto; }
+.st-prog__papers > li + li, .st-prog__list > li + li { border-top: 1px solid var(--px-divider); }
+.st-prog__paper { display: grid; grid-template-columns: 9rem minmax(0, 1fr) 4.5rem; align-items: center; gap: var(--px-space-4); width: 100%; padding: var(--px-space-2) 0; text-align: start; }
+.st-prog__papername, .st-prog__rowname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.st-prog__figure { color: var(--px-text-muted); font-size: var(--px-text-sm); font-variant-numeric: tabular-nums; text-align: end; white-space: nowrap; }
+.st-prog__row { display: flex; align-items: center; gap: var(--px-space-2); width: 100%; padding: var(--px-space-2) 0; font-size: var(--px-text-sm); text-align: start; }
+.st-prog__rowname { flex: 1; min-width: 0; }
+.st-prog__open { color: var(--px-accent-text); font-size: var(--px-text-xs); font-weight: 600; }
+.st-prog__big { font-family: var(--px-font-display); font-size: var(--px-text-3xl); line-height: 1; }
+.st-prog__due { display: flex; align-items: center; justify-content: space-between; gap: var(--px-space-3); }
+.st-prog__none { color: var(--px-text-muted); }
+@container st-home (max-width: 44rem) {
+  .st-prog__main { grid-template-columns: minmax(0, 1fr); }
+  .st-prog__paper { grid-template-columns: minmax(0, 1fr) 4.5rem; }
+  .st-prog__paper .px-stacked-bar { grid-column: 1 / -1; grid-row: 2; }
+}
+@media (forced-colors: active) {
+  .st-prog__bar { background: Highlight; }
+}
 `;
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -19436,6 +19686,7 @@ async function stHomeLoad(today, wantPlanId = 0) {
   const current = plans.filter((p) => p.exam >= today);
   const plan = plans.find((p) => p.id === Number(wantPlanId)) || current[0] || plans[plans.length - 1];
   const subject = subjects.find((s) => s.id === Number(plan.subjectId)) || { id: plan.subjectId, name: plan.name, bank_id: 0 };
+  plan.studied = await stRecStudied(plan);
   const papers = await stRecPapers(plan.subjectId, { removed: true });
   const week = stDayWeek(plan, today);
   const tomorrow = stPlanAddDays(today, 1);
@@ -21486,6 +21737,8 @@ function registerPapers(context) {
     ['study.openPapers', (arg) => stOpenPapers(arg)],
     ['study.openQuestions', (arg) => stOpenPane({ view: 'questions', ...(arg && typeof arg === 'object' ? arg : Number(arg) ? { subjectId: Number(arg) } : {}) })],
     ['study.openProgress', (arg) => stOpenPane({ view: 'progress', ...(arg && typeof arg === 'object' ? { subjectId: Number(arg.subjectId || arg.id) || 0 } : Number(arg) ? { subjectId: Number(arg) } : {}) })],
+    ['study.cashOut', () => stCmdCashOut()],
+    ['study.quizDue', (subjectId) => stCmdQuizDue(Number(subjectId) || 0)],
     ['study.papers.add', (subjectId, name) => stPapersAdd(subjectId, name)],
     ['study.papers.action', (paperId, what, value) => stPapersAction(paperId, String(what || ''), value)],
     ['study.papers.openFile', (fileId) => (fileId ? stPapersOpenFile(fileId) : undefined)],
@@ -23390,6 +23643,7 @@ async function stPlanLoad(today, wantPlanId = 0) {
   }
   const subject = (await db.get('SELECT id, name FROM st_subjects WHERE id = ?', [Number(plan.subjectId) || 0])) || { id: plan.subjectId, name: '' };
   const tasks = await stRecTasksBetween(plan.id);
+  plan.studied = await stRecStudied(plan);
   const tasksByDate = new Map();
   for (const t of tasks) { if (!tasksByDate.has(t.date)) tasksByDate.set(t.date, []); tasksByDate.get(t.date).push(t); }
   return {
@@ -23709,19 +23963,279 @@ async function renderPlan(host, route, ctx) {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-// SECTION 67: PROGRESS — a place of a subject
+// SECTION 67a: PROGRESS — read from the record, and Cash Out
 // ═══════════════════════════════════════════════════════════════════════════
+
+/** Keep the rewards earned and not kept yet (ST_REWARDS): each is dated once and pays once. */
+async function stRewardsEarned() {
+  const have = new Set((await db.all('SELECT id FROM st_rewards')).map((r) => String(r.id)));
+  if (ST_REWARDS.every((r) => have.has(r.id))) return;
+  const [problems, work, taken, quizzes] = await Promise.all([
+    db.all('SELECT q.id, q.paper_id, s.grp, s.earns FROM st_questions q JOIN st_sheets s ON s.question_id = q.id WHERE q.hidden = 0'),
+    db.all('SELECT question_id, rating, updated_at, worked_at, imported, completed FROM st_sheet_work'),
+    db.get('SELECT COALESCE(MAX(earns_from), 0) AS f FROM st_takeover'),
+    db.get("SELECT COUNT(*) AS n FROM st_sessions WHERE finished_at > 0 AND (src <> '' OR json_extract(scope_json, '$.kind') = 'quiz')"),
+  ]);
+  const facts = stRewardFacts({
+    problems: problems.map((p) => ({ id: p.id, group: Number(p.paper_id) || p.grp || '', earns: !!p.earns })),
+    work: work.map((w) => ({ questionId: w.question_id, rating: w.completed ? w.rating : '', updatedAt: w.updated_at, workedAt: w.worked_at, imported: !!w.imported })),
+    from: Number(taken && taken.f) || 0, quizzes: Number(quizzes && quizzes.n) || 0,
+  });
+  for (const r of ST_REWARDS) if (!have.has(r.id) && r.earned(facts)) await db.run('INSERT OR IGNORE INTO st_rewards (id, title, xp, at) VALUES (?, ?, ?, ?)', [r.id, r.title, r.xp, stNow()]);
+}
+
+/** Dollars per 100 XP; 0: XP is not cash. */
+const stXpRate = () => Math.max(0, Number(cfg('xpCashRate', 0)) || 0);
+
+/** Cash Out…: what is left, at the rate set, paid by him to himself and noted. */
+async function stCmdCashOut() {
+  const xp = await stRecXp();
+  const cents = xp ? stXpCents(xp.left, stXpRate()) : 0;
+  if (!cents) return false;
+  const ok = await _api.window.showConfirmModal({
+    message: `Cash out ${xp.left} XP for ${stXpDollars(cents)}?`,
+    detail: 'Pay yourself, then this notes it. The XP stays on your level; only what is left to cash out goes down.',
+    confirmLabel: 'Cash Out',
+  });
+  if (!ok) return false;
+  await stCashOut(xp.left, cents);
+  return true;
+}
+
+/** Every quiz with a question of `ids` in it, as stProgressQuizzes takes them. */
+async function stProgressSessions(ids) {
+  const [rows, items, ratings, points] = await Promise.all([
+    db.all("SELECT id, name, started_at, finished_at FROM st_sessions ORDER BY id"),
+    db.all("SELECT i.session_id, i.question_id, i.status, q.format FROM st_session_items i JOIN st_questions q ON q.id = i.question_id ORDER BY i.id"),
+    db.all("SELECT session_id, question_id, rating FROM st_sheet_work WHERE completed = 1 AND rating <> '' ORDER BY updated_at"),
+    db.all('SELECT m.question_id, m.points, m.lost FROM st_exam_marks m JOIN st_sheets s ON s.question_id = m.question_id'),
+  ]);
+  const rated = new Map(ratings.map((r) => [`${r.session_id}|${r.question_id}`, r.rating]));
+  const marked = new Map(points.map((m) => [m.question_id, m]));
+  const by = new Map();
+  for (const i of items) { if (!by.has(i.session_id)) by.set(i.session_id, []); by.get(i.session_id).push(i); }
+  return rows.filter((s) => (by.get(s.id) || []).some((i) => ids.has(i.question_id))).map((s) => {
+    const mine = by.get(s.id);
+    // A question asked again in the session counts as it stands last.
+    const last = new Map(mine.map((i) => [i.question_id, i]));
+    const of = [...last.values()].map((i) => ({ id: i.question_id, rating: rated.get(`${s.id}|${i.question_id}`) || '', status: i.status }));
+    const all = of.every((x) => marked.has(x.id));
+    return {
+      id: s.id, name: s.name, startedAt: s.started_at, finishedAt: s.finished_at, total: of.length,
+      done: of.filter((x) => x.rating || x.status === 'right' || x.status === 'wrong').length,
+      good: of.filter((x) => (x.rating ? x.rating === 'easy' : x.status === 'right')).length,
+      points: all ? of.reduce((a, x) => a + marked.get(x.id).points, 0) : null, lost: all ? of.reduce((a, x) => a + marked.get(x.id).lost, 0) : null,
+    };
+  });
+}
+
+/** Everything Progress draws, read now: what Papers reads, with { weeks, rows, quizzes, due, xp, rewards }. */
+async function stProgressLoad(subjectId, today) {
+  const data = await stPapersLoad(subjectId, today);
+  if (data.state !== 'papers') return data;
+  const { subject, plan, papers } = data;
+  const rows = await stBankRows(subject.id);
+  const ids = new Set(rows.map((r) => r.id));
+  const day = (ms) => stPlanLocalDate(Number(ms));
+  const [work, marks, xp, sessions] = await Promise.all([
+    db.all("SELECT question_id, updated_at, worked_at, completed, rating FROM st_sheet_work WHERE imported = 0"),
+    db.all("SELECT i.question_id, i.answered_at FROM st_subject_marks m JOIN st_session_items i ON i.id = m.item_id JOIN st_questions q ON q.id = i.question_id WHERE m.subject_id = ? AND q.format <> 'sheet' AND i.answered_at > 0", [subject.id]),
+    stRecXp(), stProgressSessions(ids),
+  ]);
+  // A problem counts once on a day, on the day it was rated or, not rated, first worked.
+  const solved = new Map();
+  for (const w of work) { const at = w.completed && w.rating ? w.updated_at : w.worked_at; if (at && ids.has(w.question_id)) solved.set(`${w.question_id}|${day(at)}`, day(at)); }
+  const studied = plan ? await stRecStudied(plan) : stStudiedByDay(await stRecLog(subject.id), { exam: today });
+  return {
+    ...data, rows, xp,
+    weeks: stProgressWeeks({ plan, studied, problems: [...solved.values()], questions: marks.map((m) => day(m.answered_at)), today }),
+    quizzes: stProgressQuizzes(sessions),
+    papers, due: stBankFilter(rows, { result: 'due' }, stNow()),
+    rewards: await db.all('SELECT id, title, xp FROM st_rewards ORDER BY at, id'),
+    rate: stXpRate(),
+  };
+}
+
+/** Quiz what is due again, the longest waiting and weakest first. */
+async function stCmdQuizDue(subjectId) {
+  const rows = stBankFilter(await stBankRows(subjectId), { result: 'due' }, stNow());
+  if (!rows.length) return null;
+  const count = Math.min(rows.length, Math.max(1, Number(cfg('sessionSize', 20)) || 20));
+  return stStartQuiz({ subjectId, questionIds: stBankPick(rows, { count, order: 'weak' }), name: 'Due again' });
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// SECTION 67: PROGRESS — how the work on a subject stands
+// ═══════════════════════════════════════════════════════════════════════════
+//
+// A place of a subject: what each week came to (hours, problems, questions),
+// what each paper came to (problems, questions, the cards of a tool that
+// reports them), what is due again, the level with Cash Out, the rewards and
+// the quizzes. Each is a block of its own that a chart's switch or a press
+// reads further. What they hold is worked out in 18-progress-model.js and
+// read in 67-progress-data.js.
+
+const ST_PROGRESS_MEASURES = [{ value: 'hours', label: 'Hours' }, { value: 'problems', label: 'Problems' }, { value: 'questions', label: 'Questions' }];
 
 /** The Progress place of a subject. */
 async function renderProgress(host, route, ctx) {
-  const data = await stPapersLoad(route.subjectId, stPlanToday());
-  if (ctx.disposed()) return;
-  const pane = stBlock(host, 'div', 'st-home');
-  const inner = stBlock(pane, 'div', 'st-home__in');
+  let data = null;
+  let today = stPlanToday();
+  /** Which measure, and which kind of result. */
+  let measure = 'hours';
+  let kind = 'problem';
+
+  const pane = _api.ui.createBlock(host, 'div', { className: 'st-home st-prog' });
+  const inner = _api.ui.createBlock(pane, 'div', { className: 'st-home__in' });
   const p = stPageParts(ctx, pane, inner, () => data);
-  const head = p.block(inner, 'st-home__head');
-  if (data.state !== 'papers') { stStudyHead(head, p, { view: 'progress' }); stPageEmpty(p.block(inner, 'st-home__empty'), p, data.state, 'study.progress'); return; }
-  stStudyHead(head, p, { view: 'progress', plan: data.plan, subject: data.subject, today: stPlanToday(), title: data.subject.name });
+  const { ui, block, part, run } = p;
+  const head = block(inner, 'st-home__head');
+  const empty = block(inner, 'st-home__empty');
+  const main = block(inner, 'st-prog__main');
+  const wide = block(main, 'st-prog__col');
+  const side = block(main, 'st-prog__col');
+  const section = (parent, title) => {
+    const card = block(parent, 'st-prog__card', { tag: 'section', attrs: { 'aria-label': title } });
+    const top = block(card, 'st-prog__top');
+    const h = block(top, 'st-prog__title', { text: title, attrs: { role: 'heading', 'aria-level': '2' } });
+    return { card, top, h, body: block(card, 'st-prog__body') };
+  };
+  const week = section(wide, 'By Week');
+  const paper = section(wide, 'By Paper');
+  const due = section(side, 'Due Again');
+  const level = section(side, 'Level');
+  const quizzes = section(side, 'Past Quizzes');
+  const rewards = section(side, 'Rewards');
+
+  ctx.add(ui.createSegmented(week.top, { id: 'study.progress.measure', ariaLabel: 'By week, show', items: ST_PROGRESS_MEASURES, value: measure, onChange: (v) => { measure = v; draw(); } }));
+  let kinds = null;
+
+  const drawWeeks = () => {
+    week.body.replaceChildren();
+    const label = ST_PROGRESS_MEASURES.find((m) => m.value === measure).label;
+    const top = Math.max(1, ...data.weeks.map((w) => w[measure]));
+    const plot = block(week.body, 'st-prog__plot', { attrs: { 'aria-hidden': 'true' } });
+    const tight = data.weeks.length > 9;
+    for (const w of data.weeks) {
+      const col = block(plot, 'st-prog__week', { attrs: { title: `${w.label}, ${stBreakSpanWords(w.monday, w.sunday)}: ${stHomeNum(w[measure])}` } });
+      const rise = block(col, 'st-prog__rise');
+      block(rise, 'st-prog__value', { text: stHomeNum(w[measure]) });
+      block(rise, 'st-prog__bar').style.height = `${Math.round((w[measure] / top) * 100)}%`;
+      block(col, 'st-prog__weekname', { text: tight ? w.short : w.label });
+    }
+    // The same figures as a table, for a screen reader.
+    const table = block(week.body, 'st-sr', { attrs: { role: 'table', 'aria-label': `${label} by week` } });
+    const row = (cells, first, rest) => { const r = block(table, '', { attrs: { role: 'row' } }); cells.forEach((c, i) => block(r, '', { tag: 'span', text: String(c), attrs: { role: i ? rest : first } })); };
+    row(['Week', 'Dates', label], 'columnheader', 'columnheader');
+    for (const w of data.weeks) row([w.label, stBreakSpanWords(w.monday, w.sunday), stHomeNum(w[measure])], 'rowheader', 'cell');
+  };
+
+  /** What By Paper can show: the two kinds of question, then each tool that reports cards. */
+  const tools = () => [..._stProgressProviders.values()].filter((e) => stProgressHolds(e.provider, 'cards') && (e.groups || []).length);
+  const kindItems = () => [{ value: 'problem', label: 'Problems' }, { value: 'question', label: 'Questions' }, ...tools().map((e, i, all) => ({ value: `tool:${e.provider.id}`, label: all.length > 1 ? String(e.provider.displayName || e.provider.id) : 'Cards' }))];
+  const paperRows = () => {
+    const tool = tools().find((e) => `tool:${e.provider.id}` === kind);
+    if (tool) return { rows: stProgressToolPapers(data.papers, tool.groups), words: { ...ST_PROGRESS_PLAIN, ...(tool.provider.words || {}) }, open: (x) => void stProgressOpenItems(tool.provider.id, x.groups, 'poor'), opens: false };
+    return { rows: stProgressPapers(data.papers, data.rows, kind), words: ST_BANK_WORDS[kind], open: (x) => run('study.openQuestions', { subjectId: data.subject.id, ...(x.paperId ? { paper: String(x.paperId) } : {}), kind }), opens: true };
+  };
+
+  const drawKinds = (items) => {
+    if (kinds) kinds.dispose();
+    if (!items.some((k) => k.value === kind)) kind = 'problem';
+    kinds = ui.createSegmented(paper.top, { id: 'study.progress.kind', ariaLabel: 'By paper, show', items, value: kind, onChange: (v) => { kind = v; draw(); } });
+  };
+
+  const drawPapers = ({ rows, words, open, opens }) => {
+    paper.body.replaceChildren();
+    if (!rows.length) { block(paper.body, 'st-prog__none', { text: 'None yet.' }); return; }
+    const legend = block(paper.body, 'st-prog__legend', { attrs: { 'aria-hidden': 'true' } });
+    for (const state of ST_PROGRESS_STATES) {
+      const key = block(legend, 'st-prog__key', { tag: 'span' });
+      block(key, 'px-stacked-bar-key', { tag: 'span', attrs: { 'data-state': state } });
+      block(key, '', { tag: 'span', text: String(words[state] || ST_PROGRESS_PLAIN[state]) });
+    }
+    const ul = block(paper.body, 'st-prog__papers', { tag: 'ul' });
+    for (const x of rows) {
+      const said = ST_PROGRESS_STATES.map((s, i) => `${x.counts[i]} ${String(words[s] || ST_PROGRESS_PLAIN[s]).toLowerCase()}`).join(', ');
+      const cells = (parent) => {
+        block(parent, 'st-prog__papername', { tag: 'span', text: x.name });
+        ui.createStackedBar(parent, { label: `${x.name}: ${said}`, parts: ST_PROGRESS_STATES.map((state, i) => ({ state, count: x.counts[i], label: `${x.name}: ${x.counts[i]} ${String(words[state] || state).toLowerCase()}` })) });
+        block(parent, 'st-prog__figure', { tag: 'span', text: `${x.total - x.counts[3]} of ${x.total}` });
+      };
+      const li = block(ul, '', { tag: 'li' });
+      if (opens) cells(ui.createRecord(li, { id: `study.progress.paper.${x.paperId}`, label: `${x.name}: ${said}. Open its questions`, className: 'st-prog__paper', onOpen: () => open(x) }));
+      else cells(block(li, 'st-prog__paper'));
+    }
+  };
+
+  const drawDue = () => {
+    due.body.replaceChildren();
+    const line = block(due.body, 'st-prog__due');
+    block(line, 'st-prog__big', { text: String(data.due.length) });
+    if (data.due.length) ui.createButton(line, { id: 'study.progress.quizDue', label: 'Quiz', title: 'A quiz of what is due again, the weakest first.', command: 'study.quizDue', args: [data.subject.id] });
+  };
+
+  const drawLevel = () => {
+    const x = data.xp;
+    level.h.textContent = `Level ${x ? x.level : 1}`;
+    level.card.setAttribute('aria-label', level.h.textContent);
+    level.body.replaceChildren();
+    const line = (label, figure) => { const l = block(level.body, 'st-home__sofarwords'); block(l, '', { tag: 'span', text: label }); block(l, 'st-home__sofarfig', { tag: 'span', text: figure }); };
+    line('XP', `${x ? x.into : 0} of ${ST_XP.level}`);
+    const bar = block(level.body, 'st-home__sofarbar', { attrs: { 'aria-hidden': 'true' } });
+    block(bar, '', { tag: 'span' }).style.width = `${Math.round(((x ? x.into : 0) / ST_XP.level) * 100)}%`;
+    if (!data.rate || !x) return;
+    const cents = stXpCents(x.left, data.rate);
+    line('To cash out', stXpDollars(cents));
+    ui.createButton(level.body, { id: 'study.progress.cashOut', label: 'Cash Out…', title: `${x.left} XP at $${data.rate} per 100.`, disabled: !cents, command: 'study.cashOut' });
+  };
+
+  const drawQuizzes = () => {
+    quizzes.body.replaceChildren();
+    const ul = block(quizzes.body, 'st-prog__list st-prog__list--long', { tag: 'ul' });
+    for (const q of data.quizzes) {
+      const row = ui.createRecord(block(ul, '', { tag: 'li' }), { id: `study.progress.quiz.${q.id}`, label: `${q.name}, ${q.open ? 'open, ' : ''}${q.figure}`, className: 'st-prog__row', onOpen: () => void stOpenPane({ view: q.open ? 'session' : 'results', sessionId: q.id }) });
+      block(row, 'st-prog__rowname', { tag: 'span', text: q.name });
+      if (q.open) block(row, 'st-prog__open', { tag: 'span', text: 'Open' });
+      block(row, 'st-prog__figure', { tag: 'span', text: q.figure });
+    }
+  };
+
+  const drawRewards = () => {
+    rewards.body.replaceChildren();
+    const ul = block(rewards.body, 'st-prog__list', { tag: 'ul' });
+    for (const r of data.rewards) {
+      const li = block(ul, 'st-prog__row', { tag: 'li' });
+      block(li, 'st-prog__rowname', { tag: 'span', text: r.title || r.id });
+      block(li, 'st-prog__figure', { tag: 'span', text: `${r.xp} XP` });
+    }
+  };
+
+  const draw = () => {
+    if (!data) return;
+    const on = data.state === 'papers';
+    main.hidden = !on;
+    empty.hidden = on;
+    if (!on) { part('head', ['empty'], () => { stStudyHead(head, p, { view: 'progress', title: 'Progress' }); stPageEmpty(empty, p, data.state, 'study.progress'); }); return; }
+    part('head', [data.subject.name, data.plan ? [data.plan.id, data.plan.exam, data.plan.start, data.plan.phases] : null, today, data.others],
+      () => stStudyHead(head, p, { view: 'progress', plan: data.plan, subject: data.subject, today, title: data.subject.name, more: data.others.map((o) => ({ label: `Show ${o.name}`, icon: 'chart-column', onSelect: () => run('study.openProgress', { subjectId: o.id }) })) }));
+    part('weeks', [measure, data.weeks], drawWeeks);
+    const items = kindItems();
+    part('kinds', items, () => drawKinds(items));
+    const shown = paperRows();
+    part('papers', [kind, shown.rows, shown.words], () => drawPapers(shown));
+    part('due', data.due.length, drawDue);
+    part('level', [data.xp, data.rate], drawLevel);
+    quizzes.card.hidden = !data.quizzes.length;
+    part('quizzes', data.quizzes, drawQuizzes);
+    rewards.card.hidden = !data.rewards.length;
+    part('rewards', data.rewards, drawRewards);
+  };
+
+  ctx.add({ dispose: () => { if (kinds) kinds.dispose(); } });
+  stProgressWant();
+  const pageOf = stRecordPage(ctx, () => { today = stPlanToday(); return stProgressLoad(route && route.subjectId, today); }, (next) => { data = next; draw(); });
+  await pageOf.load();
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -26903,7 +27417,8 @@ export const __testables = {
   // 13-replan-model, 21-record: Plan's rules (the week's line, Replan and its Undo, a break, a paper on a day, New Plan)
   stIsPick, stHomeAddTask, stPickWords, stPickOfWords, stRepeatDays, stRepeatChoices, stHomeAddOn, stHomeRemoveSeries, stTodaySize,
   stWeekLine, stWeekLineWords, stPlanOver, stReplanOverWords, stDayDoneMinutesIn, stHoursFigure, stPlanSpare, stPlanWeeks, stDayRefusal, stTaskMine, stReplanOrder, stReplanPlace, stReplanLeftWords, stBreakMoves, stBreakStayWords, stNewPlanTimeOff, stNewPlanDropped, stNewPlanDroppedWords,
-  stXpOf, stXpTurned, stXpFullDays, stXpRow, ST_XP,
+  stXpOf, stXpTurned, stXpFullDays, stXpRow, ST_XP, stXpLogged, stXpCents, ST_REWARDS, stRewardFacts, stRewardsEarned, stRecXp, stStudiedByDay, stStudiedIn, stRecStudied,
+  stProgressWeeks, stProgressPapers, stProgressToolPapers, stProgressQuizzes, stProgressLoad, stCmdCashOut, stCmdQuizDue,
   stReplanMovable, stReplan, stReplanScoped, stPlanDayOfWords, stPlanChangeOf, stReplanSnapshot, stReplanRestores, stReplanLines, stBreakOf, stBreakProblem, stBreakSpanWords, stPinPaperPicks,
   stNewPlanWeek, stNewPlanProblem, stNewPlanStudyDays, stLayCounts, stLayPhases, stLayTasks, stLayPaper, stLayCampaign, stCampaignCover, stCampaignPerDay, stCampaignFilter, stTaskQuizOf, stRecCampaignSave, stCampaignCuts, stRecPhaseRemove, stRecPhaseRename, stCmdCampaign, stTaskQuizOpen, stTaskQuizDone, stTaskAutoTitle, stNewPlanMaterial, stNewPlanMake, stSetupPaperOf, stSetupPapers, stSetupNameOf, stSetupFolderOf, stSetupQuestionsOf, stSetupRead, stSetupMake, stSetupCounts, stQuizOnDay, stPlanTaskLists,
   // 61-task-rows, 64-new-plan, 66-plan: the day's rows Home and Plan share, New Plan, Plan

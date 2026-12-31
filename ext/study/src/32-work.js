@@ -72,8 +72,9 @@ async function stWorkSources() {
 
 /** The tasks of a subject's plans that are ticked, by the kind of work their row in the log has, as the sources' time of that kind is lessened by them: [{ day, unit, kind, minutes }]. */
 async function stWorkTicks(subjectId) {
+  // A task whose quiz ran here was measured by that quiz, not by a tool (stStudiedByDay).
   // A task tied to no paper is of the paper its title names (as Start finds its guide): its tick takes the reading of that paper's guide, too.
-  const rows = await db.all('SELECT t.kind, t.title, t.date, t.done_on, t.minutes_planned, t.minutes_done, p.name FROM st_tasks t JOIN st_plans pl ON pl.id = t.plan_id LEFT JOIN st_papers p ON p.id = t.paper_id WHERE pl.subject_id = ? AND t.done_at > 0', [Number(subjectId) || 0]);
+  const rows = await db.all('SELECT t.kind, t.title, t.date, t.done_on, t.minutes_planned, t.minutes_done, p.name FROM st_tasks t JOIN st_plans pl ON pl.id = t.plan_id LEFT JOIN st_papers p ON p.id = t.paper_id WHERE pl.subject_id = ? AND t.done_at > 0 AND NOT EXISTS (SELECT 1 FROM st_sessions s WHERE s.work_key = \'task:\' || t.id AND s.src = \'\')', [Number(subjectId) || 0]);
   const named = (title) => { const at = stTodayTarget(title); return (at && at.unit) || ''; };
   return rows.map((r) => ({ day: r.done_on || r.date, unit: r.name || named(r.title), kind: ST_REC_KIND_WORDS[r.kind] || 'Tasks', minutes: r.minutes_done === null || r.minutes_done === undefined ? Number(r.minutes_planned) || 0 : Number(r.minutes_done) || 0 }));
 }

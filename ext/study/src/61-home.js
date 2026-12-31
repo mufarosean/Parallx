@@ -52,6 +52,7 @@ async function stHomeLoad(today, wantPlanId = 0) {
   const current = plans.filter((p) => p.exam >= today);
   const plan = plans.find((p) => p.id === Number(wantPlanId)) || current[0] || plans[plans.length - 1];
   const subject = subjects.find((s) => s.id === Number(plan.subjectId)) || { id: plan.subjectId, name: plan.name, bank_id: 0 };
+  plan.studied = await stRecStudied(plan);
   const papers = await stRecPapers(plan.subjectId, { removed: true });
   const week = stDayWeek(plan, today);
   const tomorrow = stPlanAddDays(today, 1);

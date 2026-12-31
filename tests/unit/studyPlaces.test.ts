@@ -81,7 +81,7 @@ describe("Study's places", () => {
   it('things keep tabs of their own: a session, a Learn page, the sheets', () => {
     const S = loadStudy();
     for (const id of ['session-5', 'learn-1-0', 'setup', 'new-subject', 'new-plan-3', '']) expect(S.stPlaceOfInstance(id), id).toBeUndefined();
-    for (const view of ['session', 'results', 'review', 'generating', 'learn', 'setup', 'newSubject', 'newPlan']) expect(S.stPlaceOfRoute({ view, sessionId: 1 }), view).toBeNull();
+    for (const view of ['session', 'results', 'review', 'generating', 'learn', 'setup', 'newPlan']) expect(S.stPlaceOfRoute({ view, sessionId: 1 }), view).toBeNull();
     const { contribution } = withApi(S, true);
     expect(contribution().editorType).toBe('study-place');
     expect(contribution().formerTabs.editorType).toBe('study');
@@ -156,7 +156,7 @@ describe("Study's places", () => {
 
   it('every view a route names has its drawing', () => {
     const S = loadStudy();
-    for (const view of ['home', 'papers', 'plan', 'weak', 'marked', 'setup', 'newSubject', 'generating', 'session', 'results', 'review', 'learn']) {
+    for (const view of ['home', 'papers', 'plan', 'weak', 'marked', 'questions', 'progress', 'setup', 'generating', 'session', 'results', 'review', 'learn']) {
       expect(typeof S.stViewRenderer(view), view).toBe('function');
     }
     expect(S.stViewRenderer('constructor')).toBeNull();

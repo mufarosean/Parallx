@@ -100,7 +100,7 @@ function stHomeWeeks(plan, today) {
 /**
  * The week as the day strip takes it: seven days, Monday to Sunday, each {
  * value (its date), name ("Sat"), figure ("3 h" or "Off"), sub (its paper),
- * progress (the ticked minutes of its hours, 0 to 1; none for a day off),
+ * progress (the minutes studied of its hours, 0 to 1; none for a day off),
  * off, today, pinned (he set the day: its hours, off, or a paper on it),
  * label ("Saturday 5 December, today, 3 h, hours set by you, Mack (1994)") }.
  * `tasksByDate` is a Map of date → tasks, `paperName` gives a paper's name.
@@ -110,7 +110,7 @@ function stHomeStrip(plan, today, tasksByDate, paperName, { of = today, numbered
   return stDayWeek(plan, of).map((eff) => {
     const tasks = tasksByDate.get(eff.date) || [];
     const paper = paperName(stHomePaperOfDay(eff, tasks)) || '';
-    const done = tasks.filter(stDayTaskDone).reduce((a, t) => a + stDayMinutesOf(t), 0);
+    const done = plan.studied ? plan.studied.get(eff.date) || 0 : tasks.filter(stDayTaskDone).reduce((a, t) => a + stDayMinutesOf(t), 0);
     const figure = eff.off ? 'Off' : stHomeHours(eff.hours);
     const isExam = eff.date === plan.exam;
     const sub = isExam ? 'Exam' : eff.off ? (eff.breakName || (tasks.length ? paper : '')) : paper;

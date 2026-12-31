@@ -650,31 +650,47 @@ async function stRecLogSetMinutes(id, minutes) {
 
 // ── What the screens ask ────────────────────────────────────────────────────
 
-/** "So far" for a plan (stDaySoFar): papers done of the subject's, hours done of the plan's, tasks done of all. */
+/** "So far" for a plan (stDaySoFar): papers done of the subject's, hours studied of the plan's, tasks done of all. */
 async function stRecSoFar(planId) {
   const plan = await stRecPlan(planId);
   if (!plan) return null;
-  return { ...stDaySoFar(plan, await stRecPapers(plan.subjectId), await stRecTasksBetween(plan.id)), xp: await stRecXp(plan) };
+  plan.studied = await stRecStudied(plan);
+  return { ...stDaySoFar(plan, await stRecPapers(plan.subjectId), await stRecTasksBetween(plan.id)), xp: await stRecXp() };
 }
 
-/** The XP of a plan's subject (stXpOf), from its work log and the marks of its sessions; null when it cannot be read. */
-async function stRecXp(plan) {
+/** The minutes studied by day for a plan (stStudiedByDay), from its subject's work log. */
+async function stRecStudied(plan) {
+  const sid = Number(plan && plan.subjectId) || 0;
+  const [log, tasks, quizzes] = await Promise.all([
+    stRecLog(sid), db.all('SELECT id FROM st_tasks WHERE plan_id = ? AND done_at > 0', [Number(plan && plan.id) || 0]),
+    db.all("SELECT id, work_key FROM st_sessions WHERE work_key LIKE 'task:%'"),
+  ]);
+  return stStudiedByDay(log, { start: (plan && plan.start) || '', exam: (plan && plan.exam) || '', taskIds: new Set(tasks.map((t) => Number(t.id))), taskOfQuiz: new Map(quizzes.map((q) => [Number(q.id), Number(q.work_key.slice(5)) || 0])) });
+}
+
+/** All the XP (stXpOf); null when it cannot be read. */
+async function stRecXp() {
   try {
-    const sid = Number(plan && plan.subjectId) || 0;
-    if (!sid) return null;
-    const marks = await db.all('SELECT i.question_id AS questionId, m.result AS result, i.answered_at AS at FROM st_subject_marks m JOIN st_session_items i ON i.id = m.item_id WHERE m.subject_id = ?', [sid]);
-    return stXpOf({ log: await stRecLog(sid), marks, plan });
-  } catch { return null; }
+    await stRewardsEarned();
+    const subjects = await db.all('SELECT id FROM st_subjects');
+    const marks = await db.all("SELECT i.question_id AS questionId, m.result AS result, i.answered_at AS at FROM st_subject_marks m JOIN st_session_items i ON i.id = m.item_id JOIN st_questions q ON q.id = i.question_id WHERE q.format <> 'sheet'");
+    const logs = (await Promise.all(subjects.map((s) => stRecLog(s.id)))).flat();
+    // A day full in two plans of a subject is one full day.
+    const full = new Set();
+    for (const plan of await stRecPlans()) for (const day of stXpFullDays(await stRecStudied(plan), plan)) full.add(`${plan.subjectId}|${day}`);
+    return stXpOf({ sheet: await stSheetXp(), logged: stXpLogged(logs, 'problems', 'items'), cards: stXpLogged(logs, 'cards', 'right'), turned: stXpTurned(marks), fullDays: full.size });
+  } catch (err) {
+    if (!stIsStopped(err)) console.warn('[Study] the XP could not be read:', err && err.message);
+    return null;
+  }
 }
 
 /** "X of Y h this week" for a plan on `today` (stDayHoursThisWeek). */
 async function stRecHoursThisWeek(planId, today = stPlanToday()) {
   const plan = await stRecPlan(planId);
   if (!plan) return null;
-  const monday = stDayMonday(today);
-  // The week's own tasks ticked, as Plan's row of the week counts them (stDayDoneMinutesIn).
-  const tasks = (await db.all('SELECT * FROM st_tasks WHERE plan_id = ? AND done_at > 0 AND date >= ? AND date <= ?', [plan.id, monday, stPlanAddDays(monday, 6)])).map(stRecTaskOf);
-  return stDayHoursThisWeek(plan, tasks, today);
+  plan.studied = await stRecStudied(plan);
+  return stDayHoursThisWeek(plan, [], today);
 }
 
 /** What the import came to: [{ key, state, note, at }] ('subject:<id>' and 'plan:<id>'; state 'done' or 'partial'). */

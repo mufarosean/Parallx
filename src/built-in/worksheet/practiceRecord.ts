@@ -11,6 +11,7 @@ import { XP_FULL_DAY, campaignProgress, isCampaignProblem } from './campaign.js'
 import { SOURCE_LABELS, normalizeRating, paperLabel } from './problemImport.js';
 import { REWARDS, earnedRewards } from './rewards.js';
 import { allRows, countFinishedQuizSessions, getCampaign, getRow, listAttemptHistory, listItems, listRewardUnlocks, onWorksheetDataChanged } from './worksheetData.js';
+import { getXpCashRate } from './state.js';
 import { tagList } from './workbookFile.js';
 
 type Row = Record<string, unknown>;
@@ -87,7 +88,7 @@ async function marks(): Promise<IRecordMarks> {
     grades: grades.map((r) => ({ problemId: num(r.item_id), points: num(r.points), lost: num(r.lost), cause: text(r.cause), at: num(r.graded_at) })),
     history: history.map((r) => ({ day: text(r.day), attempted: num(r.attempted), score: num(r.score), source: text(r.source) })),
     cashOuts: cashOuts.map((r) => ({ id: num(r.id), at: num(r.at), xp: num(r.xp), cents: num(r.cents) })),
-    ...xp,
+    ...xp, cashRate: getXpCashRate(),
   };
 }
 
@@ -110,7 +111,7 @@ export function worksheetPracticeRecord(): IPracticeRecord {
     id: 'worksheets.practice',
     toolId: 'parallx.worksheet',
     groupsOf: 'worksheets.problems',
-    version: async () => text((await getRow(VERSION))?.v),
+    version: async () => `${text((await getRow(VERSION))?.v)}|${getXpCashRate()}`,
     problems: async (after, limit, changedSince) => (await allRows(
       changedSince === undefined ? 'SELECT * FROM ws_items WHERE id > ? ORDER BY id LIMIT ?' : 'SELECT * FROM ws_items WHERE id > ? AND sheet_at > ? ORDER BY id LIMIT ?',
       changedSince === undefined ? [after, limit] : [after, changedSince, limit],

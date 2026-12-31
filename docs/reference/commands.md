@@ -362,6 +362,7 @@ Every command the app and its tools register, with the tool that owns it (`core`
 | `workspace.resetConfig` | Workspace: Reset Configuration | settings |  |  |  |
 | `study.addMaterial` | Add Material… | study | Study |  |  |
 | `study.attachQuestions` | Attach Questions Database… | study | Study |  |  |
+| `study.cashOut` | Cash Out XP… | study | Study |  |  |
 | `study.discussInChat` | Discuss in Chat | study | Study |  |  |
 | `study.discussUnit` | Discuss a Paper in Chat | study | Study |  |  |
 | `study.editQuestion` | Edit Question… | study | Study |  |  |
@@ -416,6 +417,7 @@ Every command the app and its tools register, with the tool that owns it (`core`
 | `study.plan.showWeek` | Show or Hide a Week of the Plan | study | Study |  |  |
 | `study.plan.undo` | Undo the Last Replan | study | Study |  |  |
 | `study.previousQuestion` | Previous Question | study | Study |  |  |
+| `study.quizDue` | Quiz What Is Due Again | study | Study |  |  |
 | `study.quizSelection` | Quiz This Selection | study | Study |  |  |
 | `study.record.importAgain` | Read the Plans and Papers Again | study | Study |  |  |
 | `study.start.done` | Finish the Task of the Study Session | study | Study |  |  |

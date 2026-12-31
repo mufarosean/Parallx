@@ -2553,6 +2553,8 @@ export namespace records {
     readonly earnsFrom: number;
     /** XP earned by rules that end with the giving tool, as one sum. */
     readonly fixedXp: number;
+    /** What XP is worth, in dollars per 100; 0 or left out: nothing. */
+    readonly cashRate?: number;
   }
   export interface PracticeRecord {
     /** Stable, unique across tools: `<tool>.<store>`. */

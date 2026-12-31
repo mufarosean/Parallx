@@ -72,6 +72,7 @@ The settings tools declare in their manifests, with the tool that owns each. Set
 | `study.sessionSize` | number | 20 | study | Study | Questions per session. Refresh draws the next set from the same scope. |
 | `study.staleDays` | number | 14 | study | Study | Days without an answer before a clean concept counts as stale. |
 | `study.syllabus` | string | "" | study | Study | What your exam expects: paste the syllabus or learning objectives. Concepts and questions are aimed at it. Empty: questions follow the material alone. |
+| `study.xpCashRate` | number | 0 | study | Study | What XP is worth, in dollars per 100 XP. Above 0, Progress shows what is left to cash out. 0 turns it off. |
 | `voice.handsFree` | boolean | false | voice | Voice | Listens whenever Parallx is open and does what you say after its name: "Parallax, add a task for Friday". Nothing you say is kept or leaves this computer. |
 | `voice.patience` | short \\| normal \\| long | "normal" | voice | Voice | How long it waits when you stop in the middle of a thought. When you sound finished it answers at once. |
 | `voice.speakAnswers` | spoken \\| always \\| never | "spoken" | voice | Voice | Which of the chat's answers are read aloud. |

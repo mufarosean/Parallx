@@ -497,6 +497,8 @@ function registerPapers(context) {
     ['study.openPapers', (arg) => stOpenPapers(arg)],
     ['study.openQuestions', (arg) => stOpenPane({ view: 'questions', ...(arg && typeof arg === 'object' ? arg : Number(arg) ? { subjectId: Number(arg) } : {}) })],
     ['study.openProgress', (arg) => stOpenPane({ view: 'progress', ...(arg && typeof arg === 'object' ? { subjectId: Number(arg.subjectId || arg.id) || 0 } : Number(arg) ? { subjectId: Number(arg) } : {}) })],
+    ['study.cashOut', () => stCmdCashOut()],
+    ['study.quizDue', (subjectId) => stCmdQuizDue(Number(subjectId) || 0)],
     ['study.papers.add', (subjectId, name) => stPapersAdd(subjectId, name)],
     ['study.papers.action', (paperId, what, value) => stPapersAction(paperId, String(what || ''), value)],
     ['study.papers.openFile', (fileId) => (fileId ? stPapersOpenFile(fileId) : undefined)],

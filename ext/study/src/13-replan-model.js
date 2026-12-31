@@ -83,7 +83,7 @@ function stPlanSpare(plan, tasks, today) {
 /**
  * Plan's weeks as it lists them: [{ n, monday, sunday, phases (the names of
  * the phases with a day in it, and the exam in its own week), hours (of its
- * seven days), done (hours of its own tasks ticked, stDayDoneMinutesIn),
+ * seven days), done (hours studied in it, stDayDoneMinutesIn),
  * figure ("9 of 14 h" for this week and the weeks gone by, "14 h" for a
  * week to come, '' for the exam's week when it has none), now, past }].
  */
@@ -91,8 +91,8 @@ function stPlanWeeks(plan, tasks, today) {
   return stDayWeeks(plan.start, plan.exam, plan.phases).map((w) => {
     let hours = 0;
     for (let d = w.monday; d <= w.sunday; d = stPlanAddDays(d, 1)) hours += stDayEffective(plan, d).hours;
-    // Done of planned: the week's own tasks ticked, one count for its row and for So Far (stDayDoneMinutesIn).
-    const done = stPlanRound(stDayDoneMinutesIn(tasks || [], w.monday, w.sunday) / 60);
+    // Done of planned: what was studied in it, one count for its row and for So Far (stDayDoneMinutesIn).
+    const done = stPlanRound(stDayDoneMinutesIn(tasks || [], w.monday, w.sunday, plan.studied) / 60);
     const past = w.sunday < today;
     const now = !past && today >= w.monday;
     const exam = plan.exam >= w.monday && plan.exam <= w.sunday;

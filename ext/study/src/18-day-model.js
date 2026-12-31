@@ -108,26 +108,26 @@ const stDayTaskDone = (task) => !!task && Number(task.doneAt) > 0;
 
 /**
  * "X of Y h this week": { planned, done, minutes }. Planned is the hours of
- * the seven days of today's week; done the minutes of its tasks ticked
+ * the seven days of today's week; done the minutes studied on them
  * (stDayDoneMinutesIn), in hours to two places.
  */
 function stDayHoursThisWeek(plan, tasks, today) {
   const week = stDayWeek(plan, today);
   const planned = stPlanRound(week.reduce((a, d) => a + d.hours, 0));
-  const minutes = stDayDoneMinutesIn(tasks, week[0].date, week[6].date);
+  const minutes = stDayDoneMinutesIn(tasks, week[0].date, week[6].date, plan && plan.studied);
   return { planned, done: stPlanRound(minutes / 60), minutes: Math.round(minutes) };
 }
 
 /**
  * The minutes done from `from` to `to`: the one rule for what a week has
- * done, in the header ("1 h of 13 h this week") and on each week's row of
- * Plan ("1 of 13 h"). Done of planned: the tasks of those days that are
- * ticked, whenever he ticked them. A task of last week ticked today counts in
- * last week, where it was planned, so a week's figure is done against its own
- * hours (the header counted it by the day of the tick, the row by its day,
- * and the two disagreed).
+ * done, in So Far, on each week's row of Plan and on Progress. With `studied`
+ * (Map of day to minutes, stStudiedByDay) it is the time really studied on
+ * those days, whatever it was spent on: a task left over from last week and
+ * done today counts today. Without it (a plan not made yet), the ticked
+ * tasks of those days.
  */
-function stDayDoneMinutesIn(tasks, from, to) {
+function stDayDoneMinutesIn(tasks, from, to, studied = null) {
+  if (studied) return stStudiedIn(studied, from, to);
   let minutes = 0;
   for (const t of tasks || []) if (stDayTaskDone(t) && t.date >= from && t.date <= to) minutes += stDayMinutesOf(t);
   return minutes;
@@ -193,7 +193,8 @@ function stDayPlanHours(plan) {
 /**
  * "So far": { papers, papersDone, hours, hoursDone, tasks, tasksDone }. A
  * paper is done when the plan gives it tasks and every one is ticked; the
- * hours done are the ticked tasks' minutes; the hours are the plan's own.
+ * hours done are the time studied (`plan.studied`; without it, the ticked
+ * tasks' minutes); the hours are the plan's own.
  * `papers` are the subject's papers ([{ id }]), `tasks` every task of the
  * plan.
  */
@@ -208,7 +209,7 @@ function stDaySoFar(plan, papers, tasks) {
     by.set(id, c);
   }
   const all = (papers || []).filter((p) => !p.removed);
-  const minutes = list.filter(stDayTaskDone).reduce((a, t) => a + stDayMinutesOf(t), 0);
+  const minutes = plan && plan.studied ? stStudiedIn(plan.studied) : list.filter(stDayTaskDone).reduce((a, t) => a + stDayMinutesOf(t), 0);
   return {
     papers: all.length,
     papersDone: all.filter((p) => { const c = by.get(Number(p.id)); return !!c && c.n > 0 && c.done === c.n; }).length,
