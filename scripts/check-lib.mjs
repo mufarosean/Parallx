@@ -47,7 +47,7 @@ export function failuresOf(report, root) {
     const bad = (f.assertionResults ?? []).filter((a) => a.status === 'failed');
     for (const a of bad) {
       const text = clean(a.failureMessages?.[0] ?? '');
-      const at = text.match(new RegExp(`${file.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}:(\\d+)`));
+      const at = text.replace(/\\/g, '/').match(new RegExp(`${file.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}:(\\d+)`));
       out.push({ file, line: at ? Number(at[1]) : a.location?.line ?? null, name: a.fullName ?? a.title, message: text.split('\n')[0].slice(0, 300) });
     }
     if (f.status === 'failed' && !bad.length) out.push({ file, line: null, name: '(the file did not load)', message: clean(f.message).split('\n').find((l) => l.trim())?.trim().slice(0, 300) ?? '' });

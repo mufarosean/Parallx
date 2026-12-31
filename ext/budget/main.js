@@ -22,8 +22,8 @@ import { createBudgetTools } from './ai-tools.js'; import { registerBudgetTools 
 import { addDays, emailWindowDate, placeImportedItem, findImportDuplicate } from './ledger-import.js';
 import { BUDGET_GMAIL_HARD_PAGE_LIMIT, BUDGET_GMAIL_PAGE_MAX, clampSyncMax, fetchBudgetGmailMessages } from './gmail-fetch.js';
 import { readBankEmail } from './bank-rules.js'; import { rereadBankEmails, recordRuleReading } from './bank-reread.js';
-import { readPlanProgress } from './overview-data.js'; import { drawOverview } from './overview-view.js'; import { renderTransactions, registerTransactionCommands } from './transactions-view.js'; import { renderReview, registerReviewCommands } from './review-view.js'; import { renderBudgets, renderBills, renderTrends, renderReconcile } from './plan-view.js'; import { BUDGET_OF_MONTH, setBudgetFrom } from './budgets.js';
-import { billOf, isBillLike, hasSteadyPrice } from './subscriptions-find.js'; import { renderSubscriptionsSection, registerSubscriptionCommands } from './subscriptions-view.js'; import { openSubscriptionForm } from './subscriptions-form.js'; import { renderWorth, openWorthForm } from './worth-view.js'; import { renderRules, openRuleForm, registerRuleCommands } from './rules-view.js';
+import { readPlanProgress } from './overview-data.js'; import { drawOverview } from './overview-view.js'; import { renderTransactions, registerTransactionCommands } from './transactions-view.js'; import { renderReview, registerReviewCommands } from './review-view.js'; import { renderBudgets, renderBills, renderTrends, renderReconcile } from './plan-view.js';
+import { billOf, isBillLike, hasSteadyPrice } from './subscriptions-find.js'; import { renderSubscriptionsSection, registerSubscriptionCommands } from './subscriptions-view.js'; import { openSubscriptionForm } from './subscriptions-form.js'; import { renderWorth, openWorthForm } from './worth-view.js'; import { renderRules, openRuleForm, registerRuleCommands } from './rules-view.js'; import { renderCategories, openCategoryForm } from './categories-view.js';
 import { rebuildBankLedger, purgeOldTrash, isBankLineLabel, TAG_UNNAMED_LINE, TAG_NO_AMOUNT, TAG_NOT_IN_SUMMARY } from './bank-ledger.js';
 import { SECTIONS, PLAN_VIEWS, COMMAND_ROUTES, txViewFor, txParamsOf, monthParam, monthOfParams, openBudgetPlace, budgetPlaceAddress, onBudgetSection, budgetPlacesActivate } from './places.js';
 
@@ -155,17 +155,17 @@ async function ensureDatabase(api) {
 // Seeded into a new ledger only. Housing holds rent or a mortgage, the one
 // bill large enough to drown out everything else in Utilities.
 const DEFAULT_CATEGORIES = [
-  { name: 'Housing',       color: '#8a7cd8', icon: 'house',             kind: 'expense',  sort: 5 },
-  { name: 'Groceries',     color: '#5cb87a', icon: 'shopping-cart',     kind: 'expense',  sort: 10 },
-  { name: 'Dining',        color: '#e8924a', icon: 'utensils',          kind: 'expense',  sort: 20 },
-  { name: 'Transport',     color: '#5b8fd6', icon: 'car',               kind: 'expense',  sort: 30 },
-  { name: 'Utilities',     color: '#e3c04e', icon: 'zap',               kind: 'expense',  sort: 40 },
-  { name: 'Shopping',      color: '#e07ba0', icon: 'shopping-bag',      kind: 'expense',  sort: 50 },
-  { name: 'Health',        color: '#e0625e', icon: 'heart-pulse',       kind: 'expense',  sort: 60 },
-  { name: 'Entertainment', color: '#b07fb0', icon: 'film',              kind: 'expense',  sort: 70 },
-  { name: 'Subscriptions', color: '#5bb5bf', icon: 'repeat',            kind: 'expense',  sort: 80 },
-  { name: 'Travel',        color: '#b08968', icon: 'plane',             kind: 'expense',  sort: 90 },
-  { name: 'Other',         color: '#98a2b3', icon: 'circle-help',       kind: 'expense',  sort: 100 },
+  { name: 'Housing',       color: '#8a7cd8', hue: 'Violet', icon: 'house',             kind: 'expense',  sort: 5 },
+  { name: 'Groceries',     color: '#5cb87a', hue: 'Green', icon: 'shopping-cart',     kind: 'expense',  sort: 10 },
+  { name: 'Dining',        color: '#e8924a', hue: 'Orange', icon: 'utensils',          kind: 'expense',  sort: 20 },
+  { name: 'Transport',     color: '#5b8fd6', hue: 'Blue', icon: 'car',               kind: 'expense',  sort: 30 },
+  { name: 'Utilities',     color: '#e3c04e', hue: 'Yellow', icon: 'zap',               kind: 'expense',  sort: 40 },
+  { name: 'Shopping',      color: '#e07ba0', hue: 'Pink', icon: 'shopping-bag',      kind: 'expense',  sort: 50 },
+  { name: 'Health',        color: '#e0625e', hue: 'Red', icon: 'heart-pulse',       kind: 'expense',  sort: 60 },
+  { name: 'Entertainment', color: '#b07fb0', hue: 'Purple', icon: 'film',              kind: 'expense',  sort: 70 },
+  { name: 'Subscriptions', color: '#5bb5bf', hue: 'Teal', icon: 'repeat',            kind: 'expense',  sort: 80 },
+  { name: 'Travel',        color: '#b08968', hue: 'Brown', icon: 'plane',             kind: 'expense',  sort: 90 },
+  { name: 'Other',         color: '#98a2b3', hue: 'Gray', icon: 'circle-help',       kind: 'expense',  sort: 100 },
   { name: 'Income',        color: '#4e9e6a', icon: 'banknote-arrow-up', kind: 'income',   sort: 110 },
   { name: 'Transfer',      color: '#7d8aa0', icon: 'arrow-right-left',  kind: 'transfer', sort: 120 },
 ];
@@ -182,12 +182,6 @@ async function seedDefaultCategoriesIfEmpty() {
   }
 }
 
-// ─── Labels ────────────────────────────────────────────────────────────────
-const CATEGORY_KIND_OPTIONS = [
-  { value: 'expense', label: 'Expense' },
-  { value: 'income', label: 'Income' },
-  { value: 'transfer', label: 'Transfer' },
-];
 function titleCaseToken(value) {
   return String(value || '')
     .replace(/[_-]+/g, ' ')
@@ -493,6 +487,8 @@ function injectStyles() {
 .budget-worth-row { grid-template-columns: minmax(0, 1fr) 190px 120px 140px; }
 .budget-worth-hidden { grid-template-columns: minmax(0, 1fr) 190px; }
 .budget-rule-row { grid-template-columns: minmax(0, 1fr) 190px 120px; }
+.budget-cat-row { grid-template-columns: minmax(0, 1fr) 190px; }
+.budget-mt-name.has-dot { display: flex; align-items: center; gap: var(--px-space-2); }
 .budget-rule-past { display: flex; align-items: center; justify-content: space-between; gap: var(--px-space-3); }
 .budget-rule-past[hidden] { display: none; }
 .budget-input[aria-invalid="true"] { border-color: var(--px-danger); }
@@ -615,7 +611,6 @@ function injectStyles() {
   min-height: var(--px-control-h);
 }
 .budget-toolbar .spacer { flex: 1; }
-.budget-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .budget-input {
   height: var(--px-control-h);
   box-sizing: border-box;
@@ -630,14 +625,6 @@ function injectStyles() {
 .budget-input::placeholder { color: var(--px-text-faint); }
 .budget-input:hover { border-color: var(--px-border-strong); }
 /* A name you can retype in place: reads as text until hovered or focused. */
-.budget-cat-limit { width: 110px; text-align: right; }
-.budget-color {
-  width: 28px; height: 20px; padding: 0; border: 1px solid var(--px-border); border-radius: var(--px-radius-sm);
-  background: transparent; cursor: pointer;
-}
-.budget-color::-webkit-color-swatch-wrapper { padding: 2px; }
-.budget-color::-webkit-color-swatch { border: 0; border-radius: var(--px-radius-xs, 2px); }
-.budget-cell-more { text-align: right; }
 /* A narrow pane keeps the name readable: Transactions and As of step aside. */
 /* The ~40 lines of .budget-select styling that used to sit here are gone with the
    last native <select> in this extension — including the appearance:none +
@@ -734,13 +721,6 @@ function injectStyles() {
 .budget-pill.medium {
   border-color: var(--vscode-charts-blue, #5a8bca);
   color: var(--vscode-charts-blue, #5a8bca);
-}
-.budget-cat-swatch {
-  display: inline-block;
-  width: 9px; height: 9px;
-  border-radius: 2px;
-  margin-right: 6px;
-  vertical-align: middle;
 }
 /* Summary cards: the Overview's card, three across. */
 .budget-card {
@@ -904,7 +884,6 @@ function injectStyles() {
 .budget-donut-wrap > .budget-empty { flex: 1 1 100%; }
 /* ═══ Recurring / subscriptions list ═══ */
 /* ═══ Category budget bars (actual vs target vs prior) ═══ */
-.budget-catrow-left .budget-cat-swatch { width: 9px; height: 9px; border-radius: 50%; flex: 0 0 auto; display: inline-block; }
 .budget-catrow-fill.is-over { background: var(--px-danger, #e06c66); }
 .budget-catrow-amt.is-over { color: var(--px-danger, #e06c66); }
 .budget-catrow-trend.is-up { color: var(--px-danger, #e06c66); }
@@ -2020,143 +1999,14 @@ function renderSyncLogSection(body, api) {
 
 // ─── Section: Categories ───────────────────────────────────────────────────
 
+// Categories (./categories-view.js).
 function renderCategoriesSection(body, api) {
-  setPageActions({ primary: {
-    id: 'budget.addCategory', label: 'Add Category…',
-    icon: 'plus',
-    onClick: async () => {
-      const name = (await api.window?.showInputBox?.({ prompt: 'Category name', placeHolder: 'e.g. Pets' }) || '').trim();
-      if (!name) return;
-      try {
-        const lastSort = (await db.get('SELECT MAX(sort_order) AS m FROM categories'))?.m ?? 0;
-        await db.run(
-          `INSERT INTO categories (id, name, color, icon, kind, sort_order) VALUES (?,?,?,?,?,?)`,
-          [crypto.randomUUID(), name, '#94a3b8', 'circle', 'expense', Number(lastSort) + 10],
-        );
-        notifyLedgerChanged();
-      } catch (e) {
-        await api.window?.showErrorMessage?.('Could not add: ' + (e instanceof Error ? e.message : String(e)));
-      }
-    },
-  } });
-
-  const tableWrap = document.createElement('div');
-  body.appendChild(tableWrap);
-
-  let alive = true;
-  async function refresh() {
-    if (!alive) return;
-    tableWrap.innerHTML = '';
-    let rows;
-    try {
-      rows = await db.all(`
-        SELECT c.id, c.name, c.color, c.icon, c.kind, ${BUDGET_OF_MONTH} AS monthly_limit_cents, c.archived, c.sort_order,
-               (SELECT COUNT(*) FROM transactions t WHERE t.category_id = c.id AND t.status='confirmed') AS tx_count
-          FROM categories c
-         ORDER BY c.archived ASC, c.sort_order ASC, c.name ASC`, [monthRange().key, monthRange().key]);
-    } catch (e) {
-      tableWrap.appendChild(emptyState('Query error: ' + (e instanceof Error ? e.message : String(e))));
-      return;
-    }
-    if (!rows || rows.length === 0) { tableWrap.appendChild(emptyState('No categories yet.')); return; }
-    const table = document.createElement('table');
-    table.className = 'budget-table';
-    table.innerHTML = `
-      <thead><tr>
-        <th>Name</th><th style="width:64px">Color</th><th style="width:170px">Kind</th>
-        <th style="text-align:right;width:130px">Budget</th>
-        <th style="text-align:right;width:110px">Transactions</th><th style="width:48px"><span class="budget-sr">Actions</span></th>
-      </tr></thead>`;
-    const tbody = document.createElement('tbody');
-    for (const r of rows) {
-      const tr = document.createElement('tr'); api.ui.createSurface(tr, { id: 'budget.category', owner: 'budget', label: r.name, instance: String(r.id) });
-      if (r.archived) tr.className = 'is-archived';
-
-      // Name (click to rename)
-      const tdName = document.createElement('td');
-      const swatch = document.createElement('span'); swatch.className = 'budget-cat-swatch'; swatch.style.background = r.color || '#888';
-      const nameSpan = document.createElement('span'); nameSpan.textContent = r.name;
-      tdName.appendChild(swatch); tdName.appendChild(nameSpan);
-      if (r.archived) { const a = document.createElement('span'); a.className = 'budget-ov-faint'; a.textContent = ' · archived'; tdName.appendChild(a); }
-      tr.appendChild(tdName);
-
-      // Color
-      const tdColor = document.createElement('td');
-      const colorInput = document.createElement('input');
-      colorInput.type = 'color'; colorInput.value = r.color || '#94a3b8';
-      colorInput.className = 'budget-color';
-      colorInput.title = 'Color';
-      colorInput.addEventListener('change', async () => {
-        try { await db.run(`UPDATE categories SET color=? WHERE id=?`, [colorInput.value, r.id]); swatch.style.background = colorInput.value; }
-        catch (e) { await api.window?.showErrorMessage?.('Could not save: ' + (e instanceof Error ? e.message : String(e))); }
-      });
-      tdColor.appendChild(colorInput);
-      tr.appendChild(tdColor);
-
-      // Kind
-      const tdKind = document.createElement('td');
-      const kindSel = makeDropdown(CATEGORY_KIND_OPTIONS.map(k => ({ value: k.value, label: k.label })), r.kind, async (val) => {
-        try { await db.run(`UPDATE categories SET kind=? WHERE id=?`, [val, r.id]); notifyLedgerChanged(); }
-        catch (e) { await api.window?.showErrorMessage?.('Could not save: ' + (e instanceof Error ? e.message : String(e))); }
-      });
-      tdKind.appendChild(kindSel);
-      tr.appendChild(tdKind);
-
-      // Monthly limit (editable)
-      const tdLimit = document.createElement('td'); tdLimit.className = 'budget-amount';
-      const limitInput = document.createElement('input');
-      limitInput.type = 'number'; limitInput.step = '1'; limitInput.min = '0';
-      limitInput.className = 'budget-input budget-cat-limit';
-      limitInput.placeholder = 'No budget'; api.ui.declareControl(limitInput, { id: 'budget.category.limit', label: 'Budget', kind: 'input', state: () => ({ kind: 'value', value: limitInput.value }) });
-      limitInput.value = r.monthly_limit_cents != null ? (Number(r.monthly_limit_cents) / 100).toFixed(2) : '';
-      limitInput.addEventListener('change', async () => {
-        const v = limitInput.value.trim();
-        const cents = v === '' ? null : Math.round(Number(v) * 100);
-        if (cents !== null && !Number.isFinite(cents)) { limitInput.value = r.monthly_limit_cents != null ? (Number(r.monthly_limit_cents) / 100).toFixed(2) : ''; return; }
-        try { if (cents !== null) await setBudgetFrom(db, r.id, cents, monthRange().key); else limitInput.value = r.monthly_limit_cents != null ? (Number(r.monthly_limit_cents) / 100).toFixed(2) : ''; notifyLedgerChanged(); }
-        catch (e) { await api.window?.showErrorMessage?.('Could not save: ' + (e instanceof Error ? e.message : String(e))); }
-      });
-      tdLimit.appendChild(limitInput);
-      tr.appendChild(tdLimit);
-
-      // Tx count
-      const tdTx = document.createElement('td'); tdTx.className = 'budget-amount'; tdTx.textContent = String(r.tx_count || 0);
-      tr.appendChild(tdTx);
-
-      // Actions: one ⋯ per row, as on Merchants and Rules. (A cell made
-      // display:flex stops being a table cell and pulls every column out of
-      // line with its heading.)
-      const tdAct = document.createElement('td'); tdAct.className = 'budget-cell-more';
-      const moreBtn = api.ui.createIconButton(tdAct, { id: 'budget.category.more', icon: 'ellipsis', title: 'Category Actions', size: 'sm' });
-      moreBtn.addEventListener('click', () => api.ui.showContextMenu(moreBtn, [
-        { label: 'Rename…', onSelect: async () => {
-          const next = (await api.window?.showInputBox?.({ prompt: 'New name', value: r.name }) || '').trim();
-          if (!next || next === r.name) return;
-          try { await db.run(`UPDATE categories SET name=? WHERE id=?`, [next, r.id]); notifyLedgerChanged(); }
-          catch (e) { await api.window?.showErrorMessage?.('Could not rename: ' + (e instanceof Error ? e.message : String(e))); }
-        } },
-        { label: r.archived ? 'Unarchive' : 'Archive', onSelect: async () => {
-          try {
-            await db.run(`UPDATE categories SET archived=? WHERE id=?`, [r.archived ? 0 : 1, r.id]);
-            notifyLedgerChanged();
-            const n = Number((await db.get('SELECT COUNT(*) AS n FROM categorization_rules WHERE category_id=? AND active=1', [r.id]))?.n) || 0;
-            if (!r.archived && n) await api.window?.showInformationMessage?.(`${n} rule${n === 1 ? '' : 's'} that file into ${r.name} rest while it is archived. New imports go to the AI.`);
-          }
-          catch (e) { await api.window?.showErrorMessage?.('Could not save: ' + (e instanceof Error ? e.message : String(e))); }
-        } },
-      ]));
-      tr.appendChild(tdAct);
-
-      tbody.appendChild(tr);
-    }
-    table.appendChild(tbody);
-    tableWrap.appendChild(table);
-  }
-  refresh = serialRefresh(refresh);
-  void refresh();
-  const offLedger = onLedgerChanged(() => void refresh());
-  return () => { alive = false; offLedger(); };
+  return renderCategories(body, api, {
+    db, setActions: setPageActions, form: (c) => categoryForm(api, c), openTransactions: (f) => void openBudgetSection(api, 'transactions', null, txParamsOf(f)),
+    changed: notifyLedgerChanged, onChange: onLedgerChanged, serial: serialRefresh,
+  });
 }
+function categoryForm(api, c) { openCategoryForm(api, { db, dropdown: makeDropdown, colors: DEFAULT_CATEGORIES.filter((d) => d.hue), changed: notifyLedgerChanged }, c); }
 
 // ─── Section: Dashboard ────────────────────────────────────────────────────
 
@@ -4401,7 +4251,7 @@ export async function activate(api, context) {
   }
 
   _disposables.push(...registerTransactionCommands(api, () => openBudgetSection(api, 'transactions')));
-  _disposables.push(...registerReviewCommands(api), ...registerRuleCommands(api, { open: () => openBudgetSection(api, 'rules'), form: (rule) => ruleForm(api, rule) }), api.commands.registerCommand('budget.addHolding', () => worthForm(api, { add: 'hand' })), api.commands.registerCommand('budget.addGoal', () => worthForm(api, { add: 'goal' })));
+  _disposables.push(...registerReviewCommands(api), api.commands.registerCommand('budget.addCategory', () => categoryForm(api)), ...registerRuleCommands(api, { open: () => openBudgetSection(api, 'rules'), form: (rule) => ruleForm(api, rule) }), api.commands.registerCommand('budget.addHolding', () => worthForm(api, { add: 'hand' })), api.commands.registerCommand('budget.addGoal', () => worthForm(api, { add: 'goal' })));
   _disposables.push(...registerSubscriptionCommands(api, { db, changed: notifyLedgerChanged, form: () => subscriptionForm(api) }));
   // Budget's own settings live in the app's Settings.
   _disposables.push(api.commands.registerCommand('budget.openSettings', () => api.commands.executeCommand('settings.open', 'schema:Budget')));

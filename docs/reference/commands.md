@@ -73,6 +73,7 @@ Every command the app and its tools register, with the tool that owns it (`core`
 | `browser.zoomIn` | Zoom In | browser | Browser |  |  |
 | `browser.zoomOut` | Zoom Out | browser | Browser |  |  |
 | `browser.zoomReset` | Reset Zoom | browser | Browser |  |  |
+| `budget.addCategory` | Add Category… | budget | Budget |  |  |
 | `budget.addGoal` | Add Goal… | budget | Budget |  |  |
 | `budget.addHolding` | Add Asset or Debt… | budget | Budget |  |  |
 | `budget.addRule` | Add Rule… | budget | Budget |  |  |

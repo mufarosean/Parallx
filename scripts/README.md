@@ -9,4 +9,6 @@ from lucide; `bundle-study.mjs` builds `ext/study/main.js` from its sources;
 `dead-code-sweep.mjs` lists exports, extension functions, settings and
 stylesheets that nothing references; the `verify-*.mjs` scripts drive the
 Python and notebook bridges by hand. `Parallx.bat` and `Parallx.vbs`
-start the app on Windows.
+start the app on Windows. Every launcher runs `prelaunch.mjs` first: it
+installs what a pull added (`ensure-deps.mjs`) and builds only when the code
+changed since the last build (`buildStamp.mjs`).

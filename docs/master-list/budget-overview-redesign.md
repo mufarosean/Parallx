@@ -251,7 +251,7 @@ Mock-up: https://claude.ai/artifact/Q9wSvj2VKxhj6gjxA5s9RG
 - See Transactions is not offered on a Pattern rule: its text is not words to look for.
 - Checked: `budgetRulesView.test`, `budget-rules-probe` (23 checks, real app), the Subscriptions, Net Worth, places and getting-around probes, the keyboard audit.
 
-## Categories (asked 2026-12-31: "Draw Categories"; drawn the same day, his word owed)
+## Categories (asked 2026-12-31: "Draw Categories"; drawn the same day)
 
 Mock-up: https://claude.ai/artifact/WfoMYVi83hvCvw9naaujeY
 
@@ -260,3 +260,11 @@ Mock-up: https://claude.ai/artifact/WfoMYVi83hvCvw9naaujeY
 - The form: Name, Kind, Color (the kit's row of colors, in place of the system's color box). + adds one with the same form, where today it asks only for a name.
 - Gone: Budget (Plan is where it is set), the transaction count, the boxes and menus in every row.
 - The Overview and Plan list categories in their stored order, which no page can change, today or as drawn. Offered: whether he wants to set it.
+
+### Categories, built (his word "Build Categories", 2026-12-31)
+
+- `categories-view.js`. The colors are the eleven a new ledger starts with; a category with another keeps it, as a twelfth.
+- A name already used, hidden ones included, is said and not added.
+- A hidden category cannot be chosen, its rules rest and its budget leaves the plan, as Archive did.
+- Checked: `budget-categories-probe` (18 checks, real app), the other Budget probes, the keyboard audit.
+- With this every Budget view he asked for is redone: Overview, Transactions, Plan, Review, Subscriptions, Net Worth and Goals, Merchants and Rules, Categories.

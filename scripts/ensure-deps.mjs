@@ -30,7 +30,8 @@ export function staleDependencies(dir = root) {
   return out;
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(import.meta.filename)) {
+/** Run one `npm install` when anything is missing or at another version; a failed install ends the process. */
+export function installStaleDependencies() {
   const stale = staleDependencies();
   if (stale.length) {
     console.log(`[ensure-deps] installing: ${stale.join(', ')}`);
@@ -38,3 +39,5 @@ if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(import.met
     if (r.status !== 0) { console.error('[ensure-deps] npm install failed; the app may lack a package it needs.'); process.exit(r.status ?? 1); }
   }
 }
+
+if (process.argv[1] && path.resolve(process.argv[1]) === path.resolve(import.meta.filename)) installStaleDependencies();
