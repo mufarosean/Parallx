@@ -59,6 +59,43 @@ Mock-up: https://claude.ai/artifact/Mbqd1y5D3inxjyAMQYcpQk
   name is off the page) and make a picture when his own is not on the
   computer. No check was removed.
 
+## Clip editor (drawn 2026-12-31, "Draw Clip Editor"; his word owed)
+
+Mock-up: https://claude.ai/artifact/NkH8WysJpEPrMLq9PmxWLv
+
+- **The timeline shows the lanes in use:** Video, Audio when there is sound,
+  Motion, Blur and Text once they hold something. The video takes the room.
+- **Each thing once:** Split and Dead Air on the timeline only; In and Out are
+  buttons under the video and fields in Trim, without the Set buttons; adding a
+  blur or a text is Add in its panel, not also over the video; the shapes of the
+  crop are six equal buttons in the panel, not also a menu and a bar over the
+  video. The zoom is its slider and Fit.
+- **Trim:** the parts first, whole times on each, speed and remove on the one in
+  use; then In, Out and Length of that part; then the clip's speed and Reverse.
+- **Blur and Text:** the list, then the chosen one's settings.
+- **Export** is one word. Format, size and the rest are behind its arrow, with
+  the eight places as equal buttons; Encoding (max size, mode, quality, graphics
+  card) is folded; the second Export button in there goes. Queue there adds the
+  clip.
+- **Queue** shows in the top bar once something is in it, with its count;
+  otherwise it is in the menu, with Save as Preset… and Keyboard Shortcuts.
+- **The crop and blur frames** show their handles on their own tab only; on the
+  others the crop shows as the finished picture.
+- **Shorter:** Cut Dead Air is Dead Air, Split at Playhead is Split, Preview
+  Render is Preview, Add Keyframe is Keyframe, Reset to Full Frame is Reset,
+  Auto-Track and Point Track are Auto and Point under Follow.
+- **Goes:** every explaining sentence, the status line of the timeline, the
+  headings that repeat the tab with their summary, the length and the size where
+  they are said again (the name's tooltip has the size and frame rate).
+- Preview Crop has no place in the drawing: on the other tabs the crop is
+  shown finished. Following a moving crop while it plays is to be kept there.
+- Rests on his rules and on Tag Review and the image editor as he approved them;
+  a search of help pages (Premiere Elements, Pinnacle) says only that Split sits
+  by the playhead or on the timeline's bar.
+- Found: with Crop on, the whole video is darkened, the part that is kept too.
+  Drawn right; to mend with the build.
+- Not drawn: a GIF's frames, the queue with clips in it, a clip project's list.
+
 ## Buttons that say a phrase (his rule, 2026-12-31)
 
 His words, of the icons put on Tag Review's buttons: "I never made a rule
