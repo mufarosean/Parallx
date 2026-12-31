@@ -101,11 +101,11 @@ it (answered there: not necessary; others do).
   still happens.
 - Checked: `chat-context-reuse-probe`, 12 checks in the real app, hidden,
   with a stand-in for Ollama. Then one run with his real Qwen3.8 at 160K,
-  started by mistake and stopped after four minutes: 10 of 10 later requests
+  started by mistake and stopped after four minutes: all 11 later requests
   resumed (`restored context checkpoint`), none read the chat from the top.
   A new message still reads again what the tools returned for the message
-  before it (5 s after a message that opened eight notes): the model's own
-  chat format changes there, not the app's text.
+  before it (5 s after a message that opened eight notes): most likely the model's
+  own chat format, which changes there (read from the log, not proved).
 - Agreed with these, not built: Generate keeps its model loaded for a few
   minutes between edits and leaves when chat needs the card; reading
   documents is measured on the card before anything is decided.
