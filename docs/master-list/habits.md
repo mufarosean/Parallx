@@ -150,14 +150,15 @@ choices: https://claude.ai/artifact/KoX2R8caQH6aBytgyMju7X (artifact
   routine; formulas cannot walk a list, so 1B spells out its 28 days; a
   rollup does not see the other database's formulas.
 
-## A bug found on the way (not fixed)
+## A bug found on the way (fixed 2026-12-31, on his word)
 
 Two databases shown on one canvas page: the second stays blank under its
 header. The embedded header's button (`database.openFromEmbed`,
 `databaseHeader.ts`) is declared twice under one surface, and `scene.ts`
 throws on that in dev mode, which is every build unless NODE_ENV says
-production. The panes need a surface of their own each. 1A and 1B need this
-first; for their pictures the check was switched off in the built file only.
+production. Each database block
+is now a surface of its own (`linkedDatabaseNode.ts`);
+`canvas-two-databases-probe.mjs` holds it.
 
 ## Read (2026-12-31)
 
