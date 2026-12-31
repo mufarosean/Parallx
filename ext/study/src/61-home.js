@@ -161,7 +161,8 @@ async function stHomeStart(planId) {
   const at = stTaskView();
   const plan = (planId ? await stRecPlan(planId) : null) || (at ? await stRecPlan(at.planId()) : null) || (await stRecPlans()).find((p) => p.exam >= today) || null;
   if (!plan) { await stOpenHome(); return false; }
-  const next = stHomeRows(await stRecTasks(plan.id, today)).find((r) => r.next);
+  // Today's work first; then what was left on the days before.
+  const next = stHomeRows(await stRecTasks(plan.id, today)).find((r) => r.next) || stHomeRows((await stRecTasksBetween(plan.id)).filter((t) => t.date < today && !stDayTaskDone(t)))[0];
   if (!next) { await stOpenHome(plan.id); return false; }
   return stHomeOpenTask(next.task.id);
 }

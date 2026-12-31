@@ -94,7 +94,7 @@ async function stRecBreakAdd(planId, draft, { moves = false, today = stPlanToday
 async function stBreakRelay(plan, tasks, b, today) {
   if (!stCanRelay(plan, today) || !stBreakMoves(plan, tasks, b, today).moves.length) return null;
   const at = plan.breaks.some((x) => String(x.id) === String(b.id)) ? plan : { ...plan, breaks: [...plan.breaks, b] };
-  return stRelay(at, tasks, today, await stNewPlanMaterial(plan.subjectId, plan.paperOrder));
+  return stRelay(at, tasks, today, await stRelayMaterial(plan));
 }
 
 /** A break as it is kept, to put back after Remove (stRecBreakRestore); null when there is none. */
@@ -218,13 +218,19 @@ async function stRecPinPaper(planId, date, paperId, today = stPlanToday()) {
 
 // ── Replan and its Undo ─────────────────────────────────────────────────────
 
+/** What stRelay lays a plan from: its papers and problems as they are now, and its tasks whose quiz is going on. */
+async function stRelayMaterial(plan) {
+  const begun = (await db.all("SELECT s.work_key FROM st_sessions s WHERE s.finished_at = 0 AND s.work_key LIKE 'task:%' AND EXISTS (SELECT 1 FROM st_session_items i WHERE i.session_id = s.id AND i.answered_at > 0)")).map((r) => Number(r.work_key.slice(5)));
+  return { ...(await stNewPlanMaterial(plan.subjectId, plan.paperOrder)), begun };
+}
+
 /** What a replan of a plan would do now (stReplan; with a `scope`, the part of it asked for, stReplanScoped), with the plan and its tasks: { plan, tasks, moves, left }, or null with no plan. */
 async function stRecReplanPreview(planId, today = stPlanToday(), scope = null) {
   const plan = await stRecPlan(planId);
   if (!plan) return null;
   const tasks = await stRecTasksBetween(plan.id);
   // The whole plan, when it learns its papers by amounts: what is left is laid again (19-relay-model.js).
-  if (!scope && stCanRelay(plan, today)) return { plan, tasks, moves: [], left: [], relay: stRelay(plan, tasks, today, await stNewPlanMaterial(plan.subjectId, plan.paperOrder)) };
+  if (!scope && stCanRelay(plan, today)) return { plan, tasks, moves: [], left: [], relay: stRelay(plan, tasks, today, await stRelayMaterial(plan)) };
   return { plan, tasks, ...stReplanScoped(plan, tasks, today, scope) };
 }
 
@@ -259,6 +265,7 @@ async function stRecRelayApply(plan, r, today, { label = `Replan of ${stHomeDate
     ...from,
     ...r.phases.map((p) => (p.gone ? { sql: 'DELETE FROM st_plan_phases WHERE id = ?', params: [p.id] } : { sql: 'UPDATE st_plan_phases SET start_date = ?, end_date = ? WHERE id = ?', params: [p.start, p.end, p.id] })),
     ...r.campaigns.map((c) => ({ sql: 'UPDATE st_tasks SET target_count = ?, title = ?, minutes_planned = ?, updated_at = ? WHERE id = ?', params: [c.count, c.title, c.minutes, at, c.id] })),
+    ...r.moved.map((m) => ({ sql: 'UPDATE st_tasks SET date = ?, updated_at = ? WHERE id = ?', params: [m.to, at, m.id] })),
     ...r.tasks.map((t) => stRecTaskInsert(plan.id, t.date, t, 'study')),
   ]);
   await stRecKeptRead();

@@ -226,7 +226,8 @@ function stPlanRelayAsk(p, arg) {
   _stPlanAsk = ask;
   const change = new Map(r.phases.map((x) => [x.id, x])); const drop = new Set(r.drop); const more = new Map(r.campaigns.map((c) => [c.id, c.minutes]));
   const next = { ...p.plan, phases: p.plan.phases.filter((x) => !(change.get(x.id) || {}).gone).map((x) => ({ ...x, ...(change.get(x.id) || {}) })) };
-  const tasks = [...p.tasks.filter((t) => !drop.has(t.id)).map((t) => ({ ...t, minutesPlanned: more.get(t.id) ?? t.minutesPlanned })), ...r.tasks.map((t, i) => ({ ...t, id: -1 - i, minutesPlanned: t.minutes, status: 'todo', placedBy: 'study' }))];
+  const to = new Map(r.moved.map((m) => [m.id, m.to]));
+  const tasks = [...p.tasks.filter((t) => !drop.has(t.id)).map((t) => ({ ...t, date: to.get(t.id) || t.date, minutesPlanned: more.get(t.id) ?? t.minutesPlanned })), ...r.tasks.map((t, i) => ({ ...t, id: -1 - i, minutesPlanned: t.minutes, status: 'todo', placedBy: 'study' }))];
   const block = (parent, className, m = {}) => ui.createBlock(parent, m.tag || 'div', { className, ...(m.text !== undefined ? { text: m.text } : {}), ...(m.attrs ? { attrs: m.attrs } : {}) });
   const host = block(ask.dialog.body, 'st-ask__previewweeks', { attrs: { role: 'region', 'aria-label': 'The plan as it would be', tabindex: '0' } });
   stPlanWeekRows(host, { ui, block }, stPlanWeeks(next, tasks, today).filter((w) => w.sunday >= today), { fill: true });

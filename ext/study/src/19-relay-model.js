@@ -52,13 +52,22 @@ function stRelayPage(unit, n) {
  * larger by what was missed), missed (how many tasks of days gone by came
  * back), over (minutes the work is more than the hours, 0 when it fits) }.
  * `material`: { units (every paper in the plan's order), loose, questions,
- * problems (of the whole bank, for the mixed practice), exams (their names) }.
+ * problems (of the whole bank, for the mixed practice), exams (their names),
+ * begun (ids of the tasks whose quiz is going on) }. `moved`: those of them
+ * from days gone by, each to today.
  */
 function stRelay(plan, tasks, today, material) {
-  const list = tasks || [];
+  // A quiz of his that is going on stays his to finish: one of a day gone by is today's.
+  const begun = new Set(material.begun || []);
+  const moved = [];
+  const list = (tasks || []).map((t) => {
+    if (!begun.has(t.id) || stDayTaskDone(t) || t.date >= today) return t;
+    moved.push({ id: t.id, to: today });
+    return { ...t, date: today };
+  });
   const phaseOf = new Map(plan.phases.map((p) => [p.id, p]));
   const exams = plan.phases.find((p) => p.work === 'Practice Exams') || null;
-  const isFree = (t) => !stDayTaskDone(t) && t.placedBy === 'study' && !t.pinned;
+  const isFree = (t) => !begun.has(t.id) && !stDayTaskDone(t) && t.placedBy === 'study' && !t.pinned;
   const drop = list.filter((t) => isFree(t) && ST_RELAY_WORKS.includes((phaseOf.get(t.phaseId) || {}).work));
   // The practice exams' weeks end the day before the exam, on days with hours; else they are laid again, as long as they were.
   const examTasks = exams ? list.filter((t) => t.phaseId === exams.id && isFree(t)) : [];
@@ -160,8 +169,8 @@ function stRelay(plan, tasks, today, material) {
   // Every phase of these with no run of its own is over, or has nothing left.
   for (const p of plan.phases) if (ST_RELAY_WORKS.includes(p.work) && !p.pick && !phases.some((x) => x.id === p.id)) phases.push(p.start < today ? { id: p.id, start: p.start, end: p.end < today ? p.end : stPlanAddDays(today, -1) } : { id: p.id, gone: true });
   return {
-    drop: [...drop.map((t) => t.id), ...campaignDrop], tasks: out, phases, campaigns,
-    missed: list.filter((t) => t.date < today && (gone.has(t.id) || campaignDrop.includes(t.id))).length,
+    drop: [...drop.map((t) => t.id), ...campaignDrop], tasks: out, phases, campaigns, moved,
+    missed: moved.length + list.filter((t) => t.date < today && (gone.has(t.id) || campaignDrop.includes(t.id))).length,
     over: Math.max(0, minutes.Learn + minutes.Quizzes + minutes['Hard Ones'] + minutes.Mixed / 3 - have),
   };
 }

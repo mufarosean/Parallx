@@ -303,4 +303,22 @@ describe('a campaign on the record', () => {
       expect(h.one("SELECT end_date FROM st_plan_phases WHERE work = 'Practice Exams'").end_date).toBe(X.stPlanAddDays(exam, -1));
     }
   });
+
+  it('a quiz he has begun is not laid again: Replan brings it to today, his answers with it', async () => {
+    const { h, X, id } = await world();
+    const today = '2027-01-08';
+    const p = await X.stRecPlan(id);
+    const t = await X.stRecTask(h.one("SELECT id FROM st_tasks WHERE plan_id = ? AND kind = 'problems' AND target_count > 1 AND date < ? ORDER BY date LIMIT 1", id, today).id);
+    await X.stTaskQuizOpen(t, p);
+    const quiz = await X.stQuizOfKey(`task:${t.id}`);
+    h.sql.exec(`UPDATE st_session_items SET answered_at = 5 WHERE session_id = ${quiz.id} AND ord = (SELECT MIN(ord) FROM st_session_items WHERE session_id = ${quiz.id})`);
+    const problems = () => h.one("SELECT SUM(target_count) AS n FROM st_tasks WHERE kind = 'problems'").n;
+    const before = problems();
+    await X.stRecReplanApply(id, today);
+    expect(h.one('SELECT date FROM st_tasks WHERE id = ?', t.id)).toEqual({ date: today });
+    expect((await X.stQuizOfKey(`task:${t.id}`)).id).toBe(quiz.id);
+    expect(problems()).toBe(before);
+    await X.stRecReplanUndo(id);
+    expect(h.one('SELECT date FROM st_tasks WHERE id = ?', t.id)).toEqual({ date: t.date });
+  });
 });
