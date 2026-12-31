@@ -132,8 +132,8 @@ like the Day view. The rings just aren't doing it for me. We should do a
 little more." Three Day views are drawn, live, on the plain background
 (`docs/mockups/habits/index.html`): 1A tiles that flood with the habit's color
 and show its week (Claude's pick), 1B the habits in big words, 1C one dial for
-the day. His pick is asked on the work board (`habits-day`); the rings stay
-until then.
+the day. **His pick the same day:** "Build 1A Tiles". Built: the rings are
+gone.
 
 **Where it stood before.** Researched and drawn twice. Page of
 choices: https://claude.ai/artifact/KoX2R8caQH6aBytgyMju7X (artifact

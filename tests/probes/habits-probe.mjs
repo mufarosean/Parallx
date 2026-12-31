@@ -55,14 +55,15 @@ try {
 
   check('a habit is added', await add('Drink Water', { icon: 'droplet', color: 'teal' }), await text('.hb-field-wrong'));
   check('a second is added, once a week for 20 XP', await add('Paint', { icon: 'palette', color: 'red', often: 'Once a week', xp: 20 }), await text('.hb-field-wrong'));
-  check('Day shows a ring for each', (await page.locator('.hb-ring-button:visible').count()) === 2, null);
+  check('Day shows a tile for each', (await page.locator('.hb-tile:visible').count()) === 2, null);
   await page.waitForTimeout(400); await shot('day-night');
 
-  await page.locator('.hb-ring-button', { hasText: 'Drink Water' }).click(QUICK);
+  await page.locator('.hb-tile', { hasText: 'Drink Water' }).click(QUICK);
   check('a tick pays its XP: $0.10', await paid('$0.10'), await money());
-  await page.locator('.hb-ring-button', { hasText: 'Paint' }).click(QUICK);
+  await page.locator('.hb-tile', { hasText: 'Paint' }).click(QUICK);
   await page.waitForTimeout(350); await shot('day-full-burst');
   check('the last one pays the full day too: $0.80', await paid('$0.80'), await money());
+  check('a tile shows its week, with today done', await page.evaluate(() => { const w = document.querySelector('.hb-tile-week'); return w.children.length === 7 && w.querySelectorAll('.is-done').length === 1 && !!w.querySelector('.is-done.is-shown'); }), null);
   await page.waitForTimeout(1700); await shot('day-full');
 
   await page.locator('.hb-page .ui-segmented-control__segment:visible', { hasText: 'Week' }).click(QUICK);
@@ -81,7 +82,7 @@ try {
   await at('habits.earlier').click(QUICK);
   const month = await text('.hb-when');
   await page.locator('.hb-date:visible').first().click(QUICK);
-  check('a day pressed in Month opens in Day', / 1$/.test(await text('.hb-when')) && (await page.locator('.hb-ring-button:visible').count()) === 2, [month, await text('.hb-when')]);
+  check('a day pressed in Month opens in Day', / 1$/.test(await text('.hb-when')) && (await page.locator('.hb-tile:visible').count()) === 2, [month, await text('.hb-when')]);
   await page.keyboard.press('Alt+ArrowLeft'); await page.waitForTimeout(500);
   check('Back returns to the month', (await text('.hb-when')) === month, await text('.hb-when'));
   await page.locator('.hb-page .ui-segmented-control__segment:visible', { hasText: 'Year' }).click(QUICK);
@@ -97,21 +98,21 @@ try {
   await shot('edit'); await at('habits.editor.confirm').click(QUICK);
   check('an icon changed by right-click, Edit is kept', await until(async () => !(await page.locator('.px-dialog:visible').count())), null);
 
-  // An edit made over the Day view holds for the ring already on screen.
+  // An edit made over the Day view holds for the tile already on screen.
   await page.locator('.hb-page .ui-segmented-control__segment:visible', { hasText: 'Day' }).click(QUICK);
-  await page.locator('.hb-ring-button', { hasText: 'Paint' }).click({ button: 'right', ...QUICK });
+  await page.locator('.hb-tile', { hasText: 'Paint' }).click({ button: 'right', ...QUICK });
   await page.locator('.context-menu:visible').getByText('Edit…').click(QUICK);
   await page.locator('input[data-px-id="habits.editor.xp"], [data-px-id="habits.editor.xp"] input').first().fill('30'); await at('habits.editor.confirm').click(QUICK);
   await until(async () => !(await page.locator('.px-dialog:visible').count()));
-  await page.locator('.hb-ring-button', { hasText: 'Paint' }).click(QUICK);
-  check('after an edit, a press unticks the ring it was on', await paid('$0.10'), await money());
-  await page.locator('.hb-ring-button', { hasText: 'Paint' }).click(QUICK);
+  await page.locator('.hb-tile', { hasText: 'Paint' }).click(QUICK);
+  check('after an edit, a press unticks the tile it was on', await paid('$0.10'), await money());
+  await page.locator('.hb-tile', { hasText: 'Paint' }).click(QUICK);
   check('and the next tick pays the new XP', await paid('$0.90'), await money());
 
   // The journal.
   check('Daily Journals is made from the form', await add('Journal', { icon: 'notebook-pen', color: 'amber', xp: 20, opens: 'Daily Journals (new)' }), await text('.hb-field-wrong'));
   await page.locator('.hb-page .ui-segmented-control__segment:visible', { hasText: 'Day' }).click(QUICK);
-  await page.locator('.hb-ring-button', { hasText: 'Journal' }).click(QUICK);
+  await page.locator('.hb-tile', { hasText: 'Journal' }).click(QUICK);
   const heading = await until(async () => { const t = await page.locator('.tiptap:visible, .ProseMirror:visible').first().innerText(); return /What happened today/.test(t) ? t : null; }, 12000);
   check('pressing Journal opens today\'s page from its template', !!heading, heading);
   const cover = await until(() => page.evaluate(() => { const el = Array.from(document.querySelectorAll('img, [style*="background-image"]')).find((e) => e.getClientRects().length && /parallx-media|data:image/.test(e.src || e.style.backgroundImage)); return el ? (el.src || el.style.backgroundImage).slice(0, 80) : null; }));
@@ -119,7 +120,7 @@ try {
   await page.waitForTimeout(600); await shot('journal');
   await cmd(page, 'habits.open'); await page.waitForTimeout(700);
   check('opening the page alone ticks nothing', (await money()) === '$0.90', await money());
-  await page.locator('.hb-ring-button', { hasText: 'Journal' }).click(QUICK); await page.waitForTimeout(1200);
+  await page.locator('.hb-tile', { hasText: 'Journal' }).click(QUICK); await page.waitForTimeout(1200);
   const rows = () => page.evaluate(async () => { const r = await window.__parallx_workbench__._services.get({ id: 'IDatabaseService' }).all("SELECT p.title FROM database_pages d JOIN pages p ON p.id = d.page_id"); return (r.rows ?? r).map((x) => x.title); });
   check('pressed again it opens the same entry: one row', (await rows()).length === 1, await rows());
   await page.locator('.ProseMirror:visible h2').first().click(QUICK); await page.keyboard.press('End'); await page.keyboard.press('Enter'); await page.keyboard.type('Painted the harbour all morning.');
@@ -156,7 +157,7 @@ try {
   await setToolEnabled(page, 'parallx.habits', false); await page.waitForTimeout(800);
   check('turned off, its stylesheet and page go', await page.evaluate(() => document.adoptedStyleSheets.length === 0 && !document.querySelector('.hb-page')), await page.evaluate(() => [document.adoptedStyleSheets.length, !!document.querySelector('.hb-page')]));
   await setToolEnabled(page, 'parallx.habits', true); await until(async () => (await cmd(page, 'habits.open')) === true);
-  check('turned on again, the habits are there', !!(await until(async () => (await page.locator('.hb-ring-button:visible').count()) === 2)), null);
+  check('turned on again, the habits are there', !!(await until(async () => (await page.locator('.hb-tile:visible').count()) === 2)), null);
 } catch (e) { check('the probe ran to its end', false, String(e).slice(0, 500)); await picture('stopped'); } finally {
   if (errors.length) console.log(`[probe] page errors: ${errors.length}\n  ${errors.slice(-9).join('\n  ')}`);
   console.log(`[probe] ${problems.length} problems${problems.length ? `: ${problems.join('; ')}` : ''}`);

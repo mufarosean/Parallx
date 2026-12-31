@@ -15,7 +15,7 @@ export function icon(api, host, id, size) {
   return el;
 }
 
-/** A pressable that is on or off: a ring, a square. */
+/** A pressable that is on or off: a tile, a square. */
 export function tickButton(api, host, { id, label, className, on, onPress }) {
   const btn = api.ui.createRecord(host, { label, className, onOpen: onPress });
   btn.setAttribute('aria-label', label);
