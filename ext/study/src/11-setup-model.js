@@ -45,6 +45,13 @@ function stSetupOrder(papers, groups) {
   return papers.map((p, i) => ({ p, i })).sort((a, b) => (at.has(a.i) ? at.get(a.i) : 1e6) - (at.has(b.i) ? at.get(b.i) : 1e6) || a.i - b.i).map((x) => x.p);
 }
 
+/** Papers in the order he put them himself (`own`: their names), else the one the workbooks take (`groups`); with neither, as they are. One his order does not name comes after. */
+function stSetupInOrder(papers, { own = [], groups = [] } = {}) {
+  if (!own.length) return groups.length ? stSetupOrder(papers, groups) : papers;
+  const at = (p) => { const i = own.indexOf(p.name); return i < 0 ? own.length : i; };
+  return papers.map((p, i) => ({ p, i })).sort((a, b) => at(a.p) - at(b.p) || a.i - b.i).map((x) => x.p);
+}
+
 /**
  * The papers a folder's files name, in the order he had them before (`known`:
  * [{ name, section }], another subject's or this one's), then in the files'

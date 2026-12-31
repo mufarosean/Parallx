@@ -2137,6 +2137,13 @@ function stSetupOrder(papers, groups) {
   return papers.map((p, i) => ({ p, i })).sort((a, b) => (at.has(a.i) ? at.get(a.i) : 1e6) - (at.has(b.i) ? at.get(b.i) : 1e6) || a.i - b.i).map((x) => x.p);
 }
 
+/** Papers in the order he put them himself (`own`: their names), else the one the workbooks take (`groups`); with neither, as they are. One his order does not name comes after. */
+function stSetupInOrder(papers, { own = [], groups = [] } = {}) {
+  if (!own.length) return groups.length ? stSetupOrder(papers, groups) : papers;
+  const at = (p) => { const i = own.indexOf(p.name); return i < 0 ? own.length : i; };
+  return papers.map((p, i) => ({ p, i })).sort((a, b) => at(a.p) - at(b.p) || a.i - b.i).map((x) => x.p);
+}
+
 /**
  * The papers a folder's files name, in the order he had them before (`known`:
  * [{ name, section }], another subject's or this one's), then in the files'
@@ -23185,7 +23192,7 @@ async function stSetupAsk(filled = {}) {
   const first = String(filled.folder || '') || stSetupFolderOf(everything);
   if (first && !folders.includes(first)) folders.push(first);
   ask.folder = first;
-  const folderSel = ui.createDropdown(row('Folder'), { id: 'study.subject.folder', ariaLabel: 'Folder', selected: first, items: [{ value: '', label: folders.length ? 'Choose a folder' : 'No folders yet' }, ...folders.map((f) => ({ value: f, label: f }))], onChange: (v) => { ask.folder = v; ask.moves = []; ask.syllabus = null; void read(); } });
+  const folderSel = ui.createDropdown(row('Folder'), { id: 'study.subject.folder', ariaLabel: 'Folder', selected: first, items: [{ value: '', label: folders.length ? 'Choose a folder' : 'No folders yet' }, ...folders.map((f) => ({ value: f, label: f }))], onChange: (v) => { ask.folder = v; ask.moves = []; ask.ordered = false; ask.syllabus = null; void read(); } });
   own.push(folderSel);
   const name = ui.createInput(row('Name'), { id: 'study.subject.name', label: 'Name', placeholder: 'Exam 7', value: String(filled.name || '') });
   own.push(name);
@@ -23216,7 +23223,9 @@ async function stSetupAsk(filled = {}) {
     if (!ask.named) name.value = stSetupNameOf(ask.folder);
     const found = await stSetupRead(ask.folder, known, ask.moves, ask.syllabus);
     if (_stSetup !== ask || seq !== ask.seq) return;
-    ask.found = found; ask.reading = false;
+    // Read again after he placed a file: the order there was still stands.
+    ask.found = inOrder(found);
+    ask.reading = false;
     await paint();
     void readBooks(found, seq);
     // The syllabus among the files gives the order and the sections, once his model has read it; until then, and without it, the files do.
@@ -23225,6 +23234,11 @@ async function stSetupAsk(filled = {}) {
     const above = ask.folder.includes('/') ? ask.folder.slice(0, ask.folder.lastIndexOf('/')) : '';
     const syllabus = ask.syllabus ? null : found.files.find(isSyllabus) || (above ? everything.find((f) => isSyllabus(f) && f.rel.slice(0, f.rel.lastIndexOf('/')) === above) : null);
     if (syllabus) void readSyllabus(syllabus.rel, seq);
+  }
+  /** What was found, its papers in his own order, else the workbooks', unless the syllabus or a subject he has says it. */
+  function inOrder(found) {
+    const books = ask.books && ask.books.folder === found.folder && !ask.syllabus && !known.length ? ask.books.groups.map((g) => g.label) : [];
+    return { ...found, papers: stSetupInOrder(found.papers, { own: ask.ordered ? ask.order : [], groups: books }) };
   }
   /** The workbooks of problems read ahead of Create, so the table says what they hold and, with nothing else to go by, takes their order. */
   async function readBooks(found, seq) {
@@ -23237,7 +23251,7 @@ async function stSetupAsk(filled = {}) {
     }
     if (!groups.length) return;
     ask.books = { folder: found.folder, groups };
-    if (!ask.syllabus && !ask.ordered && !known.length) ask.found = { ...ask.found, papers: stSetupOrder(ask.found.papers, groups.map((g) => g.label)) };
+    ask.found = inOrder(ask.found);
     await paint();
   }
   async function readSyllabus(rel, seq) {
@@ -29949,7 +29963,7 @@ export const __testables = {
   stXpOf, stXpTurned, stXpFullDays, stXpRow, ST_XP, stXpLogged, stXpCents, ST_REWARDS, stRewardFacts, stRewardsEarned, stRecXp, stStudiedByDay, stStudiedIn, stRecStudied,
   stProgressWeeks, stProgressPapers, stProgressToolPapers, stProgressQuizzes, stProgressLoad, stCmdCashOut, stCmdQuizDue,
   stReplanMovable, stReplan, stReplanScoped, stPlanDayOfWords, stPlanChangeOf, stReplanSnapshot, stReplanRestores, stReplanLines, stBreakOf, stBreakProblem, stBreakSpanWords, stPinPaperPicks,
-  stNewPlanWeek, stNewPlanProblem, stNewPlanStudyDays, stRelay, stCanRelay, stRenameQuiz, stRecPlanBefore, stRecPlanCarry, stRecPlanTakeBack, stLayCounts, stLayPhases, stLayTasks, stLayPaper, stLayCampaign, stCampaignCover, stCampaignPerDay, stCampaignFilter, stTaskQuizOf, stRecCampaignSave, stCampaignCuts, stRecPhaseRemove, stRecPhaseRename, stCmdCampaign, stTaskQuizOpen, stTaskQuizDone, stTaskAutoTitle, stNewPlanMaterial, stNewPlanMake, stSetupPaperOf, stSetupPapers, stSetupNameOf, stSetupIsNotes, stSetupOrder, stSetupFolderOf, stSetupQuestionsOf, stSetupRead, stSetupMake, stSetupCounts, stQuizOnDay, stPlanTaskLists,
+  stNewPlanWeek, stNewPlanProblem, stNewPlanStudyDays, stRelay, stCanRelay, stSetupInOrder, stRenameQuiz, stRecPlanBefore, stRecPlanCarry, stRecPlanTakeBack, stLayCounts, stLayPhases, stLayTasks, stLayPaper, stLayCampaign, stCampaignCover, stCampaignPerDay, stCampaignFilter, stTaskQuizOf, stRecCampaignSave, stCampaignCuts, stRecPhaseRemove, stRecPhaseRename, stCmdCampaign, stTaskQuizOpen, stTaskQuizDone, stTaskAutoTitle, stNewPlanMaterial, stNewPlanMake, stSetupPaperOf, stSetupPapers, stSetupNameOf, stSetupIsNotes, stSetupOrder, stSetupFolderOf, stSetupQuestionsOf, stSetupRead, stSetupMake, stSetupCounts, stQuizOnDay, stPlanTaskLists,
   // 61-task-rows, 64-new-plan, 66-plan: the day's rows Home and Plan share, New Plan, Plan
   stTaskView, stTaskMoveDays, stTaskRows, stRecordPage, stNewPlanWeekOf, stCmdNewPlan, stPlanSetDay, stPlanPinPaper, stPlanReplan, stPlanAddBreak, stPlanLoad, stPlanFirstShown, stPlanStrip, stPlanPane, renderPlan, registerPlan,
   // 61-page-parts, 64-new-plan, 66-plan, 66-plan-ask: the second round (one header, a refusal said, New Plan's preview, the plan's settings)

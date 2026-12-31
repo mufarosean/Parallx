@@ -54,6 +54,15 @@ describe('what the files name', () => {
   });
 });
 
+it('a file placed after the papers were ordered leaves them in order: his own, else the workbook\'s', () => {
+  const { S } = studyHarness(['__testables']); const X: Any = S.__testables;
+  const papers = ['Brosius (1993)', 'Clark (2003)', 'Mack (1994)', 'New (2020)'].map((name) => ({ name, section: '' }));
+  const names = (o: Any) => X.stSetupInOrder(papers, o).map((p: Any) => p.name);
+  expect(names({ groups: ['Mack 1994', 'Clark', 'Brosius'] })).toEqual(['Mack (1994)', 'Clark (2003)', 'Brosius (1993)', 'New (2020)']);
+  expect(names({ own: ['Clark (2003)', 'Mack (1994)', 'Brosius (1993)'], groups: ['Mack 1994'] })).toEqual(['Clark (2003)', 'Mack (1994)', 'Brosius (1993)', 'New (2020)']);
+  expect(names({})).toEqual(papers.map((p) => p.name));
+});
+
 describe('Create', () => {
   it('makes the papers in his order with their files and notes, and the plan; nothing of his is written to', async () => {
     const h = studyHarness(['__testables']);
