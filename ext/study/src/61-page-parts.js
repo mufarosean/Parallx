@@ -16,6 +16,8 @@ const ST_VIEWS = [
   { view: 'home', label: 'Home', icon: 'house', command: 'study.openHome', args: (planId) => [planId] },
   { view: 'plan', label: 'Plan', icon: 'calendar-days', command: 'study.openPlan', args: (planId) => [{ planId }] },
   { view: 'papers', label: 'Papers', icon: 'files', command: 'study.openPapers', args: (planId, subjectId) => [subjectId ? { subjectId } : {}] },
+  { view: 'questions', label: 'Questions', icon: 'circle-help', command: 'study.openQuestions', args: (planId, subjectId) => [subjectId ? { subjectId } : {}] },
+  { view: 'progress', label: 'Progress', icon: 'chart-column', command: 'study.openProgress', args: (planId, subjectId) => [subjectId ? { subjectId } : {}] },
 ];
 
 /** The pages of Study on screen that can say something: { pane, say }. */

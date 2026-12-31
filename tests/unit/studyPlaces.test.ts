@@ -61,13 +61,15 @@ describe("Study's places", () => {
       expect(S.stPlaceOfInstance(id), id).toEqual(at);
       expect(S.stRouteInstanceId(S.stRouteOfPlace(at)), id).toBe(id);
     }
-    // The subject's page, its Progress and a unit are gone: their tabs come back as Papers on the subject.
-    for (const id of ['subject-3', 'progress-3', 'unit-3-r7']) {
+    // Progress and Questions are places of a subject.
+    for (const view of ['questions', 'progress']) { expect(S.stPlaceOfInstance(`${view}-3`)).toEqual({ place: view, params: { subject: '3' } }); expect(S.stRouteFromInstanceId(`${view}-3`)).toEqual({ view, subjectId: 3 }); }
+    // The subject's page and a unit are gone: their tabs come back as Papers on the subject.
+    for (const id of ['subject-3', 'unit-3-r7']) {
       expect(S.stPlaceOfInstance(id), id).toEqual({ place: 'papers', params: { subject: '3' } });
       expect(S.stRouteFromInstanceId(id), id).toEqual({ view: 'papers', subjectId: 3 });
     }
     // A place of the build before this one opens Papers too.
-    for (const place of ['subject', 'progress', 'unit']) expect(S.stRouteOfPlace({ place, params: { subject: '3', unit: 'r7' } }), place).toEqual({ view: 'papers', subjectId: 3 });
+    for (const place of ['subject', 'unit']) expect(S.stRouteOfPlace({ place, params: { subject: '3', unit: 'r7' } }), place).toEqual({ view: 'papers', subjectId: 3 });
     // Papers with a paper open, as a tab of its own on a host with no places point, and back.
     const papers = { view: 'papers', subjectId: 3, paperId: 7 };
     expect(S.stRouteInstanceId(papers)).toBe('papers-3-7');
@@ -113,8 +115,10 @@ describe("Study's places", () => {
     expect(c.titleOf(papers)).toBe('Papers');
     expect(c.trailOf(papers).map((s: Any) => s.label)).toEqual(['Exam 7', 'Papers']);
     expect(c.trailOf(papers)[0].location).toEqual({ place: 'papers', params: { subject: '3' } });
-    // Nothing in the trail is named Progress any more.
-    expect(JSON.stringify(c.trailOf({ place: 'progress', params: { subject: '3' } }))).not.toContain('Progress');
+    expect(c.trailOf({ place: 'progress', params: { subject: '3' } }).map((s: Any) => s.label)).toEqual(['Exam 7', 'Progress']);
+    // What Questions is narrowed to is kept in its address.
+    const narrowed = { place: 'questions', params: { subject: '3', paper: '7', result: 'due' } };
+    expect(S.stPlaceOfRoute(S.stRouteOfPlace(narrowed))).toEqual(narrowed);
     expect(c.titleOf({ place: 'plan', params: { plan: '2' } })).toBe('Sitting in May');
     expect(c.trailOf({ place: 'plan', params: { plan: '2' } }).map((s: Any) => s.label)).toEqual(['Exam 7', 'Sitting in May']);
     expect(c.titleOf({ place: 'weak' })).toBe('Weak Spots');

@@ -29,6 +29,8 @@ const ST_PLACES = [
   { id: 'home', title: 'Home' },
   { id: 'papers', title: 'Papers' },
   { id: 'plan', title: 'Plan' },
+  { id: 'questions', title: 'Questions' },
+  { id: 'progress', title: 'Progress' },
   { id: 'weak', title: 'Weak Spots' },
   { id: 'marked', title: 'Marked' },
 ];
@@ -40,6 +42,9 @@ function stPlacesOn() {
   return _stPlacesOn && !!(_api && _api.places && typeof _api.places.open === 'function');
 }
 
+/** What the Questions place can be narrowed by, as its address says it. */
+const ST_QUESTIONS_PARAMS = ['paper', 'kind', 'result', 'tag', 'starred', 'source', 'exam', 'search'];
+
 const ST_PLACE_NUM = /^\d+$/;
 const stPlaceId = (v) => String(Number(v) || 0);
 
@@ -50,6 +55,12 @@ function stPlaceOfRoute(route) {
     case 'home': return Number(route.planId) ? { place: 'home', params: { plan: stPlaceId(route.planId) } } : { place: 'home' };
     case 'weak': return { place: 'weak' };
     case 'marked': return { place: 'marked' };
+    // What Questions is narrowed to rides in its address, so Back and a link keep it.
+    case 'questions': case 'progress': {
+      const params = Number(route.subjectId) ? { subject: stPlaceId(route.subjectId) } : {};
+      if (route.view === 'questions') for (const k of ST_QUESTIONS_PARAMS) if (route[k]) params[k] = String(route[k]);
+      return Object.keys(params).length ? { place: route.view, params } : { place: route.view };
+    }
     case 'papers': {
       const params = {};
       if (Number(route.subjectId)) params.subject = stPlaceId(route.subjectId);
@@ -69,9 +80,11 @@ function stRouteOfPlace(location) {
   switch (location && location.place) {
     case 'weak': return { view: 'weak' };
     case 'marked': return { view: 'marked' };
+    case 'questions': return { view: 'questions', ...(num(p.subject) ? { subjectId: num(p.subject) } : {}), ...Object.fromEntries(ST_QUESTIONS_PARAMS.filter((k) => p[k]).map((k) => [k, String(p[k])])) };
     case 'papers': return { view: 'papers', ...(num(p.subject) ? { subjectId: num(p.subject) } : {}), ...(num(p.paper) ? { paperId: num(p.paper) } : {}) };
     // The subject's page, its Progress and a unit's place are gone: an address of one opens Papers on the subject.
-    case 'subject': case 'progress': case 'unit': return { view: 'papers', ...(num(p.subject) ? { subjectId: num(p.subject) } : {}) };
+    case 'progress': return { view: 'progress', ...(num(p.subject) ? { subjectId: num(p.subject) } : {}) };
+    case 'subject': case 'unit': return { view: 'papers', ...(num(p.subject) ? { subjectId: num(p.subject) } : {}) };
     case 'plan': return { view: 'plan', planId: num(p.plan), ...(stPlanDateOf(String(p.day || '')) ? { date: p.day } : {}) };
     default: return num(p.plan) ? { view: 'home', planId: num(p.plan) } : { view: 'home' };
   }
@@ -80,9 +93,9 @@ function stRouteOfPlace(location) {
 /** The place an older build's tab named ('home', 'plan-2'; 'subject-3', 'progress-3' and 'unit-3-r7' as Papers on the subject), or undefined for a thing or a sheet. */
 function stPlaceOfInstance(instanceId) {
   const id = String(instanceId || '');
-  const old = /^(?:subject|progress|unit)-(\d+)(?:-.+)?$/.exec(id);
+  const old = /^(?:subject|unit)-(\d+)(?:-.+)?$/.exec(id);
   if (old) return stPlaceOfRoute({ view: 'papers', subjectId: Number(old[1]) });
-  if (!/^(home|plan-\d+)$/.test(id)) return undefined;
+  if (!/^(home|plan-\d+|questions-\d+|progress-\d+)$/.test(id)) return undefined;
   return stPlaceOfRoute(stRouteFromInstanceId(id)) || undefined;
 }
 
@@ -109,7 +122,7 @@ function stPlaceTrail(location) {
     return { label: s ? s.name : 'Subject', location: { place: 'papers', params: { subject: stPlaceId(id) } } };
   };
   switch (location && location.place) {
-    case 'papers': return Number(p.subject) && stPlaceSubject(p.subject) ? [subjectStep(p.subject), here] : [here];
+    case 'papers': case 'questions': case 'progress': return Number(p.subject) && stPlaceSubject(p.subject) ? [subjectStep(p.subject), here] : [here];
     case 'plan': {
       const plan = stPlacePlan(p.plan);
       return plan && Number(plan.subjectId) ? [subjectStep(plan.subjectId), here] : [here];
@@ -264,6 +277,7 @@ function stViewRenderer(view) {
     home: renderHome, papers: renderPapers, setup: renderSetup, newSubject: renderNewSubject,
     plan: renderPlan, generating: renderGenerating, session: renderSession, results: renderResults,
     review: renderReview, learn: renderLearn, weak: renderWeakSpots, marked: renderMarked,
+    questions: renderQuestions, progress: renderProgress,
   };
   return Object.prototype.hasOwnProperty.call(views, view) ? views[view] : null;
 }

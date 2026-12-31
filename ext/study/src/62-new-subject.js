@@ -154,9 +154,8 @@ function registerSubjectCommands(context) {
     ['study.subject.placeFile', (rel) => (_stSubjectSheet && typeof rel === 'string' ? _stSubjectSheet.placeFile(rel) : undefined)],
     ['study.studySubject', (subject, unit, result) => stCmdStudySubject(subject, unit, result)],
     ['study.subjectActions', (subject) => stCmdSubjectActions(subject)],
-    // The subject's page, its Progress and a unit's tab are gone: what still calls them lands on Papers.
+    // The subject's page and a unit's tab are gone: what still calls them lands on Papers.
     ['study.openSubject', (subject) => stCmdOpenOldView(subject)],
-    ['study.openProgress', (subject) => stCmdOpenOldView(subject)],
     ['study.openUnit', (subject, unit) => stCmdOpenOldView(subject, unit)],
     ['study.discussUnit', (subject, unit) => stCmdDiscussUnit(subject, unit)],
     ['study.exportToDatabase', (arg) => stCmdExportToDatabase(arg)],

@@ -169,6 +169,7 @@ export const __testables = {
   stCountScopeQuestions,
   stSetupCountText,
   // 23-sheets, 23-takeover, 18-sheet-xp: problems, their work, and the record taken over
+  stBankWord, stBankDue, stBankFilter, stBankPick, stBankCounts, stQuizName, stBankRows, stStartQuiz, stQuizOfKey, stHeldByQuizzes,
   stListProblems, stProblemSheet, stAddProblems, stOpenSheetWork, stLatestSheetWork, stSaveSheetWork, stDiscardSheetWork, stSetSheetWorkAside, stAddSheetSeconds, stSheetSecondsByDay,
   stSetTag, stSetQuestionNote, stSheetXp, stSheetXpOf, stCashOut, stTakeOver, stListQuestions, stListSessions, stListMarkedQuestions, stSetMarked,
   stBankOriginText,

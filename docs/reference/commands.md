@@ -388,7 +388,8 @@ Every command the app and its tools register, with the tool that owns it (`core`
 | `study.openHome` | Open Home | study | Study |  |  |
 | `study.openPapers` | Open Papers | study | Study |  |  |
 | `study.openPlan` | Open Plan | study | Study |  |  |
-| `study.openProgress` | Open a Subject's Papers from an Older Link | study | Study |  |  |
+| `study.openProgress` | Open Progress | study | Study |  |  |
+| `study.openQuestions` | Open Questions | study | Study |  |  |
 | `study.openSubject` | Open a Subject's Papers | study | Study |  |  |
 | `study.openUnit` | Open a Paper from an Older Link | study | Study |  |  |
 | `study.paper.open` | Open a Paper's Guide, Source, Notes or Work | study | Study |  |  |

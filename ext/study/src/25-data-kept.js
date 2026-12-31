@@ -49,12 +49,14 @@ async function stNoWeakSpotsText() {
 
 /** A scope nothing is written for: a question bank, or the Marked set. */
 function stFixedScope(scope) {
-  return !!scope && (scope.kind === 'bank' || scope.kind === 'marked');
+  return !!scope && (scope.kind === 'bank' || scope.kind === 'marked' || scope.kind === 'quiz');
 }
 
 /** Every question a fixed scope holds, hidden ones included (the caller filters). */
 async function stFixedScopeQuestions(scope) {
   if (scope.kind === 'marked') return stListMarkedQuestions();
+  // A quiz is the questions it was made of, in its order.
+  if (scope.kind === 'quiz') { const map = await stQuestionMap(scope, scope.questionIds || []); return (scope.questionIds || []).map((id) => map.get(Number(id))).filter(Boolean); }
   // A subject's unit is its bank narrowed to the questions of that unit.
   return stScopeUnitFilter(scope, await stListQuestions({ bankIds: Array.isArray(scope.bankIds) ? scope.bankIds : [] }));
 }

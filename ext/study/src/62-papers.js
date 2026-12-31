@@ -495,6 +495,8 @@ async function stPapersAction(paperId, what, value) {
 function registerPapers(context) {
   for (const [name, handler] of [
     ['study.openPapers', (arg) => stOpenPapers(arg)],
+    ['study.openQuestions', (arg) => stOpenPane({ view: 'questions', ...(arg && typeof arg === 'object' ? arg : Number(arg) ? { subjectId: Number(arg) } : {}) })],
+    ['study.openProgress', (arg) => stOpenPane({ view: 'progress', ...(arg && typeof arg === 'object' ? { subjectId: Number(arg.subjectId || arg.id) || 0 } : Number(arg) ? { subjectId: Number(arg) } : {}) })],
     ['study.papers.add', (subjectId, name) => stPapersAdd(subjectId, name)],
     ['study.papers.action', (paperId, what, value) => stPapersAction(paperId, String(what || ''), value)],
     ['study.papers.openFile', (fileId) => (fileId ? stPapersOpenFile(fileId) : undefined)],

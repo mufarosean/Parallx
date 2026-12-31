@@ -4869,6 +4869,113 @@ function stPlanTaskLists(rules, days, { units = [], exams = [], fixed = new Map(
   return lines;
 }
 
+// ═══════════════════════════════════════════════════════════════════════════
+// SECTION 18e: THE BANK — every question of a subject as one list (pure)
+// ═══════════════════════════════════════════════════════════════════════════
+//
+// A problem (worked on a sheet) and a conceptual question (answered in words)
+// are one thing here: a question, with a paper, a last result, a star and
+// tags. What the Questions place narrows to is what a quiz is made of, and
+// what a plan's task or a campaign draws from. Nothing here reads a table or
+// the clock: `now` is handed in.
+//
+// A row (stBankRows, 24-bank.js): { id, title, kind: 'problem' | 'question',
+// paperId, state: 'rest' | 'poor' | 'middling' | 'good', at (ms of the last
+// result, 0 none), started, starred, tags, source, sourceLabel, recipe, exam
+// (the practice exam it is of, '' none), points, order }.
+
+/** A result as he reads it, by kind: a problem is rated, a question marked. */
+const ST_BANK_WORDS = {
+  problem: { good: 'Easy', middling: 'Medium', poor: 'Hard', rest: 'Not yet' },
+  question: { good: 'Right', middling: 'Partly', poor: 'Wrong', rest: 'Not yet' },
+};
+const stBankWord = (row) => (ST_BANK_WORDS[row.kind] || ST_BANK_WORDS.question)[row.state] || 'Not yet';
+
+/** The filter's results, in words that hold for both kinds. */
+const ST_BANK_RESULTS = [
+  { value: '', label: 'Any result' }, { value: 'rest', label: 'Not yet' }, { value: 'poor', label: 'Hard or wrong' },
+  { value: 'middling', label: 'Medium or partly' }, { value: 'good', label: 'Easy or right' }, { value: 'due', label: 'Due again' },
+];
+const ST_BANK_KINDS = [{ value: '', label: 'All kinds' }, { value: 'problem', label: 'Problems' }, { value: 'question', label: 'Conceptual' }];
+
+/** Days after which a result asks for another go: Hard or wrong 3, Medium or partly 7. An easy one does not come back by itself. */
+const ST_BANK_DUE_DAYS = { poor: 3, middling: 7 };
+const ST_BANK_DAY_MS = 86400000;
+function stBankDue(row, now) {
+  const days = ST_BANK_DUE_DAYS[row.state];
+  return !!days && row.at > 0 && now - row.at >= days * ST_BANK_DAY_MS;
+}
+
+/** The rows a filter keeps: { search, paperId, kind, result, tag, starred, source, exam }. A practice exam's questions stay out unless its exam is asked for: they are kept unseen. */
+function stBankFilter(rows, f = {}, now = 0) {
+  const words = stSubjectFold(f.search || '').split(/\s+/).filter(Boolean);
+  const papers = Array.isArray(f.paperIds) && f.paperIds.length ? new Set(f.paperIds.map(Number)) : Number(f.paperId) ? new Set([Number(f.paperId)]) : null;
+  return (rows || []).filter((r) => (f.exam ? r.exam === f.exam : !r.exam)
+    && (!papers || papers.has(r.paperId))
+    && (!f.kind || r.kind === f.kind)
+    && (!f.result || (f.result === 'due' ? stBankDue(r, now) : r.state === f.result))
+    && (!f.starred || r.starred)
+    && (!f.tag || r.tags.includes(f.tag))
+    && (!f.source || r.source === f.source)
+    && (!words.length || words.every((w) => stSubjectFold(`${r.title} ${r.tags.join(' ')} ${r.recipe || ''}`).includes(w))));
+}
+
+/** A small steady number from words, so an order is the same each time it is asked for. */
+function stBankHash(s) {
+  let h = 5381;
+  for (let i = 0; i < s.length; i++) h = ((h * 33) ^ s.charCodeAt(i)) >>> 0;
+  return h;
+}
+
+/** The orders a quiz can take. */
+const ST_BANK_ORDERS = [{ value: 'mixed', label: 'Mixed' }, { value: 'weak', label: 'Weakest first' }, { value: 'listed', label: 'As listed' }];
+
+/**
+ * The ids a quiz takes from these rows: `count` at most (all when 0).
+ * 'mixed' goes round the papers and, inside one, between problems and
+ * questions, what was never tried first, in an order `seed` fixes; 'weak'
+ * the hard and wrong ones first, the longest waiting before; 'listed' as they
+ * stand. `held`: ids another open quiz already has, taken last.
+ */
+function stBankPick(rows, { count = 0, order = 'mixed', seed = '', held = new Set() } = {}) {
+  const list = [...(rows || [])];
+  const n = count > 0 ? Math.min(Math.floor(count), list.length) : list.length;
+  const later = (r) => (held.has(r.id) ? 1 : 0);
+  if (order === 'listed') return list.slice(0, n).map((r) => r.id);
+  if (order === 'weak') {
+    const rank = { poor: 0, middling: 1, rest: 2, good: 3 };
+    return list.sort((a, b) => later(a) - later(b) || rank[a.state] - rank[b.state] || a.at - b.at || a.id - b.id).slice(0, n).map((r) => r.id);
+  }
+  const queues = new Map();
+  for (const r of list) { const k = `${r.paperId}:${r.kind}`; if (!queues.has(k)) queues.set(k, []); queues.get(k).push(r); }
+  const seen = (r) => (r.state === 'rest' && !r.started ? 0 : 1);
+  const lines = [...queues.entries()].sort((a, b) => b[1].length - a[1].length || a[0].localeCompare(b[0]))
+    .map(([, q]) => q.sort((a, b) => later(a) - later(b) || seen(a) - seen(b) || stBankHash(`${seed}:${a.id}`) - stBankHash(`${seed}:${b.id}`)));
+  const out = [];
+  while (out.length < n) for (const q of lines) { const next = out.length < n ? q.shift() : null; if (next) out.push(next); }
+  // What another quiz holds goes to the end, whatever its paper.
+  return out.sort((a, b) => later(a) - later(b)).map((r) => r.id);
+}
+
+/** Counts of rows as [good, middling, poor, rest], and of each paper: Map(paperId -> counts). */
+function stBankCounts(rows) {
+  const at = { good: 0, middling: 1, poor: 2, rest: 3 };
+  const all = [0, 0, 0, 0];
+  const papers = new Map();
+  for (const r of rows || []) {
+    if (!papers.has(r.paperId)) papers.set(r.paperId, [0, 0, 0, 0]);
+    all[at[r.state]] += 1; papers.get(r.paperId)[at[r.state]] += 1;
+  }
+  return { all, papers };
+}
+
+/** What a quiz is called when he gives it no name: its paper or "Mixed", and what it holds. */
+function stQuizName({ paperName = '', rows = [] } = {}) {
+  const kinds = new Set(rows.map((r) => r.kind));
+  const what = kinds.size > 1 ? 'mixed' : kinds.has('problem') ? 'problems' : 'questions';
+  return paperName ? `${paperName}, ${what}` : what === 'mixed' ? 'Mixed quiz' : what === 'problems' ? 'Mixed problems' : 'Mixed questions';
+}
+
 // ═══════════════════════════════════════════════════════════════════════════════
 // SECTION 18a: THE DAY — the pure part of Study's own record
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -9799,6 +9906,100 @@ function stTakeOverReset() {
   _stTake = { timer: 0, chain: Promise.resolve(), heard: [] };
 }
 
+// ═══════════════════════════════════════════════════════════════════════════
+// SECTION 24b: THE BANK AND ITS QUIZZES — read and started
+// ═══════════════════════════════════════════════════════════════════════════
+//
+// stBankRows reads every question of a subject as the rows of 18-bank-model.js
+// (no sheet is read: those are large). stStartQuiz is the one way a quiz of
+// chosen questions starts, from the Questions place, a task of the plan, a
+// paper's door or a chart: it makes the session and opens it, and a `key`
+// (a task's) opens the same quiz again where it was left.
+
+/** Every question of a subject, problems of no paper of it included (nobody else has them). */
+async function stBankRows(subjectId) {
+  const subject = await db.get('SELECT id, bank_id FROM st_subjects WHERE id = ?', [Number(subjectId) || 0]);
+  if (!subject) return [];
+  const papers = new Set((await stRecPapers(subject.id)).map((p) => p.id));
+  const others = new Set((await db.all('SELECT id FROM st_papers WHERE subject_id <> ? AND removed = 0', [subject.id])).map((r) => Number(r.id)));
+  const [questions, problems, work, tags] = await Promise.all([
+    db.all("SELECT id, stem, paper_id, attempts, last_result, last_answered_at, marked FROM st_questions WHERE bank_id = ? AND bank_id > 0 AND format <> 'sheet' AND hidden = 0 AND answer <> '' ORDER BY id", [Number(subject.bank_id) || 0]),
+    db.all("SELECT q.id, q.stem, q.paper_id, q.marked, s.source, s.source_label, s.recipe, s.grp, s.grp_label, s.points, s.sheet_name, s.kind FROM st_questions q JOIN st_sheets s ON s.question_id = q.id WHERE q.format = 'sheet' AND q.hidden = 0 ORDER BY s.grp, q.id"),
+    db.all('SELECT question_id, rating, completed, updated_at, worked_at, set_aside_at FROM st_sheet_work ORDER BY updated_at'),
+    db.all('SELECT question_id, tag FROM st_question_tags ORDER BY tag'),
+  ]);
+  const tagsOf = new Map();
+  for (const t of tags) { if (!tagsOf.has(t.question_id)) tagsOf.set(t.question_id, []); tagsOf.get(t.question_id).push(t.tag); }
+  const last = new Map(); const started = new Set();
+  for (const w of work) {
+    if (w.completed && w.rating) last.set(w.question_id, w);
+    else if (w.worked_at && !w.set_aside_at) started.add(w.question_id);
+  }
+  const RATED = { easy: 'good', medium: 'middling', hard: 'poor' };
+  const paperOf = (id) => (papers.has(Number(id)) ? Number(id) : 0);
+  const base = (r) => ({ id: r.id, title: r.stem, paperId: paperOf(r.paper_id), starred: !!r.marked, tags: tagsOf.get(r.id) || [] });
+  return [
+    ...questions.map((r) => ({ ...base(r), kind: 'question', state: stProgressQuestionState(r.last_result || '', Number(r.attempts) > 0), at: Number(r.last_answered_at) || 0,
+      started: Number(r.attempts) > 0, source: 'conceptual', sourceLabel: '', recipe: '', exam: '', points: null, order: '' })),
+    ...problems.filter((r) => !others.has(Number(r.paper_id))).map((r) => {
+      const w = last.get(r.id);
+      return { ...base(r), kind: 'problem', state: w ? RATED[w.rating] || 'rest' : 'rest', at: w ? Number(w.updated_at) || 0 : 0,
+        started: started.has(r.id), source: r.source || '', sourceLabel: r.source_label || '', recipe: r.recipe || '', exam: r.source === 'exam' ? r.grp_label || r.grp || 'Practice Exam' : '', points: r.points, order: r.sheet_name || '' };
+    }),
+  ];
+}
+
+/** The unfinished session made for a key, or the finished one; null when none was. */
+async function stQuizOfKey(key) {
+  const r = key ? await db.get('SELECT id FROM st_sessions WHERE work_key = ? ORDER BY finished_at > 0, started_at DESC LIMIT 1', [String(key)]) : null;
+  return r ? stGetSession(r.id) : null;
+}
+
+/** The questions unfinished quizzes hold and he has not answered there. */
+async function stHeldByQuizzes() {
+  const rows = await db.all("SELECT i.question_id FROM st_session_items i JOIN st_sessions s ON s.id = i.session_id WHERE s.finished_at = 0 AND i.answered_at = 0 AND json_extract(s.scope_json, '$.kind') = 'quiz'");
+  return new Set(rows.map((r) => Number(r.question_id)));
+}
+
+/**
+ * Start a quiz of these questions, in this order, and open it: { subjectId,
+ * questionIds, name, exam (true: no solution, rating or verdict until the
+ * end), minutes (the time limit, 0 none), paperId, key }. With a key whose
+ * quiz exists, that one opens. Returns the session, or null with nothing to ask.
+ */
+async function stStartQuiz({ subjectId = 0, questionIds = [], name = '', exam = false, minutes = 0, paperId = 0, key = '' } = {}, { open = true } = {}) {
+  let session = await stQuizOfKey(key);
+  if (!session) {
+    const ids = stIdList(questionIds);
+    if (!ids.length) return null;
+    session = await stCreateSession({
+      name: name || 'Quiz', mode: exam ? 'test' : 'practice', answerFormat: 'type', size: ids.length,
+      scope: { kind: 'quiz', materialIds: [], questionIds: ids, subjectId: Number(subjectId) || 0, paperId: Number(paperId) || 0, label: name || 'Quiz' },
+    });
+    await db.run('UPDATE st_sessions SET paper_id = ?, minutes_limit = ?, work_key = ?, touched_at = ? WHERE id = ?', [Number(paperId) || 0, Math.max(0, Math.round(Number(minutes) || 0)), String(key || ''), stNow(), session.id]);
+    await stAddSessionItems(session.id, 0, ids);
+    session = await stGetSession(session.id);
+  }
+  if (open) await stOpenPane({ view: session.finishedAt ? 'results' : 'session', sessionId: session.id });
+  return session;
+}
+
+/** The minutes a question takes to begin with, by kind: what a quiz put on a day asks of it. */
+const ST_BANK_MINUTES = { problem: 15, question: 3 };
+
+/**
+ * Put a quiz of these rows on a day of the plan: a task that opens it, made
+ * now and waiting. `o` as stStartQuiz takes it, with { planId, date, rows }.
+ * Returns the task's id.
+ */
+async function stQuizOnDay({ planId, date, rows = [], ...o }) {
+  const planned = Number(o.minutes) || rows.reduce((a, r) => a + (ST_BANK_MINUTES[r.kind] || 5), 0);
+  const task = await stRecTaskAdd(planId, date, { kind: 'quiz', title: o.name || stQuizName({ rows }), count: rows.length, paperId: Number(o.paperId) || 0, minutes: planned });
+  const id = Number(task && typeof task === 'object' ? task.id : task);
+  await stStartQuiz({ ...o, questionIds: rows.map((r) => r.id), key: `task:${id}` }, { open: false });
+  return id;
+}
+
 // ═══════════════════════════════════════════════════════════════════════════════
 // SECTION 24: AN EDITED NOTES FILE — what did not change keeps its map
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -9993,12 +10194,14 @@ async function stNoWeakSpotsText() {
 
 /** A scope nothing is written for: a question bank, or the Marked set. */
 function stFixedScope(scope) {
-  return !!scope && (scope.kind === 'bank' || scope.kind === 'marked');
+  return !!scope && (scope.kind === 'bank' || scope.kind === 'marked' || scope.kind === 'quiz');
 }
 
 /** Every question a fixed scope holds, hidden ones included (the caller filters). */
 async function stFixedScopeQuestions(scope) {
   if (scope.kind === 'marked') return stListMarkedQuestions();
+  // A quiz is the questions it was made of, in its order.
+  if (scope.kind === 'quiz') { const map = await stQuestionMap(scope, scope.questionIds || []); return (scope.questionIds || []).map((id) => map.get(Number(id))).filter(Boolean); }
   // A subject's unit is its bank narrowed to the questions of that unit.
   return stScopeUnitFilter(scope, await stListQuestions({ bankIds: Array.isArray(scope.bankIds) ? scope.bankIds : [] }));
 }
@@ -16430,6 +16633,75 @@ async function stSheetModels() {
   return { models, activeModel };
 }
 
+// ═══════════════════════════════════════════════════════════════════════════
+// SECTION 59: ROUTES — the tab each view lives in, back from its id, its name
+// ═══════════════════════════════════════════════════════════════════════════
+
+/** The tab a route lives in. */
+function stRouteInstanceId(route) {
+  if (!route) return 'setup';
+  if (route.view === 'setup') return 'setup';
+  if (route.view === 'home') return 'home';
+  if (route.view === 'newSubject') return 'new-subject';
+  if (route.view === 'papers') return `papers-${Number(route.subjectId) || 0}-${Number(route.paperId) || 0}`;
+  if (route.view === 'weak' || route.view === 'marked') return route.view;
+  if (route.view === 'questions' || route.view === 'progress') return `${route.view}-${Number(route.subjectId) || 0}`;
+  if (route.view === 'plan') return `plan-${Number(route.planId) || 0}`;
+  if (route.view === 'learn') return `learn-${route.materialId}-${route.sectionId || 0}`;
+  return `session-${route.sessionId}`;
+}
+
+/** The route a rebuilt pane starts from when no pending route was handed to
+ *  it (a tab switch or a workspace restore): the tab's own instance id. The
+ *  session route itself decides between session and results by the row. */
+function stRouteFromInstanceId(instanceId) {
+  const id = String(instanceId || '');
+  let m = /^session-(\d+)$/.exec(id);
+  if (m) return { view: 'session', sessionId: Number(m[1]) };
+  m = /^learn-(\d+)-(\d+)$/.exec(id);
+  if (m) return { view: 'learn', materialId: Number(m[1]), sectionId: Number(m[2]) };
+  if (id === 'home') return { view: 'home' };
+  if (id === 'new-subject') return { view: 'newSubject' };
+  m = /^(questions|progress)-(\d+)$/.exec(id);
+  if (m) return { view: m[1], ...(Number(m[2]) ? { subjectId: Number(m[2]) } : {}) };
+  m = /^papers-(\d+)-(\d+)$/.exec(id);
+  if (m) return { view: 'papers', ...(Number(m[1]) ? { subjectId: Number(m[1]) } : {}), ...(Number(m[2]) ? { paperId: Number(m[2]) } : {}) };
+  // An older build's subject and a unit: Papers on the subject.
+  m = /^(?:subject|unit)-(\d+)(?:-.+)?$/.exec(id);
+  if (m) return { view: 'papers', subjectId: Number(m[1]) };
+  m = /^plan-(\d+)$/.exec(id);
+  if (m) return { view: 'plan', planId: Number(m[1]) };
+  return { view: 'setup', materialIds: [] };
+}
+
+async function stRouteTitle(route) {
+  try {
+    if (route.view === 'home') return 'Study';
+    if (route.view === 'setup') return 'New Session';
+    if (route.view === 'newSubject') return 'New Subject';
+    if (route.view === 'papers') return 'Papers';
+    if (route.view === 'questions') return 'Questions';
+    if (route.view === 'progress') return 'Progress';
+    if (route.view === 'plan') {
+      const st = _stPlans.get(Number(route.planId));
+      if (st) return st.plan.name;
+      const row = await db.get('SELECT name FROM st_plans WHERE id = ?', [Number(route.planId) || 0]);
+      return row ? String(row.name) : 'Plan';
+    }
+    if (route.view === 'learn') {
+      const material = await stGetMaterial(route.materialId);
+      let title = material ? material.label : 'Learn';
+      if (route.sectionId) {
+        const section = ((await stListSections(route.materialId)) || []).find((s) => s.id === route.sectionId);
+        if (section) title = section.title;
+      }
+      return `Learn · ${stTruncate(title, 40)}`;
+    }
+    const session = await stGetSession(route.sessionId);
+    return session ? `Study · ${stTruncate(session.name, 40)}` : 'Study';
+  } catch { return 'Study'; }
+}
+
 // ═══════════════════════════════════════════════════════════════════════════════
 // SECTION 60: EDITOR PANE — setup, generation, session, results, review, learn
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -16449,66 +16721,6 @@ function _stTakePendingRoute() {
   const r = _stPendingRoute;
   _stPendingRoute = null;
   return r;
-}
-
-/** The tab a route lives in (spec §0b). */
-function stRouteInstanceId(route) {
-  if (!route) return 'setup';
-  if (route.view === 'setup') return 'setup';
-  if (route.view === 'home') return 'home';
-  if (route.view === 'newSubject') return 'new-subject';
-  if (route.view === 'papers') return `papers-${Number(route.subjectId) || 0}-${Number(route.paperId) || 0}`;
-  if (route.view === 'weak' || route.view === 'marked') return route.view;
-  if (route.view === 'plan') return `plan-${Number(route.planId) || 0}`;
-  if (route.view === 'learn') return `learn-${route.materialId}-${route.sectionId || 0}`;
-  return `session-${route.sessionId}`;
-}
-
-/** The route a rebuilt pane starts from when no pending route was handed to
- *  it (a tab switch or a workspace restore): the tab's own instance id. The
- *  session route itself decides between session and results by the row. */
-function stRouteFromInstanceId(instanceId) {
-  const id = String(instanceId || '');
-  let m = /^session-(\d+)$/.exec(id);
-  if (m) return { view: 'session', sessionId: Number(m[1]) };
-  m = /^learn-(\d+)-(\d+)$/.exec(id);
-  if (m) return { view: 'learn', materialId: Number(m[1]), sectionId: Number(m[2]) };
-  if (id === 'home') return { view: 'home' };
-  if (id === 'new-subject') return { view: 'newSubject' };
-  m = /^papers-(\d+)-(\d+)$/.exec(id);
-  if (m) return { view: 'papers', ...(Number(m[1]) ? { subjectId: Number(m[1]) } : {}), ...(Number(m[2]) ? { paperId: Number(m[2]) } : {}) };
-  // An older build's subject, its Progress and a unit: Papers on the subject.
-  m = /^(?:subject|progress|unit)-(\d+)(?:-.+)?$/.exec(id);
-  if (m) return { view: 'papers', subjectId: Number(m[1]) };
-  m = /^plan-(\d+)$/.exec(id);
-  if (m) return { view: 'plan', planId: Number(m[1]) };
-  return { view: 'setup', materialIds: [] };
-}
-
-async function stRouteTitle(route) {
-  try {
-    if (route.view === 'home') return 'Study';
-    if (route.view === 'setup') return 'New Session';
-    if (route.view === 'newSubject') return 'New Subject';
-    if (route.view === 'papers') return 'Papers';
-    if (route.view === 'plan') {
-      const st = _stPlans.get(Number(route.planId));
-      if (st) return st.plan.name;
-      const row = await db.get('SELECT name FROM st_plans WHERE id = ?', [Number(route.planId) || 0]);
-      return row ? String(row.name) : 'Plan';
-    }
-    if (route.view === 'learn') {
-      const material = await stGetMaterial(route.materialId);
-      let title = material ? material.label : 'Learn';
-      if (route.sectionId) {
-        const section = ((await stListSections(route.materialId)) || []).find((s) => s.id === route.sectionId);
-        if (section) title = section.title;
-      }
-      return `Learn · ${stTruncate(title, 40)}`;
-    }
-    const session = await stGetSession(route.sessionId);
-    return session ? `Study · ${stTruncate(session.name, 40)}` : 'Study';
-  } catch { return 'Study'; }
 }
 
 /** Open or focus the tab for a route. Copied from openFlashcards: the route
@@ -19000,6 +19212,8 @@ const ST_VIEWS = [
   { view: 'home', label: 'Home', icon: 'house', command: 'study.openHome', args: (planId) => [planId] },
   { view: 'plan', label: 'Plan', icon: 'calendar-days', command: 'study.openPlan', args: (planId) => [{ planId }] },
   { view: 'papers', label: 'Papers', icon: 'files', command: 'study.openPapers', args: (planId, subjectId) => [subjectId ? { subjectId } : {}] },
+  { view: 'questions', label: 'Questions', icon: 'circle-help', command: 'study.openQuestions', args: (planId, subjectId) => [subjectId ? { subjectId } : {}] },
+  { view: 'progress', label: 'Progress', icon: 'chart-column', command: 'study.openProgress', args: (planId, subjectId) => [subjectId ? { subjectId } : {}] },
 ];
 
 /** The pages of Study on screen that can say something: { pane, say }. */
@@ -20071,9 +20285,8 @@ function registerSubjectCommands(context) {
     ['study.subject.placeFile', (rel) => (_stSubjectSheet && typeof rel === 'string' ? _stSubjectSheet.placeFile(rel) : undefined)],
     ['study.studySubject', (subject, unit, result) => stCmdStudySubject(subject, unit, result)],
     ['study.subjectActions', (subject) => stCmdSubjectActions(subject)],
-    // The subject's page, its Progress and a unit's tab are gone: what still calls them lands on Papers.
+    // The subject's page and a unit's tab are gone: what still calls them lands on Papers.
     ['study.openSubject', (subject) => stCmdOpenOldView(subject)],
-    ['study.openProgress', (subject) => stCmdOpenOldView(subject)],
     ['study.openUnit', (subject, unit) => stCmdOpenOldView(subject, unit)],
     ['study.discussUnit', (subject, unit) => stCmdDiscussUnit(subject, unit)],
     ['study.exportToDatabase', (arg) => stCmdExportToDatabase(arg)],
@@ -20928,6 +21141,8 @@ async function stPapersAction(paperId, what, value) {
 function registerPapers(context) {
   for (const [name, handler] of [
     ['study.openPapers', (arg) => stOpenPapers(arg)],
+    ['study.openQuestions', (arg) => stOpenPane({ view: 'questions', ...(arg && typeof arg === 'object' ? arg : Number(arg) ? { subjectId: Number(arg) } : {}) })],
+    ['study.openProgress', (arg) => stOpenPane({ view: 'progress', ...(arg && typeof arg === 'object' ? { subjectId: Number(arg.subjectId || arg.id) || 0 } : Number(arg) ? { subjectId: Number(arg) } : {}) })],
     ['study.papers.add', (subjectId, name) => stPapersAdd(subjectId, name)],
     ['study.papers.action', (paperId, what, value) => stPapersAction(paperId, String(what || ''), value)],
     ['study.papers.openFile', (fileId) => (fileId ? stPapersOpenFile(fileId) : undefined)],
@@ -21132,6 +21347,22 @@ async function renderPapers(host, route, ctx) {
     draw();
   });
   await pageOf.load();
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// SECTION 63: QUESTIONS — a place of a subject
+// ═══════════════════════════════════════════════════════════════════════════
+
+/** The Questions place of a subject. */
+async function renderQuestions(host, route, ctx) {
+  const data = await stPapersLoad(route.subjectId, stPlanToday());
+  if (ctx.disposed()) return;
+  const pane = stBlock(host, 'div', 'st-home');
+  const inner = stBlock(pane, 'div', 'st-home__in');
+  const p = stPageParts(ctx, pane, inner, () => data);
+  const head = p.block(inner, 'st-home__head');
+  if (data.state !== 'papers') { stStudyHead(head, p, { view: 'questions' }); stPageEmpty(p.block(inner, 'st-home__empty'), p, data.state, 'study.questions'); return; }
+  stStudyHead(head, p, { view: 'questions', plan: data.plan, subject: data.subject, today: stPlanToday(), title: data.subject.name });
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -22681,6 +22912,22 @@ async function renderPlan(host, route, ctx) {
   await pageOf.load();
 }
 
+// ═══════════════════════════════════════════════════════════════════════════
+// SECTION 67: PROGRESS — a place of a subject
+// ═══════════════════════════════════════════════════════════════════════════
+
+/** The Progress place of a subject. */
+async function renderProgress(host, route, ctx) {
+  const data = await stPapersLoad(route.subjectId, stPlanToday());
+  if (ctx.disposed()) return;
+  const pane = stBlock(host, 'div', 'st-home');
+  const inner = stBlock(pane, 'div', 'st-home__in');
+  const p = stPageParts(ctx, pane, inner, () => data);
+  const head = p.block(inner, 'st-home__head');
+  if (data.state !== 'papers') { stStudyHead(head, p, { view: 'progress' }); stPageEmpty(p.block(inner, 'st-home__empty'), p, data.state, 'study.progress'); return; }
+  stStudyHead(head, p, { view: 'progress', plan: data.plan, subject: data.subject, today: stPlanToday(), title: data.subject.name });
+}
+
 // ═══════════════════════════════════════════════════════════════════════════════
 // SECTION 68: THE PLACES' OWN PAGES — Weak Spots, Marked
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -22827,6 +23074,8 @@ const ST_PLACES = [
   { id: 'home', title: 'Home' },
   { id: 'papers', title: 'Papers' },
   { id: 'plan', title: 'Plan' },
+  { id: 'questions', title: 'Questions' },
+  { id: 'progress', title: 'Progress' },
   { id: 'weak', title: 'Weak Spots' },
   { id: 'marked', title: 'Marked' },
 ];
@@ -22838,6 +23087,9 @@ function stPlacesOn() {
   return _stPlacesOn && !!(_api && _api.places && typeof _api.places.open === 'function');
 }
 
+/** What the Questions place can be narrowed by, as its address says it. */
+const ST_QUESTIONS_PARAMS = ['paper', 'kind', 'result', 'tag', 'starred', 'source', 'exam', 'search'];
+
 const ST_PLACE_NUM = /^\d+$/;
 const stPlaceId = (v) => String(Number(v) || 0);
 
@@ -22848,6 +23100,12 @@ function stPlaceOfRoute(route) {
     case 'home': return Number(route.planId) ? { place: 'home', params: { plan: stPlaceId(route.planId) } } : { place: 'home' };
     case 'weak': return { place: 'weak' };
     case 'marked': return { place: 'marked' };
+    // What Questions is narrowed to rides in its address, so Back and a link keep it.
+    case 'questions': case 'progress': {
+      const params = Number(route.subjectId) ? { subject: stPlaceId(route.subjectId) } : {};
+      if (route.view === 'questions') for (const k of ST_QUESTIONS_PARAMS) if (route[k]) params[k] = String(route[k]);
+      return Object.keys(params).length ? { place: route.view, params } : { place: route.view };
+    }
     case 'papers': {
       const params = {};
       if (Number(route.subjectId)) params.subject = stPlaceId(route.subjectId);
@@ -22867,9 +23125,11 @@ function stRouteOfPlace(location) {
   switch (location && location.place) {
     case 'weak': return { view: 'weak' };
     case 'marked': return { view: 'marked' };
+    case 'questions': return { view: 'questions', ...(num(p.subject) ? { subjectId: num(p.subject) } : {}), ...Object.fromEntries(ST_QUESTIONS_PARAMS.filter((k) => p[k]).map((k) => [k, String(p[k])])) };
     case 'papers': return { view: 'papers', ...(num(p.subject) ? { subjectId: num(p.subject) } : {}), ...(num(p.paper) ? { paperId: num(p.paper) } : {}) };
     // The subject's page, its Progress and a unit's place are gone: an address of one opens Papers on the subject.
-    case 'subject': case 'progress': case 'unit': return { view: 'papers', ...(num(p.subject) ? { subjectId: num(p.subject) } : {}) };
+    case 'progress': return { view: 'progress', ...(num(p.subject) ? { subjectId: num(p.subject) } : {}) };
+    case 'subject': case 'unit': return { view: 'papers', ...(num(p.subject) ? { subjectId: num(p.subject) } : {}) };
     case 'plan': return { view: 'plan', planId: num(p.plan), ...(stPlanDateOf(String(p.day || '')) ? { date: p.day } : {}) };
     default: return num(p.plan) ? { view: 'home', planId: num(p.plan) } : { view: 'home' };
   }
@@ -22878,9 +23138,9 @@ function stRouteOfPlace(location) {
 /** The place an older build's tab named ('home', 'plan-2'; 'subject-3', 'progress-3' and 'unit-3-r7' as Papers on the subject), or undefined for a thing or a sheet. */
 function stPlaceOfInstance(instanceId) {
   const id = String(instanceId || '');
-  const old = /^(?:subject|progress|unit)-(\d+)(?:-.+)?$/.exec(id);
+  const old = /^(?:subject|unit)-(\d+)(?:-.+)?$/.exec(id);
   if (old) return stPlaceOfRoute({ view: 'papers', subjectId: Number(old[1]) });
-  if (!/^(home|plan-\d+)$/.test(id)) return undefined;
+  if (!/^(home|plan-\d+|questions-\d+|progress-\d+)$/.test(id)) return undefined;
   return stPlaceOfRoute(stRouteFromInstanceId(id)) || undefined;
 }
 
@@ -22907,7 +23167,7 @@ function stPlaceTrail(location) {
     return { label: s ? s.name : 'Subject', location: { place: 'papers', params: { subject: stPlaceId(id) } } };
   };
   switch (location && location.place) {
-    case 'papers': return Number(p.subject) && stPlaceSubject(p.subject) ? [subjectStep(p.subject), here] : [here];
+    case 'papers': case 'questions': case 'progress': return Number(p.subject) && stPlaceSubject(p.subject) ? [subjectStep(p.subject), here] : [here];
     case 'plan': {
       const plan = stPlacePlan(p.plan);
       return plan && Number(plan.subjectId) ? [subjectStep(plan.subjectId), here] : [here];
@@ -23062,6 +23322,7 @@ function stViewRenderer(view) {
     home: renderHome, papers: renderPapers, setup: renderSetup, newSubject: renderNewSubject,
     plan: renderPlan, generating: renderGenerating, session: renderSession, results: renderResults,
     review: renderReview, learn: renderLearn, weak: renderWeakSpots, marked: renderMarked,
+    questions: renderQuestions, progress: renderProgress,
   };
   return Object.prototype.hasOwnProperty.call(views, view) ? views[view] : null;
 }
@@ -25704,6 +25965,7 @@ export const __testables = {
   stCountScopeQuestions,
   stSetupCountText,
   // 23-sheets, 23-takeover, 18-sheet-xp: problems, their work, and the record taken over
+  stBankWord, stBankDue, stBankFilter, stBankPick, stBankCounts, stQuizName, stBankRows, stStartQuiz, stQuizOfKey, stHeldByQuizzes,
   stListProblems, stProblemSheet, stAddProblems, stOpenSheetWork, stLatestSheetWork, stSaveSheetWork, stDiscardSheetWork, stSetSheetWorkAside, stAddSheetSeconds, stSheetSecondsByDay,
   stSetTag, stSetQuestionNote, stSheetXp, stSheetXpOf, stCashOut, stTakeOver, stListQuestions, stListSessions, stListMarkedQuestions, stSetMarked,
   stBankOriginText,
