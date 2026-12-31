@@ -3531,3 +3531,29 @@ Looked at in the real app, sample exam. The same fact shown two or three times, 
   - A phase cannot be added or changed after New Plan has laid them, so he cannot make a campaign of his own.
   - Smaller: Add Task will not add a Problems task until a title is typed; with no minutes given it says "0 min".
   - Drawn, not built, waits on his word (board: `study-questions-phases`): a Questions door, a questions task with Start, Questions right in So Far, and Add Phase… (name, dates, what it works on, how many a day).
+
+#### Study is the whole study tool; Worksheets is a spreadsheet (31 December 2026)
+
+**His words:** "study should be self contained. Worksheets is a tool like excel, study is what should pull insights and campaigns, dashboards, cp etc." "Worksheets should merely be a tool like excel that's it." "It should be where user builds quizzes." "Study is a planning tool first and foremost it helps a user build and execute a study plan that links to the resources from other extensions", the study guides, the flashcards, the notes in Canvas, "and even map the rising fellow cookbook problems uploaded to worksheets to the correct week." To the answer written back to him: "yes, exactly. Streamline". He starts studying on Monday 4 January 2027. "Once we have our final build we have to simulate full demos to find issues, not just ui issues, but logical issues or redundancies, inconsistencies, manual steps that can be automated, gaps."
+
+**This replaces** the handover table and its four steps of 27 December: no trial week, and Worksheets keeps no practice of its own ("With Study off, Worksheets is still a whole practice tool" was Claude's rule, and wrong).
+
+*Where each thing lives.*
+| Thing | Home |
+|---|---|
+| Sheets and workbooks: open, edit, save, export, a sheet's cells in a page, Ask about cells | Worksheets |
+| Problems (a question whose answer is a sheet), conceptual questions, tags, stars, notes, recipes | Study's questions |
+| Quizzes of any mix, coverage quizzes, practice exams, the clock, ratings, attempts | Study's sessions |
+| Campaigns | phases of Study's plan he adds, names, dates and shapes |
+| Dashboard, scores, what is due, what is weak, XP, level, rewards, Cash Out | Study |
+
+*The seam.* The core offers a generic sheet surface: a tool that can show a sheet registers it, and an extension mounts one (`api.sheets`: mount a workbook in an element, read it back, hear edits, show or hide a solution; read a workbook file into its sheets). Neither tool names the other. With the sheet tool off, a problem says it needs a tool that shows sheets, and everything else in Study works.
+
+*His record.* Study takes over once, by itself: problems, attempts, ratings, times, stars, tags, notes, quizzes, rewards and cash-outs. The old tables are read, never written or dropped. The sums before and after are held equal by a test.
+
+*One of each.* Star in Worksheets and Mark in Study are one thing. Easy, Medium and Hard are the ratings of a problem; a typed answer is marked right or wrong and counts in the same results.
+
+*Study's places:* Home, Plan, Papers, Questions, Progress. Questions is the bank and where a quiz is built: what is filtered or ticked is what the quiz is made of. Progress is the dashboard and past quizzes. Worksheets has one: its sheets.
+
+*Order.* 1 the seam and the record. 2 a problem in a Study session. 3 Questions and New Quiz. 4 phases he adds, and problems and questions laid on the weeks. 5 Progress, XP. 6 Worksheets let go to a spreadsheet. 7 the simulated runs: setup to exam day, a week as he studies, a week gone wrong; every find fixed.
+
