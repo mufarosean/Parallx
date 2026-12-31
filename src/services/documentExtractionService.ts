@@ -22,8 +22,9 @@ interface DoclingAPI {
     port: number | null;
     pythonPath: string | null;
     doclingInstalled: boolean;
+    engineSince?: string | null;
   }>;
-  start(): Promise<{ ok: boolean; status?: string; error?: string }>;
+  start(): Promise<{ ok: boolean; status?: string; error?: string; engineSince?: string | null }>;
   convert(filePath: string, options?: { ocr?: boolean }): Promise<{
     ok: boolean;
     markdown?: string;
@@ -64,6 +65,7 @@ export class DocumentExtractionService extends Disposable implements IDocumentEx
   private _isDoclingAvailable = false;
   private _bridgeStatus: DoclingBridgeStatus = 'unavailable';
   private _initialized = false;
+  private _readerSince: string | null = null;
   private _fallbackWarningShown = false;
 
   private readonly _onDidChangeAvailability = this._register(new Emitter<boolean>());
@@ -74,6 +76,10 @@ export class DocumentExtractionService extends Disposable implements IDocumentEx
 
   get isDoclingAvailable(): boolean {
     return this._isDoclingAvailable;
+  }
+
+  get readerSince(): string | null {
+    return this._readerSince;
   }
 
   get bridgeStatus(): DoclingBridgeStatus {
@@ -97,6 +103,7 @@ export class DocumentExtractionService extends Disposable implements IDocumentEx
     try {
       const status = await api.status();
       if (status.status === 'available') {
+        this._readerSince = status.engineSince ?? null;
         this._setBridgeStatus('available');
         this._setDoclingAvailable(true);
         return;
@@ -110,6 +117,7 @@ export class DocumentExtractionService extends Disposable implements IDocumentEx
       this._setBridgeStatus('starting');
       const result = await api.start();
       if (result.ok) {
+        this._readerSince = result.engineSince ?? null;
         this._setBridgeStatus('available');
         this._setDoclingAvailable(true);
       } else {

@@ -188,7 +188,16 @@ const PROBE_BACKGROUND = HIDDEN_PROBE && process.env.PARALLX_PROBE_BACKGROUND ==
 
 fsSync.mkdirSync(path.join(APP_ROOT, 'data', 'chromium-cache'), { recursive: true });
 fsSync.mkdirSync(path.join(APP_ROOT, 'data', 'extensions'), { recursive: true });
-fsSync.mkdirSync(path.join(APP_ROOT, 'data', 'tmp'), { recursive: true });
+// Every temporary file of this run, and of the programs it starts, in one
+// folder that goes when the app closes (sessionTemp.cjs).
+const sessionTemp = require('./sessionTemp.cjs').setupSessionTemp({
+  appRoot: APP_ROOT,
+  erase: (p, isDir) => eraseOwn(p, isDir),
+  eraseAtClose: (p) => { if (IS_TEST_MODE || !eraserReady()) return false; void queueEraser(p, true); return true; },
+});
+app.setPath('temp', sessionTemp.dir);
+sessionTemp.wrapShell(shell);
+app.on('quit', () => sessionTemp.close());
 
 // Redirect every Electron-managed write location into APP_ROOT/data so the
 // install folder is fully self-contained. `userData` is the big one (Chromium
@@ -211,7 +220,8 @@ try { app.setPath('crashDumps', path.join(APP_ROOT, 'data', 'crash-dumps')); } c
 // `logs`: Electron's own logging, some native modules, and crashes.log.
 try { app.setPath('logs', path.join(APP_ROOT, 'data', 'logs')); } catch { /* ignore */ }
 // What died and why, kept here (crashLog.cjs); before 'ready' to cover every child.
-require('./crashLog.cjs').setupCrashRecording({ app, crashReporter: require('electron').crashReporter, logsDir: path.join(APP_ROOT, 'data', 'logs') });
+const { setupCrashRecording, formatCrashLine, appendLine } = require('./crashLog.cjs');
+const CRASH_LOG = setupCrashRecording({ app, crashReporter: require('electron').crashReporter, logsDir: path.join(APP_ROOT, 'data', 'logs') });
 
 // One database owner per user-data root. Multiple Parallx instances can hold
 // different in-memory Canvas documents and autosave stale content over each
@@ -271,6 +281,7 @@ const _modelKeySecrets = { readSecret: _readSecretString, writeSecret: _writeSec
 setupAnthropicBridge(ipcMain, _modelKeySecrets);
 require('./openaiCompatibleBridge.cjs').setupOpenAICompatibleBridge(ipcMain, _modelKeySecrets, { isSealed: isWorkspaceSealed });
 doclingBridge.setAppRoot(APP_ROOT);
+doclingBridge.setCrashLog((event, details) => appendLine(CRASH_LOG, formatCrashLine(event, details)));
 // The reader's engine is a tool runtime; the runtime bridge loads on its first use.
 doclingBridge.setRuntimeApi(() => _optionalBridges.runtimes.load().api);
 
@@ -766,6 +777,7 @@ app.whenReady().then(async () => {
   require('./extensionDraftBridge.cjs').setupExtensionDraftBridge(ipcMain, USER_EXTENSIONS_DIR); // assistant-written extensions, after review
 
   await createWindow();
+  setTimeout(clearLeftovers, 60_000); // a window that never sent its delete policy
 });
 
 // Private browser sessions (docs/BROWSER.md). Nothing of the Browser exists
@@ -1385,9 +1397,7 @@ function _isAllowedWritePath(filePath) {
  *   - APP_ROOT/data        — portable Parallx data
  *   - workspace root       — user content (any depth)
  *   - ~/.parallx           — user-level Parallx config (LLM keys, etc.)
- *   - os.tmpdir() subtree  — indexing pipelines (Docling, image conversion)
- *     write to system tmp then read back; we ourselves point children at
- *     APP_ROOT/data/tmp but some upstream code still uses the OS default.
+ *   - os.tmpdir() subtree  — this run's own temp folder (sessionTemp.cjs)
  *
  * Anything outside that list is rejected. The same "no workspace yet →
  * allow" early-init pass-through that the write check uses applies.
@@ -1716,8 +1726,32 @@ ipcMain.handle('fs:setDeletePolicy', (_event, policy) => {
     recycleBin: !policy || policy.recycleBin !== false,
     eraserPath: policy && typeof policy.eraserPath === 'string' ? policy.eraserPath.trim() : '',
   };
+  clearLeftovers();
   return { ok: true, policy: { ..._deletePolicy } };
 });
+/** Is there an Eraser to hand things to? */
+function eraserReady() {
+  try { return process.platform === 'win32' && !!_deletePolicy.eraserPath && fsSync.statSync(_deletePolicy.eraserPath).isFile(); } catch { return false; }
+}
+// What an earlier run could not clear, and the memory copies Windows makes of
+// a crash (crashDumps.cjs). Once a run, when the delete policy is known: it
+// says whether Eraser takes them. A test run looks only where it is told to.
+let _leftoversCleared = false;
+function clearLeftovers() {
+  if (_leftoversCleared) return;
+  _leftoversCleared = true;
+  void sessionTemp.sweep();
+  const dir = process.env.PARALLX_CRASH_COPIES_DIR || (!IS_TEST_MODE && process.platform === 'win32' && process.env.LOCALAPPDATA ? path.join(process.env.LOCALAPPDATA, 'CrashDumps') : '');
+  if (!dir) return;
+  const copies = require('./crashDumps.cjs').setupCrashDumps({
+    dir, ownDir: app.getPath('crashDumps'), roots: [APP_ROOT, path.join(__dirname, '..')], erase: eraseOwn,
+    log: (event, details) => appendLine(CRASH_LOG, formatCrashLine(event, details)),
+  });
+  void copies.sweep();
+  copies.watch();
+}
+/** What the app clears by itself. A test run deletes: it never puts work in the user's Eraser. */
+const eraseOwn = async (p, isDir) => !IS_TEST_MODE && queueEraser(p, isDir);
 /** Hand a path to Eraser. Resolves true once Eraser.exe has started; false when it is not there or would not start. */
 function queueEraser(targetPath, isDirectory) {
   return new Promise((resolve) => {
@@ -1726,7 +1760,7 @@ function queueEraser(targetPath, isDirectory) {
     try { if (!fsSync.statSync(exe).isFile()) return resolve(false); } catch { return resolve(false); }
     let child;
     try {
-      child = require('child_process').spawn(exe, ['addtask', '/quiet', '/schedule=now', `${isDirectory ? 'dir' : 'file'}=${path.resolve(targetPath)}`], { windowsHide: true, detached: true, stdio: 'ignore' });
+      child = require('child_process').spawn(exe, ['addtask', '/quiet', '/schedule=now', `${isDirectory ? 'dir' : 'file'}=${path.resolve(targetPath)}`], { windowsHide: true, detached: true, stdio: 'ignore', env: sessionTemp.systemEnv() });
     } catch { return resolve(false); }
     let settled = false;
     child.once('spawn', () => { if (settled) return; settled = true; try { child.unref(); } catch { /* ignore */ } resolve(true); });
@@ -2955,7 +2989,7 @@ ipcMain.handle('terminal:spawn', async (_event, options) => {
     // inherited environment, never a rebuild: this is the user's own shell and
     // it must keep git, node, ssh and their prompt. No-ops without a venv.
     const env = pythonBridge.buildTerminalEnv(options?.workspaceRoot, {
-      ...process.env,
+      ...sessionTemp.systemEnv(process.env),
       ...COLOUR_ENV,
     });
 

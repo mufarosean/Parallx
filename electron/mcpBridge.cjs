@@ -81,7 +81,7 @@ function setupMcpBridge(ipcMain, getMainWindow, appRoot) {
       const child = spawn(command, safeArgs, {
         stdio: ['pipe', 'pipe', 'pipe'],
         shell: isWin,
-        env: { ..._injectGmailEnv(safeArgs, filterEnv(env, appRoot), appRoot) },
+        env: { ..._injectGmailEnv(safeArgs, filterEnv(env), appRoot) },
         windowsHide: true,
       });
 
@@ -172,7 +172,7 @@ function setupMcpBridge(ipcMain, getMainWindow, appRoot) {
       ? args.filter((a) => typeof a === 'string')
       : [];
 
-    const gmailEnv = _injectGmailEnv(safeArgs, filterEnv(env, appRoot), appRoot);
+    const gmailEnv = _injectGmailEnv(safeArgs, filterEnv(env), appRoot);
 
     return new Promise((resolve) => {
       let child;
@@ -233,13 +233,10 @@ function setupMcpBridge(ipcMain, getMainWindow, appRoot) {
 }
 
 // Security: Only pass explicitly declared env vars, never inherit full process.env
-function filterEnv(env, appRoot) {
-  // Point TMPDIR/TEMP/TMP to the app-controlled tmp dir so spawned servers
-  // never write temp files to a world-readable system location. Falls back to
-  // the system default when appRoot is not yet known.
-  const appTmpDir = appRoot
-    ? nodePath.join(appRoot, 'data', 'tmp')
-    : (process.env.TMPDIR || process.env.TEMP || process.env.TMP || '');
+function filterEnv(env) {
+  // This process's temp folder is the run's own (sessionTemp.cjs): what a
+  // server leaves there goes when the app closes.
+  const appTmpDir = nodeOs.tmpdir();
   const base = {
     PATH: process.env.PATH || '',
     HOME: process.env.HOME || process.env.USERPROFILE || '',

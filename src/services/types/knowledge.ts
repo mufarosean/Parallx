@@ -103,6 +103,8 @@ export type DoclingBridgeStatus = 'unavailable' | 'starting' | 'available' | 'do
 export interface IDocumentExtractionService extends IDisposable {
   /** Whether Docling is available on this system. */
   readonly isDoclingAvailable: boolean;
+  /** When the document reader's engine last became ready (ISO), or null when that is not known. */
+  readonly readerSince?: string | null;
 
   /** Current bridge status. */
   readonly bridgeStatus: DoclingBridgeStatus;
@@ -263,6 +265,9 @@ export interface IVectorStoreService extends IDisposable {
 
   /** Get stored content hash for incremental re-indexing. */
   getContentHash(sourceType: string, sourceId: string): Promise<string | null>;
+
+  /** A file read again with the same text: when, and by which reader. */
+  markReadAgain(sourceId: string, pipeline: string, fallback: boolean): Promise<void>;
 
   /** Bulk-fetch indexed_at timestamps: source_id → epoch ms. */
   getIndexedAtMap(sourceType: string): Promise<Map<string, number>>;

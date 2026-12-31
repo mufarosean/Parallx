@@ -935,7 +935,7 @@ export class IndexingPipelineService extends Disposable implements IIndexingPipe
     }
 
     // Partition files into mtime-skipped (unchanged) and candidates (need checking), so 30K+ events never fire in one tight loop.
-    const reread = sourcesToRereadWithReader(this._documentExtractionService?.isDoclingAvailable ? await this._vectorStore.getIndexedSources() : [], true); // read again though unchanged (readerPolicy.ts)
+    const reread = sourcesToRereadWithReader(this._documentExtractionService?.isDoclingAvailable ? await this._vectorStore.getIndexedSources() : [], true, this._documentExtractionService?.readerSince); // read again though unchanged (readerPolicy.ts)
     const candidates: IndexableFile[] = [];
     let mtimeSkipped = 0;
 
@@ -1092,7 +1092,10 @@ export class IndexingPipelineService extends Disposable implements IIndexingPipe
     // Check content hash — keyed by workspace-relative path
     const contentHash = await hashText(content);
     const storedHash = await this._vectorStore.getContentHash('file_chunk', relPath);
-    if (storedHash === contentHash) { return false; }
+    if (storedHash === contentHash) {
+      if (isRichDoc) { await this._vectorStore.markReadAgain(relPath, pipelineUsed, didFallback); } // tried: not again on every pass
+      return false;
+    }
 
     // Detect language from extension (unless already set by Docling pipeline)
     if (!language) {
