@@ -109,6 +109,8 @@ export async function activate(api, context) {
 }
 
 export async function deactivate() {
+  // Work on a sheet that is open is kept first, while Study can still write.
+  await stFlushSheets();
   _activated = false;
   // A new token: everything started under the old one stops quietly when
   // it resumes (stIsCurrent), whatever the host does next.

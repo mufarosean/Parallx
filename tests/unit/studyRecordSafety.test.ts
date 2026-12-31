@@ -13,7 +13,7 @@ const week = { Mon: 2, Tue: 2, Wed: 2, Thu: 2, Sat: 4, Sun: 3 };
 const el = (p: Any, tag = 'div') => { const e = document.createElement(tag); if (p?.appendChild) p.appendChild(e); return e; };
 
 function world(papers = 1) {
-  const h = studyHarness(['__testables', 'stSheetCard', 'stWorkSync', 'stActivation', 'stRecStudied']);
+  const h = studyHarness(['__testables', 'stSheetCard', 'stWorkSync', 'stActivation', 'stRecStudied', 'stFlushSheets']);
   const X: Any = h.S.__testables; const mounts: Any[] = [];
   const kit: Any = { createBlock: (p: Any, tag: string) => el(p, tag), createSegmented: (p: Any, o: Any) => ({ element: el(p), value: o.value }) };
   const ui = new Proxy(kit, { get: (t, k) => t[k] ?? ((p: Any) => el(p, 'button')) });
@@ -51,6 +51,18 @@ describe('work on a problem', () => {
     await card.ready;
     mounts[0].text = '{"one":"cell"}'; mounts[0].o.onEdited(); await card.close();
     expect(h.all('SELECT work FROM st_sheet_work ORDER BY id').map((r: Any) => r.work)).toEqual(['{"MY":"WORK"}', '{"one":"cell"}']);
+  });
+
+  it('typed right before the app closes is kept', async () => {
+    const { h, X, S, mounts } = world(); await add(X, 1);
+    const q = h.one('SELECT id FROM st_questions').id;
+    const s = await X.stStartQuiz({ subjectId: 1, questionIds: [q], name: 'Q' }, { open: false });
+    const card = S.stSheetCard(document.body.appendChild(document.createElement('div')), { q: { id: q, stem: 'P0' }, session: s, item: (await X.stListSessionItems(s.id))[0], onRate() {} });
+    await card.ready;
+    mounts[0].text = '{"a":1}'; mounts[0].o.onEdited(); mounts[0].text = '{"a":2}'; mounts[0].o.onChanged();
+    await S.stFlushSheets();
+    expect(h.one('SELECT work FROM st_sheet_work').work).toBe('{"a":2}');
+    card.dispose();
   });
 
   it('two files with a sheet of one name are two problems', async () => {

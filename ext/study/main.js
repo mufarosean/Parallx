@@ -20513,6 +20513,10 @@ async function stAskAboutProblem(q, sheet, work) {
   return true;
 }
 
+const _stOpenCards = new Set();
+/** Keep what is on every sheet that is open now, and wait until it is written. */
+const stFlushSheets = () => Promise.all([..._stOpenCards].map((c) => c.flush().catch(() => {})));
+
 /**
  * One problem on screen, in `host`. `o`: { q, session, item, exam (no
  * solution and no rating yet), over (the quiz is over: its own work shows,
@@ -20569,6 +20573,9 @@ function stSheetCard(host, { q, session, item, exam = false, over = false, alone
     return saving;
   }
   const autosave = setInterval(() => { if (dirty && worked) void save(); }, ST_SHEET_SAVE_MS);
+  // And as soon as he pauses: what he typed last is kept when the app is closed right after.
+  let pause = 0;
+  const soon = () => { clearTimeout(pause); pause = setTimeout(() => { if (!gone && dirty && worked) void save(); }, 400); };
 
   async function reset() {
     const ok = await _api.window.showConfirmModal({ message: 'Reset your work on this problem?', detail: 'Everything you typed on this sheet goes. Ratings and time stay. This cannot be undone.', confirmLabel: 'Reset', danger: true });
@@ -20588,8 +20595,8 @@ function stSheetCard(host, { q, session, item, exam = false, over = false, alone
     const made = point && point.available ? await point.mount(sheetEl, {
       workbook: text || sheet.workbook || sheet.givens, original: sheet.workbook || sheet.givens, title: q.stem,
       solution: { column: sheet.solutionCol, row: sheet.solutionRow }, solutionShown: solution && !exam,
-      onEdited: () => { if (aside) return; const first = !worked; worked = true; dirty = true; if (first) void save(); },
-      onChanged: () => { if (!aside && worked) dirty = true; },
+      onEdited: () => { if (aside) return; const first = !worked; worked = true; dirty = true; if (first) void save(); else soon(); },
+      onChanged: () => { if (!aside && worked) { dirty = true; soon(); } },
       onSolutionShown: (on) => { solution = on; paintSolution(); },
       onReset: () => void reset(),
       onGone: (workbook) => { if (!aside && worked && workbook) { text = workbook; dirty = true; } mounted = null; void save(); },
@@ -20681,7 +20688,8 @@ function stSheetCard(host, { q, session, item, exam = false, over = false, alone
       if (gone) return;
       takeDown();
       gone = true;
-      clearInterval(autosave);
+      clearInterval(autosave); clearTimeout(pause);
+      _stOpenCards.delete(card);
       if (off && typeof off.dispose === 'function') off.dispose();
     },
   };
@@ -20717,6 +20725,7 @@ function stSheetCard(host, { q, session, item, exam = false, over = false, alone
     await mount();
   })().catch((err) => { quiet('a problem could not be shown')(err); if (!gone) stBlock(sheetEl, 'div', 'st-muted', 'This problem could not be shown.'); });
   card.ready = ready;
+  _stOpenCards.add(card);
   return card;
 }
 
@@ -29689,6 +29698,8 @@ export async function activate(api, context) {
 }
 
 export async function deactivate() {
+  // Work on a sheet that is open is kept first, while Study can still write.
+  await stFlushSheets();
   _activated = false;
   // A new token: everything started under the old one stops quietly when
   // it resumes (stIsCurrent), whatever the host does next.
