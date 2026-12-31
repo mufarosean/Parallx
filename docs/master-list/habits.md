@@ -11,11 +11,27 @@ phase focused on features, minimalistic UI, but with useful insights and
 gamification to make it fun to complete items. It needs to be modular,
 flexible."
 
+**His word on choice 1 (2026-12-31, spelling corrected):** "I do not think
+we should go with the canvas option, primarily because of the limited UI
+control. If we wanted we could connect the ideas. Still have the dashboard,
+but have the visualization be done by another extension. That may be
+overcomplicating matters." So 1A and 1B are out, and Habits is its own
+extension.
+
+**Claude's correction to 1C the same day:** the habits are kept in the
+extension's own store (`api.database`, as Flashcards and Budget do), not in
+canvas databases. Every canvas database row is also a page
+(`DatabaseDataService.addRow` makes one), so a log would add a page a tick
+to search and the index, and a renamed or deleted column could break the
+screen. One extension draws and stores; pages and dashboards show it through
+its own block and widget, and no second extension is needed. Proposed, not
+yet confirmed by him.
+
 **Where it stands.** Researched and drawn; nothing is built. Page of
 choices: https://claude.ai/artifact/KoX2R8caQH6aBytgyMju7X (artifact
 `98433666-95d2-4a55-b1f6-cb721541cada`, kept in `docs/mockups/habits/`;
-`seed.mjs` there makes 1A and 1B in the real app). His two picks are on the
-work board (`habits-where`, `habits-reward`).
+`seed.mjs` there makes 1A and 1B in the real app). The reward is his to
+pick on the work board (`habits-reward`).
 
 ## The choices
 
