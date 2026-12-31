@@ -64,14 +64,36 @@ What follows from it:
   database's templates or add a row from one (`createRowFromTemplate` is
   inside the canvas). A small, general addition to that door.
 
+**His word on the three looks (2026-12-31, spelling corrected):** "1A and 1B
+just seem like two different views. Why do we have to pick one over the
+other. Second, it looks minimal yes, but I am not seeing any way to see week
+view vs month, vs year. Your mock-ups do not show any of the settings. Or how
+someone would change the icons or add new habits."
+
+So it is one tool, drawn whole and working (`docs/mockups/habits/index.html`):
+
+- Four views on one switch, with earlier, later and Today. Day: the rings and
+  the sunrise. Week: a row a habit, a square a day, past days can be ticked.
+  Month: a calendar with the colors done each day; a click opens the day.
+  Year: the wall, a card a habit with its count of days.
+- Add Habit and Edit Habit are one form: name, icon (the app's set, with
+  search), color, how often (once to seven times a week), XP, what it opens.
+  Edit and Delete are on a right-click in any view; a name in Week, Year or
+  Settings opens the form.
+- Settings: the habits and their order, dollars per 100 XP, XP for a full
+  day, the first day of the week.
+- A full day: every habit still needed that day is done; one that has met its
+  week does not count against it.
+- The button (1C) is left out: he named only 1A and 1B.
+
 The sections below are the first round, kept as the record; its choices 1C
 and 2A to 2C are superseded by the above.
 
 **Where it stands.** Researched and drawn twice; nothing is built. Page of
 choices: https://claude.ai/artifact/KoX2R8caQH6aBytgyMju7X (artifact
 `98433666-95d2-4a55-b1f6-cb721541cada`, kept in `docs/mockups/habits/`;
-`seed.mjs` there makes 1A and 1B in the real app). The look is his to
-pick on the work board (`habits-look`).
+`seed.mjs` there makes 1A and 1B in the real app). His go is asked
+on the work board (`habits-build`).
 
 ## The choices
 
