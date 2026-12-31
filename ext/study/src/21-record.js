@@ -371,6 +371,9 @@ async function stRecTasksBetween(planId, from = '', to = '') {
 
 /** The tasks left undone from the days before `today`: not dropped, not moved, oldest first. */
 async function stRecCarried(planId, today) {
+  // Once the exam's day has come nothing is left to finish.
+  const plan = await db.get('SELECT exam_date FROM st_plans WHERE id = ?', [Number(planId) || 0]);
+  if (plan && plan.exam_date && String(today) >= plan.exam_date) return [];
   const rows = await db.all('SELECT * FROM st_tasks WHERE plan_id = ? AND date < ? AND done_at = 0 ORDER BY date, ord, id', [Number(planId) || 0, String(today)]);
   return stDayCarried(rows.map(stRecTaskOf), today);
 }

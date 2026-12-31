@@ -149,7 +149,9 @@ function stRelay(plan, tasks, today, material) {
       }
     } else if (w === 'Quizzes') {
       const quizzes = drop.filter((t) => t.kind === 'quiz').sort((a, b) => a.from - b.from);
-      stPlanSpread([quizzes.length], span.map((d) => d.hours)).forEach((x, k) => { if (x[0]) for (let q = x[0].from; q <= x[0].to; q++) { const t = quizzes[q - 1]; put({ date: span[k].date, kind: 'quiz', title: t.title, paperId: 0, from: t.from, to: t.to, count: t.count, minutes: Number(t.minutesPlanned) || 0 }); } });
+      let q = 0;
+      const each = Math.max(1, ...quizzes.map((t) => Number(t.minutesPlanned) || 0));
+      stCampaignDays(span.map((d) => Math.floor((d.hours * 60 + 4) / each)), 1, quizzes.length).forEach((n, k) => { for (let i = 0; i < n; i++) { const t = quizzes[q++]; put({ date: span[k].date, kind: 'quiz', title: t.title, paperId: 0, from: t.from, to: t.to, count: t.count, minutes: Number(t.minutesPlanned) || 0 }); } });
     } else {
       const cut = (n) => Math.round(n * short);
       const m = { units: [{ id: 0, name: '', pages: 0, questions: w === 'Mixed' ? cut(whole.questions) : 0, problems: w === 'Mixed' ? cut(again) : whole.problems, hard: whole.hard }], loose: 0 };

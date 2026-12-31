@@ -6427,9 +6427,11 @@ const ST_LAY_WORKS = [
   { work: 'Learn', name: 'Learn the papers', need: (c) => c.pages * ST_LAY_MIN.page + c.questions * ST_LAY_MIN.question + c.problems * ST_LAY_MIN.problem },
   { work: 'Mixed', name: 'Everything, mixed', need: (c) => c.problems * ST_LAY_MIN.again + c.questions * ST_LAY_MIN.question },
   { work: 'Hard Ones', name: 'The hard ones', need: (c) => c.hard * ST_LAY_MIN.problem },
-  { work: 'Quizzes', name: 'Coverage quizzes', need: (c) => (c.problems >= ST_LAY_COVERAGE_FROM ? c.problems * ST_LAY_MIN.again : 0) },
+  { work: 'Quizzes', name: 'Coverage quizzes', need: (c) => (c.problems >= ST_LAY_COVERAGE_FROM ? c.problems * ST_LAY_MIN.again * ST_LAY_WHOLE : 0) },
   { work: 'Practice Exams', name: 'Practice exams', need: (c) => c.exams * ST_LAY_MIN.exam },
 ];
+/** A quiz is sat whole, so its days are never filled to the last minute: the series is given a quarter more. */
+const ST_LAY_WHOLE = 1.25;
 /** Fewer problems than this make no series of coverage quizzes: they are one quiz. */
 const ST_LAY_COVERAGE_FROM = 30;
 /** How many problems a coverage quiz holds, at most. */
@@ -6573,8 +6575,10 @@ function stLayPhaseTasks(phase, days, { units = [], exams = [], loose = 0 } = {}
   if (phase.work === 'Quizzes') {
     const of = Math.max(1, Number(phase.items) || 1);
     const each = Math.ceil(counts.problems / of) * ST_LAY_MIN.again;
-    return stPlanSpread([of], weights).flatMap((x, k) => {
-      const quizzes = x[0] ? Array.from({ length: x[0].to - x[0].from + 1 }, (_, i) => task(days[k], { kind: 'quiz', title: `Coverage quiz ${x[0].from + i} of ${of}`, from: x[0].from + i, to: of, minutes: each })) : [];
+    // One a day; more only on a day with the time for them.
+    let next = 1;
+    return stCampaignDays(days.map((d) => Math.floor((d.hours * 60 + 4) / each)), 1, of).flatMap((n, k) => {
+      const quizzes = Array.from({ length: n }, () => { const i = next++; return task(days[k], { kind: 'quiz', title: `Coverage quiz ${i} of ${of}`, from: i, to: of, minutes: each }); });
       return [...quizzes, ...stLayDue(days[k], quizzes.length * each, counts).map((t) => task(days[k], t))];
     });
   }
@@ -7009,7 +7013,9 @@ function stRelay(plan, tasks, today, material) {
       }
     } else if (w === 'Quizzes') {
       const quizzes = drop.filter((t) => t.kind === 'quiz').sort((a, b) => a.from - b.from);
-      stPlanSpread([quizzes.length], span.map((d) => d.hours)).forEach((x, k) => { if (x[0]) for (let q = x[0].from; q <= x[0].to; q++) { const t = quizzes[q - 1]; put({ date: span[k].date, kind: 'quiz', title: t.title, paperId: 0, from: t.from, to: t.to, count: t.count, minutes: Number(t.minutesPlanned) || 0 }); } });
+      let q = 0;
+      const each = Math.max(1, ...quizzes.map((t) => Number(t.minutesPlanned) || 0));
+      stCampaignDays(span.map((d) => Math.floor((d.hours * 60 + 4) / each)), 1, quizzes.length).forEach((n, k) => { for (let i = 0; i < n; i++) { const t = quizzes[q++]; put({ date: span[k].date, kind: 'quiz', title: t.title, paperId: 0, from: t.from, to: t.to, count: t.count, minutes: Number(t.minutesPlanned) || 0 }); } });
     } else {
       const cut = (n) => Math.round(n * short);
       const m = { units: [{ id: 0, name: '', pages: 0, questions: w === 'Mixed' ? cut(whole.questions) : 0, problems: w === 'Mixed' ? cut(again) : whole.problems, hard: whole.hard }], loose: 0 };
@@ -9998,6 +10004,9 @@ async function stRecTasksBetween(planId, from = '', to = '') {
 
 /** The tasks left undone from the days before `today`: not dropped, not moved, oldest first. */
 async function stRecCarried(planId, today) {
+  // Once the exam's day has come nothing is left to finish.
+  const plan = await db.get('SELECT exam_date FROM st_plans WHERE id = ?', [Number(planId) || 0]);
+  if (plan && plan.exam_date && String(today) >= plan.exam_date) return [];
   const rows = await db.all('SELECT * FROM st_tasks WHERE plan_id = ? AND date < ? AND done_at = 0 ORDER BY date, ord, id', [Number(planId) || 0, String(today)]);
   return stDayCarried(rows.map(stRecTaskOf), today);
 }
@@ -24256,6 +24265,7 @@ function registerSessionCommands(context) {
     ['study.problemActions', (id) => stSessionAction('menu', id)],
     ['study.quizMissed', (id) => stQuizMissed(id)],
     ['study.rateQuiz', (id) => stCmdRateQuiz(id)],
+    ['study.quizNext', (id) => stCmdQuizNext(id)],
   ];
   for (const [id, handler] of cmds) context.subscriptions.push(_api.commands.registerCommand(id, handler));
 }
@@ -25652,6 +25662,18 @@ async function stSetExamPoints(questionId, points, got) {
 /** The problems of a finished quiz he has not rated. */
 const stUnratedItems = (items, questions) => items.filter((i) => (questions.get(i.questionId) || {}).format === 'sheet' && stQuizItemResult(i, questions.get(i.questionId)).word === 'Not rated');
 
+/** On from a task's quiz that is over: the next task, or Home when the day is done; its own tab closes. */
+async function stCmdQuizNext(sessionId) {
+  const session = await stGetSession(Number(sessionId) || 0);
+  const next = session ? await stTaskAfter(session) : null;
+  if (!next) return false;
+  const tab = ((_api.editors && _api.editors.openEditors) || []).find((e) => typeof e.id === 'string' && e.id.endsWith(`:study:session-${session.id}`));
+  // Work that cannot be opened (its file is not there) is said by Start; the results stay then.
+  if (next.task ? !(await stHomeOpenTask(next.task.id)) : (await stOpenHome(next.planId)) === false) return false;
+  if (tab) await Promise.resolve(_api.editors.closeEditor(tab.id)).catch(() => {});
+  return true;
+}
+
 /** Go through a finished quiz's problems not rated yet, from the first of them. */
 async function stCmdRateQuiz(sessionId) {
   const session = await stGetSession(Number(sessionId) || 0);
@@ -25694,7 +25716,7 @@ async function renderQuizResults(host, session, ctx) {
   const spoken = items.filter((i) => (questions.get(i.questionId) || {}).format !== 'sheet');
   if (pending.length || spoken.some((i) => i.status === 'wrong')) await stSendMissedButton(acts, session, spoken, { marking: pending.length > 0, disposed: ctx.disposed });
   if (missed.length) _api.ui.createButton(acts, { id: 'study.results.quizMissed', label: 'Quiz Missed', icon: 'rotate-ccw', kind: next ? 'secondary' : 'primary', title: `A new quiz of the ${missed.length} you missed.`, command: 'study.quizMissed', args: [session.id] });
-  if (next) _api.ui.createButton(acts, { id: 'study.results.next', label: next.task ? 'Next Task' : 'Home', icon: next.task ? 'play' : 'house', kind: 'primary', title: next.task ? next.task.title : 'The day\'s tasks are done.', command: next.task ? 'study.home.start' : 'study.openHome', args: [next.planId] });
+  if (next) _api.ui.createButton(acts, { id: 'study.results.next', label: next.task ? 'Next Task' : 'Home', icon: next.task ? 'play' : 'house', kind: 'primary', title: next.task ? next.task.title : 'The day\'s tasks are done.', command: 'study.quizNext', args: [session.id] });
 
   const list = stBlock(res, 'ul', 'st-quizrows');
   items.forEach((item, i) => {

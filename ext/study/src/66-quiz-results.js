@@ -43,6 +43,18 @@ async function stSetExamPoints(questionId, points, got) {
 /** The problems of a finished quiz he has not rated. */
 const stUnratedItems = (items, questions) => items.filter((i) => (questions.get(i.questionId) || {}).format === 'sheet' && stQuizItemResult(i, questions.get(i.questionId)).word === 'Not rated');
 
+/** On from a task's quiz that is over: the next task, or Home when the day is done; its own tab closes. */
+async function stCmdQuizNext(sessionId) {
+  const session = await stGetSession(Number(sessionId) || 0);
+  const next = session ? await stTaskAfter(session) : null;
+  if (!next) return false;
+  const tab = ((_api.editors && _api.editors.openEditors) || []).find((e) => typeof e.id === 'string' && e.id.endsWith(`:study:session-${session.id}`));
+  // Work that cannot be opened (its file is not there) is said by Start; the results stay then.
+  if (next.task ? !(await stHomeOpenTask(next.task.id)) : (await stOpenHome(next.planId)) === false) return false;
+  if (tab) await Promise.resolve(_api.editors.closeEditor(tab.id)).catch(() => {});
+  return true;
+}
+
 /** Go through a finished quiz's problems not rated yet, from the first of them. */
 async function stCmdRateQuiz(sessionId) {
   const session = await stGetSession(Number(sessionId) || 0);
@@ -85,7 +97,7 @@ async function renderQuizResults(host, session, ctx) {
   const spoken = items.filter((i) => (questions.get(i.questionId) || {}).format !== 'sheet');
   if (pending.length || spoken.some((i) => i.status === 'wrong')) await stSendMissedButton(acts, session, spoken, { marking: pending.length > 0, disposed: ctx.disposed });
   if (missed.length) _api.ui.createButton(acts, { id: 'study.results.quizMissed', label: 'Quiz Missed', icon: 'rotate-ccw', kind: next ? 'secondary' : 'primary', title: `A new quiz of the ${missed.length} you missed.`, command: 'study.quizMissed', args: [session.id] });
-  if (next) _api.ui.createButton(acts, { id: 'study.results.next', label: next.task ? 'Next Task' : 'Home', icon: next.task ? 'play' : 'house', kind: 'primary', title: next.task ? next.task.title : 'The day\'s tasks are done.', command: next.task ? 'study.home.start' : 'study.openHome', args: [next.planId] });
+  if (next) _api.ui.createButton(acts, { id: 'study.results.next', label: next.task ? 'Next Task' : 'Home', icon: next.task ? 'play' : 'house', kind: 'primary', title: next.task ? next.task.title : 'The day\'s tasks are done.', command: 'study.quizNext', args: [session.id] });
 
   const list = stBlock(res, 'ul', 'st-quizrows');
   items.forEach((item, i) => {

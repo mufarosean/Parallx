@@ -425,6 +425,7 @@ Every command the app and its tools register, with the tool that owns it (`core`
 | `study.questions.action` | Do Something to Questions | study | Study |  |  |
 | `study.quizDue` | Quiz What Is Due Again | study | Study |  |  |
 | `study.quizMissed` | Quiz What a Quiz Missed | study | Study |  |  |
+| `study.quizNext` | Go On from a Finished Quiz | study | Study |  |  |
 | `study.quizSelection` | Quiz This Selection | study | Study |  |  |
 | `study.rateQuiz` | Rate the Problems of a Quiz | study | Study |  |  |
 | `study.record.importAgain` | Read the Plans and Papers Again | study | Study |  |  |

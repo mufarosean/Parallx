@@ -18,9 +18,11 @@ const ST_LAY_WORKS = [
   { work: 'Learn', name: 'Learn the papers', need: (c) => c.pages * ST_LAY_MIN.page + c.questions * ST_LAY_MIN.question + c.problems * ST_LAY_MIN.problem },
   { work: 'Mixed', name: 'Everything, mixed', need: (c) => c.problems * ST_LAY_MIN.again + c.questions * ST_LAY_MIN.question },
   { work: 'Hard Ones', name: 'The hard ones', need: (c) => c.hard * ST_LAY_MIN.problem },
-  { work: 'Quizzes', name: 'Coverage quizzes', need: (c) => (c.problems >= ST_LAY_COVERAGE_FROM ? c.problems * ST_LAY_MIN.again : 0) },
+  { work: 'Quizzes', name: 'Coverage quizzes', need: (c) => (c.problems >= ST_LAY_COVERAGE_FROM ? c.problems * ST_LAY_MIN.again * ST_LAY_WHOLE : 0) },
   { work: 'Practice Exams', name: 'Practice exams', need: (c) => c.exams * ST_LAY_MIN.exam },
 ];
+/** A quiz is sat whole, so its days are never filled to the last minute: the series is given a quarter more. */
+const ST_LAY_WHOLE = 1.25;
 /** Fewer problems than this make no series of coverage quizzes: they are one quiz. */
 const ST_LAY_COVERAGE_FROM = 30;
 /** How many problems a coverage quiz holds, at most. */
@@ -164,8 +166,10 @@ function stLayPhaseTasks(phase, days, { units = [], exams = [], loose = 0 } = {}
   if (phase.work === 'Quizzes') {
     const of = Math.max(1, Number(phase.items) || 1);
     const each = Math.ceil(counts.problems / of) * ST_LAY_MIN.again;
-    return stPlanSpread([of], weights).flatMap((x, k) => {
-      const quizzes = x[0] ? Array.from({ length: x[0].to - x[0].from + 1 }, (_, i) => task(days[k], { kind: 'quiz', title: `Coverage quiz ${x[0].from + i} of ${of}`, from: x[0].from + i, to: of, minutes: each })) : [];
+    // One a day; more only on a day with the time for them.
+    let next = 1;
+    return stCampaignDays(days.map((d) => Math.floor((d.hours * 60 + 4) / each)), 1, of).flatMap((n, k) => {
+      const quizzes = Array.from({ length: n }, () => { const i = next++; return task(days[k], { kind: 'quiz', title: `Coverage quiz ${i} of ${of}`, from: i, to: of, minutes: each }); });
       return [...quizzes, ...stLayDue(days[k], quizzes.length * each, counts).map((t) => task(days[k], t))];
     });
   }

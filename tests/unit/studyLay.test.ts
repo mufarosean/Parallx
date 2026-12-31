@@ -86,6 +86,8 @@ describe('a new plan', () => {
     expect(Math.max(...quizzes.map((t: Any) => t.minutes))).toBeLessThanOrEqual(120);
     const days = T.stNewPlanStudyDays(plan()).filter((d: Any) => d.date >= phases[at].start && d.date <= phases[at].end);
     expect(new Set(mine.map((t: Any) => t.date)).size).toBe(days.length);
+    for (const d of days) expect(sum(mine.filter((t: Any) => t.date === d.date), (t) => t.minutes), d.date).toBeLessThanOrEqual(d.hours * 60 + 5);
+    expect(quizzes.map((t: Any) => t.from)).toEqual(quizzes.map((_: Any, i: number) => i + 1));
   });
 
   it('with more hours than work, goes through everything again instead of stretching the reading', () => {
@@ -320,5 +322,11 @@ describe('a campaign on the record', () => {
     expect(problems()).toBe(before);
     await X.stRecReplanUndo(id);
     expect(h.one('SELECT date FROM st_tasks WHERE id = ?', t.id)).toEqual({ date: t.date });
+  });
+
+  it('nothing is left to finish once the exam has come', async () => {
+    const { X, id } = await world();
+    expect((await X.stRecCarried(id, '2027-02-28')).length).toBeGreaterThan(0);
+    expect(await X.stRecCarried(id, '2027-03-01')).toEqual([]);
   });
 });
