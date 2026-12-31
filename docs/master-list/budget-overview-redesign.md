@@ -250,3 +250,13 @@ Mock-up: https://claude.ai/artifact/Q9wSvj2VKxhj6gjxA5s9RG
 - A rule made or edited here is his ("You") and goes before a learned one, as before. A category he set by hand on a purchase is never changed by a rule.
 - See Transactions is not offered on a Pattern rule: its text is not words to look for.
 - Checked: `budgetRulesView.test`, `budget-rules-probe` (23 checks, real app), the Subscriptions, Net Worth, places and getting-around probes, the keyboard audit.
+
+## Categories (asked 2026-12-31: "Draw Categories"; drawn the same day, his word owed)
+
+Mock-up: https://claude.ai/artifact/WfoMYVi83hvCvw9naaujeY
+
+- One switch: Active, Hidden. One table: the name with its color, and its kind.
+- Right-click: See Transactions, Edit…, Hide (with Undo); under Hidden, Show Again.
+- The form: Name, Kind, Color (the kit's row of colors, in place of the system's color box). + adds one with the same form, where today it asks only for a name.
+- Gone: Budget (Plan is where it is set), the transaction count, the boxes and menus in every row.
+- The Overview and Plan list categories in their stored order, which no page can change, today or as drawn. Offered: whether he wants to set it.
