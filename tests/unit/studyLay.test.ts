@@ -128,6 +128,16 @@ describe('a new plan', () => {
     expect(Math.min(...load) / mean).toBeGreaterThan(0.75);
   });
 
+  it('makes mixed practice shorter on a short day instead of calling the same work less time', () => {
+    const mixed = { kind: 'mixed', title: '8 problems and 20 questions, mixed', from: 8, to: 20, count: 28, minutes: 140 };
+    const [read, fit] = T.stLayFit([{ kind: 'read', title: 'Read', minutes: 40 }, mixed], 2);
+    expect(read.minutes).toBe(40);
+    expect(fit.minutes).toBe(80);
+    expect(fit.from * 10 + fit.to * 3).toBeLessThanOrEqual(85);
+    expect(fit.title).toBe(`${fit.from} problems and ${fit.to} questions, mixed`);
+    expect(T.stLayFit([{ ...mixed }], 3)[0].count).toBe(28);
+  });
+
   it('with fewer days than papers, lets papers share a day and leaves none out', () => {
     const { tasks } = laid(plan({ exam: '2027-01-06' }));
     expect(new Set(tasks.filter((t: Any) => t.kind === 'read').map((t: Any) => t.paperId)).size).toBeGreaterThanOrEqual(2);

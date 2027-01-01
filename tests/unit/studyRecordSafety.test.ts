@@ -223,3 +223,21 @@ it('one paper in two subjects pays its problems once', async () => {
   const x = await X.stRecXp();
   expect(x.xp - x.parts.rewards - x.parts.fixed).toBe(200);
 });
+
+it('as the next task begins, the tabs of finished quizzes go; one being worked, unrated, in front or not a task\'s stays', async () => {
+  const { h, X } = world(); await add(X, 6);
+  const closed: string[] = [];
+  const tab = (id: number, isActive = false) => ({ id: `x:study:session-${id}`, isActive });
+  h.sql.exec("INSERT INTO st_plans (id, subject_id, name, created_at, start_date, exam_date, study_days_json, imported_at) VALUES (4, 1, 'Plan', 1, '2027-01-01', '2027-04-01', '{\"Mon\":2}', 1)");
+  const made: number[] = [];
+  for (let i = 0; i < 5; i++) {
+    const q = h.all('SELECT id FROM st_questions ORDER BY id')[i].id;
+    const t = await X.stRecTaskAdd(4, '2027-01-04', { kind: 'problems', title: `T${i}`, count: 1, paperId: 1, minutes: 15 });
+    const s = await X.stStartQuiz({ subjectId: 1, questionIds: [q], name: `T${i}`, key: i === 4 ? '' : `task:${t.id}` }, { open: false });
+    made.push(s.id);
+    if (i !== 1) h.sql.exec(`UPDATE st_sessions SET finished_at = 5 WHERE id = ${s.id}; UPDATE st_tasks SET done_at = 5 WHERE id = ${t.id}; UPDATE st_session_items SET status = '${i === 2 ? 'answered' : 'right'}', answered_at = 5 WHERE session_id = ${s.id}`);
+  }
+  X.__setApi({ ...h.api, editors: { openEditors: made.map((id, i) => tab(id, i === 3)), closeEditor: async (id: string) => { closed.push(id); return true; } } });
+  await X.stCloseDoneQuizzes();
+  expect(closed).toEqual([`x:study:session-${made[0]}`]);
+});

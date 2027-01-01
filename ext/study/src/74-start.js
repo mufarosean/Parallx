@@ -151,9 +151,10 @@ async function stBarSession(taskId, token = stActivation()) {
   await stBarEnd('stop');
   const plan = await stRecPlan(task.planId);
   // A quiz keeps its own time and ticks its task by itself: no bar over it.
-  if (stIsQuizTask(task.kind) && plan && (await stTaskQuizOpen(task, plan))) return true;
+  if (stIsQuizTask(task.kind) && plan && (await stTaskQuizOpen(task, plan))) { await stCloseDoneQuizzes(token); return true; }
   const file = await stBarFileOf(task, plan);
   const front = stBarEditors().find((e) => e && e.isActive);
+  const there = new Set(stBarEditors().map((e) => e && e.id));
   const opened = await stHomeOpenTaskNow(task).catch(() => false);
   if (!opened || !stIsCurrent(token)) return opened;
   if (!_api.editors || typeof _api.editors.createEditorBar !== 'function' || !stWorkApi()) return opened;
@@ -163,22 +164,32 @@ async function stBarSession(taskId, token = stActivation()) {
     if (!editor || !stIsCurrent(token)) return opened;
     const papers = plan ? await stRecPapers(plan.subjectId, { removed: true }) : [];
     if (_stBar || !stIsCurrent(token)) return opened; // another Start came in meanwhile: it has the bar
-    stBarBegin(task, editor, { file, subjectId: plan ? plan.subjectId : 0, units: stHomeUnitsOf(task, papers).map((u) => ({ name: u.name, also: u.also })) }, token);
+    stBarBegin(task, editor, { file, subjectId: plan ? plan.subjectId : 0, units: stHomeUnitsOf(task, papers).map((u) => ({ name: u.name, also: u.also })), own: !there.has(editor.id) }, token);
   } catch (err) {
     if (!stIsStopped(err)) console.warn('[Study] the Study bar could not be placed:', err && err.message);
   }
   return opened;
 }
 
+/** The tabs of tasks' quizzes that are finished, rated and ticked go as the next task begins: a day's work leaves no row of them behind. The one in front stays. */
+async function stCloseDoneQuizzes(token = stActivation()) {
+  const tabs = stBarEditors().map((e) => ({ e, id: Number((/:study:session-(\d+)$/.exec(String((e && e.id) || '')) || [])[1]) || 0 })).filter((x) => x.id && !x.e.isActive);
+  if (!tabs.length) return;
+  const ids = tabs.map((x) => x.id);
+  const done = new Set((await db.all(`SELECT s.id FROM st_sessions s JOIN st_tasks t ON s.work_key = 'task:' || t.id WHERE s.id IN (${stPlaceholders(ids)}) AND s.finished_at > 0 AND t.done_at > 0 AND NOT EXISTS (SELECT 1 FROM st_session_items i WHERE i.session_id = s.id AND i.status = 'answered')`, ids)).map((r) => Number(r.id)));
+  for (const { e, id } of tabs) if (done.has(id) && stIsCurrent(token)) await Promise.resolve(_api.editors.closeEditor(e.id)).catch(() => {});
+}
+
 /** Put the bar over `editor` and start the clock. */
-function stBarBegin(task, editor, { file = null, units = [], subjectId = 0 } = {}, token = stActivation()) {
+function stBarBegin(task, editor, { file = null, units = [], subjectId = 0, own = false } = {}, token = stActivation()) {
   const bar = _api.editors.createEditorBar(editor.id, { label: `Study session: ${task.title}` });
   if (!bar) return null;
   const ui = _api.ui;
   const el = bar.element;
   el.classList.add('st-start');
   const s = {
-    token, task, file, units, editorId: editor.id, bar, clock: null, status: null, subs: [],
+    // `own`: Start opened this tab, so Done closes it.
+    own, token, task, file, units, editorId: editor.id, bar, clock: null, status: null, subs: [],
     // itemsBefore: what was done on the day it began before it began, null until read (nothing is counted before then).
     day: stPlanToday(), seconds: 0, paused: false, ended: false, page: 0, seenBefore: false, items: null, itemsBefore: null, countLater: false, reachedAt: 0, keptPage: 0, keepTimer: 0, countTimer: 0,
     els: {},
@@ -349,7 +360,16 @@ function registerStart(context, token = stActivation()) {
     ['study.start.resume', () => stBarPause(false)],
     ['study.start.stop', async () => !!(await stBarEnd('stop'))],
     // Done brings him back to the day's list, where the next task is.
-    ['study.start.done', async () => { const planId = _stBar ? _stBar.task.planId : 0; const done = !!(await stBarEnd('done')); if (done) await stOpenHome(planId); return done; }],
+    ['study.start.done', async () => {
+      const s = _stBar;
+      const planId = s ? s.task.planId : 0;
+      const done = !!(await stBarEnd('done'));
+      if (!done) return false;
+      await stOpenHome(planId);
+      // The file Start opened is done with; one he had open already stays.
+      if (s && s.own && stBarEditors().some((e) => e && e.id === s.editorId && !e.isActive)) await Promise.resolve(_api.editors.closeEditor(s.editorId)).catch(() => {});
+      return true;
+    }],
   ]) context.subscriptions.push(_api.commands.registerCommand(name, handler));
   // Study off: the session goes with it.
   stOwn(context, token, { dispose: () => stBarReset() });

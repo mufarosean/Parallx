@@ -284,8 +284,21 @@ function stLayPhaseTasks(phase, days, { units = [], exams = [], loose = 0 } = {}
   return [];
 }
 
+/** The kinds of task that are as long as there is time for. */
+const ST_LAY_GIVES = ['mixed', 'hard'];
+
 /** A day's tasks with their minutes fitted to its hours: as they are when they fit, in proportion when they are more (an exam keeps its sitting). */
-function stLayFit(tasks, hours) {
+function stLayFit(given, hours) {
+  const room = hours * 60; const all = given.reduce((a, t) => a + t.minutes, 0);
+  // Practice of what is learned is as much as there is time for: it is made shorter, not hurried.
+  let left = room - given.filter((t) => !ST_LAY_GIVES.includes(t.kind)).reduce((a, t) => a + t.minutes, 0);
+  const tasks = all <= room + 5 ? given : given.flatMap((t) => {
+    if (!ST_LAY_GIVES.includes(t.kind)) return [t];
+    const fit = stLayTrim({ ...t, minutesPlanned: t.minutes }, Math.max(0, left));
+    if (!fit) return [];
+    left -= fit.minutes;
+    return [{ ...t, ...fit }];
+  });
   const sum = tasks.reduce((a, t) => a + t.minutes, 0);
   const by = sum > hours * 60 && sum > 0 ? (hours * 60) / sum : 1;
   return tasks.map((t) => ({ ...t, minutes: t.kind === 'exam' ? t.minutes : by < 1 ? Math.max(5, Math.floor((t.minutes * by) / 5) * 5) : stLayMinutes(t.minutes) }));
