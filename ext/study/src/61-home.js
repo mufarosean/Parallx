@@ -167,6 +167,25 @@ async function stHomeStart(planId) {
   return stHomeOpenTask(next.task.id);
 }
 
+/**
+ * How a task is to be moved, asked each time it matters: 'only' this task,
+ * or 'rework' the plan round it; '' when he lets the question go. With
+ * nothing else to change there is no question.
+ */
+async function stHomeMoveHow(task, date, today) {
+  const r = await stRecMovePreview(task, date, today).catch((err) => { if (!stIsStopped(err)) console.warn('[Study] the plan round a move could not be worked out:', err && err.message); return null; });
+  if (!r) return 'only';
+  const tasks = (await stRecTasks(r.plan.id, date)).filter((t) => t.id !== task.id && !stDayTaskDone(t));
+  const held = tasks.reduce((a, t) => a + (Number(t.minutesPlanned) || 0), 0) + (Number(task.minutesPlanned) || 0);
+  const hours = stDayEffective(r.plan, date).hours;
+  const day = stHomeDate(date, { weekday: true });
+  const pick = await _api.window.showQuickPick([
+    { id: 'only', label: 'Only This Task', description: held > hours * 60 + 5 ? `${day} then holds ${Math.round(held / 6) / 10} h of its ${stHomeHours(hours)}` : 'Nothing else changes' },
+    { id: 'rework', label: 'Rework the Plan', description: [`${stLayN(r.moves, 'task')} change`, r.until ? `none after ${stHomeDate(r.until)}` : r.learned ? `papers learned by ${stHomeDate(r.learned)}` : '', r.over >= 60 ? `${Math.round(r.over / 60)} h more than the hours left` : ''].filter(Boolean).join(', ') },
+  ], { placeholder: `Move "${task.title}" to ${day}` });
+  return pick && !Array.isArray(pick) ? pick.id : '';
+}
+
 /** Move a task to a day, with Undo for a moment: 'today', 'tomorrow', a date, or (nothing given) the day he picks from today to the day before the exam. */
 async function stHomeMoveTask(taskId, to) {
   const task = await stRecTask(taskId);
@@ -181,6 +200,15 @@ async function stHomeMoveTask(taskId, to) {
   // A day that cannot take work is refused in words, where he is: none is moved there.
   const refused = stDayRefusal(await stRecPlan(task.planId), date, today);
   if (refused) { stSay(refused); void _api.window.showInformationMessage(refused); return false; }
+  const how = await stHomeMoveHow(task, date, today);
+  if (!how) return false;
+  if (how === 'rework') {
+    await stRecMoveRework(task, date, today);
+    const words = `Moved to ${stHomeDayName(date, today)}, and the plan laid again round it`;
+    stSay(`${words}.`);
+    _api.ui.showUndoToast({ message: words, undo: async () => { if (await stRecReplanUndo(task.planId)) stSay(`${task.title} moved back, and the plan as it was.`); } });
+    return true;
+  }
   const { task: was } = await stRecTaskKeep(task.id);
   await stRecTaskMove(task.id, date);
   stSay(`Moved ${task.title} to ${stHomeDate(date, { weekday: true })}.`);

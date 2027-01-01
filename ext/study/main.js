@@ -6624,10 +6624,13 @@ function stLayDue(day, taken, counts) {
   return n >= 2 && counts.problems + counts.questions ? [{ kind: 'due', title: `${n} due again`, count: n, minutes: n * ST_LAY_MIN.again }] : [];
 }
 
+/** The minutes a paper takes to learn; an hour stands for one with nothing to count. */
+const stLayNeed = (u) => Math.max(1, ((u.pages || 0) * ST_LAY_MIN.page + (u.questions || 0) * ST_LAY_MIN.question + (u.problems || 0) * ST_LAY_MIN.problem + (u.cards > 0 ? ST_LAY_CARDS : 0)) || 60);
+
 /** The papers over the days that learn them. */
 function stLayLearn(units, days) {
-  if (!units.length) return [];
-  const needs = units.map((u) => Math.max(1, ((u.pages || 0) * ST_LAY_MIN.page + (u.questions || 0) * ST_LAY_MIN.question + (u.problems || 0) * ST_LAY_MIN.problem + (u.cards > 0 ? ST_LAY_CARDS : 0)) || 60));
+  if (!units.length || !days.length) return [];
+  const needs = units.map(stLayNeed);
   // Every paper has whole days of its own while there are days enough; else two or more share one.
   if (days.length >= units.length) return stPlanRunsByShare(days, needs).flatMap((r, i) => stLayPaper(units[i], days.slice(r.from, r.to + 1)));
   return stPlanSpread(units.map(() => 1), days.map((d) => d.hours)).flatMap((pieces, k) => pieces.flatMap((p) => stLayPaper(units[p.item], [days[k]])));
@@ -6981,6 +6984,91 @@ function stRelayUnits(open, order) {
   }).filter((u) => u.pages || u.whole || u.questions || u.problems || u.cards);
 }
 
+/** The first pages of a part of a paper (`n` of them) with this share of its practice, and the rest: [head, tail]. The cards are at its end. */
+function stRelayCut(unit, n, share) {
+  const ranges = (from, to) => (to >= from ? stLayRanges(unit, from, to) : []);
+  const q = Math.floor(unit.questions * share); const p = Math.floor(unit.problems * share);
+  return [
+    { ...unit, ranges: ranges(1, n), pages: n, whole: false, questions: q, problems: p, cards: 0 },
+    { ...unit, ranges: ranges(n + 1, unit.pages), pages: unit.pages - n, questions: unit.questions - q, problems: unit.problems - p },
+  ];
+}
+
+const stRelayHolds = (u) => u.pages > 0 || u.whole || u.questions > 0 || u.problems > 0 || u.cards > 0;
+
+/**
+ * The papers in parts, each no earlier than the reading it follows
+ * (`after`): where he has put a reading of a paper on a day himself
+ * (`pins`: [{ paperId, date, from, to }], `from` 0 the whole paper), the
+ * pages after it come after that day, and of the practice only the share of
+ * what is read before it can come before.
+ */
+function stRelayParts(units, pins, material) {
+  return units.flatMap((u) => {
+    const mine = pins.filter((p) => p.paperId === u.id).sort((a, b) => a.from - b.from);
+    if (!mine.length) return [u];
+    const all = Number((material.find((m) => m.id === u.id) || {}).pages) || 0;
+    const out = []; let rest = u; let after = ''; const practice = { questions: u.questions, problems: u.problems };
+    for (const p of mine) {
+      const n = rest.ranges.reduce((a, r) => a + Math.max(0, Math.min(r.to, p.from - 1) - r.from + 1), 0);
+      // Of all its pages, how many are read by the day before this one: the ticked, and those laid ahead of it.
+      const pending = rest.pages - n + mine.filter((x) => x.from >= p.from && x.from).reduce((a, x) => a + Math.max(0, x.to - x.from + 1), 0);
+      const known = p.from && all ? Math.max(0, Math.min(1, (all - pending) / all)) : 0;
+      const left = { q: rest.questions, p: rest.problems };
+      const want = { q: Math.floor(practice.questions * known) - (practice.questions - left.q), p: Math.floor(practice.problems * known) - (practice.problems - left.p) };
+      const [head, tail] = stRelayCut({ ...rest, questions: 0, problems: 0 }, n, 0);
+      head.questions = Math.max(0, Math.min(left.q, want.q)); head.problems = Math.max(0, Math.min(left.p, want.p));
+      tail.questions = left.q - head.questions; tail.problems = left.p - head.problems;
+      if (stRelayHolds(head)) out.push({ ...head, after });
+      rest = tail; after = p.date > after ? p.date : after;
+    }
+    if (stRelayHolds(rest)) out.push({ ...rest, after });
+    return out;
+  });
+}
+
+/** The parts over the days that learn them: one that waits for a day (`after`) is not laid before it, and the papers behind it in the order use the days ahead of it meanwhile. */
+function stRelayLearn(parts, days) {
+  const first = days.length ? days[0].date : '';
+  const turns = [...new Set(parts.map((u) => u.after || '').filter((d) => d > first && days.some((x) => x.date >= d)))].sort();
+  if (!turns.length) return stLayLearn(parts, days);
+  const hours = (list) => list.reduce((a, d) => a + d.hours * 60, 0);
+  const ratio = parts.reduce((a, u) => a + stLayNeed(u), 0) / Math.max(1, hours(days));
+  let queue = [...parts]; const out = [];
+  turns.forEach((turn, i) => {
+    const from = i ? turns[i - 1] : first;
+    const span = days.filter((d) => d.date >= from && d.date < turn);
+    let room = hours(span) * ratio; const now = []; const later = [];
+    for (const u of queue) {
+      const need = stLayNeed(u);
+      if ((u.after || '') > from || room < 15) { later.push(u); continue; }
+      if (need <= room + 10) { now.push(u); room -= need; continue; }
+      // Part of a paper fits: its first pages, with their share of the practice.
+      const n = Math.floor(u.pages * (room / need));
+      if (n > 0 && !u.whole) { const [head, tail] = stRelayCut(u, n, n / u.pages); now.push(head); later.push(tail); } else later.push(u);
+      room = 0;
+    }
+    out.push(...stLayLearn(now, span));
+    queue = later;
+  });
+  const end = days.filter((d) => d.date >= turns[turns.length - 1]);
+  return [...out, ...stLayLearn(queue, end)];
+}
+
+/** Learning runs on until what waits for a day has the hours it takes after it: days are taken from the kinds of work behind it, each keeping one. Changes `runs`. */
+function stRelayRoom(runs, at, free, parts) {
+  const waits = parts.filter((u) => u.after);
+  if (at < 0 || !waits.length) return;
+  const short = () => waits.some((w) => free.slice(runs[at].from, runs[at].to + 1).filter((d) => d.date >= w.after).reduce((a, d) => a + d.hours * 60, 0) < waits.filter((x) => x.after >= w.after).reduce((a, x) => a + stLayNeed(x), 0));
+  while (short()) {
+    const k = runs.findIndex((r, i) => i > at && r.to > r.from);
+    if (k < 0) return;
+    runs[at].to += 1;
+    for (let i = at + 1; i < k; i++) { runs[i].from += 1; runs[i].to += 1; }
+    runs[k].from += 1;
+  }
+}
+
 /**
  * The plan laid again from `today`: { drop: [ids of the tasks it replaces],
  * tasks (as stLayTasks, `phaseId` their phase's), phases: [{ id, start, end
@@ -7013,6 +7101,9 @@ function stRelay(plan, tasks, now, material) {
   const drop = list.filter((t) => isFree(t) && ST_RELAY_WORKS.includes((phaseOf.get(t.phaseId) || {}).work) && !stay.has((phaseOf.get(t.phaseId) || {}).work));
   // The practice exams' weeks end the day before the exam, on days with hours; else they are laid again, as long as they were.
   const examTasks = exams ? list.filter((t) => t.phaseId === exams.id && isFree(t)) : [];
+  // A day of those weeks he has put more on than it holds, or emptied: the practice between the exams is laid again, the exams stay.
+  const load = (d) => list.filter((t) => t.date === d && !stDayTaskDone(t)).reduce((a, t) => a + (Number(t.minutesPlanned) || 0), 0);
+  const uneven = !!exams && list.some((t) => t.phaseId === exams.id && t.placedBy === 'user') && stNewPlanStudyDays({ ...plan, start: exams.start, exam: plan.exam }).some((d) => load(d.date) > d.hours * 60 + 5 || !load(d.date));
   const examsAgain = !!exams && (exams.end !== stPlanAddDays(plan.exam, -1) || examTasks.some((t) => !(stDayEffective(plan, t.date).hours > 0)));
   let until = exams ? exams.start : plan.exam;
   if (examsAgain) {
@@ -7021,6 +7112,7 @@ function stRelay(plan, tasks, now, material) {
     if (until >= plan.exam) until = stPlanAddDays(plan.exam, -1);
     drop.push(...examTasks);
   }
+  else if (uneven) drop.push(...examTasks.filter((t) => t.kind !== 'exam'));
   const gone = new Set(drop.map((t) => t.id));
 
   // A campaign's missed days, shared by its days ahead; one that is over keeps what it left undone.
@@ -7037,7 +7129,7 @@ function stRelay(plan, tasks, now, material) {
 
   // Each day ahead has its hours less what stays on it, and less what he has done today.
   const days = new Map();
-  for (let d = today; d < (examsAgain ? plan.exam : until); d = stPlanAddDays(d, 1)) {
+  for (let d = today; d < (examsAgain || uneven ? plan.exam : until); d = stPlanAddDays(d, 1)) {
     const eff = stDayEffective(plan, d);
     const taken = list.filter((t) => !gone.has(t.id) && t.date === d && !campaignDrop.includes(t.id)).reduce((a, t) => a + (larger.get(t.id) ?? (stDayTaskDone(t) ? Number(t.minutesDone) || 0 : Number(t.minutesPlanned) || 0)), 0);
     days.set(d, { hours: Math.max(0, eff.hours - taken / 60), off: false, paperId: 0, pinned: false });
@@ -7047,6 +7139,9 @@ function stRelay(plan, tasks, now, material) {
   for (const [d, x] of days) if (x.hours < 0.25) days.set(d, { ...x, hours: 0, off: true });
 
   const units = stRelayUnits(drop, material.units);
+  // A reading he has put on a day to come holds the rest of its paper to its place after it.
+  const pins = list.filter((t) => t.kind === 'read' && !stDayTaskDone(t) && !gone.has(t.id) && t.date >= today && t.paperId).map((t) => ({ paperId: Number(t.paperId), date: t.date, from: Number(t.from) || 0, to: Number(t.to) || 0 }));
+  const parts = stRelayParts(units, pins, material.units);
   const works = new Set(drop.map((t) => phaseOf.get(t.phaseId).work));
   // Problems a campaign goes through are seen again there.
   const inCampaigns = list.filter((t) => t.kind === 'campaign' && !stDayTaskDone(t) && ['problem', ''].includes(((phaseOf.get(t.phaseId) || {}).pick || {}).kind)).reduce((a, t) => a + t.count, 0);
@@ -7079,6 +7174,7 @@ function stRelay(plan, tasks, now, material) {
   const gives = ['Mixed', 'Hard Ones'].filter((w) => want.some((x) => x.work === w));
   if (without.length && free.length && gives.length && want.length > gives.length) return stRelay(plan, tasks, today, { ...material, give: [...give, gives[0]] });
   if (without.length) return stRelay(plan, tasks, today, { ...material, stay: [...stay, ...without] });
+  stRelayRoom(runs, want.findIndex((w) => w.work === 'Learn'), free, parts);
   runs.forEach((r, i) => {
     const w = want[i].work; const span = free.slice(r.from, r.to + 1);
     const row = plan.phases.find((p) => p.work === w && !p.pick) || null;
@@ -7088,7 +7184,7 @@ function stRelay(plan, tasks, now, material) {
     const byDay = new Map();
     const put = (t) => { if (!byDay.has(t.date)) byDay.set(t.date, []); byDay.get(t.date).push(t); };
     if (w === 'Learn') {
-      for (const t of stLayLearn(units, span)) put(t);
+      for (const t of stRelayLearn(parts, span)) put(t);
     } else if (w === 'Quizzes') {
       // None of the series sat yet: it is sized for the days it has now. Else what is left of it keeps its numbers.
       const fresh = series.length && series.length === series[0].to;
@@ -7102,13 +7198,13 @@ function stRelay(plan, tasks, now, material) {
       const m = { units: [{ id: 0, name: '', pages: 0, questions: w === 'Mixed' ? cut(whole.questions) : 0, problems: w === 'Mixed' ? cut(again) : whole.problems, hard: whole.hard }], loose: 0 };
       for (const t of stLayPhaseTasks({ work: w, items: w === 'Mixed' ? times * (m.units[0].questions + m.units[0].problems) : whole.hard }, span, m)) put(t);
     }
-    for (const [date, l] of [...byDay].sort((a, b) => (a[0] < b[0] ? -1 : 1))) stLayFit(l, days.get(date).hours).forEach((t, k) => out.push({ ...t, ord: k + 1, phaseId: row.id }));
+    for (const [date, l] of [...byDay].sort((a, b) => (a[0] < b[0] ? -1 : 1))) stLayFit(w === 'Learn' ? stRelayJoin(l) : l, days.get(date).hours).forEach((t, k) => out.push({ ...t, ord: k + 1, phaseId: row.id }));
   });
-  if (examsAgain) {
-    phases.push({ id: exams.id, start: until, end: stPlanAddDays(plan.exam, -1) });
+  if (examsAgain || uneven) {
+    if (examsAgain) phases.push({ id: exams.id, start: until, end: stPlanAddDays(plan.exam, -1) });
     const span = stNewPlanStudyDays({ ...left, start: until, exam: plan.exam });
     const kept = new Set(list.filter((t) => t.kind === 'exam' && !gone.has(t.id)).map((t) => t.title));
-    const names = (material.exams || []).filter((n) => !kept.has(`Practice exam: ${n}`));
+    const names = (examsAgain ? material.exams || [] : []).filter((n) => !kept.has(`Practice exam: ${n}`));
     const byDay = new Map();
     for (const t of stLayPhaseTasks({ work: 'Practice Exams' }, span, { units: material.units, exams: names, loose: material.loose })) byDay.set(t.date, [...(byDay.get(t.date) || []), t]);
     for (const [date, l] of byDay) stLayFit(l, days.get(date).hours).forEach((t, k) => out.push({ ...t, ord: k + 1, phaseId: exams.id }));
@@ -7120,6 +7216,105 @@ function stRelay(plan, tasks, now, material) {
     missed: moved.length + list.filter((t) => t.date < today && (gone.has(t.id) || campaignDrop.includes(t.id))).length,
     over: Math.max(0, minutes.Learn + minutes.Quizzes + minutes['Hard Ones'] + minutes.Mixed / 3 - have),
   };
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// SECTION 19d: A MOVE, AND THE PLAN ROUND IT — as little changed as will do (pure)
+// ═══════════════════════════════════════════════════════════════════════════
+//
+// He puts a task on another day and has the plan reworked. Three cases, the
+// smallest that holds is taken:
+//
+//   1  within the learning of the papers: the stretch from the earlier of the
+//      two days to where the papers it disturbs end is laid again
+//      (stRelayLearn); the work and the hours of it are the same as before,
+//      so the days after it, and every phase, stay as they are;
+//   2  within another phase: what Study has on the day it goes to comes to the
+//      day it leaves, when it fits there;
+//   3  across phases, or when a stretch cannot hold it: the whole plan is laid
+//      again (stRelay), learning running on into the practice behind it.
+//
+// The practice exams keep their days in all three, unless one is what he moves.
+
+const ST_LEARN_KINDS = ['read', 'questions', 'problems', 'cards'];
+
+/** One reading where two of a paper's on a day follow on, one quiz where two of a kind are. `tasks` of one day. */
+function stRelayJoin(tasks) {
+  const out = [];
+  for (const t of tasks) {
+    const had = out.find((x) => x.kind === t.kind && x.paperId === t.paperId && (t.kind === 'read' ? x.from && x.to + 1 === t.from : ['questions', 'problems'].includes(t.kind)));
+    if (!had) { out.push({ ...t }); continue; }
+    had.minutes += t.minutes;
+    const name = had.title.replace(/^Read /, '').replace(/, p(ages)?\.? .*$/, '').replace(/^\d+ (question|problem)s? on /, '');
+    if (t.kind === 'read') { had.to = t.to; had.title = stPlanTaskWords('Read', name, had, false); } else { had.count += t.count; had.title = `${stLayN(had.count, t.kind.slice(0, -1))} on ${name}`; }
+  }
+  return out;
+}
+
+/** Tasks as they are laid, day by day: joined, fitted to the day's hours, in order. */
+function stRelaySettle(tasks, hoursOn, phaseId) {
+  const byDay = new Map();
+  for (const t of tasks) byDay.set(t.date, [...(byDay.get(t.date) || []), t]);
+  return [...byDay].sort((a, b) => (a[0] < b[0] ? -1 : 1)).flatMap(([date, l]) => stLayFit(stRelayJoin(l), hoursOn(date)).map((t, k) => ({ ...t, ord: k + 1, phaseId })));
+}
+
+/** Case 1. `tasks` with the move in them, `task` as it was, `to` its new day. Null when the stretch cannot hold it. */
+function stReworkLearn(plan, tasks, task, to, today, material) {
+  const learn = plan.phases.find((p) => p.work === 'Learn' && !p.pick);
+  if (!learn || to > learn.end || to < today || (task.date >= today && task.date > learn.end)) return null;
+  const begun = new Set(material.begun || []);
+  const free = tasks.filter((t) => t.phaseId === learn.id && t.placedBy === 'study' && !t.pinned && !stDayTaskDone(t) && !begun.has(t.id) && ST_LEARN_KINDS.includes(t.kind));
+  const from = task.date >= today && task.date < to ? task.date : to < task.date ? to : today > to ? to : today;
+  const lastOf = (paperId) => free.filter((t) => t.paperId === paperId).reduce((a, t) => (t.date > a ? t.date : a), '');
+  // The end of the papers that are on the days up to `day`.
+  const close = (day) => { let end = day; for (let i = 0; i < 40; i++) { const next = free.filter((t) => t.date >= from && t.date <= end).reduce((a, t) => { const l = lastOf(t.paperId); return l > a ? l : a; }, end); if (next === end) break; end = next; } return end; };
+  const pins = tasks.filter((t) => t.kind === 'read' && t.paperId && !stDayTaskDone(t) && !free.includes(t) && t.date >= today).map((t) => ({ paperId: Number(t.paperId), date: t.date, from: Number(t.from) || 0, to: Number(t.to) || 0 }));
+  let end = close([to, lastOf(task.paperId), task.date].sort().pop());
+  for (let guard = 0; guard < 200; guard++) {
+    if (end > learn.end) return null;
+    const mine = free.filter((t) => t.date >= from && t.date <= end);
+    const ids = new Set(mine.map((t) => t.id));
+    const days = [];
+    for (let d = from; d <= end; d = stPlanAddDays(d, 1)) {
+      const taken = tasks.filter((t) => t.date === d && !ids.has(t.id)).reduce((a, t) => a + (stDayTaskDone(t) ? Number(t.minutesDone) || 0 : Number(t.minutesPlanned) || 0), 0);
+      const hours = stDayEffective(plan, d).hours - taken / 60;
+      if (hours >= 0.25) days.push({ date: d, hours });
+    }
+    const parts = stRelayParts(stRelayUnits(mine, material.units), pins, material.units);
+    const room = (list) => list.reduce((a, d) => a + d.hours * 60, 0);
+    // What waits for a day must have its time from that day on; more of the papers behind give the days ahead of it their work.
+    const holds = room(days) * 1.15 >= parts.reduce((a, u) => a + stLayNeed(u), 0)
+      && parts.filter((u) => u.after).every((u) => room(days.filter((d) => d.date >= u.after)) * 1.1 >= parts.filter((x) => (x.after || '') >= u.after).reduce((a, x) => a + stLayNeed(x), 0));
+    if (holds) {
+      const hoursOn = (d) => (days.find((x) => x.date === d) || { hours: 0 }).hours;
+      return { drop: [...ids], tasks: stRelaySettle(stRelayLearn(parts, days), hoursOn, learn.id), phases: [], campaigns: [], moved: [], missed: 0, over: 0, until: end };
+    }
+    const next = free.filter((t) => t.date > end).reduce((a, t) => (!a || t.date < a ? t.date : a), '');
+    if (!next) return null;
+    end = close(next);
+  }
+  return null;
+}
+
+/** Case 2. Null when the two days are not of one phase, or what would come back does not fit. */
+function stReworkSwap(plan, tasks, task, to, today) {
+  const phase = plan.phases.find((p) => p.id === task.phaseId);
+  if (!phase || phase.work === 'Learn' || to < phase.start || to > phase.end || to < today) return null;
+  const there = tasks.filter((t) => t.date === to && t.id !== task.id && t.placedBy === 'study' && !t.pinned && !stDayTaskDone(t));
+  const minutes = (list) => list.reduce((a, t) => a + (Number(t.minutesPlanned) || 0), 0);
+  const on = (d, but) => minutes(tasks.filter((t) => t.date === d && !but.includes(t) && !stDayTaskDone(t)));
+  const over = on(to, []) - stDayEffective(plan, to).hours * 60;
+  if (over <= 5) return { drop: [], tasks: [], phases: [], campaigns: [], moved: [], missed: 0, over: 0, until: to };
+  if (task.date < today || !there.length || on(task.date, []) + minutes(there) > stDayEffective(plan, task.date).hours * 60 + 5) return null;
+  return { drop: [], tasks: [], phases: [], campaigns: [], moved: there.map((t) => ({ id: t.id, to: task.date })), missed: 0, over: 0, until: to > task.date ? to : task.date };
+}
+
+/** The plan round a task moved from `task.date` to `to`: what stRelay returns, with `until` the last day that changes ('' the whole plan is laid again). */
+function stRework(plan, tasks, task, to, today, material) {
+  const now = today < plan.start ? plan.start : today;
+  const moved = tasks.map((t) => (t.id === task.id ? { ...t, date: to, placedBy: 'user', pinned: true } : t));
+  const small = (ST_LEARN_KINDS.includes(task.kind) && stReworkLearn(plan, moved, task, to, now, material)) || stReworkSwap(plan, moved, task, to, now);
+  return small || { ...stRelay(plan, moved, now, material), until: '' };
 }
 
 // ═══════════════════════════════════════════════════════════════════════════════
@@ -9439,6 +9634,48 @@ async function stRecRelayApply(plan, r, today, { label = `Replan of ${stHomeDate
   return r.tasks.length;
 }
 
+/**
+ * What moving a task to `date` and laying the rest again round it would do:
+ * { plan, moves (how many other tasks change day or size), until (the last
+ * day that changes, '' when the whole plan is laid again), learned (then, the
+ * last day a paper is learned on), over (minutes more than the hours) }; null when nothing else has to change, or the plan cannot be laid
+ * again. Nothing is written.
+ */
+async function stRecMovePreview(task, date, today = stPlanToday()) {
+  const plan = await stRecPlan(task.planId);
+  if (!plan) return null;
+  const now = await stRecTasksBetween(plan.id);
+  const tasks = now.map((t) => (t.id === task.id ? { ...t, date, placedBy: 'user', pinned: true } : t));
+  if (!stCanRelay(plan, today)) {
+    const r = stReplanScoped(plan, tasks, today);
+    return r.moves.length ? { plan, moves: r.moves.length, until: '', learned: '', over: 0 } : null;
+  }
+  const r = stRework(plan, now, task, date, today, await stRelayMaterial(plan));
+  // Tasks that come back just as they were are no change.
+  const key = (t) => [t.date, t.kind, Number(t.paperId) || 0, Number(t.from) || 0, Number(t.to) || 0, Number(t.count) || 0].join('|');
+  const was = new Map();
+  for (const t of now) if (r.drop.includes(t.id)) was.set(key(t), (was.get(key(t)) || 0) + 1);
+  let moves = r.moved.length;
+  for (const t of r.tasks) { const n = was.get(key(t)) || 0; if (n) was.set(key(t), n - 1); else moves += 1; }
+  const learn = r.tasks.filter((t) => ['read', 'questions', 'problems', 'cards'].includes(t.kind)).map((t) => t.date).sort().pop() || '';
+  return moves ? { plan, moves, until: r.until, learned: r.until ? '' : learn, over: r.over } : null;
+}
+
+/** Move a task and lay the rest again round it. One Undo takes back both. Returns how many tasks were laid. */
+async function stRecMoveRework(task, date, today = stPlanToday()) {
+  const plan = await stRecPlan(task.planId);
+  const relay = stCanRelay(plan, today) ? stRework(plan, await stRecTasksBetween(plan.id), task, date, today, await stRelayMaterial(plan)) : null;
+  const { task: was } = await stRecTaskKeep(task.id);
+  const older = await db.get('SELECT snapshot_json FROM st_plan_undo WHERE plan_id = ?', [task.planId]);
+  await stRecTaskMove(task.id, date);
+  let n = 0;
+  try { n = relay ? await stRecRelayApply(plan, relay, today) : await stRecReplanApply(task.planId, today); } catch (err) { await stRecTaskMoveBack(was); throw err; }
+  const row = await db.get('SELECT snapshot_json FROM st_plan_undo WHERE plan_id = ?', [task.planId]);
+  const snap = row && (!older || older.snapshot_json !== row.snapshot_json) ? stParseJson(row.snapshot_json, null) : null;
+  if (snap) await db.run('UPDATE st_plan_undo SET label = ?, snapshot_json = ? WHERE plan_id = ?', [`Move of ${task.title}`, JSON.stringify({ ...snap, task: was, to: date }), task.planId]);
+  return n;
+}
+
 /** Can a plan laid again still be put back: he has ticked, moved or begun nothing of what was laid. */
 async function stRelayUntouched(snap) {
   const ids = snap.laid || [];
@@ -9484,6 +9721,18 @@ async function stRecUndoOf(planId) {
  * no longer kept. Returns how many went back, or null when none is kept.
  */
 async function stRecReplanUndo(planId) {
+  const r = await db.get('SELECT snapshot_json FROM st_plan_undo WHERE plan_id = ?', [Number(planId) || 0]);
+  const snap = r ? stParseJson(r.snapshot_json, null) : null;
+  const n = await stRecReplanUndoNow(planId);
+  // The task whose move began it goes back too, unless he has ticked it or put it elsewhere since.
+  if (n && snap && snap.task && snap.to) {
+    const t = await stRecTask(snap.task.id);
+    if (t && !stDayTaskDone(t) && t.date === snap.to) await stRecTaskMoveBack(snap.task);
+  }
+  return n;
+}
+
+async function stRecReplanUndoNow(planId) {
   const id = Number(planId) || 0;
   const r = await db.get('SELECT snapshot_json FROM st_plan_undo WHERE plan_id = ?', [id]);
   if (!r) return null;
@@ -20953,6 +21202,25 @@ async function stHomeStart(planId) {
   return stHomeOpenTask(next.task.id);
 }
 
+/**
+ * How a task is to be moved, asked each time it matters: 'only' this task,
+ * or 'rework' the plan round it; '' when he lets the question go. With
+ * nothing else to change there is no question.
+ */
+async function stHomeMoveHow(task, date, today) {
+  const r = await stRecMovePreview(task, date, today).catch((err) => { if (!stIsStopped(err)) console.warn('[Study] the plan round a move could not be worked out:', err && err.message); return null; });
+  if (!r) return 'only';
+  const tasks = (await stRecTasks(r.plan.id, date)).filter((t) => t.id !== task.id && !stDayTaskDone(t));
+  const held = tasks.reduce((a, t) => a + (Number(t.minutesPlanned) || 0), 0) + (Number(task.minutesPlanned) || 0);
+  const hours = stDayEffective(r.plan, date).hours;
+  const day = stHomeDate(date, { weekday: true });
+  const pick = await _api.window.showQuickPick([
+    { id: 'only', label: 'Only This Task', description: held > hours * 60 + 5 ? `${day} then holds ${Math.round(held / 6) / 10} h of its ${stHomeHours(hours)}` : 'Nothing else changes' },
+    { id: 'rework', label: 'Rework the Plan', description: [`${stLayN(r.moves, 'task')} change`, r.until ? `none after ${stHomeDate(r.until)}` : r.learned ? `papers learned by ${stHomeDate(r.learned)}` : '', r.over >= 60 ? `${Math.round(r.over / 60)} h more than the hours left` : ''].filter(Boolean).join(', ') },
+  ], { placeholder: `Move "${task.title}" to ${day}` });
+  return pick && !Array.isArray(pick) ? pick.id : '';
+}
+
 /** Move a task to a day, with Undo for a moment: 'today', 'tomorrow', a date, or (nothing given) the day he picks from today to the day before the exam. */
 async function stHomeMoveTask(taskId, to) {
   const task = await stRecTask(taskId);
@@ -20967,6 +21235,15 @@ async function stHomeMoveTask(taskId, to) {
   // A day that cannot take work is refused in words, where he is: none is moved there.
   const refused = stDayRefusal(await stRecPlan(task.planId), date, today);
   if (refused) { stSay(refused); void _api.window.showInformationMessage(refused); return false; }
+  const how = await stHomeMoveHow(task, date, today);
+  if (!how) return false;
+  if (how === 'rework') {
+    await stRecMoveRework(task, date, today);
+    const words = `Moved to ${stHomeDayName(date, today)}, and the plan laid again round it`;
+    stSay(`${words}.`);
+    _api.ui.showUndoToast({ message: words, undo: async () => { if (await stRecReplanUndo(task.planId)) stSay(`${task.title} moved back, and the plan as it was.`); } });
+    return true;
+  }
   const { task: was } = await stRecTaskKeep(task.id);
   await stRecTaskMove(task.id, date);
   stSay(`Moved ${task.title} to ${stHomeDate(date, { weekday: true })}.`);
@@ -30119,7 +30396,7 @@ export const __testables = {
   stXpOf, stXpTurned, stXpFullDays, stXpRow, ST_XP, stXpLogged, stXpCents, ST_REWARDS, stRewardFacts, stRewardsEarned, stRecXp, stStudiedByDay, stStudiedIn, stRecStudied,
   stProgressWeeks, stProgressPapers, stProgressToolPapers, stProgressQuizzes, stProgressLoad, stCmdCashOut, stCmdQuizDue,
   stReplanMovable, stReplan, stReplanScoped, stPlanDayOfWords, stPlanChangeOf, stReplanSnapshot, stReplanRestores, stReplanLines, stBreakOf, stBreakProblem, stBreakSpanWords, stPinPaperPicks,
-  stNewPlanWeek, stNewPlanProblem, stNewPlanStudyDays, stRelay, stCanRelay, stMaterialKindIn, stSetupDirsOf, stSubjectFoldersSet, stSetupInOrder, stRenameQuiz, stRecPlanBefore, stRecPlanCarry, stRecPlanTakeBack, stLayCounts, stLayPhases, stLayTasks, stLayPaper, stLayCampaign, stCampaignCover, stCampaignPerDay, stCampaignFilter, stTaskQuizOf, stRecCampaignSave, stCampaignCuts, stRecPhaseRemove, stRecPhaseRename, stCmdCampaign, stTaskQuizOpen, stTaskQuizDone, stTaskAutoTitle, stNewPlanMaterial, stNewPlanMake, stSetupPaperOf, stSetupPapers, stSetupNameOf, stSetupIsNotes, stSetupOrder, stSetupFolderOf, stSetupQuestionsOf, stSetupRead, stSetupMake, stSetupCounts, stQuizOnDay, stPlanTaskLists,
+  stNewPlanWeek, stNewPlanProblem, stNewPlanStudyDays, stRelay, stCanRelay, stRework, stRelayParts, stRelayLearn, stRecMovePreview, stRecMoveRework, stHomeMoveTask, stMaterialKindIn, stSetupDirsOf, stSubjectFoldersSet, stSetupInOrder, stRenameQuiz, stRecPlanBefore, stRecPlanCarry, stRecPlanTakeBack, stLayCounts, stLayPhases, stLayTasks, stLayPaper, stLayCampaign, stCampaignCover, stCampaignPerDay, stCampaignFilter, stTaskQuizOf, stRecCampaignSave, stCampaignCuts, stRecPhaseRemove, stRecPhaseRename, stCmdCampaign, stTaskQuizOpen, stTaskQuizDone, stTaskAutoTitle, stNewPlanMaterial, stNewPlanMake, stSetupPaperOf, stSetupPapers, stSetupNameOf, stSetupIsNotes, stSetupOrder, stSetupFolderOf, stSetupQuestionsOf, stSetupRead, stSetupMake, stSetupCounts, stQuizOnDay, stPlanTaskLists,
   // 61-task-rows, 64-new-plan, 66-plan: the day's rows Home and Plan share, New Plan, Plan
   stTaskView, stTaskMoveDays, stTaskRows, stRecordPage, stNewPlanWeekOf, stCmdNewPlan, stPlanSetDay, stPlanPinPaper, stPlanReplan, stPlanAddBreak, stPlanLoad, stPlanFirstShown, stPlanStrip, stPlanPane, renderPlan, registerPlan,
   // 61-page-parts, 64-new-plan, 66-plan, 66-plan-ask: the second round (one header, a refusal said, New Plan's preview, the plan's settings)

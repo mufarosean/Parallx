@@ -180,10 +180,13 @@ function stLayDue(day, taken, counts) {
   return n >= 2 && counts.problems + counts.questions ? [{ kind: 'due', title: `${n} due again`, count: n, minutes: n * ST_LAY_MIN.again }] : [];
 }
 
+/** The minutes a paper takes to learn; an hour stands for one with nothing to count. */
+const stLayNeed = (u) => Math.max(1, ((u.pages || 0) * ST_LAY_MIN.page + (u.questions || 0) * ST_LAY_MIN.question + (u.problems || 0) * ST_LAY_MIN.problem + (u.cards > 0 ? ST_LAY_CARDS : 0)) || 60);
+
 /** The papers over the days that learn them. */
 function stLayLearn(units, days) {
-  if (!units.length) return [];
-  const needs = units.map((u) => Math.max(1, ((u.pages || 0) * ST_LAY_MIN.page + (u.questions || 0) * ST_LAY_MIN.question + (u.problems || 0) * ST_LAY_MIN.problem + (u.cards > 0 ? ST_LAY_CARDS : 0)) || 60));
+  if (!units.length || !days.length) return [];
+  const needs = units.map(stLayNeed);
   // Every paper has whole days of its own while there are days enough; else two or more share one.
   if (days.length >= units.length) return stPlanRunsByShare(days, needs).flatMap((r, i) => stLayPaper(units[i], days.slice(r.from, r.to + 1)));
   return stPlanSpread(units.map(() => 1), days.map((d) => d.hours)).flatMap((pieces, k) => pieces.flatMap((p) => stLayPaper(units[p.item], [days[k]])));

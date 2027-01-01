@@ -325,6 +325,48 @@ async function stRecRelayApply(plan, r, today, { label = `Replan of ${stHomeDate
   return r.tasks.length;
 }
 
+/**
+ * What moving a task to `date` and laying the rest again round it would do:
+ * { plan, moves (how many other tasks change day or size), until (the last
+ * day that changes, '' when the whole plan is laid again), learned (then, the
+ * last day a paper is learned on), over (minutes more than the hours) }; null when nothing else has to change, or the plan cannot be laid
+ * again. Nothing is written.
+ */
+async function stRecMovePreview(task, date, today = stPlanToday()) {
+  const plan = await stRecPlan(task.planId);
+  if (!plan) return null;
+  const now = await stRecTasksBetween(plan.id);
+  const tasks = now.map((t) => (t.id === task.id ? { ...t, date, placedBy: 'user', pinned: true } : t));
+  if (!stCanRelay(plan, today)) {
+    const r = stReplanScoped(plan, tasks, today);
+    return r.moves.length ? { plan, moves: r.moves.length, until: '', learned: '', over: 0 } : null;
+  }
+  const r = stRework(plan, now, task, date, today, await stRelayMaterial(plan));
+  // Tasks that come back just as they were are no change.
+  const key = (t) => [t.date, t.kind, Number(t.paperId) || 0, Number(t.from) || 0, Number(t.to) || 0, Number(t.count) || 0].join('|');
+  const was = new Map();
+  for (const t of now) if (r.drop.includes(t.id)) was.set(key(t), (was.get(key(t)) || 0) + 1);
+  let moves = r.moved.length;
+  for (const t of r.tasks) { const n = was.get(key(t)) || 0; if (n) was.set(key(t), n - 1); else moves += 1; }
+  const learn = r.tasks.filter((t) => ['read', 'questions', 'problems', 'cards'].includes(t.kind)).map((t) => t.date).sort().pop() || '';
+  return moves ? { plan, moves, until: r.until, learned: r.until ? '' : learn, over: r.over } : null;
+}
+
+/** Move a task and lay the rest again round it. One Undo takes back both. Returns how many tasks were laid. */
+async function stRecMoveRework(task, date, today = stPlanToday()) {
+  const plan = await stRecPlan(task.planId);
+  const relay = stCanRelay(plan, today) ? stRework(plan, await stRecTasksBetween(plan.id), task, date, today, await stRelayMaterial(plan)) : null;
+  const { task: was } = await stRecTaskKeep(task.id);
+  const older = await db.get('SELECT snapshot_json FROM st_plan_undo WHERE plan_id = ?', [task.planId]);
+  await stRecTaskMove(task.id, date);
+  let n = 0;
+  try { n = relay ? await stRecRelayApply(plan, relay, today) : await stRecReplanApply(task.planId, today); } catch (err) { await stRecTaskMoveBack(was); throw err; }
+  const row = await db.get('SELECT snapshot_json FROM st_plan_undo WHERE plan_id = ?', [task.planId]);
+  const snap = row && (!older || older.snapshot_json !== row.snapshot_json) ? stParseJson(row.snapshot_json, null) : null;
+  if (snap) await db.run('UPDATE st_plan_undo SET label = ?, snapshot_json = ? WHERE plan_id = ?', [`Move of ${task.title}`, JSON.stringify({ ...snap, task: was, to: date }), task.planId]);
+  return n;
+}
+
 /** Can a plan laid again still be put back: he has ticked, moved or begun nothing of what was laid. */
 async function stRelayUntouched(snap) {
   const ids = snap.laid || [];
@@ -370,6 +412,18 @@ async function stRecUndoOf(planId) {
  * no longer kept. Returns how many went back, or null when none is kept.
  */
 async function stRecReplanUndo(planId) {
+  const r = await db.get('SELECT snapshot_json FROM st_plan_undo WHERE plan_id = ?', [Number(planId) || 0]);
+  const snap = r ? stParseJson(r.snapshot_json, null) : null;
+  const n = await stRecReplanUndoNow(planId);
+  // The task whose move began it goes back too, unless he has ticked it or put it elsewhere since.
+  if (n && snap && snap.task && snap.to) {
+    const t = await stRecTask(snap.task.id);
+    if (t && !stDayTaskDone(t) && t.date === snap.to) await stRecTaskMoveBack(snap.task);
+  }
+  return n;
+}
+
+async function stRecReplanUndoNow(planId) {
   const id = Number(planId) || 0;
   const r = await db.get('SELECT snapshot_json FROM st_plan_undo WHERE plan_id = ?', [id]);
   if (!r) return null;
