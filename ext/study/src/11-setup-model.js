@@ -58,15 +58,16 @@ function stSetupInOrder(papers, { own = [], groups = [] } = {}) {
  * order: [{ name, section }]. Files of the whole exam name none; two ways of
  * writing one paper are one.
  */
-function stSetupPapers(files, known = []) {
+function stSetupPapers(files, known = [], dirs = {}) {
   const out = []; const have = new Set();
   const names = (files || []).filter((f) => ['pdf', 'md', 'markdown', 'docx', 'txt'].includes(stMaterialExt(f.name)) && !stMaterialWholeKind(f.name)).map((f) => f.name);
+  const guides = new Set((files || []).filter((f) => stMaterialKindIn(f, dirs) === 'guide').map((f) => f.name));
   for (const p of known) {
     const key = stProgressFold(p.name);
     if (!have.has(key) && names.some((n) => stMaterialPaperOf(n, [p]))) { have.add(key); out.push({ name: p.name, section: p.section || '' }); }
   }
   // The files that say a year first; then a guide with none ("Clark Summary.pdf") is a paper unless one of its name is there.
-  for (const n of [...names.filter(stSetupPaperOf), ...names.filter((x) => !stSetupPaperOf(x) && stMaterialPaperKind(x) === 'guide')]) {
+  for (const n of [...names.filter(stSetupPaperOf), ...names.filter((x) => !stSetupPaperOf(x) && guides.has(x))]) {
     if (stMaterialPaperOf(n, out)) continue;
     const name = stSetupPaperOf(n) || stSetupNamesOf(n);
     const key = stProgressFold(name);
@@ -82,6 +83,21 @@ function stSetupFolderOf(files) {
   const count = new Map();
   for (const f of mine) { const parts = f.rel.split('/').slice(0, -1); for (let i = 1; i <= parts.length; i++) { const d = parts.slice(0, i).join('/'); count.set(d, (count.get(d) || 0) + 1); } }
   return [...count].filter(([, n]) => n >= mine.length * 0.8).sort((a, b) => b[0].split('/').length - a[0].split('/').length || b[1] - a[1])[0]?.[0] || '';
+}
+
+/** The folders that hold only study guides and only sources, by what is in them: { guides, source }, '' for one that is not plain (a folder with both says nothing). */
+function stSetupDirsOf(files) {
+  const by = new Map();
+  for (const f of files || []) {
+    if (!f.rel.includes('/') || stMaterialWholeKind(f.name) || !['pdf', 'docx', 'md', 'markdown', 'txt'].includes(stMaterialExt(f.name))) continue;
+    const kind = stMaterialPaperKind(f.name);
+    if (kind === 'recipes' || (kind === 'source' && !stSetupPaperOf(f.name))) continue;
+    const dir = f.rel.slice(0, f.rel.lastIndexOf('/'));
+    if (!by.has(dir)) by.set(dir, { guide: 0, source: 0 });
+    by.get(dir)[kind] += 1;
+  }
+  const only = (kind, other) => [...by].filter(([, n]) => n[kind] > 1 && !n[other]).sort((a, b) => b[1][kind] - a[1][kind])[0]?.[0] || '';
+  return { guides: only('guide', 'source'), source: only('source', 'guide') };
 }
 
 /** Which of his databases holds his questions ([{ id, title, mapping }]): the one with an answer column, by its name when several have one; '' when that does not settle it. */

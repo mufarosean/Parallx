@@ -367,6 +367,7 @@ Every command the app and its tools register, with the tool that owns it (`core`
 | `study.discussUnit` | Discuss a Paper in Chat | study | Study |  |  |
 | `study.editQuestion` | Edit Question… | study | Study |  |  |
 | `study.exportToDatabase` | Export to a Database… | study | Study |  |  |
+| `study.folders` | Folders of a Subject… | study | Study |  |  |
 | `study.gradeAgain` | Grade Answer Again | study | Study |  |  |
 | `study.home.addTask` | Add Task | study | Study |  |  |
 | `study.home.moveTask` | Move a Task to Another Day… | study | Study |  |  |

@@ -121,7 +121,7 @@ const ST_SUBJECT_WHOLE_KIND = { workbook: 'problems', cookbook: 'recipes', cards
  * `mapping` (its column for each role, by name; null to guess), its questions
  * come from there, one way in (stAttachQuestionsTo). Returns the subject.
  */
-async function stCreateSubjectRecord({ name, folder = '', syllabus = null, syllabusPath = '', placed = null, questionsDb = '', mapping = null }) {
+async function stCreateSubjectRecord({ name, folder = '', syllabus = null, syllabusPath = '', placed = null, questionsDb = '', mapping = null, dirs = null }) {
   const title = String(name || '').trim();
   if (!title) throw new Error('Give the subject a name.');
   // A database that cannot be read stops it before anything is made.
@@ -130,8 +130,8 @@ async function stCreateSubjectRecord({ name, folder = '', syllabus = null, sylla
   if (problem) throw new Error(problem);
   const bank = await stInsertBank({ name: title, kind: 'subject', providerId: '', count: 0 });
   const now = stNow();
-  const res = await db.run('INSERT INTO st_subjects (name, sources_folder, bank_id, created_at, syllabus_path, imported_at) VALUES (?, ?, ?, ?, ?, ?)',
-    [title, String(folder || '').trim(), bank.id, now, String(syllabusPath || ''), now || 1]);
+  const res = await db.run('INSERT INTO st_subjects (name, sources_folder, bank_id, created_at, syllabus_path, imported_at, guides_folder, source_folder) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
+    [title, String(folder || '').trim(), bank.id, now, String(syllabusPath || ''), now || 1, (dirs && dirs.guides) || '', (dirs && dirs.source) || '']);
   const sid = Number(res.lastInsertRowid);
   await db.run('UPDATE st_banks SET provider_id = ? WHERE id = ?', [stSubjectProviderId(sid), bank.id]);
   const guides = [];

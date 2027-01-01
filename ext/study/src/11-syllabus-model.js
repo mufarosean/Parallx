@@ -137,6 +137,17 @@ function stMaterialPaperKind(name) {
   return 'source';
 }
 
+/** Is a file ({ rel }) in this folder, however deep. */
+const stMaterialIn = (file, dir) => !!dir && String(file.rel || '').replace(/\\/g, '/').toLowerCase().startsWith(`${String(dir).replace(/\\/g, '/').replace(/\/+$/, '').toLowerCase()}/`);
+
+/** What a file is, by the folder he pointed at (`dirs`: { guides, source }; the nearer one when one holds the other), whatever it is called; by its name in neither. Recipes say so themselves. */
+function stMaterialKindIn(file, dirs = {}) {
+  const byName = stMaterialPaperKind(file.name);
+  if (byName === 'recipes') return byName;
+  const near = [['guide', dirs.guides], ['source', dirs.source]].filter(([, d]) => stMaterialIn(file, d)).sort((a, b) => b[1].length - a[1].length)[0];
+  return near ? near[0] : byName;
+}
+
 /**
  * Every file placed. `files` are [{ name, rel }] (rel: where it is, from
  * the workspace), `papers` the readings. Returns { papers: { [name]: {
@@ -144,8 +155,9 @@ function stMaterialPaperKind(name) {
  * [], cards: [], exam: [] }, loose: [], left: [] }, each list of the files as given,
  * in name order. A file of another kind (an image, a zip) is left out. `left`
  * holds what he left out himself (stMaterialsMove), so it can come back.
+ * `dirs`: the folders that say what is a guide and what a source.
  */
-function stMaterialsPlace(files, papers) {
+function stMaterialsPlace(files, papers, dirs = {}) {
   const out = { papers: {}, whole: { workbook: [], cookbook: [], cards: [], exam: [] }, loose: [], left: [] };
   for (const p of papers || []) out.papers[p.name] = { guide: [], recipes: [], source: [] };
   const byName = (a, b) => String(a.rel || a.name).localeCompare(String(b.rel || b.name), undefined, { numeric: true, sensitivity: 'base' });
@@ -154,7 +166,7 @@ function stMaterialsPlace(files, papers) {
     const whole = stMaterialWholeKind(f.name);
     if (whole) { out.whole[whole].push(f); continue; }
     const paper = stMaterialPaperOf(f.name, papers);
-    if (paper) { out.papers[paper][stMaterialPaperKind(f.name)].push(f); continue; }
+    if (paper) { out.papers[paper][stMaterialKindIn(f, dirs)].push(f); continue; }
     out.loose.push(f);
   }
   return out;

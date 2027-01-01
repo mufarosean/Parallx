@@ -12,10 +12,11 @@
 // plan yet. Nothing he has is written to.
 
 /** Everything a folder holds for a subject, read now: { folder, files, papers, placed, notes: Map(paper name -> page id), exams, workbooks }. */
-async function stSetupRead(folder, known, moves = [], syllabus = null) {
-  const files = folder ? await stWorkspaceFilesUnder([folder]) : [];
-  const papers = syllabus ? stSyllabusPapers(syllabus) : stSetupPapers(files, known);
-  const placed = stMaterialsPlace(files, papers);
+async function stSetupRead(folder, known, moves = [], syllabus = null, dirs = {}) {
+  const roots = [folder, dirs.guides, dirs.source].filter(Boolean);
+  const files = roots.length ? await stWorkspaceFilesUnder([...new Set(roots)]) : [];
+  const papers = syllabus ? stSyllabusPapers(syllabus) : stSetupPapers(files, known, dirs);
+  const placed = stMaterialsPlace(files, papers, dirs);
   for (const m of moves) { const f = stMaterialsAll(placed).find((x) => x.rel === m.rel); if (f) stMaterialsMove(placed, f, m.paper, m.kind); }
   // Only a document he could read is asked about; a stray sheet or note is left where it is.
   placed.loose = placed.loose.filter((f) => ['pdf', 'docx', 'xlsx', 'xlsm', 'xls'].includes(stMaterialExt(f.name)));
@@ -27,7 +28,7 @@ async function stSetupRead(folder, known, moves = [], syllabus = null) {
     const id = was ? was.notesPageId : hits.length ? String((hits.find((c) => stProgressFold(c.label) === stProgressFold(p.name)) || hits[0]).item.id) : '';
     if (id) notes.set(p.name, id);
   }
-  return { folder, files, papers, placed, notes };
+  return { folder, files, papers, placed, notes, dirs };
 }
 
 /** The questions and problems there are for these papers before anything is made: Map(paper name -> { questions, problems }), and those of no paper. */
@@ -100,8 +101,16 @@ async function stSetupAsk(filled = {}) {
   const first = String(filled.folder || '') || stSetupFolderOf(everything);
   if (first && !folders.includes(first)) folders.push(first);
   ask.folder = first;
-  const folderSel = ui.createDropdown(row('Folder'), { id: 'study.subject.folder', ariaLabel: 'Folder', selected: first, items: [{ value: '', label: folders.length ? 'Choose a folder' : 'No folders yet' }, ...folders.map((f) => ({ value: f, label: f }))], onChange: (v) => { ask.folder = v; ask.moves = []; ask.ordered = false; ask.syllabus = null; void read(); } });
+  // The folders that hold only guides, and only sources, are found; he can point elsewhere.
+  const dirsIn = (folder) => stSetupDirsOf(folder ? everything.filter((f) => stMaterialIn(f, folder)) : []);
+  ask.dirs = dirsIn(first);
+  const dirSel = {};
+  const folderSel = ui.createDropdown(row('Folder'), { id: 'study.subject.folder', ariaLabel: 'Folder', selected: first, items: [{ value: '', label: folders.length ? 'Choose a folder' : 'No folders yet' }, ...folders.map((f) => ({ value: f, label: f }))], onChange: (v) => { ask.folder = v; ask.dirs = dirsIn(v); dirSel.guides.value = ask.dirs.guides; dirSel.source.value = ask.dirs.source; ask.moves = []; ask.ordered = false; ask.syllabus = null; void read(); } });
   own.push(folderSel);
+  for (const [key, label] of [['guides', 'Study guides'], ['source', 'Source papers']]) {
+    dirSel[key] = stFolderChoice(row(label), { id: `study.subject.${key}`, label, value: ask.dirs[key], folders, onChange: (v) => { if (ask.dirs[key] === v) return; ask.dirs = { ...ask.dirs, [key]: v }; void read(); } });
+    own.push(dirSel[key]);
+  }
   const name = ui.createInput(row('Name'), { id: 'study.subject.name', label: 'Name', placeholder: 'Exam 7', value: String(filled.name || '') });
   own.push(name);
   ask.fields.name = name;
@@ -129,7 +138,7 @@ async function stSetupAsk(filled = {}) {
     ask.reading = true;
     if (ask.token) ask.token.cancelled = true;
     if (!ask.named) name.value = stSetupNameOf(ask.folder);
-    const found = await stSetupRead(ask.folder, known, ask.moves, ask.syllabus);
+    const found = await stSetupRead(ask.folder, known, ask.moves, ask.syllabus, ask.dirs);
     if (_stSetup !== ask || seq !== ask.seq) return;
     // Read again after he placed a file: the order there was still stands.
     ask.found = inOrder(found);
@@ -189,7 +198,7 @@ async function stSetupAsk(filled = {}) {
       const line = block(loose, 'st-setup__file');
       block(line, 'st-setup__fname', { tag: 'span', text: x.name, attrs: { title: x.rel } });
       const d = ui.createDropdown(line, { id: `study.subject.place.${x.rel}`, ariaLabel: `Which paper is ${x.name}?`, selected: '', items: [{ value: '', label: 'Which paper?' }, ...f.papers.map((p) => ({ value: `p:${p.name}`, label: p.name })), { value: 'exam', label: 'Practice exam' }, { value: 'workbook', label: 'Problems' }, { value: 'out', label: 'Leave out' }],
-        onChange: (v) => { ask.moves.push(v.startsWith('p:') ? { rel: x.rel, paper: v.slice(2), kind: stMaterialPaperKind(x.name) } : { rel: x.rel, paper: '', kind: v === 'out' ? '' : v }); void read(); } });
+        onChange: (v) => { ask.moves.push(v.startsWith('p:') ? { rel: x.rel, paper: v.slice(2), kind: stMaterialKindIn(x, ask.dirs) } : { rel: x.rel, paper: '', kind: v === 'out' ? '' : v }); void read(); } });
       own.push(d);
     }
   }
@@ -319,7 +328,7 @@ async function stSetupMake({ title, folder, found, order, syllabusPath, question
   const papers = found.papers.map((p, i) => ({ p, i })).sort((a, b) => at(a.p) - at(b.p) || a.i - b.i).map((x) => x.p);
   const sections = papers.map((p) => ({ title: p.section || '', papers: [p] }));
   step('Making the subject…');
-  const subject = await stCreateSubjectRecord({ name: title, folder, syllabus: papers.length ? { name: title, sections } : null, syllabusPath, placed: found.placed, questionsDb: questions, mapping });
+  const subject = await stCreateSubjectRecord({ name: title, folder, syllabus: papers.length ? { name: title, sections } : null, syllabusPath, dirs: found.dirs, placed: found.placed, questionsDb: questions, mapping });
   const made = await stRecPapers(subject.id);
   for (const p of made) { const page = found.notes.get(p.name); if (page) await stPapersSetNotes(p, page); }
   const books = stSetupBooks(found);

@@ -66,6 +66,7 @@
       { "id": "study.problemActions", "title": "Show a Problem's Actions", "category": "Study" },
       { "id": "study.rateQuiz", "title": "Rate the Problems of a Quiz", "category": "Study" },
       { "id": "study.quizNext", "title": "Go On from a Finished Quiz", "category": "Study" },
+      { "id": "study.folders", "title": "Folders of a Subject…", "category": "Study" },
       { "id": "study.quizMissed", "title": "Quiz What a Quiz Missed", "category": "Study" },
       { "id": "study.discussUnit", "title": "Discuss a Paper in Chat", "category": "Study" },
       { "id": "study.newSubject", "title": "New Subject…", "category": "Study" },

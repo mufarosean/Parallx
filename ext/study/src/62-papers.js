@@ -674,6 +674,7 @@ async function renderPapers(host, route, ctx) {
     if (!openId || !live().some((x) => x.id === openId)) openId = soonest();
     const more = [
       { label: 'Add Paper…', icon: 'plus', onSelect: () => run('study.papers.add', data.subject.id) },
+      { label: 'Folders…', icon: 'folder', onSelect: () => run('study.folders', data.subject.id) },
       { separator: true },
       { label: 'Export to a Database…', icon: 'database', onSelect: () => run('study.exportToDatabase', data.subject.id) },
       { label: 'Attach Questions Database…', icon: 'list-checks', onSelect: () => run('study.attachQuestions', data.subject.id) },
