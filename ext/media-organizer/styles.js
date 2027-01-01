@@ -446,7 +446,7 @@ export const MO_CSS_MORE = `
 .mo-planlist .mo-plans-size { flex: none; color: var(--px-text-muted); font-size: var(--px-text-sm); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .mo-planlist .mo-plans-card .mo-plans-more { position: absolute; right: var(--px-space-2); bottom: var(--px-space-2); opacity: 0; /* not visibility: its menu gives it the keys back while the card has neither pointer nor keys */ }
 .mo-planlist .mo-plans-card:hover .mo-plans-more, .mo-planlist .mo-plans-card:focus-within .mo-plans-more, [data-input-modality="touch"] .mo-planlist .mo-plans-more { opacity: 1; }
-/* Colour Study's home: its cards as they were, until that page is drawn */
+/* Colour Study's home: its own cards */
 .mo-cs-home .mo-plans-grid { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 16px; }
 .mo-cs-home .mo-plans-head { display: flex; align-items: flex-end; gap: var(--px-space-4); margin-bottom: var(--px-space-4); }
 .mo-cs-home .mo-plans-words { flex: 1 1 auto; min-width: 0; }

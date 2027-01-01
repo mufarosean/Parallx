@@ -190,6 +190,11 @@ The five steps and their tools stay as he approved them in October
 - Rests on his rules and the image and clip editors as he approved them; no other
   product was read for this one.
 
+## Practice and Colour Study: left as they are
+
+His words, 2026-12-31, asked which of the two to draw next: "you can leave
+those two as is". So every page here is done; nothing is owed.
+
 ## Buttons that say a phrase (his rule, 2026-12-31)
 
 His words, of the icons put on Tag Review's buttons: "I never made a rule
