@@ -70,3 +70,25 @@ describe('LanguageModelsService: a model restored at startup', () => {
     } finally { vi.useRealTimers(); }
   });
 });
+
+describe('LanguageModelsService: no model server answers', () => {
+  it('a listener that asks for a model does not set off refresh after refresh; the models are told once they come', async () => {
+    const lms = new LanguageModelsService();
+    await lms.setStorage(storage(MODEL));
+    let up = false;
+    const p = provider(async () => info(['completion']));
+    p.listModels = vi.fn(async () => { if (!up) throw new Error('refused'); return [{ ...info(['completion'], 0) }]; });
+    let told = 0;
+    // As the chat does on every change: it asks what the model in use can do.
+    lms.onDidChangeModels(() => { told += 1; if (told < 500) void lms.getModelInfo(MODEL).catch(() => {}); });
+    const quiet = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    lms.registerProvider(p);
+    await new Promise((r) => setTimeout(r, 120));
+    expect(p.listModels.mock.calls.length).toBeLessThan(5);
+    up = true; const before = told;
+    await lms.getModels();
+    await until(() => told > before);
+    expect(told).toBeGreaterThan(before);
+    quiet.mockRestore();
+  });
+});

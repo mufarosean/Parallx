@@ -591,6 +591,21 @@ export class LanguageModelsService extends Disposable implements ILanguageModels
     }
   }
 
+  /** What the last refresh told: the models, the one in use, and whether a provider has yet to answer. */
+  private _toldModels: string | undefined;
+
+  /**
+   * Tell of a refresh that changed something. One that found what the last one
+   * found says nothing: a listener that asks for a model while there are none
+   * starts a refresh itself, and the two would call each other without end.
+   */
+  private _tellModels(): void {
+    const now = JSON.stringify([this._activeModelId ?? '', this._unanswered, this._cachedModels]);
+    if (now === this._toldModels) return;
+    this._toldModels = now;
+    this._onDidChangeModels.fire();
+  }
+
   private async _refreshModels(): Promise<void> {
     // Build the new list aside and swap it in at the end. Clearing the live
     // map first left it empty across the awaits below: a chat or background
@@ -633,7 +648,7 @@ export class LanguageModelsService extends Disposable implements ILanguageModels
       // setActiveModel probes), so its capabilities and context length would
       // stay at the defaults ('completion', 4096): ask it now.
       this._probeActiveModel(this._activeModelId);
-      this._onDidChangeModels.fire();
+      this._tellModels();
       return;
     }
 
@@ -642,7 +657,7 @@ export class LanguageModelsService extends Disposable implements ILanguageModels
       this._activeModelId = this._defaultModelId;
       this._persistActiveModel();
       this._probeActiveModel(this._activeModelId);
-      this._onDidChangeModels.fire();
+      this._tellModels();
       return;
     }
 
@@ -660,7 +675,7 @@ export class LanguageModelsService extends Disposable implements ILanguageModels
     // A provider that has not answered yet (Ollama still starting) leaves the
     // chosen model as it is: it is not forgotten, and comes back when it answers.
 
-    this._onDidChangeModels.fire();
+    this._tellModels();
   }
 
   /**
