@@ -806,6 +806,12 @@ function makeSession({ dir, workspace }, zone = ZONE) {
   return S;
 }
 
+/** A move asks how (1 January 2027): these checks are of the task alone, so Only This Task is pressed when it asks. Returns whether it asked. */
+async function onlyThisTask(S) {
+  const row = await until(async () => (await S.find('body', /^Only This Task/, '.parallx-quickpick-row'))[0] ?? null, 2500, 100);
+  if (row) await S.click(row);
+  return !!row;
+}
 // ── Steps a person takes (Study as the pieces before left it) ───────────────
 const MENU_ITEMS = '[role="menuitem"], [role="menuitemradio"], [role="option"], .parallx-quickpick-row';
 /** New Subject from the syllabus with the Rising Fellow folder, as piece 1 does it. */
@@ -1605,6 +1611,7 @@ phase(1, 'Home on a study day: landing, the exam line, the weeks, the strip, the
   await check(c, 'G3', async () => {
     const r = await menuPick(S, K.zebra, /tomorrow/i, /^move\b/i);
     if (!r.ok) return [false, r.why];
+    await onlyThisTask(S);
     const left = await waitTick(S, K.zebra, null, 4000);
     const rec = await until(() => { const t = recordTitled(ws, ZEBRA); return t && t.length === 1 && t[0].date === tomorrow ? t[0] : null; }, 4000, 150);
     let there = 'tomorrow is not in this week';
@@ -1813,6 +1820,7 @@ phase(2, 'The next day: an old tick carried in, doors only where something is be
     const day = await S.page.evaluate(() => { const n = document.querySelector('.st-home__striphost .px-day-strip__day[aria-current], .st-home__striphost .px-day-strip__day--today'); const b = n && n.getBoundingClientRect(); return b ? { x: b.x + b.width / 2, y: b.y + b.height / 2 } : null; });
     if (!day) return [false, 'today is not marked on the strip'];
     await S.page.mouse.move(r.grip.x, r.grip.y); await S.page.mouse.down(); await S.page.mouse.move(r.grip.x + 20, r.grip.y - 20, { steps: 4 }); await S.page.mouse.move(day.x, day.y, { steps: 10 }); await sleep(150); await S.page.mouse.up();
+    await onlyThisTask(S);
     const on = await until(async () => ((await tickOf(S, eOther.keys)) && !(await rowOf(eOther.keys)) ? true : null), 5000, 150);
     return [!!on, { dragged: 'onto today', amongTodays: !!(await tickOf(S, eOther.keys)), rowGone: !(await rowOf(eOther.keys)), todaysTasks: await orderOf(S, named) }];
   });
@@ -1821,6 +1829,7 @@ phase(2, 'The next day: an old tick carried in, doors only where something is be
     const r = await rowOf(K.zebra);
     if (!r) return [false, 'no carried row for "Zebra drill"'];
     await carriedMenu(r, 'Move to Tomorrow');
+    await onlyThisTask(S);
     const gone = await until(async () => (!(await rowOf(K.zebra)) && !(await tickOf(S, K.zebra)) ? true : null), 5000, 150);
     const rec = await until(() => { const t = recordTitled(ws, ZEBRA); return t && t.length === 1 && t[0].date === tomorrow ? true : null; }, 4000, 150);
     const t = recordTitled(ws, ZEBRA);

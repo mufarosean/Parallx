@@ -234,16 +234,18 @@ async function pressColumn(label, { ctrl = false, ms = 2_200, contains = false }
   return true;
 }
 /** A visible control in the active editor whose text (or name) starts with `text`: pressed by the mouse. */
-async function pressInPage(text, { ms = 1_800, sel = 'button, [role="button"]', exact = false } = {}) {
-  const at = await page.evaluate(({ text, sel, exact }) => {
+/** `beside`: of two buttons of one name, the one on the card that says this. */
+async function pressInPage(text, { ms = 1_800, sel = 'button, [role="button"]', exact = false, beside = '' } = {}) {
+  const at = await page.evaluate(({ text, sel, exact, beside }) => {
+    const on = (x) => { if (!beside) return true; let n = x.parentElement; while (n && n.querySelectorAll(sel).length < 2) { if (new RegExp(beside).test(n.textContent ?? '')) return true; n = n.parentElement; } return false; };
     const act = [...document.querySelectorAll('.editor-group .ui-tab--active')].find((t) => t.getClientRects().length && !t.closest('.editor-pane-container'));
     const panes = act?.closest('.editor-group')?.querySelector('.editor-pane-container');
     const nm = (x) => (x.textContent ?? '').replace(/\s+/g, ' ').trim() || (x.getAttribute('aria-label') ?? '');
-    const e = [...(panes?.querySelectorAll(sel) ?? [])].find((x) => x.getClientRects().length && !x.disabled && (exact ? nm(x) === text : nm(x).startsWith(text)));
+    const e = [...(panes?.querySelectorAll(sel) ?? [])].find((x) => x.getClientRects().length && !x.disabled && on(x) && (exact ? nm(x) === text : nm(x).startsWith(text)));
     if (!e) return null;
     e.scrollIntoView({ block: 'nearest' });
     const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 };
-  }, { text, sel, exact });
+  }, { text, sel, exact, beside });
   if (!at) return false;
   await page.mouse.click(at.x, at.y); await wait(ms);
   return true;
@@ -591,13 +593,15 @@ try {
   await runCmd('study.openHome'); await wait(2_000);
   await cmd(page, 'home.open'); await wait(2_400);
   const h0 = await read();
-  const started1 = await pressInPage('Start Session', { ms: 3_000 });
+  // The card's button follows the day: Open Today when it has tasks, Start Session when it has none.
+  const pressCard = async () => (await pressInPage('Open Today', { ms: 3_000, beside: 'hours? planned' })) || pressInPage('Start Session', { ms: 3_000, beside: 'hours? planned' });
+  const started1 = await pressCard();
   const h1 = await read();
   await cmd(page, 'home.open'); await wait(2_000);
-  const started2 = await pressInPage('Start Session', { ms: 3_000 });
+  const started2 = await pressCard();
   const h2 = await read();
   const hk = await classifyStudyTabs();
-  check('D the app Home\'s Study card, "Start Session" pressed twice: Study in front, nothing opened twice, exactly ONE Study place tab', started1 && started2 && h1.activeIsSt && h2.activeIsSt && h2.count === h1.count && h1.count <= h0.count + 1 && hk.filter((x) => x.place).length === 1, { started1, started2, h0: h0.labels, h1: h1.labels, h2: h2.labels, kinds: hk });
+  check('D the app Home\'s Study card, its button pressed twice: Study in front, nothing opened twice, exactly ONE Study place tab', started1 && started2 && h1.activeIsSt && h2.activeIsSt && h2.count === h1.count && h1.count <= h0.count + 1 && hk.filter((x) => x.place).length === 1, { started1, started2, h0: h0.labels, h1: h1.labels, h2: h2.labels, kinds: hk });
 
   // ── L. Links in a page: a unit's address, the session's and the concept's deep links ──
   await closeAllEditors();
