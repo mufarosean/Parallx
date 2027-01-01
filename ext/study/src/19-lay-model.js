@@ -139,14 +139,33 @@ function stLayMixWords(problems, questions) {
 }
 
 /**
+ * The minutes of reading and of practice on each of a paper's days: every day
+ * has its part of the whole by its hours, no day more than another; within
+ * that the first days read and the last practise. { read: [], work: [] }.
+ */
+function stLayShares(unit, days) {
+  const n = days.length;
+  const all = days.reduce((a, d) => a + d.hours, 0) || 1;
+  const pages = (Number(unit.pages) || 0) * ST_LAY_MIN.page || (unit.whole !== false ? 60 : 0);
+  const practice = (Number(unit.questions) || 0) * ST_LAY_MIN.question + (Number(unit.problems) || 0) * ST_LAY_MIN.problem;
+  const room = days.map((d) => ((pages + practice) * d.hours) / all);
+  const read = days.map(() => 0);
+  // Reading falls day by day, never past four fifths of a day while there is practice to do beside it; what that leaves goes on the first days with room.
+  const weight = days.reduce((a, d, i) => a + d.hours * (n - i), 0) || 1;
+  let left = pages;
+  days.forEach((d, i) => { read[i] = Math.min(practice ? room[i] * 0.8 : room[i], (pages * d.hours * (n - i)) / weight); left -= read[i]; });
+  for (let i = 0; i < n && left > 0.01; i++) { const more = Math.min(left, room[i] - read[i]); read[i] += more; left -= more; }
+  return { read, work: room.map((r, i) => Math.max(0, r - read[i])) };
+}
+
+/**
  * The tasks of a paper over its days ([{ date, hours }]): its reading, then
  * its questions, problems and cards. The first days are mostly reading and
  * the last mostly practice; everything of the paper is on one of its days.
  */
 function stLayPaper(unit, days) {
   const n = days.length;
-  const read = days.map((d, i) => d.hours * (n - i));
-  const work = days.map((d, i) => d.hours * (i + 1));
+  const { read, work } = stLayShares(unit, days);
   const cut = (count, weights) => stPlanSpread([Math.max(0, Math.floor(Number(count) || 0))], weights).map((x) => x[0] || null);
   // One or two questions are no quiz: they wait for the next of the paper's days.
   const least = (pieces, n) => {
@@ -183,13 +202,35 @@ function stLayDue(day, taken, counts) {
 /** The minutes a paper takes to learn; an hour stands for one with nothing to count. */
 const stLayNeed = (u) => Math.max(1, ((u.pages || 0) * ST_LAY_MIN.page + (u.questions || 0) * ST_LAY_MIN.question + (u.problems || 0) * ST_LAY_MIN.problem + (u.cards > 0 ? ST_LAY_CARDS : 0)) || 60);
 
+/** How much of a day a paper may leave over at its edge before the next one begins in it. */
+const ST_LAY_EDGE = 0.25;
+
 /** The papers over the days that learn them. */
 function stLayLearn(units, days) {
   if (!units.length || !days.length) return [];
   const needs = units.map(stLayNeed);
-  // Every paper has whole days of its own while there are days enough; else two or more share one.
-  if (days.length >= units.length) return stPlanRunsByShare(days, needs).flatMap((r, i) => stLayPaper(units[i], days.slice(r.from, r.to + 1)));
-  return stPlanSpread(units.map(() => 1), days.map((d) => d.hours)).flatMap((pieces, k) => pieces.flatMap((p) => stLayPaper(units[p.item], [days[k]])));
+  const total = needs.reduce((a, b) => a + b, 0);
+  const hours = days.reduce((a, d) => a + d.hours, 0) || 1;
+  // The papers one after another over the hours there are, each its part of them: where one ends in a day the next begins,
+  // so every day holds as much as the others. A meeting close to the edge of a day is put on the edge: that day is one paper's.
+  const edges = [0]; for (const d of days) edges.push(edges[edges.length - 1] + d.hours);
+  const meet = []; let cum = 0;
+  units.forEach((u, i) => {
+    cum += needs[i];
+    const at = (hours * cum) / total;
+    const k = Math.max(1, edges.findIndex((e) => e >= at - 1e-9));
+    const size = edges[k] - edges[k - 1];
+    const near = Math.max(0.5, size * ST_LAY_EDGE);
+    const snapped = at - edges[k - 1] < near ? edges[k - 1] : edges[k] - at < near ? edges[k] : at;
+    const from = meet.length ? meet[meet.length - 1] : 0;
+    // A paper is never left without time.
+    meet.push(i === units.length - 1 ? hours : snapped > from + 1e-9 ? snapped : at > from ? at : from);
+  });
+  return units.flatMap((u, i) => {
+    const from = i ? meet[i - 1] : 0; const to = meet[i];
+    const mine = days.map((d, k) => ({ date: d.date, hours: Math.min(to, edges[k + 1]) - Math.max(from, edges[k]) })).filter((d) => d.hours > 1e-6);
+    return stLayPaper(u, mine.length ? mine : [days[Math.min(days.length - 1, Math.max(0, edges.findIndex((e) => e >= to) - 1))]]);
+  });
 }
 
 /** One phase's tasks over its days, each with the minutes it takes by itself (stLayFit fits a day's to its hours). */

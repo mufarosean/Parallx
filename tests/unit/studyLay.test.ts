@@ -114,6 +114,20 @@ describe('a new plan', () => {
     }
   });
 
+  it('gives every day of learning its hours\' worth: no paper is squeezed into days too few for it', () => {
+    const sizes = [[38, 20, 30], [24, 21, 22], [42, 23, 28], [26, 15, 14], [30, 20, 16], [28, 17, 18], [24, 15, 14], [30, 17, 18], [42, 22, 20], [22, 15, 12], [34, 19, 16], [30, 22, 24], [24, 15, 20], [34, 22, 10]];
+    const many = sizes.map(([pages, questions, problems], i) => ({ id: i + 1, name: `P${i + 1}`, pages, questions, problems, hard: 0, cards: i < 4 ? 20 : 0 }));
+    const p = plan({ exam: '2027-04-27' }); const m = { units: many, exams: ['a', 'b', 'c'], loose: 0 };
+    const phases = T.stLayPhases(p, T.stLayCounts(m));
+    const days = T.stNewPlanStudyDays(p).filter((d: Any) => d.date <= phases[0].end);
+    // What the work takes by itself, before a day's tasks are fitted to its hours.
+    const takes: Any = { read: (t: Any) => (t.to - t.from + 1) * 8, questions: (t: Any) => t.count * 3, problems: (t: Any) => t.count * 15, cards: () => 20 };
+    const load = days.map((d: Any) => sum(T.stLayTasks(p, phases, m).tasks.filter((t: Any) => t.date === d.date && takes[t.kind]), (t) => takes[t.kind](t)) / (d.hours * 60));
+    const mean = load.reduce((a: number, b: number) => a + b, 0) / load.length;
+    expect(Math.max(...load) / mean).toBeLessThan(1.3);
+    expect(Math.min(...load) / mean).toBeGreaterThan(0.75);
+  });
+
   it('with fewer days than papers, lets papers share a day and leaves none out', () => {
     const { tasks } = laid(plan({ exam: '2027-01-06' }));
     expect(new Set(tasks.filter((t: Any) => t.kind === 'read').map((t: Any) => t.paperId)).size).toBeGreaterThanOrEqual(2);

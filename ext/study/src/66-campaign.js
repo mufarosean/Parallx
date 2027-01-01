@@ -103,7 +103,7 @@ async function stCampaignConfirm() {
 /** What was done, with its Undo. Returns the campaign's id. */
 function stCampaignSay(r, d) {
   if (r.problem) { stPlanRefuse(r.problem.words); return null; }
-  const message = `${String(d.name).trim()}: ${stLayN(r.tasks, 'day')}${r.moved ? `, ${stLayN(r.moved, 'task')} moved` : ''}`;
+  const message = `${String(d.name).trim()}: ${stLayN(r.tasks, 'day')}${r.moved ? `, ${stLayN(r.moved, 'task')} moved` : ''}${r.over >= 60 ? `. ${stRelayOverWords(r)}` : ''}`;
   stSay(message);
   _api.ui.showUndoToast({ message, undo: async () => { await r.undo(); stSay('Put back as it was.'); } });
   return r.id;

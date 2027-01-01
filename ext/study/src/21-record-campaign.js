@@ -126,7 +126,7 @@ async function stRecCampaignSave(planId, d, today = stPlanToday()) {
     const relay = stRelay(fresh, now, today, await stRelayMaterial(fresh));
     await stRecRelayApply(fresh, relay, today);
     await db.run('DELETE FROM st_plan_undo WHERE plan_id = ?', [plan.id]);
-    return { id, tasks: tasks.length, moved: relay.tasks.length, undo: () => stCampaignPutBack(kept) };
+    return { id, tasks: tasks.length, moved: relay.tasks.length, over: relay.over, undo: () => stCampaignPutBack(kept) };
   }
   const { moves } = stReplan(plan, now, today, { only: (t) => full.has(t.date) });
   if (moves.length) await db.runAll(moves.map((m) => ({ sql: 'UPDATE st_tasks SET date = ?, ord = ?, updated_at = ? WHERE id = ?', params: [m.to, m.ord, at, m.id] })));
