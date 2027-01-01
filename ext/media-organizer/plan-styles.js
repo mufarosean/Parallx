@@ -3,6 +3,22 @@
 // plan rules there.
 
 export const MO_PLAN_CSS = `
+/* A slider is one line: its name, the slider, its value (the same parts as plan-kit.js makes) */
+.mo-plan .mo-plan-section { gap: var(--px-space-1); }
+.mo-plan .mo-practice-section-title { color: var(--px-text); }
+.mo-plan .mo-plan-slider { display: grid; grid-template-columns: 96px minmax(0, 1fr) 48px; align-items: center; gap: var(--px-space-2); min-height: 28px; }
+.mo-plan .mo-plan-slider-head { display: contents; }
+.mo-plan .mo-plan-slider-head > :first-child { grid-area: 1 / 1; font-size: var(--px-text-sm); color: var(--px-text-secondary); }
+.mo-plan .mo-plan-slider-head > :last-child { grid-area: 1 / 3; min-width: 0; font-size: var(--px-text-sm); text-align: right; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.mo-plan .mo-plan-slider input[type="range"] { grid-area: 1 / 2; -webkit-appearance: none; appearance: none; height: 16px; background: transparent; cursor: pointer; }
+.mo-plan .mo-plan-slider input[type="range"]::-webkit-slider-runnable-track { height: 4px; border-radius: 2px; background: var(--px-surface-active); }
+.mo-plan .mo-plan-slider input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; appearance: none; width: 12px; height: 12px; margin-top: -4px; border: 1px solid var(--px-border-strong); border-radius: 50%; background: var(--px-text); }
+.mo-plan .mo-plan-slider input[type="range"]:focus-visible { outline: var(--px-focus-width) solid var(--px-accent); outline-offset: 2px; }
+.mo-plan .mo-plan-switch { min-height: 28px; }
+.mo-plan .mo-plan-switch, .mo-plan .mo-pc-field > span:first-child { color: var(--px-text-secondary); }
+.mo-plan .mo-plan-own { align-self: flex-start; }
+/* Before the first variation: the button that saves one, in the picture's corner */
+.mo-plan-corner { position: absolute; left: var(--px-space-3); bottom: var(--px-space-3); z-index: 6; display: flex; gap: var(--px-space-1); }
 /* The steps down the rail */
 .mo-plan-tools { flex: 0 0 72px; gap: var(--px-space-1); padding: var(--px-space-2) 0; }
 .px-btn.mo-plan-step { position: relative; width: 60px; height: auto; flex-direction: column; gap: 3px; padding: 8px 0 6px; font-size: var(--px-text-2xs); color: var(--px-text-secondary); }
@@ -30,8 +46,7 @@ export const MO_PLAN_CSS = `
 .mo-plan-stage.is-zoomed, .mo-plan-stage.is-panning .mo-plan-frame { cursor: grab; }
 .mo-plan-stage.is-panning, .mo-plan-stage.is-panning * { cursor: grabbing !important; }
 .mo-plan-frame { flex: none; transform-origin: 50% 50%; }
-.mo-plan-hud { position: absolute; right: var(--px-space-3); bottom: var(--px-space-3); z-index: 6; display: flex; align-items: center; gap: var(--px-space-1); padding: 2px 2px 2px var(--px-space-3); border-radius: var(--px-radius-full); background: var(--px-viewer-scrim); color: var(--px-viewer-ink); font-size: var(--px-text-xs); font-variant-numeric: tabular-nums; }
-.mo-plan-hud .px-btn { color: var(--px-viewer-ink); border-radius: var(--px-radius-full); }
+.mo-plan-hud { position: absolute; right: var(--px-space-3); bottom: var(--px-space-3); z-index: 6; display: flex; align-items: center; gap: var(--px-space-1); padding: 2px 2px 2px var(--px-space-3); border: 1px solid var(--px-border); border-radius: var(--px-radius-md); background: var(--px-bg-elevated); color: var(--px-text); font-size: var(--px-text-xs); font-variant-numeric: tabular-nums; }
 /* Marks on the picture keep their size on screen at any zoom */
 .mo-plan-crophandle, .mo-pc-ba-knob, .mo-pc-pin, .mo-pc-loupe, .mo-pc-loupe-tag, .mo-ps-spot, .mo-pc-ba-tag { scale: calc(1 / var(--mo-plan-zoom, 1)); }
 .mo-plan-cropbox { border-width: calc(1px / var(--mo-plan-zoom, 1)); }
@@ -86,9 +101,11 @@ export const MO_PLAN_CSS = `
 .px-btn.mo-pv-stage[aria-pressed="true"] { background: var(--px-bg); color: var(--px-text); box-shadow: var(--px-ring); }
 
 /* Colour: the masses are the palette */
+.mo-plan .mo-pc-head { align-items: center; justify-content: flex-start; gap: 2px; }
+.mo-plan .mo-pc-head > :first-child { flex: 1 1 auto; }
 .mo-ps-pal { display: flex; flex-direction: column; gap: 1px; margin: 0 calc(-1 * var(--px-space-2)); }
-.px-btn.mo-ps-prow { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; grid-template-areas: "sw name num" "sw mix mix"; align-items: center; column-gap: var(--px-space-2); row-gap: 4px; width: 100%; height: auto; padding: 6px var(--px-space-2); text-align: left; font-weight: normal; }
-.px-btn.mo-ps-prow .mo-ps-sw { grid-area: sw; width: 22px; height: 22px; border-radius: var(--px-radius-sm); align-self: start; }
+.px-btn.mo-ps-prow { display: grid; grid-template-columns: 22px minmax(0, 1fr) auto; grid-template-areas: "sw name num"; align-items: center; column-gap: var(--px-space-3); width: 100%; height: auto; padding: 6px var(--px-space-2); text-align: left; font-weight: normal; }
+.px-btn.mo-ps-prow .mo-ps-sw { grid-area: sw; width: 22px; height: 22px; border-radius: var(--px-radius-sm); }
 .px-btn.mo-ps-prow .px-btn__label { grid-area: name; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--px-text); }
 .px-btn.mo-ps-prow .mo-ps-num { grid-area: num; display: inline-flex; align-items: center; gap: var(--px-space-1); }
 .px-btn.mo-ps-prow[aria-pressed="true"] { background: var(--px-accent-soft); }
@@ -113,9 +130,11 @@ export const MO_PLAN_CSS = `
 .mo-mk-layer.is-pick { pointer-events: auto; cursor: crosshair; touch-action: none; }
 .mo-mk-status { margin: var(--px-space-1) 0; font-size: var(--px-text-xs); color: var(--px-text-secondary); }
 .mo-mk-status:empty { display: none; }
-.mo-pp-tabs { padding: var(--px-space-2) var(--px-space-3) 0; }
-.mo-pp-tabs .mo-pc-field { margin: 0; }
-.mo-pp-presets { display: flex; justify-content: flex-end; padding: var(--px-space-2) var(--px-space-3) 0; }
+.mo-plan .mo-pp-tabs { margin: -10px -12px var(--px-space-2); }
+.mo-pp-tabs .px-btn.mo-edit-tab { height: auto; min-width: 0; border-radius: 0; }
+.mo-plan .mo-edit-presets { margin: 0 -12px; }
+.mo-plan .px-btn.mo-edit-ptile { height: auto; min-width: 0; align-items: stretch; background: none; font-weight: normal; }
+.px-btn.mo-edit-ptile .mo-edit-ptile-im { display: block; }
 .mo-mk-words { display: flex; align-items: center; gap: var(--px-space-1); margin: var(--px-space-1) 0; }
 .mo-mk-words > :first-child { flex: 1; min-width: 0; }
 .mo-mk-layer:focus-visible { outline: var(--px-focus-width) solid var(--px-accent); outline-offset: -2px; }

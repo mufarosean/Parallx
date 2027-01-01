@@ -19,7 +19,7 @@ export const MO_PLAN_STEPS = [
   ['transfer', 'Transfer', 'grid-3x3', 'The grid for drawing it up on the canvas'],
 ];
 const MIN_ZOOM = 0.25, MAX_ZOOM = 16;
-const ACTIONS = ['goStep', 'undo', 'redo', 'toggleBeforeAfter', 'toggleMirror', 'toggleNotes', 'openPlanBoard', 'exportPlan', 'exportWithGrid', 'printWithGrid', 'exportMenu', 'fitView', 'zoomIn', 'zoomOut'];
+const ACTIONS = ['goStep', 'undo', 'redo', 'toggleBeforeAfter', 'toggleMirror', 'toggleNotes', 'openPlanBoard', 'exportPlan', 'exportWithGrid', 'printWithGrid', 'openPhoto', 'addProcess', 'exportMenu', 'fitView', 'zoomIn', 'zoomOut'];
 
 const open = new Set();
 let lastUsed = null;
@@ -29,9 +29,10 @@ export function moPlanShellActivate(api) {
 }
 
 /**
- * ctx: { api, root, state, rail, topbar, titleEl, sizeEl, stage, frame,
+ * ctx: { api, root, state, rail, topbar, titleEl, stage, frame,
+ *   grid: { on(), set(on) } whether what goes out has the grid,
  *   act: { setStep(id), undo(), redo(), toggleSplit(), toggleMirror(), toggleNotes(),
- *          openBoard(), exportPlan(withGrid), printPlan() },
+ *          openBoard(), exportPlan(withGrid, toFile), printPlan(withGrid) },
  *   pressUsed(e) -> true when the step takes this press on the picture itself,
  *   onZoom() redraws at the new zoom }.
  * The editor calls sync() after each change and applyView() after each draw.
@@ -54,7 +55,7 @@ export function moPlanShell(ctx) {
 
   // ── the top bar ──
   const left = moEl('div', 'mo-plan-topbar-left');
-  left.append(ctx.titleEl, ctx.sizeEl);
+  left.append(ctx.titleEl);
   const right = moEl('div', 'mo-plan-topbar-right');
   const icon = (action, iconId, title) => ui.createIconButton(right, { id: `media-organizer.plan.${action}`, icon: iconId, title, size: 'sm', command: `media-organizer.plan.${action}` });
   const sep = () => right.appendChild(moEl('span', 'mo-plan-sep', { 'aria-hidden': 'true' }));
@@ -94,6 +95,9 @@ export function moPlanShell(ctx) {
     frame.style.transform = `translate(${Math.round(view.x)}px, ${Math.round(view.y)}px) scale(${view.z})${state.mirror ? ' scaleX(-1)' : ''}`;
     frame.style.setProperty('--mo-plan-zoom', String(view.z));
     zoomText.textContent = `${Math.round(view.z * 100)}%`;
+    const moved = Math.abs(view.z - 1) > 0.001 || Math.abs(view.x) > 1 || Math.abs(view.y) > 1; // at rest it has nothing to say
+    if (!moved && hud.contains(document.activeElement)) stage.focus();
+    hud.classList.toggle('mo-hidden', !moved);
     stage.classList.toggle('is-zoomed', view.z > 1.001);
   }
   let zoomTimer = 0;
@@ -111,7 +115,7 @@ export function moPlanShell(ctx) {
   const onWheel = (e) => { e.preventDefault(); zoomAt(e.clientX, e.clientY, Math.exp(-e.deltaY * (e.deltaMode === 1 ? 0.05 : 0.0015))); };
   stage.addEventListener('wheel', onWheel, { passive: false });
   disposers.push(() => stage.removeEventListener('wheel', onWheel));
-  const onDbl = (e) => { if (!e.target.closest('.mo-plan-hud, .mo-pc-ba-line, .mo-plan-cropbox')) fit(); };
+  const onDbl = (e) => { if (!e.target.closest('.mo-plan-hud, .mo-plan-corner, .mo-pc-ba-line, .mo-plan-cropbox')) fit(); };
   stage.addEventListener('dblclick', onDbl);
   disposers.push(() => stage.removeEventListener('dblclick', onDbl));
   disposers.push(moViewKeys(stage, 'Picture. Plus and minus zoom, 0 fits, the arrow keys move a zoomed picture.', { zoom: () => view.z, zoomBy, pan: (dx, dy) => { view.x += dx; view.y += dy; applyView(); }, reset: fit }));
@@ -130,7 +134,7 @@ export function moPlanShell(ctx) {
   const touches = new Map();
   let pan = null, pinch = null;
   const press = ui.onDragPress(stage, (e) => {
-    if (e.target.closest('.mo-plan-hud') || pinch) return;
+    if (e.target.closest('.mo-plan-hud, .mo-plan-corner') || pinch) return;
     const free = e.button === 1 || space || e.target === stage;
     if (!free && ctx.pressUsed(e)) return;
     pan = { id: e.pointerId, x: e.clientX, y: e.clientY, vx: view.x, vy: view.y };
@@ -182,17 +186,19 @@ export function moPlanShell(ctx) {
     goStep: (id) => { if (MO_PLAN_STEPS.some((s) => s[0] === id)) a.setStep(id); },
     undo: () => a.undo(), redo: () => a.redo(),
     toggleBeforeAfter: () => a.toggleSplit(), toggleMirror: () => a.toggleMirror(), toggleNotes: () => a.toggleNotes(),
-    openPlanBoard: () => a.openBoard(),
-    exportPlan: () => a.exportPlan(false), exportWithGrid: (toFile) => a.exportPlan(true, !!toFile), printWithGrid: () => a.printPlan(),
-    exportMenu: () => ui.createMenu(moreBtn, { id: 'media-organizer.plan.exportChoices', label: 'Export', items: [
-      { label: 'Save To Library', icon: 'library', tooltip: 'Beside the original photo, in the library and on this plan’s shelf', onSelect: () => a.exportPlan(false) },
-      { label: 'Save To Library With Grid', icon: 'grid-3x3', onSelect: () => a.exportPlan(true) },
-      { separator: true },
-      { label: 'Export As File…', icon: 'image-up', tooltip: 'Anywhere, as JPEG or PNG; the library is left as it is', onSelect: () => a.exportPlan(false, true) },
-      { label: 'Export With Grid As File…', icon: 'image-up', onSelect: () => a.exportPlan(true, true) },
-      { separator: true },
-      { label: 'Print With Grid…', icon: 'printer', onSelect: () => a.printPlan() },
-    ] }),
+    openPlanBoard: () => a.openBoard(), openPhoto: () => a.openPhoto(), addProcess: () => a.addProcess(),
+    exportPlan: () => a.exportPlan(false), exportWithGrid: (toFile) => a.exportPlan(true, !!toFile), printWithGrid: () => a.printPlan(true),
+    // The grid is a tick the three ways out share, kept from one time to the next.
+    exportMenu: () => {
+      const grid = ctx.grid.on();
+      ui.createMenu(moreBtn, { id: 'media-organizer.plan.exportChoices', label: 'Export', items: [
+        { label: 'With Grid', checked: grid, onSelect: () => { ctx.grid.set(!grid); setTimeout(() => acts.exportMenu(), 0); } },
+        { separator: true },
+        { label: 'Save to Library', icon: 'library', tooltip: 'Beside the original photo, in the library and on this plan’s shelf', onSelect: () => a.exportPlan(grid) },
+        { label: 'Export…', icon: 'image-up', tooltip: 'Anywhere, as JPEG or PNG; the library is left as it is', onSelect: () => a.exportPlan(grid, true) },
+        { label: 'Print…', icon: 'printer', onSelect: () => a.printPlan(grid) },
+      ] });
+    },
     fitView: () => fit(), zoomIn: () => zoomBy(1.25), zoomOut: () => zoomBy(0.8),
   };
   const handle = { root: ctx.root, act: (name, ...args) => (acts[name] ? acts[name](...args) : undefined) };

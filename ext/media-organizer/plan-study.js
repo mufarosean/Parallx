@@ -19,7 +19,7 @@ import { moPlanChoice, moPlanHint, moPlanSection, moPlanSlider, moPlanSwitch, mo
 import { moStudyAnalyse, moStudyCompare, moStudyHue, moStudyIntensity, moStudyLight, moStudyMassNames, moStudyMasses, moStudyNormalize, moStudyValue, moStudyWarmth } from './study-math.js';
 
 const WORK = 560;   // the long side the picture is analysed at
-const ACTIONS = ['studyRow', 'studyPick', 'studyCopyRecipe', 'studyRemovePicked', 'studyPin', 'studyPaints'];
+const ACTIONS = ['studyRow', 'studyPick', 'studyCopyRecipe', 'studyRemovePicked', 'studyPin', 'studyPaints', 'studyMenu'];
 const hexOf = (rgb) => '#' + rgb.map((v) => Math.max(0, Math.min(255, Math.round(v))).toString(16).padStart(2, '0')).join('');
 const pct = (v) => `${Math.round(v * 100)}%`;
 const recipeText = (rec) => (rec.paints.length === 1 ? `${rec.paints[0].name} on its own` : rec.paints.map((p) => (p.touch ? `a touch of ${p.name}` : `${p.parts} part${p.parts === 1 ? '' : 's'} ${p.name}`)).join(', '));
@@ -216,25 +216,26 @@ export function moPlanStudy(ctx) {
   }
   function panel(container, panelDisposers) {
     const s = study(), m = s.masses;
-    const s1 = moPlanSection(container, 'Masses');
+    const s1 = moPlanSection(container, '');
     if (ctx.isolate) ctx.isolate.control(s1, panelDisposers);
     moPlanSlider(s1, { id: 'media-organizer.plan.study.massCount', label: 'Masses', min: 2, max: 48, step: 1, value: m.n, onInput: (v) => { openKey = null; marked = []; setStudy({ masses: { n: v } }, false, true); }, onChange: (v) => setStudy({ masses: { n: v } }, true, false) });
     moPlanSlider(s1, { id: 'media-organizer.plan.study.massSquint', label: 'Squint', min: 0, max: 100, step: 1, value: moSquintPos(m.squint), text: (v) => moSquintText(moSquintAt(v)), onInput: (v) => { openKey = null; marked = []; setStudy({ masses: { squint: moSquintAt(v) } }, false, true); }, onChange: (v) => setStudy({ masses: { squint: moSquintAt(v) } }, true, false) });
-    moPlanSlider(s1, { id: 'media-organizer.plan.study.massAmount', label: 'Colour amount', min: 0, max: 100, step: 5, value: m.amount, text: (v) => (v ? `${v}%` : ctx.underName() || 'grey'), onInput: (v) => setStudy({ masses: { amount: v } }, false, true), onChange: (v) => setStudy({ masses: { amount: v } }, true, false) });
+    moPlanSlider(s1, { id: 'media-organizer.plan.study.massAmount', label: 'Colour', title: 'How much of the colour shows, down to the underpainting', min: 0, max: 100, step: 5, value: m.amount, text: (v) => (v ? `${v}%` : ctx.underName() || 'grey'), onInput: (v) => setStudy({ masses: { amount: v } }, false, true), onChange: (v) => setStudy({ masses: { amount: v } }, true, false) });
     moPlanChoice(ui, s1, { id: 'media-organizer.plan.study.massColour', ariaLabel: 'A mass’s colour', items: [['dominant', 'Local Colour'], ['average', 'Average']], value: m.colour, onChange: (v) => setStudy({ masses: { colour: v } }, true, true) }, panelDisposers);
-    moPlanSwitch(ui, s1, { id: 'media-organizer.plan.study.temp', label: 'Show warm and cool', checked: m.temp, onChange: (on) => setStudy({ masses: { temp: on, strong: on ? false : m.strong } }, true) }, panelDisposers);
-    moPlanSwitch(ui, s1, { id: 'media-organizer.plan.study.strong', label: 'Show only strong colour', checked: m.strong, onChange: (on) => setStudy({ masses: { strong: on, temp: on ? false : m.temp } }, true) }, panelDisposers);
+    moPlanSwitch(ui, s1, { id: 'media-organizer.plan.study.temp', label: 'Warm and cool', checked: m.temp, onChange: (on) => setStudy({ masses: { temp: on, strong: on ? false : m.strong } }, true) }, panelDisposers);
+    moPlanSwitch(ui, s1, { id: 'media-organizer.plan.study.strong', label: 'Strong colour only', checked: m.strong, onChange: (on) => setStudy({ masses: { strong: on, temp: on ? false : m.temp } }, true) }, panelDisposers);
     if (m.strong) moPlanSlider(s1, { id: 'media-organizer.plan.study.keep', label: 'Stronger than', min: 0, max: 14, step: 0.5, value: s.keep, onInput: (v) => setStudy({ keep: v }, false, true), onChange: (v) => setStudy({ keep: v }, true, true) });
 
     const s2 = moPlanSection(container, '', true);
     const head = moEl('div', 'mo-pc-head');
-    head.appendChild(moEl('div', 'mo-practice-section-title', { textContent: 'Palette' }));
+    head.appendChild(moEl('div', 'mo-practice-section-title', { textContent: 'Palette', title: 'Click a shape on the picture, or a colour, for its mix. Shift-click two to compare.' }));
     const pick = ui.createIconButton(head, { id: 'media-organizer.plan.studyPick', icon: 'pipette', title: ctx.picker.on() ? 'Stop Picking Colours' : 'Pick Colours From The Picture', size: 'sm', command: 'media-organizer.plan.studyPick' });
     pick.setAttribute('aria-pressed', String(ctx.picker.on()));
+    const more = ui.createIconButton(head, { id: 'media-organizer.plan.studyMenu', icon: 'ellipsis', title: 'More', size: 'sm', command: 'media-organizer.plan.studyMenu' });
+    more.setAttribute('aria-haspopup', 'menu');
     s2.appendChild(head);
     if (ctx.picker.on()) {
       moPlanSlider(s2, { id: 'media-organizer.plan.pickSize', label: 'Picker size', min: 1, max: 45, step: 2, value: ctx.picker.size(), text: (v) => `${v} px`, onInput: (v) => ctx.picker.setSize(v), onChange: (v) => ctx.picker.setSize(v) });
-      moPlanHint(s2, 'Click the picture to add a colour.');
     }
     list = moEl('div', 'mo-ps-pal', { role: 'group', 'aria-label': 'Palette: open a colour for its mix, Shift and open a second to compare' });
     const onMods = (e) => { mod = !!(e.shiftKey || e.ctrlKey || e.metaKey); };
@@ -260,13 +261,7 @@ export function moPlanStudy(ctx) {
     }
     s2.appendChild(list);
     const cmp = moEl('div', 'mo-ps-cmp');
-    if (marked.length === 2) compareBlock(cmp, all.find((c) => c.key === marked[0]), all.find((c) => c.key === marked[1]));
-    else moPlanHint(cmp, 'Click a shape to find its colour. Shift-click two to compare.');
-    s2.appendChild(cmp);
-    const row = moEl('div', 'mo-plan-row');
-    ui.createButton(row, { id: 'media-organizer.plan.studyPaints', label: 'My Paints…', size: 'sm', command: 'media-organizer.plan.studyPaints' });
-    ui.createButton(row, { id: 'media-organizer.plan.studyPin', label: 'Pin Colours To Board', size: 'sm', command: 'media-organizer.plan.studyPin' });
-    s2.appendChild(row);
+    if (marked.length === 2) { compareBlock(cmp, all.find((c) => c.key === marked[0]), all.find((c) => c.key === marked[1])); s2.appendChild(cmp); }
   }
   function recipeBlock(c, mx) {
     const box = moEl('div', 'mo-ps-recipe');
@@ -327,6 +322,13 @@ export function moPlanStudy(ctx) {
     },
     studyPin() { const L = lens(); if (L) state.recipe.palette.swatches = L.masses.filter((m) => m.share >= 0.005).slice(0, 16).map((m) => m.rgb); ctx.addToBoard('This Palette'); },
     studyPaints() { ctx.myPaints(); },
+    studyMenu() {
+      const at = ctx.root.querySelector('[data-px-id="media-organizer.plan.studyMenu"]');
+      if (at) ui.createMenu(at, { id: 'media-organizer.plan.paletteMenu', label: 'Palette', items: [
+        { label: 'My Paints…', icon: 'palette', onSelect: () => acts.studyPaints() },
+        { label: 'Pin to Board', icon: 'layout-dashboard', tooltip: 'These colours, on the plan’s board', onSelect: () => acts.studyPin() },
+      ] });
+    },
   };
   const handle = { root: ctx.root, act: (name, ...args) => (acts[name] && state.recipe ? acts[name](...args) : undefined) };
   open.add(handle);

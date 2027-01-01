@@ -30,7 +30,7 @@ function nextName(variants) {
 }
 
 /**
- * ctx: { api, db, planId, root, bar, state, io: { getSetting, setSetting },
+ * ctx: { api, db, planId, root, bar, corner, state, io: { getSetting, setSetting },
  *   normalize(recipe), startRecipe() -> the untouched photo's recipe,
  *   apply(recipe, from) puts a recipe in the controls as an undo step,
  *   record() adds an undo step for the source, saveDraft(), thumb(recipe) -> data URL or '',
@@ -44,9 +44,11 @@ export function moPlanVariations(ctx) {
   let savedId = null; // the variation just saved, while the picture is still it
   let boardBtn = null, moreBtn = null, keepTimer = 0;
   const list = moEl('div', 'mo-pv-list', { role: 'group', 'aria-label': 'Saved variations' });
-  const status = moEl('div', 'mo-practice-dim mo-pv-status', { role: 'status' });
+  const status = moEl('div', 'px-visually-hidden', { role: 'status' });
   const actions = moEl('div', 'mo-plan-variant-actions');
-  bar.replaceChildren(list, status, actions);
+  const corner = ctx.corner; // before the first variation: a button in the picture's corner, and no strip
+  bar.replaceChildren(list, actions);
+  ctx.root.appendChild(status);
 
   const dirty = () => !!state.variant && !!state.recipe && !same(state.recipe, state.variant.recipe);
   const touch = () => document.dispatchEvent(new CustomEvent('mo:plans-changed'));
@@ -59,31 +61,33 @@ export function moPlanVariations(ctx) {
   }
   function statusText() {
     if (state.variant && state.variant.id === savedId) return `${state.variant.name} saved`;
-    if (state.variant) return `Editing ${state.variant.name} · saves as you go`;
-    return state.variants.length ? 'Not saved as a variation' : '+ saves this picture as a variation';
+    return '';
   }
 
   function render() {
     if (!state.plan) return;
-    const had = bar.contains(document.activeElement) && document.activeElement.getAttribute('data-px-id');
-    list.replaceChildren(); actions.replaceChildren();
+    const had = (bar.contains(document.activeElement) || corner.contains(document.activeElement)) && document.activeElement.getAttribute('data-px-id');
+    const none = !state.variants.length;
+    list.replaceChildren(); actions.replaceChildren(); corner.replaceChildren();
+    bar.classList.toggle('mo-hidden', none); corner.classList.toggle('mo-hidden', !none);
     for (const v of state.variants) {
       const on = !!state.variant && state.variant.id === v.id;
-      const b = ui.createButton(list, { id: `media-organizer.plan.variation.${v.id}`, label: v.name, kind: 'ghost', size: 'sm', command: 'media-organizer.plan.openVariation', args: [v.id], title: `Open ${v.name} · right-click for more` });
+      const b = ui.createButton(list, { id: `media-organizer.plan.variation.${v.id}`, label: v.name, kind: 'ghost', size: 'sm', command: 'media-organizer.plan.openVariation', args: [v.id], title: on ? `${v.name}: what you change is kept in it. Right-click for more` : `Open ${v.name}. Right-click for more` });
       b.classList.add('mo-plan-variant'); b.classList.toggle('is-current', on); b.setAttribute('aria-pressed', String(on));
       b.prepend(moEl('img', null, { alt: '', src: thumbOf(v) }));
       if (state.plan.variant_id === v.id) b.appendChild(moEl('span', 'mo-plan-variant-tag', { textContent: 'For export' }));
       b.setAttribute('aria-haspopup', 'menu');
       b.addEventListener('contextmenu', (e) => { e.preventDefault(); itemMenu(v, e.clientX || e.clientY ? { x: e.clientX, y: e.clientY } : b); });
     }
-    ui.createIconButton(list, { id: 'media-organizer.plan.saveVariation', icon: 'plus', title: 'Save As Variation: keep the picture as it is now and go on from it', command: 'media-organizer.plan.saveVariation' }).classList.add('mo-pv-add');
+    const save = { id: 'media-organizer.plan.saveVariation', icon: 'plus', title: 'Save As Variation: keep the picture as it is now and go on from it', command: 'media-organizer.plan.saveVariation' };
+    if (none) ui.createButton(corner, { ...save, label: 'Variation', size: 'sm' }); else ui.createIconButton(list, save).classList.add('mo-pv-add');
     boardBtn = null;
-    moreBtn = ui.createIconButton(actions, { id: 'media-organizer.plan.variationMenu', icon: 'ellipsis', title: 'Start Over, Stage Variations, Add To Board', size: 'sm', command: 'media-organizer.plan.variationMenu' });
+    moreBtn = ui.createIconButton(none ? corner : actions, { id: 'media-organizer.plan.variationMenu', icon: 'ellipsis', title: 'Start Over, Stage Variations, Add To Board', size: 'sm', command: 'media-organizer.plan.variationMenu' });
     moreBtn.setAttribute('aria-haspopup', 'menu');
     sync();
     if (had) {
-      const back = Array.from(bar.querySelectorAll('[data-px-id]')).find((el) => el.getAttribute('data-px-id') === had && !el.disabled);
-      (back || actions.querySelector('button')).focus();
+      const back = [...bar.querySelectorAll('[data-px-id]'), ...corner.querySelectorAll('[data-px-id]')].find((el) => el.getAttribute('data-px-id') === had && !el.disabled);
+      (back || moreBtn).focus();
     }
   }
   function sync() {

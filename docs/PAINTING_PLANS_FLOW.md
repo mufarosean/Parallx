@@ -136,6 +136,14 @@ Saved plans keep working: old recipes map onto the new steps, and nothing a user
 - Older plans open as they were: their crop, their three guide switches (now one guide),
   their light and colour (now the editor's look) and their values.
 
+## Decluttered (2026-12-31)
+
+The steps and their tools stand; how they look changed (`docs/master-list/atelier-page-by-page.md`):
+sliders are one line, the explaining sentences are tooltips, Photo's tabs start with Presets (each as
+this picture would be), the palette's ⋯ has My Paints… and Pin to Board, and Export is a With Grid tick
+over Save to Library, Export… and Print…. The variations strip comes with the first variation; before
+it, a Variation button is in the picture's corner. The zoom readout and Fit show while zoomed.
+
 ## Build stages
 
 Each stage is finished, checked (typecheck, vitest, build, hidden probes, keyboard and touch audits at 0) and committed before the next one starts.

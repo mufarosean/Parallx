@@ -101,7 +101,7 @@ export function moRenderBoard(container, ctx) {
   view.append(toolbar, world, overlay, zoomBar, mini, live);
   root.append(header, view);
   const empty = moEl('div', 'mo-bd-empty');
-  empty.append(moEl('div', 'mo-pc-name', { textContent: 'An empty board' }), moEl('div', 'mo-practice-dim', { textContent: 'Add the plan’s variations and palettes from the toolbar, or from the plan with Add To Board. Photos come from the library.' }));
+  empty.append(moEl('div', 'mo-pc-name', { textContent: 'An empty board' }));
   view.appendChild(empty);
 
   // ── history and saving ──
@@ -584,7 +584,7 @@ export function moRenderBoard(container, ctx) {
       box.appendChild(moEl('div', 'mo-pc-name', { textContent: 'Add a photo' }));
       const input = moEl('input', 'mo-clip-input', { type: 'search', 'aria-label': 'Search photos', placeholder: 'Search the library' });
       const grid = moEl('div', 'mo-bd-picker-grid', { role: 'group', 'aria-label': 'Photos' });
-      const hint = moEl('div', 'mo-practice-dim mo-plan-hint', { textContent: 'Choose a photo to add it.' });
+      const hint = moEl('div', 'mo-practice-dim mo-plan-hint', { textContent: '' });
       box.append(input, grid, hint);
       let seq = 0;
       const search = async () => {

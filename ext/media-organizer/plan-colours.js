@@ -227,7 +227,7 @@ export function moPlanColours(ctx) {
     if (light) moPlanSlider(s1, { id: 'media-organizer.plan.lightEnds', label: 'Where light ends', min: 1, max: 9, step: 0.5, value: split, text: (v) => `value ${v}`,
       onInput: (v) => setAid({ notan: toNotan(v) }, false), onChange: (v) => setAid({ notan: toNotan(v) }, true, true) });
 
-    const s2 = moPlanSection(panel, 'Underpainting colour', true);
+    const s2 = moPlanSection(panel, 'Underpainting', true);
     const chips = moEl('div', 'mo-pv-unders', { role: 'group', 'aria-label': 'Underpainting colour' });
     for (const name of MO_PLAN_UNDERS) {
       const p = MO_COMMON_PAINTS.find((x) => x.name === name);
@@ -238,30 +238,28 @@ export function moPlanColours(ctx) {
       b.prepend(dot);
     }
     s2.appendChild(chips);
-    moPlanHint(s2, 'The values in one paint, darks to tints.');
 
-    const fam = ctx.lightFamilies(light ? split : null);
+    // What the two values stand for, while the picture is those two.
+    const fam = light ? ctx.lightFamilies(split) : null;
     if (fam) {
-      const s3 = moPlanSection(panel, 'Light and shadow', true);
+      const s3 = moPlanSection(panel, '', true);
       for (const [i, word] of [[0, 'Light'], [1, 'Shadow']]) {
         const row = moEl('div', 'mo-ps-row');
         const sw = moEl('span', 'mo-ps-sw', { 'aria-hidden': 'true' }); sw.style.background = hexOf(fam.families[i].rgb);
         row.append(sw, moEl('span', 'mo-ps-row-text', { textContent: `${word} · ${moColourName(fam.families[i].rgb).name}` }), moEl('span', 'mo-ps-num', { textContent: `${Math.round(fam.families[i].share * 100)}%` }));
         s3.appendChild(row);
       }
-      moPlanHint(s3, fam.warmer === 'neither' ? 'Both families are about the same temperature.' : `The ${fam.warmer} family is warmer.`);
     }
 
     const s4 = moPlanSection(panel, 'Stages', true);
     const list = moEl('div', 'mo-pv-stages', { role: 'group', 'aria-label': 'Stages' });
     shared.stages.forEach((st, i) => {
-      const b = ui.createButton(list, { id: `media-organizer.plan.stage.${i + 1}`, label: st.name, kind: 'ghost', size: 'sm', title: `${st.name}: ${stageSummary(st)} (key ${i + 1})`, command: `media-organizer.plan.stage${i + 1}` });
+      const b = ui.createButton(list, { id: `media-organizer.plan.stage.${i + 1}`, label: st.name, kind: 'ghost', size: 'sm', title: `${st.name}: ${stageSummary(st)} (key ${i + 1})${n === i + 1 ? '. Changes are kept in it, for every plan.' : ''}`, command: `media-organizer.plan.stage${i + 1}` });
       b.classList.add('mo-pv-stage'); b.setAttribute('aria-pressed', String(n === i + 1)); b.setAttribute('aria-keyshortcuts', String(i + 1));
     });
     const more = ui.createIconButton(list, { id: 'media-organizer.plan.stageMenu', icon: 'ellipsis', title: 'Stage Actions', size: 'sm', command: 'media-organizer.plan.stageMenu' });
     more.setAttribute('aria-haspopup', 'menu');
     s4.appendChild(list);
-    moPlanHint(s4, n ? `Changes save to ${shared.stages[n - 1].name} in every plan.` : `Keys 1 to ${shared.stages.length} switch stages.`);
   }
 
   // ── the picker ──
@@ -346,7 +344,7 @@ export function moPlanColours(ctx) {
     const head = moEl('div', 'mo-pc-head');
     head.append(moEl('div', 'mo-practice-section-title', { textContent: 'Paints you have' }), moEl('span', 'mo-practice-dim', { textContent: String(shared.paints.length) }));
     s1.appendChild(head);
-    if (!shared.paintsSet) s1.appendChild(moEl('div', 'mo-practice-dim mo-plan-hint', { textContent: 'Starter paints until you set your own. Paints are kept for every plan.' }));
+    head.title = shared.paintsSet ? 'Kept for every plan' : 'Starter paints until you set your own; kept for every plan';
     const list = moEl('div', 'mo-pc-paints');
     shared.paints.forEach((p, i) => {
       const r = moEl('div', 'mo-pc-paint');
@@ -379,7 +377,7 @@ export function moPlanColours(ctx) {
     s2.appendChild(whiteRule);
     s2.appendChild(check('Never use black', 'media-organizer.plan.noBlack', R.noBlack, (v) => { R.noBlack = v; changed(true); }));
     s2.appendChild(check('Prefer fewer paints', 'media-organizer.plan.preferFewer', R.preferFewer, (v) => { R.preferFewer = v; changed(true); }));
-    s2.appendChild(moEl('div', 'mo-practice-dim mo-plan-hint', { textContent: 'With fewer paints preferred, a simpler mix that is nearly as close comes first. Water is for watercolour, where the paper lightens.' }));
+    s2.lastElementChild.title = 'A simpler mix that is nearly as close comes first';
     panel.appendChild(s2);
     const first = s1.querySelector('button, [tabindex="0"]');
     if (first) focusIfPending('paints', first);

@@ -30,7 +30,7 @@ Changes to what is already there: a tool, a pane, a prompt, a pipeline.
 - [Canvas, beyond Notion: honest activity, word count, grammar, completion, formulas (picked 2026-12-29, being built)](master-list/canvas-beyond-notion.md)
 - [Worksheets: a full redesign, generalized](master-list/worksheets.md)
 - [Study: rework it into what it was meant to be](master-list/study.md)
-- [Atelier, page by page (asked 2026-12-31; Tag Review, the image editor, the clip editor and Duplicates built, Painting Plans drawn)](master-list/atelier-page-by-page.md)
+- [Atelier, page by page (asked 2026-12-31; Tag Review, the image editor, the clip editor, Duplicates and Painting Plans built)](master-list/atelier-page-by-page.md)
 - [Autopilot: Parallx runs itself by point and click (his go for all of it 2026-12-26, dictation included; being built)](master-list/autopilot.md)
 - [The AI's tools: no room for silent damage (asked and built 2026-12-29; his model's verdict owed)](master-list/ai-tools-robust.md)
 - [The companion: the core of autonomy](master-list/the-companion.md)

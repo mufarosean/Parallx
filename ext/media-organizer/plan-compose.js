@@ -13,7 +13,7 @@
 
 import { moEl } from './dom.js';
 import { moBoxKeys } from './keys.js';
-import { moPlanChoice, moPlanHint, moPlanSection, moPlanSlider, moPlanSwitch } from './plan-kit.js';
+import { moPlanChoice, moPlanSection, moPlanSlider, moPlanSwitch } from './plan-kit.js';
 
 export const MO_PLAN_GUIDES = [
   ['none', 'None', '<rect x="2" y="2" width="30" height="20"/>'],
@@ -136,13 +136,11 @@ export function moPlanCompose(ctx) {
     const long = Math.max(state.plan.canvas_w, state.plan.canvas_h), q = b.w / b.h;
     ctx.setCanvas(q >= 1 ? long : round1(long * q), q >= 1 ? round1(long / q) : long);
   }
-  let live = null; // the panel's size fields and hint, kept in step without rebuilding the panel
+  let live = null; // the panel's size fields, kept in step without rebuilding the panel
   function syncLive() {
     if (!live || !live.wIn.isConnected) return;
     live.wIn.value = String(state.plan.canvas_w); live.hIn.value = String(state.plan.canvas_h);
-    live.hint.textContent = hintText();
   }
-  const hintText = () => (state.recipe.freeCrop ? 'Drag a corner or an edge. The canvas takes the crop’s shape.' : 'Drag the frame to move it, a corner to resize.');
   function setCrop(b, record, keep) { state.recipe.crop = toCrop(b); canvasFollows(b); syncLive(); if (record) ctx.afterRecipeChange(true, keep); else ctx.requestRender(); }
   // A new canvas shape: the largest crop of it about where the crop was.
   function refit(keep) { const b = toPx(state.recipe.crop); setCrop(largest(ratio(), b), true, keep); }
@@ -225,7 +223,7 @@ export function moPlanCompose(ctx) {
   }
   function panel(container, panelDisposers) {
     const r = state.recipe;
-    const s1 = moPlanSection(container, 'Canvas');
+    const s1 = moPlanSection(container, '');
     const row = moEl('div', 'mo-plan-row mo-pk-size');
     const num = (id, label, value) => { const i = moEl('input', 'mo-clip-input mo-clip-input--xs', { sceneId: id, type: 'number', min: '1', max: '120', step: '0.5', 'aria-label': label }); i.value = String(value); return i; };
     const wIn = num('media-organizer.plan.canvasWidth', 'Canvas Width', state.plan.canvas_w), hIn = num('media-organizer.plan.canvasHeight', 'Canvas Height', state.plan.canvas_h);
@@ -238,17 +236,17 @@ export function moPlanCompose(ctx) {
     presets.onChange = (v) => { if (!v) return; const [a, b] = v.split('x').map(Number), land = state.plan.canvas_w >= state.plan.canvas_h; setCanvasShape(land ? Math.max(a, b) : Math.min(a, b), land ? Math.min(a, b) : Math.max(a, b)); };
     panelDisposers.push(() => presets.dispose());
     s1.appendChild(presets.el);
-    moPlanChoice(ui, s1, { id: 'media-organizer.plan.proportions', label: 'Proportions', items: PROPORTIONS, value: proportion(), onChange: (v) => setProportion(v) }, panelDisposers);
-    live = { wIn, hIn, hint: moPlanHint(s1, hintText()) };
+    moPlanChoice(ui, s1, { id: 'media-organizer.plan.proportions', ariaLabel: 'Proportions', items: PROPORTIONS, value: proportion(), onChange: (v) => setProportion(v) }, panelDisposers);
+    live = { wIn, hIn };
 
-    const s2 = moPlanSection(container, 'Straighten', true);
-    moPlanSlider(s2, { id: 'media-organizer.plan.straighten', label: 'Angle', min: -45, max: 45, step: 0.1, value: Number(r.angle) || 0, rest: 0, text: (v) => `${v > 0 ? '+' : ''}${v.toFixed(1)}°`,
+    const s2 = moPlanSection(container, '', true);
+    moPlanSlider(s2, { id: 'media-organizer.plan.straighten', label: 'Straighten', min: -45, max: 45, step: 0.1, value: Number(r.angle) || 0, rest: 0, text: (v) => `${v > 0 ? '+' : ''}${v.toFixed(1)}°`,
       onInput: (v) => straighten(v, false), onChange: (v) => straighten(v, true, true) });
     const turns = moEl('div', 'mo-plan-row mo-pk-icons', { role: 'group', 'aria-label': 'Turn and flip' });
     for (const [a, icon, title] of [['composeRotateLeft', 'rotate-ccw', 'Rotate Left'], ['composeRotateRight', 'rotate-cw', 'Rotate Right'], ['composeFlipH', 'flip-horizontal-2', 'Flip Horizontal'], ['composeFlipV', 'flip-vertical-2', 'Flip Vertical'], ['composeResetCrop', 'scan', 'Reset Crop: the largest frame, centred']]) ui.createIconButton(turns, { id: `media-organizer.plan.${a}`, icon, title, size: 'sm', command: `media-organizer.plan.${a}` });
     s2.appendChild(turns);
 
-    const s3 = moPlanSection(container, 'Composition guide', true);
+    const s3 = moPlanSection(container, 'Guide', true);
     const grid = moEl('div', 'mo-pk-guides', { role: 'group', 'aria-label': 'Composition guide' });
     for (const [id, label, svg] of MO_PLAN_GUIDES) {
       const b = ui.createButton(grid, { id: `media-organizer.plan.guide.${id}`, label, kind: 'ghost', size: 'sm', command: 'media-organizer.plan.composeGuide', args: [id] });
@@ -257,23 +255,15 @@ export function moPlanCompose(ctx) {
     }
     s3.appendChild(grid);
     if (r.overlays.guide === 'spiral' || r.overlays.guide === 'triangles') ui.createButton(s3, { id: 'media-organizer.plan.composeTurnGuide', label: 'Turn The Guide', icon: 'refresh-cw', size: 'sm', command: 'media-organizer.plan.composeTurnGuide', title: 'Move the guide’s eye to the next corner' });
-    moPlanHint(s3, 'Line up the strong shapes with the guide.');
   }
   // ── Transfer: the grid in inches, over the view the painter studied last ──
   function transferPanel(container, panelDisposers) {
     const o = state.recipe.overlays;
-    const s = moPlanSection(container, 'Grid');
-    moPlanChoice(ui, s, { id: 'media-organizer.plan.gridInches', label: 'Squares', items: [['0.5', '½ in'], ['1', '1 in'], ['2', '2 in'], ['3', '3 in']], value: String(o.gridInches || 1), onChange: (v) => { o.gridInches = Number(v) || 1; ctx.afterRecipeChange(true, true); } }, panelDisposers);
-    moPlanSwitch(ui, s, { id: 'media-organizer.plan.gridLabels', label: 'Number the squares', checked: o.gridLabels !== false, onChange: (on) => { o.gridLabels = on; ctx.afterRecipeChange(true, true); } }, panelDisposers);
-    moPlanHint(s, `For a ${state.plan.canvas_w} × ${state.plan.canvas_h} in canvas: rule the same grid and copy square by square.`);
+    const s = moPlanSection(container, '');
+    moPlanChoice(ui, s, { id: 'media-organizer.plan.gridInches', label: 'Grid', items: [['0.5', '½ in'], ['1', '1 in'], ['2', '2 in'], ['3', '3 in']], value: String(o.gridInches || 1), onChange: (v) => { o.gridInches = Number(v) || 1; ctx.afterRecipeChange(true, true); } }, panelDisposers);
+    moPlanSwitch(ui, s, { id: 'media-organizer.plan.gridLabels', label: 'Numbers', hint: 'Number and letter the squares', checked: o.gridLabels !== false, onChange: (on) => { o.gridLabels = on; ctx.afterRecipeChange(true, true); } }, panelDisposers);
     const s2 = moPlanSection(container, 'Under the grid', true);
     moPlanChoice(ui, s2, { id: 'media-organizer.plan.transferShows', ariaLabel: 'Under the grid', items: [['photo', 'Photo'], ['values', 'Values'], ['colour', 'Colour']], value: state.view || 'photo', onChange: (v) => ctx.setView(v) }, panelDisposers);
-    moPlanHint(s2, 'What Export and Print show.');
-    const row = moEl('div', 'mo-plan-row');
-    ui.createButton(row, { id: 'media-organizer.plan.exportWithGrid', label: 'Save To Library', kind: 'primary', size: 'sm', title: 'With the grid, beside the original photo', command: 'media-organizer.plan.exportWithGrid' });
-    ui.createButton(row, { id: 'media-organizer.plan.exportWithGridFile', label: 'Export…', size: 'sm', title: 'With the grid, as a file anywhere', command: 'media-organizer.plan.exportWithGrid', args: [true] });
-    ui.createButton(row, { id: 'media-organizer.plan.printWithGrid', label: 'Print…', size: 'sm', title: 'With the grid', command: 'media-organizer.plan.printWithGrid' });
-    s2.appendChild(row);
   }
   function straighten(v, record, keep) {
     const r = state.recipe, before = toPx(r.crop), wasLargest = isLargest(before);

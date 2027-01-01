@@ -64,7 +64,7 @@ import { moDeclare, moEl, moList, moSlug, moSurface, moTree, setSceneUi } from '
 import { moClipLookCube, moClipLookList, moClipLookView, moIsClipLook } from './clip-looks.js'; import { moRenderTagReview, moTagReviewActivate } from './tag-review.js'; import { mapBounded, qMarks, sqlChunks } from './batches.js'; import { readTagRequest } from './tag-tool.js';
 import { moBoxKeys, moReorderKeys, moSliderKeys, moViewKeys } from './keys.js';
 import { carryItems } from './drag-items.js';
-import { moEditGenerate, moEditGenerateActivate } from './edit-generate.js'; import { MO_PLACES_ID, MO_PLACE_TYPE, moOpenInstance, moOpenItem, moOpenPlace, moPlaceName, moPlaceOfInstance, moPlacesActivate, moRowOfPlace } from './atelier-places.js'; import { moGenerateActivate } from './generate-engine.js'; import { moEnhanceVideoActivate, moEnhanceVideoFromLibrary, moEnhanceVideoSweep } from './enhance-video.js'; import { MO_CSS_MORE } from './styles.js'; import { MO_ENGINE_BLUR_FS, MO_ENGINE_COPY_VS, MO_ENGINE_FS, MO_ENGINE_MASSES_FS, MO_PLAN_VS } from './engine-shaders.js'; import { MO_COMMON_PAINTS, moHexRgb, moOklab, moPalette } from './colour.js'; import { moCopyTags, moPasteTags, moTagClip } from './tag-clipboard.js'; import { moFindFolderAlbum, moMergeDuplicateFolderAlbums } from './folder-albums.js'; import { moPlansListActivate, moRenderPlansList } from './plans-list.js'; import { moColourHost, moColourPlanOpened } from './colour-study-host.js'; import { moPlanColours, moPlanColoursActivate, moPlanStages } from './plan-colours.js'; import { moBoardActivate, moRenderBoard } from './board.js'; import { moBoardContext, moBoardMenuItems } from './board-data.js'; import { moCoverSource } from './cover-source.js'; import { moEnhanceActivate, moEnhanceCard, moEnhanceReady, moEnhanceRun, moEnhanceRunMany, moEnhanceStop } from './enhance-engine.js'; import { moUpscaleBatch } from './upscale-batch.js'; import { moPlanVariations, moPlanVariationsActivate } from './plan-variations.js'; import { moPlanMassesPixels, moPlanStudy, moPlanStudyActivate } from './plan-study.js'; import { moPlanShell, moPlanShellActivate } from './plan-shell.js'; import { moPlanCompose, moPlanComposeActivate } from './plan-compose.js'; import { moPlanPhoto, moPlanPhotoActivate } from './plan-photo.js'; import { moDeepCrop, moDeepFromPpm, moDeepWithBoxes, moPpm16Begin, moPpm16Put } from './raw-deep.js'; import { moEditMasks, moEditMasksActivate, moMaskEnsure, moMaskImageLoader, moMaskImagesReady, moMaskOnImages, moMaskPasses, moMasksNormalize } from './edit-masks.js'; import { moPngField } from './edit-select.js'; import { moPlanIsolate, moPlanIsolateActivate, moPlanIsolateNormalize } from './plan-isolate.js'; import { moFolderMenu, moIsExcluded, moLoadExcluded, moPathWithin, moUnexclude } from './folder-rows.js'; import { moArrangeMenu, moItemKind, moKindsOf } from './item-menu.js'; import { moDuplicateCount, moDuplicatesActivate, moOpenDuplicates, moRenderDuplicates, moTrashCopyOps } from './duplicates.js';
+import { moEditGenerate, moEditGenerateActivate } from './edit-generate.js'; import { MO_PLACES_ID, MO_PLACE_TYPE, moOpenInstance, moOpenItem, moOpenPlace, moPlaceName, moPlaceOfInstance, moPlacesActivate, moRowOfPlace } from './atelier-places.js'; import { moGenerateActivate } from './generate-engine.js'; import { moEnhanceVideoActivate, moEnhanceVideoFromLibrary, moEnhanceVideoSweep } from './enhance-video.js'; import { MO_CSS_MORE } from './styles.js'; import { MO_ENGINE_BLUR_FS, MO_ENGINE_COPY_VS, MO_ENGINE_FS, MO_ENGINE_MASSES_FS, MO_PLAN_VS } from './engine-shaders.js'; import { MO_COMMON_PAINTS, moHexRgb, moOklab, moPalette } from './colour.js'; import { moCopyTags, moPasteTags, moTagClip } from './tag-clipboard.js'; import { moFindFolderAlbum, moMergeDuplicateFolderAlbums } from './folder-albums.js'; import { moPickPhoto, moPlansListActivate, moRenderPlansList } from './plans-list.js'; import { moColourHost, moColourPlanOpened } from './colour-study-host.js'; import { moPlanColours, moPlanColoursActivate, moPlanStages } from './plan-colours.js'; import { moBoardActivate, moRenderBoard } from './board.js'; import { moBoardContext, moBoardMenuItems } from './board-data.js'; import { moCoverSource } from './cover-source.js'; import { moEnhanceActivate, moEnhanceCard, moEnhanceReady, moEnhanceRun, moEnhanceRunMany, moEnhanceStop } from './enhance-engine.js'; import { moUpscaleBatch } from './upscale-batch.js'; import { moPlanVariations, moPlanVariationsActivate } from './plan-variations.js'; import { moPlanMassesPixels, moPlanStudy, moPlanStudyActivate } from './plan-study.js'; import { moPlanShell, moPlanShellActivate } from './plan-shell.js'; import { moPlanCompose, moPlanComposeActivate } from './plan-compose.js'; import { moPlanPhoto, moPlanPhotoActivate } from './plan-photo.js'; import { moDeepCrop, moDeepFromPpm, moDeepWithBoxes, moPpm16Begin, moPpm16Put } from './raw-deep.js'; import { moEditMasks, moEditMasksActivate, moMaskEnsure, moMaskImageLoader, moMaskImagesReady, moMaskOnImages, moMaskPasses, moMasksNormalize } from './edit-masks.js'; import { moPngField } from './edit-select.js'; import { moPlanIsolate, moPlanIsolateActivate, moPlanIsolateNormalize } from './plan-isolate.js'; import { moFolderMenu, moIsExcluded, moLoadExcluded, moPathWithin, moUnexclude } from './folder-rows.js'; import { moArrangeMenu, moItemKind, moKindsOf } from './item-menu.js'; import { moDuplicateCount, moDuplicatesActivate, moOpenDuplicates, moRenderDuplicates, moTrashCopyOps } from './duplicates.js';
 
 // ═══════════════════════════════════════════════════════════════════════════════
 // SECTION 1: DATABASE WRAPPER
@@ -30908,7 +30908,9 @@ async function moPlanCreate(api, photoId) {
   if (!photo) { api.window.showInformationMessage('That picture is no longer in the library.'); return null; }
   const files = await PhotoQueries.loadFiles(photoId);
   const primary = files.find((f) => f.isPrimary) || files[0];
-  const title = (photo.title && String(photo.title).trim()) || (primary ? String(primary.basename).replace(/\.[^.]+$/, '') : 'Painting');
+  const file = primary ? String(primary.basename) : '';
+  const named = String(photo.title || '').trim();
+  const title = (named && named !== file ? named : file.replace(/\.[^.]+$/, '')) || 'Painting'; // a photo is titled by its file name until he names it
   const now = new Date().toISOString();
   const res = await db.run('INSERT INTO mo_plans (title, photo_id, canvas_w, canvas_h, created_at, updated_at) VALUES (?, ?, 16, 20, ?, ?)', [title, photoId, now, now]);
   const planId = res.lastInsertRowid;
@@ -31466,6 +31468,8 @@ function moPlanDrawOverlays(ctx, W, H, recipe, canvasW, canvasH, scale, labelsIn
 
 // ── The editor ─────────────────────────────────────────────────────────────
 
+/** Whether what goes out of a plan (Save to Library, Export, Print) has Transfer's grid: Export's tick, one for every plan, kept. Null until it is read. */
+let _moPlanGrid = null;
 function renderPlanEditor(container, api, planId) {
   moColourPlanOpened(planId);
   moInjectStyles();
@@ -31491,6 +31495,8 @@ function renderPlanEditor(container, api, planId) {
   frame.appendChild(glCanvas); frame.appendChild(ovCanvas); frame.appendChild(cropBox);
   stage.appendChild(frame);
   const variantsBar = moEl('div', 'mo-plan-variants');
+  const corner = moEl('div', 'mo-plan-corner');
+  stage.appendChild(corner);
   const topbar = moEl('div', 'mo-plan-topbar');
   main.appendChild(topbar); main.appendChild(stage); main.appendChild(variantsBar);
   root.appendChild(tools); root.appendChild(panel); root.appendChild(main);
@@ -31498,12 +31504,21 @@ function renderPlanEditor(container, api, planId) {
   // The steps, the top bar and the zoomable view (plan-shell.js). Before And After works over every step after
   // Compose; its line on the picture is the control (plan-colours.js).
   const titleEl = moEl('div', 'mo-plan-title');
-  const sizeEl = moEl('div', 'mo-practice-dim');
+  if (_moPlanGrid === null) moGetSetting('planExportGrid_v1', '1').then((v) => { if (_moPlanGrid === null) _moPlanGrid = v !== '0'; }).catch(() => {});
   const setSplit = (v) => { state.split = v; syncShell(); requestRender(); };
-  const shell = moPlanShell({ api, root, state, rail: tools, topbar, titleEl, sizeEl, stage, frame,
+  const shell = moPlanShell({ api, root, state, rail: tools, topbar, titleEl, stage, frame,
+    grid: { on: () => _moPlanGrid !== false, set: (on) => { _moPlanGrid = !!on; moSetSetting('planExportGrid_v1', on ? '1' : '0').catch(() => {}); } },
     act: { setStep: (id) => setTool(id), undo: () => undo(), redo: () => redo(), toggleSplit: () => { if (state.tool !== 'compose') setSplit(state.split >= 0 ? -1 : 0.5); },
       toggleMirror: () => { state.mirror = !state.mirror; syncShell(); requestRender(); }, toggleNotes: () => { state.notes = !state.notes; syncShell(); renderPanel(); },
-      openBoard: () => moOpenBoard(api, planId), exportPlan: (grid, toFile) => void exportPlan(grid, toFile), printPlan: () => void printPlan() },
+      openPhoto: () => moOpenPhotoDetail(api, state.plan.photo_id, `plans:edit:${planId}`),
+      addProcess: () => moPickPhoto('Add Progress Photo', async (id) => {
+        await moPlanAddMedia(api, planId, 'photo', id);
+        const got = await moPlanLoad(planId);
+        if (disposed || !got) return;
+        state.media = got.media;
+        if (state.notes) { renderPanel(); panel.querySelector('[data-px-id="media-organizer.plan.addProcess"]')?.focus(); }
+      }),
+      openBoard: () => moOpenBoard(api, planId), exportPlan: (grid, toFile) => void exportPlan(grid, toFile), printPlan: (grid) => void printPlan(grid !== false) },
     // The crop frame, the picker and the colour layers take a press on the picture; elsewhere a drag moves it.
     pressUsed: (e) => !!e.target.closest('.mo-plan-cropbox, .mo-pc-ba-line, .mo-pc-layer:not(.mo-hidden), .mo-mk-layer.is-brush, .mo-mk-layer.is-pick, .mo-mk-h'),
     onZoom: () => requestRender() });
@@ -31533,7 +31548,7 @@ function renderPlanEditor(container, api, planId) {
   function undo() { if (histIdx > 0) restore(histIdx - 1); }
   function redo() { if (histIdx < history.length - 1) restore(histIdx + 1); }
   // The plan's canvas follows the picture in the controls.
-  function canvasFromRecipe() { const c = state.recipe.canvas; if (c) { state.plan.canvas_w = c.w; state.plan.canvas_h = c.h; } else state.recipe.canvas = { w: state.plan.canvas_w, h: state.plan.canvas_h }; sizeEl.textContent = `${state.plan.canvas_w} × ${state.plan.canvas_h} in`; }
+  function canvasFromRecipe() { const c = state.recipe.canvas; if (c) { state.plan.canvas_w = c.w; state.plan.canvas_h = c.h; } else state.recipe.canvas = { w: state.plan.canvas_w, h: state.plan.canvas_h }; }
   let saveDue = false;
   function scheduleSave() {
     saveDue = true;
@@ -31577,7 +31592,9 @@ function renderPlanEditor(container, api, planId) {
   function requestRender() { if (raf) return; raf = requestAnimationFrame(() => { raf = 0; draw(); }); }
 
   function stageBox() {
-    const m = state.tool === 'transfer' ? 64 : 24; const sw = stage.clientWidth - m; const sh = stage.clientHeight - m;
+    const m = state.tool === 'transfer' ? 64 : 24; const sw = stage.clientWidth - m;
+    // Compose has handles at the picture's corners: it stays clear of the Variation button there.
+    const sh = stage.clientHeight - (state.tool === 'compose' && !state.variants.length ? 88 : m);
     return { w: Math.max(50, sw), h: Math.max(50, sh) };
   }
   // The frame holds the full rotated image in the crop tool, the crop elsewhere.
@@ -31622,7 +31639,7 @@ function renderPlanEditor(container, api, planId) {
   if (resizeObs) resizeObs.observe(stage);
 
   // ── Compose: the canvas, the crop and the composition guides (plan-compose.js) ──
-  function setCanvas(w, h) { state.plan.canvas_w = w; state.plan.canvas_h = h; state.recipe.canvas = { w, h }; sizeEl.textContent = `${w} × ${h} in`; }
+  function setCanvas(w, h) { state.plan.canvas_w = w; state.plan.canvas_h = h; state.recipe.canvas = { w, h }; }
   // ── Photo: Enhance, the Image Editor's sections and Remove (plan-photo.js) ──
   const photo = moPlanPhoto({ api, state, root, frame, planId, afterRecipeChange: (rec, keep) => afterRecipeChange(rec, keep), requestRender: () => requestRender(), renderPanel: () => renderPanel(),
     sourceChanged: () => { if (needsBake()) bakeSource(); requestRender(); }, editedPixels: (max, rest) => editedPixels(max, rest),
@@ -31642,13 +31659,17 @@ function renderPlanEditor(container, api, planId) {
     },
     masks: (mctx) => moEditMasks(Object.assign(mctx, { idStem: 'media-organizer.plan.masks', select: moMaskSelect(() => state.image) })),
     geometry: () => moEditAffine(state.recipe, state.imgW, state.imgH),
+    lookThumb: (r) => recipeThumb(Object.assign({}, r, { show: 'photo', blur: 0, levels: 0, grey: false, notan: 0 }), 112),
     deps: { panelKit: moEditPanelKit, histogram: moEditHistogram, autoTone: moEditAutoTone, whiteBalance: moEditWhiteBalance,
       // the Image Editor's presets (this workspace's mo_edit_presets) and looks; applying one changes only the look
       presets: {
-        list: async () => [...MO_EDIT_PRESETS.map(([, name, look]) => ({ name, look, builtIn: true })), ...(await moEditPresetsLoad())],
+        list: async () => [{ name: 'None', look: moEditPickLook(moEditDefaultRecipe()), builtIn: true }, ...MO_EDIT_PRESETS.map(([, name, look]) => ({ name, look, builtIn: true })), ...(await moEditPresetsLoad())],
         apply: (r, look) => { const a = moEditApplyLook(r, look); for (const [k] of MO_EDIT_SLIDERS) r[k] = a[k]; Object.assign(r, { bw: a.bw, curve: a.curve, mixer: a.mixer, grading: a.grading, off: a.off }); },
         save: async (name, r) => { const pos = await db.get('SELECT COALESCE(MAX(position), -1) + 1 AS p FROM mo_edit_presets'); await db.run('INSERT INTO mo_edit_presets (name, look_json, position) VALUES (?, ?, ?)', [name.slice(0, 60), JSON.stringify(moEditPickLook(r)), pos ? pos.p : 0]); document.dispatchEvent(new CustomEvent('mo:edit-presets-changed')); },
         isRest: (r) => moEditLookIsRest(r),
+        /** The recipe with a preset's look on it, and what tells one look from another. */
+        applied: (r, look) => moEditApplyLook(r, look),
+        keyOf: (r, look) => JSON.stringify(moEditPickLook(look ? moEditApplyLook(r, look) : r)),
       },
       enhance: { ready: moEnhanceReady, card: moEnhanceCard, run: moEnhanceRun, stop: moEnhanceStop, temp: (work) => moEnhanceTemp(api, work) },
       removal: { state: moEditRemoveState, fill: moEditFill },
@@ -31688,7 +31709,7 @@ function renderPlanEditor(container, api, planId) {
   // The plan's notes, its process photos and the plan itself, behind the Notes button.
   function notesPanel() {
     {
-      const s = section('Notes'); s.appendChild(moEl('label', 'mo-plan-field-label', { textContent: 'Title', for: 'mo-plan-title-in' }));
+      const s = section(''); s.appendChild(moEl('label', 'mo-plan-field-label', { textContent: 'Title', for: 'mo-plan-title-in' }));
       const tIn = moEl('input', 'mo-clip-input mo-clip-input--grow', { sceneId: 'media-organizer.plan.title', id: 'mo-plan-title-in', type: 'text', placeholder: 'Title' });
       tIn.value = state.plan.title || '';
       tIn.addEventListener('input', () => { state.plan.title = tIn.value.trim() || 'Painting'; titleEl.textContent = state.plan.title; scheduleSave(); });
@@ -31698,12 +31719,13 @@ function renderPlanEditor(container, api, planId) {
       notes.value = state.plan.notes || '';
       notes.addEventListener('input', () => { state.plan.notes = notes.value; scheduleSave(); });
       s.appendChild(notes);
-      s.appendChild(button('Open Source Photo', () => moOpenPhotoDetail(api, state.plan.photo_id, `plans:edit:${planId}`)));
+      const src = api.ui.createButton(s, { id: 'media-organizer.plan.openPhoto', label: 'Open Photo', size: 'sm', title: 'The photo this plan is made from', command: 'media-organizer.plan.openPhoto' });
+      src.classList.add('mo-plan-own');
       // Deleting a plan is done where plans are kept (the Painting Plans list), not from inside one.
     }
     {
-      const s = section('Process Shelf');
-      if (!state.media.length) s.appendChild(moEl('div', 'mo-practice-dim mo-plan-hint', { textContent: 'Progress photos from the library: choose Add To Plan on one.' }));
+      const s = section('Process');
+      s.classList.add('mo-pc-split');
       const list = moEl('div', 'mo-plan-shelf');
       for (const m of state.media) {
         const it = moEl('div', 'mo-plan-shelf-item');
@@ -31719,7 +31741,9 @@ function renderPlanEditor(container, api, planId) {
         it.appendChild(rm);
         list.appendChild(it);
       }
-      s.appendChild(list);
+      if (state.media.length) s.appendChild(list);
+      // Progress photos: chosen here, or with Add To Plan on a photo in the library.
+      api.ui.createButton(s, { id: 'media-organizer.plan.addProcess', label: 'Add…', icon: 'plus', size: 'sm', title: 'Add a progress photo from the library', command: 'media-organizer.plan.addProcess' }).classList.add('mo-plan-own');
     }
   }
 
@@ -31745,20 +31769,20 @@ function renderPlanEditor(container, api, planId) {
 
   const offImages = moMaskOnImages(() => requestRender()); // a mask image read after the first draw
   // ── variations (plan-variations.js) ──
-  function recipeThumb(recipe) {
+  function recipeThumb(recipe, high = 56) {
     if (!state.image) return '';
     try {
       if (!thumbOn(state.image)) return '';
       const rs = moPlanRotatedSize(state.imgW, state.imgH, recipe.rotate);
       const a = (rs.w * recipe.crop.w) / (rs.h * recipe.crop.h);
-      const tw = Math.round(56 * Math.max(a, 0.3));
+      const tw = Math.round(high * Math.max(a, 0.3));
       if (recipe.show === 'colour') {
         const px = thumbRenderer.render(recipe, { width: tw * 3, height: 168, full: false, split: -1, read: true, aids: false });
         const cv = document.createElement('canvas'); cv.width = tw * 3; cv.height = 168;
         cv.getContext('2d').putImageData(new ImageData(moPlanMassesPixels(px, tw * 3, 168, recipe, moPlanUnderLab(recipe.under)), tw * 3, 168), 0, 0);
         return cv.toDataURL('image/jpeg', 0.7);
       }
-      thumbRenderer.render(recipe, { width: tw, height: 56, full: false, split: -1 });
+      thumbRenderer.render(recipe, { width: tw, height: high, full: false, split: -1 });
       return thumbCanvas.toDataURL('image/jpeg', 0.7);
     } catch { return ''; }
   }
@@ -31773,7 +31797,7 @@ function renderPlanEditor(container, api, planId) {
     canvasFromRecipe();
     afterRecipeChange(true);
   }
-  const variations = moPlanVariations({ api, db, planId, root, bar: variantsBar, state, io: { getSetting: moGetSetting, setSetting: moSetSetting }, normalize: moPlanRecipe, startRecipe, apply: applyRecipe, record: () => pushHistory(), saveDraft: () => scheduleSave(), thumb: recipeThumb, boardItems: (v) => moBoardMenuItems(moBoardDeps(api), planId, v ? Object.assign({}, state, { variant: v }) : state),
+  const variations = moPlanVariations({ api, db, planId, root, bar: variantsBar, corner, state, io: { getSetting: moGetSetting, setSetting: moSetSetting }, normalize: moPlanRecipe, startRecipe, apply: applyRecipe, record: () => pushHistory(), saveDraft: () => scheduleSave(), thumb: recipeThumb, boardItems: (v) => moBoardMenuItems(moBoardDeps(api), planId, v ? Object.assign({}, state, { variant: v }) : state),
     view: () => state.view || 'photo', showStep: (v) => { if (v === 'values' || v === 'colour') setTool(v); else state.view = 'photo'; } });
 
   // ── export ──
@@ -31847,10 +31871,10 @@ function renderPlanEditor(container, api, planId) {
       api.window.showErrorMessage('The plan could not be exported: ' + (err && err.message));
     } finally { shell.setExporting(false); }
   }
-  async function printPlan() {
+  async function printPlan(grid) {
     if (!renderer || !state.image) return;
     try {
-      const dataUrl = await renderFull(true);
+      const dataUrl = await renderFull(grid);
       const iframe = document.createElement('iframe');
       iframe.style.position = 'fixed'; iframe.style.right = '0'; iframe.style.bottom = '0'; iframe.style.width = '0'; iframe.style.height = '0'; iframe.style.border = '0';
       document.body.appendChild(iframe);
@@ -31882,7 +31906,7 @@ function renderPlanEditor(container, api, planId) {
       if (disposed) return;
       if (!data) { root.innerHTML = ''; root.appendChild(moEl('div', 'mo-practice-empty', { textContent: 'This plan is no longer available.' })); return; }
       state.plan = data.plan; state.variants = data.variants; state.media = data.media;
-      titleEl.textContent = state.plan.title; sizeEl.textContent = `${state.plan.canvas_w} × ${state.plan.canvas_h} in`;
+      titleEl.textContent = state.plan.title;
       state.srcPath = await moResolveItemPath({ type: 'photo', id: state.plan.photo_id });
       const url = state.srcPath ? await localFileToUrl(state.srcPath) : null;
       if (!url) { stage.appendChild(moEl('div', 'mo-practice-empty', { textContent: 'The source photo is not on disk right now.' })); return; }
@@ -31900,7 +31924,7 @@ function renderPlanEditor(container, api, planId) {
       const v = { recipe: draft || (kept ? JSON.parse(JSON.stringify(kept.recipe)) : moPlanRecipe(null)) };
       // A plan starts with the whole picture: an uncropped one (or one still at the old automatic 16 × 20 cut) gets a canvas in the picture's proportions.
       const rs0 = moPlanRotatedSize(state.imgW, state.imgH, v.recipe.rotate), c0 = v.recipe.crop, auto = moPlanFitCrop(rs0.w, rs0.h, 0.8);
-      if ((c0.w === 1 && c0.h === 1) || (state.plan.canvas_w === 16 && state.plan.canvas_h === 20 && ['x', 'y', 'w', 'h'].every((k) => Math.abs(c0[k] - auto[k]) < 1e-4))) { Object.assign(state.plan, moPlanCanvasFor(rs0.w, rs0.h)); sizeEl.textContent = `${state.plan.canvas_w} × ${state.plan.canvas_h} in`; v.recipe.crop = { x: 0, y: 0, w: 1, h: 1 }; v.recipe.canvas = { w: state.plan.canvas_w, h: state.plan.canvas_h }; for (const x of state.variants) if (x.recipe.rotate === v.recipe.rotate && ['x', 'y', 'w', 'h'].every((k) => Math.abs(x.recipe.crop[k] - c0[k]) < 1e-4)) { x.recipe.crop = { x: 0, y: 0, w: 1, h: 1 }; x.recipe.canvas = { ...v.recipe.canvas }; void db.run('UPDATE mo_plan_variants SET recipe_json = ? WHERE id = ?', [JSON.stringify(x.recipe), x.id]); } scheduleSave(); }
+      if ((c0.w === 1 && c0.h === 1) || (state.plan.canvas_w === 16 && state.plan.canvas_h === 20 && ['x', 'y', 'w', 'h'].every((k) => Math.abs(c0[k] - auto[k]) < 1e-4))) { Object.assign(state.plan, moPlanCanvasFor(rs0.w, rs0.h)); v.recipe.crop = { x: 0, y: 0, w: 1, h: 1 }; v.recipe.canvas = { w: state.plan.canvas_w, h: state.plan.canvas_h }; for (const x of state.variants) if (x.recipe.rotate === v.recipe.rotate && ['x', 'y', 'w', 'h'].every((k) => Math.abs(x.recipe.crop[k] - c0[k]) < 1e-4)) { x.recipe.crop = { x: 0, y: 0, w: 1, h: 1 }; x.recipe.canvas = { ...v.recipe.canvas }; void db.run('UPDATE mo_plan_variants SET recipe_json = ? WHERE id = ?', [JSON.stringify(x.recipe), x.id]); } scheduleSave(); }
       state.variant = from; state.recipe = v.recipe; state.view = v.recipe.show;
       canvasFromRecipe();
       photo.refresh();

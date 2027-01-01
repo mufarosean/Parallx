@@ -11,12 +11,12 @@
 // other's. Removals sit in the photo's own pixels; the picture a step draws
 // from is the photo with them laid over it, or the enhanced copy.
 
-import { moEl } from './dom.js';
-import { moPlanChoice, moPlanHint, moPlanSection, moPlanSlider } from './plan-kit.js';
+import { moEl, moSlug } from './dom.js';
+import { moPlanHint, moPlanSection, moPlanSlider } from './plan-kit.js';
 
-const ACTIONS = ['photoEnhance', 'photoStopEnhance', 'photoUseOriginal', 'photoRemoveMode', 'photoClearRemovals', 'photoOpenEditor', 'photoSetUpEnhance', 'photoPresets'];
+const ACTIONS = ['photoEnhance', 'photoStopEnhance', 'photoUseOriginal', 'photoRemoveMode', 'photoClearRemovals', 'photoOpenEditor', 'photoSetUpEnhance', 'photoTool', 'photoPreset', 'photoSavePreset'];
 // The Photo step's tools, named as the Image Editor's tabs.
-const TABS = [['edit', 'Edit'], ['masks', 'Masks'], ['remove', 'Remove'], ['enhance', 'Enhance']];
+const TABS = [['presets', 'Presets', 'images'], ['edit', 'Edit', 'sliders-horizontal'], ['masks', 'Masks', 'blend'], ['remove', 'Remove', 'eraser'], ['enhance', 'Enhance', 'wand-sparkles']];
 const IDENT = { crop: { x: 0, y: 0, w: 1, h: 1 }, angle: 0, rotate: 0, flipH: false, flipV: false };
 
 const open = new Set();
@@ -240,13 +240,18 @@ export function moPlanPhoto(ctx) {
   function panel(container, panelDisposers) {
     const r = state.recipe;
     if (engine === null) void deps.enhance.ready().then((ok) => { engine = !!ok; if (state.tool === 'photo') ctx.renderPanel(); });
-    const tabs = moEl('div', 'mo-pp-tabs');
+    const tabs = moEl('div', 'mo-edit-tabs mo-pp-tabs', { role: 'tablist', 'aria-label': 'Photo tools' });
+    for (const [id, label, icon] of TABS) {
+      const b = ui.createButton(tabs, { id: `media-organizer.plan.photoTool.${id}`, label, icon, kind: 'ghost', size: 'sm', command: 'media-organizer.plan.photoTool', args: [id] });
+      b.classList.add('mo-edit-tab'); b.classList.toggle('is-on', sub === id);
+      b.setAttribute('role', 'tab'); b.setAttribute('aria-selected', String(sub === id));
+    }
     container.appendChild(tabs);
-    moPlanChoice(ui, tabs, { id: 'media-organizer.plan.photoTab', ariaLabel: 'Photo tools', items: TABS, value: sub, onChange: (v) => { sub = v; if (v !== 'remove') removing = false; if (v !== 'edit') kitState.pickWb = false; ctx.renderPanel(); ctx.requestRender(); } }, panelDisposers);
+    if (sub === 'presets') return presetsTab(container);
     if (sub === 'edit') return editTab(container);
     if (sub === 'masks') return masksTool.panel(container, panelDisposers);
     if (sub === 'remove') return removeTab(container);
-    const s = moPlanSection(container, 'Enhance');
+    const s = moPlanSection(container, '');
     if (job) {
       jobEl = moEl('div', 'mo-pp-job', { role: 'status' });
       const bar = moEl('div', 'mo-pp-job-bar', { role: 'progressbar', 'aria-valuemin': '0', 'aria-valuemax': '100', 'aria-label': 'Progress' });
@@ -255,8 +260,7 @@ export function moPlanPhoto(ctx) {
       s.appendChild(jobEl); syncJob();
       if (job.label !== 'Removing') ui.createButton(s, { id: 'media-organizer.plan.photoStopEnhance', label: 'Stop', size: 'sm', command: 'media-organizer.plan.photoStopEnhance' });
     } else if (engine === false && !enhanceCard) {
-      moPlanHint(s, 'Enlarge the crop for finer detail. Needs a one-time setup.');
-      ui.createButton(s, { id: 'media-organizer.plan.photoSetUpEnhance', label: 'Set Up Enhance…', kind: 'secondary', size: 'sm', command: 'media-organizer.plan.photoSetUpEnhance' });
+      ui.createButton(s, { id: 'media-organizer.plan.photoSetUpEnhance', label: 'Set Up Enhance…', title: 'Enlarges the crop for finer detail. A one-time download.', kind: 'secondary', size: 'sm', command: 'media-organizer.plan.photoSetUpEnhance' });
     } else if (engine === false) {
       const card = deps.enhance.card(api, () => { engine = true; if (state.tool === 'photo') ctx.renderPanel(); });
       s.appendChild(card.el); panelDisposers.push(() => card.dispose());
@@ -265,18 +269,53 @@ export function moPlanPhoto(ctx) {
       ui.createButton(s, { id: 'media-organizer.plan.photoUseOriginal', label: 'Use The Original Photo', kind: 'ghost', size: 'sm', command: 'media-organizer.plan.photoUseOriginal' });
     } else {
       if (r.enhanced) s.appendChild(moEl('div', 'mo-pp-status is-stale', { textContent: 'The crop or the removals changed since it was enhanced.' }));
-      else moPlanHint(s, 'Enlarge the crop for finer detail to study.');
       const row = moEl('div', 'mo-plan-row');
-      for (const k of [2, 4]) ui.createButton(row, { id: `media-organizer.plan.photoEnhance.${k}`, label: r.enhanced ? `Enhance Again ${k}×` : `Enhance ${k}×`, kind: k === 2 ? 'primary' : 'secondary', size: 'sm', command: 'media-organizer.plan.photoEnhance', args: [k], disabled: engine !== true });
+      for (const k of [2, 4]) ui.createButton(row, { id: `media-organizer.plan.photoEnhance.${k}`, label: r.enhanced ? `Enhance Again ${k}×` : `Enhance ${k}×`, title: 'Enlarge the crop for finer detail', kind: k === 2 ? 'primary' : 'secondary', size: 'sm', command: 'media-organizer.plan.photoEnhance', args: [k], disabled: engine !== true });
       s.appendChild(row);
       if (r.enhanced) ui.createButton(s, { id: 'media-organizer.plan.photoUseOriginal', label: 'Use The Original Photo', kind: 'ghost', size: 'sm', command: 'media-organizer.plan.photoUseOriginal' });
     }
   }
-  // Edit: the Image Editor's sections on the plan's recipe, and the presets the workspace keeps.
+  // Presets: this workspace's own, shared with the Image Editor, then the looks; each as this picture would be.
+  // The list is kept, so the tiles are there at once when the panel is drawn again: the keys and the scroll stay where they were.
+  let presetSeq = 0, known = null, thumbsOf = '';
+  const tileThumbs = new Map();
+  const loadPresets = async () => { known = await deps.presets.list(); if (state.tool === 'photo' && sub === 'presets' && !state.notes && state.recipe) ctx.renderPanel(); };
+  const presetsChanged = () => { if (known) void loadPresets(); }; // saved here, in another plan or in the Image Editor
+  document.addEventListener('mo:edit-presets-changed', presetsChanged);
+  disposers.push(() => document.removeEventListener('mo:edit-presets-changed', presetsChanged));
+  function presetsTab(container) {
+    const mine = ++presetSeq;
+    const box = moEl('div', 'mo-edit-presets');
+    container.appendChild(box);
+    if (!known) { void loadPresets(); return; }
+    const all = known, plain = JSON.stringify(deps.presets.applied(state.recipe, {}));
+    if (plain !== thumbsOf) { thumbsOf = plain; tileThumbs.clear(); } // another crop, turn or removal: other pictures
+    const groups = [['Yours', all.filter((p) => !p.builtIn)], ['Looks', all.filter((p) => p.builtIn)]].filter(([, l]) => l.length);
+    const now = deps.presets.keyOf(state.recipe);
+    const jobs = [];
+    groups.forEach(([name, list], g) => {
+      const head = moEl('div', 'mo-edit-presets-head');
+      head.appendChild(moEl('div', 'mo-edit-presets-group', { textContent: name }));
+      if (!g) ui.createIconButton(head, { id: 'media-organizer.plan.photoSavePreset', icon: 'plus', size: 'sm', title: 'Save Edit as Preset…', command: 'media-organizer.plan.photoSavePreset', disabled: deps.presets.isRest(state.recipe) });
+      const wrap = moEl('div', 'mo-edit-presets-list'), grid = moEl('div', 'mo-edit-presets-grid');
+      for (const p of list) {
+        const key = p.id ? `own-${p.id}` : moSlug(p.name), on = deps.presets.keyOf(state.recipe, p.look) === now;
+        const b = ui.createButton(grid, { id: `media-organizer.plan.photoPreset.${key}`, label: p.name, kind: 'ghost', size: 'sm', command: 'media-organizer.plan.photoPreset', args: [p.look] });
+        b.classList.add('mo-edit-ptile'); b.classList.toggle('is-on', on); b.setAttribute('aria-pressed', String(on));
+        const pic = moEl('span', 'mo-edit-ptile-im'), img = moEl('img', null, { alt: '' });
+        pic.appendChild(img); b.prepend(pic);
+        const kept = tileThumbs.get(key + JSON.stringify(p.look));
+        if (kept) img.src = kept;
+        else jobs.push(() => { const url = ctx.lookThumb(deps.presets.applied(state.recipe, p.look)); if (url) { img.src = url; tileThumbs.set(key + JSON.stringify(p.look), url); } });
+      }
+      wrap.appendChild(grid);
+      box.append(head, wrap);
+    });
+    const pump = () => { if (mine !== presetSeq || !box.isConnected) return; for (const j of jobs.splice(0, 2)) j(); if (jobs.length) requestAnimationFrame(pump); }; // two a frame, so the page stays quick
+    requestAnimationFrame(pump);
+  }
+  // Edit: the Image Editor's sections on the plan's recipe.
   function editTab(container) {
-    const row = moEl('div', 'mo-pp-presets');
-    ui.createButton(row, { id: 'media-organizer.plan.photoPresets', label: 'Presets', icon: 'sparkles', size: 'sm', command: 'media-organizer.plan.photoPresets', title: 'Apply a look or one of your presets' }).setAttribute('aria-haspopup', 'menu');
-    container.appendChild(row);
     const sections = moEl('div', 'mo-pp-sections');
     container.appendChild(sections);
     kitState.hist = null;
@@ -287,18 +326,18 @@ export function moPlanPhoto(ctx) {
   }
   function removeTab(container) {
     const r = state.recipe;
-    const s2 = moPlanSection(container, 'Remove', true);
+    const s2 = moPlanSection(container, '');
     if (remover === 'unknown') { void deps.removal.state().then((st) => { remover = st; if (state.tool === 'photo') ctx.renderPanel(); }); moPlanHint(s2, 'Checking'); return; }
     if (remover !== 'ready') {
       moPlanHint(s2, 'Set up Remove in the Image Editor first.');
       ui.createButton(s2, { id: 'media-organizer.plan.photoOpenEditor', label: 'Open In Image Editor', size: 'sm', command: 'media-organizer.plan.photoOpenEditor' });
       return;
     }
-    const tgl = ui.createButton(s2, { id: 'media-organizer.plan.photoRemoveMode', label: removing ? 'Done Removing' : 'Brush Out Marks', icon: 'eraser', size: 'sm', command: 'media-organizer.plan.photoRemoveMode' });
+    const tgl = ui.createButton(s2, { id: 'media-organizer.plan.photoRemoveMode', label: removing ? 'Done Removing' : 'Brush Out Marks', title: 'Brush over a mark to take it out; with Alt held, brush to bring one back', icon: 'eraser', size: 'sm', command: 'media-organizer.plan.photoRemoveMode' });
     tgl.setAttribute('aria-pressed', String(removing));
     if (removing) moPlanSlider(s2, { id: 'media-organizer.plan.photoBrush', label: 'Brush size', min: 6, max: 240, step: 1, value: brush, text: (v) => `${v} px`, onInput: (v) => { brush = v; }, onChange: (v) => { brush = v; } });
     const n = (r.removals || []).length;
-    moPlanHint(s2, removing ? 'Brush over a mark. Alt-brush brings one back.' : n ? `${n} mark${n === 1 ? '' : 's'} removed.` : 'Brush out anything you will not paint.');
+    if (n) moPlanHint(s2, `${n} mark${n === 1 ? '' : 's'} removed`);
     if (n) ui.createButton(s2, { id: 'media-organizer.plan.photoClearRemovals', label: 'Bring Them All Back', kind: 'ghost', size: 'sm', command: 'media-organizer.plan.photoClearRemovals' });
   }
 
@@ -320,18 +359,22 @@ export function moPlanPhoto(ctx) {
     photoRemoveMode: () => { removing = !removing; if (removing) kitState.pickWb = false; sync(); ctx.renderPanel(); },
     photoClearRemovals: () => { state.recipe.removals = []; ctx.afterRecipeChange(true); refresh(); },
     photoSetUpEnhance: () => { enhanceCard = true; ctx.renderPanel(); },
-    // The presets menu: your presets (kept in this workspace, shared with the Image Editor), the looks, and Save.
-    async photoPresets() {
-      const at = ctx.root.querySelector('[data-px-id="media-organizer.plan.photoPresets"]');
-      if (!at || !deps.presets) return;
-      const all = await deps.presets.list(), mine = all.filter((p) => !p.builtIn), looks = all.filter((p) => p.builtIn);
-      const use = (p) => ({ label: p.name, onSelect: () => { deps.presets.apply(state.recipe, p.look); ctx.afterRecipeChange(true); } });
-      ui.createMenu(at, { id: 'media-organizer.plan.photoPresetMenu', label: 'Presets', items: [
-        ...(mine.length ? mine.map(use) : [{ label: 'No presets saved yet', disabled: true }]),
-        { label: 'Looks', icon: 'sparkles', submenu: looks.map(use) },
-        { separator: true },
-        { label: 'Save Edit As Preset…', icon: 'plus', disabled: deps.presets.isRest(state.recipe), onSelect: async () => { const name = await api.window.showInputBox({ prompt: 'Name this preset', placeholder: 'Preset name' }); if (name && String(name).trim()) await deps.presets.save(String(name).trim(), state.recipe); } },
-      ] });
+    photoTool: (id) => {
+      if (!TABS.some((t) => t[0] === id)) return;
+      sub = id;
+      if (id !== 'remove') removing = false;
+      if (id !== 'edit') kitState.pickWb = false;
+      ctx.renderPanel(); ctx.requestRender();
+    },
+    photoPreset: (look) => {
+      const p = ctx.root.querySelector('.mo-plan-panel'), top = p.scrollTop;
+      deps.presets.apply(state.recipe, look); ctx.afterRecipeChange(true);
+      p.scrollTop = top;
+    },
+    async photoSavePreset() {
+      if (deps.presets.isRest(state.recipe)) return;
+      const name = await api.window.showInputBox({ prompt: 'Name this preset', placeholder: 'Preset name' });
+      if (name && String(name).trim()) { await deps.presets.save(String(name).trim(), state.recipe); await loadPresets(); }
     },
     photoOpenEditor: () => { if (state.plan) void api.commands.executeCommand('media-organizer.editImage', state.plan.photo_id); },
   };

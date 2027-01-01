@@ -153,7 +153,16 @@ Mock-up: https://claude.ai/artifact/TM4aRcd5e2Ph1iiPk34479
   photo itself is what is picked, only facts that differ. Apple's, Google's and
   digiKam's help could not be opened from here.
 
-## Painting Plans (drawn 2026-12-31, "Draw Painting Plans"; his word owed)
+## Painting Plans (built 2026-12-31: "Draw Painting Plans", "Build with Add")
+
+- **Checks:** `tests/probes/atelier-plans-probe.mjs` (new: the list, the five steps,
+  Export’s files read back, Add…, the strip), `moPlanTitles.test.ts` (new).
+  `getting-around-atelier` opens My Paints from the palette’s ⋯. The keyboard audit's seeds open Masks and
+  My Paints where they are now, and open Presets and New Plan too.
+- A plan made before today loses ".jpg" from its name (migration 034). The grid tick is
+  remembered; it starts on. Print follows it (it always had the grid).
+
+The drawing:
 
 Mock-up: https://claude.ai/artifact/Dm3xEdgH7HkSEiW9KYypoc
 
@@ -175,8 +184,7 @@ The five steps and their tools stay as he approved them in October
 - **Goes:** every explaining sentence (into tooltips where it is needed), headings that
   repeat what is under them, the canvas size in the bar, ".jpg" in a plan's name; on
   the list, the date, "0 variations" and the colour dots.
-- **New in the drawing, his to say:** Add… under Process, which picks progress photos
-  here; today a sentence says to go and do it from the library.
+- **Add…** under Process picks progress photos here; Add To Plan on a photo still works.
 - Not drawn, and to be left but for their sentences: the board, My Paints, a palette
   row opened, Masks, Remove and Enhance.
 - Rests on his rules and the image and clip editors as he approved them; no other

@@ -276,7 +276,6 @@ export const MO_CSS_MORE = `
 .mo-plan-variants { flex-wrap: wrap; row-gap: 6px; overflow-x: hidden; }
 .mo-pv-list { display: flex; gap: 8px; flex: 0 1 auto; min-width: 72px; overflow-x: auto; }
 .px-btn.mo-plan-variant { height: auto; flex: 0 0 auto; flex-direction: column; gap: 3px; padding: 4px; }
-.mo-pv-status { flex: 1 1 160px; min-width: 0; font-size: var(--px-text-xs); }
 .mo-plan-variants .mo-plan-variant-actions { flex-wrap: wrap; }
 .mo-plan-swatches { display: flex; flex-wrap: wrap; gap: 6px; }
 .mo-plan-swatch { width: 28px; height: 28px; border-radius: var(--px-radius-sm); border: 1px solid rgba(0, 0, 0, 0.35); cursor: pointer; }
@@ -434,22 +433,35 @@ export const MO_CSS_MORE = `
 .mo-plan-shelf-item { display: flex; align-items: center; gap: 8px; font-size: 11px; }
 .mo-plan-shelf-item img { width: 48px; height: 48px; object-fit: cover; border-radius: var(--px-radius-sm); background: var(--px-bg-inset, rgba(128, 128, 128, 0.1)); cursor: pointer; }
 .mo-plan-shelf-item span { flex: 1 1 auto; }
-.mo-plans-grid { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 16px; }
-.mo-plans-head { display: flex; align-items: flex-end; gap: var(--px-space-4); margin-bottom: var(--px-space-4); }
-.mo-plans-words { flex: 1 1 auto; min-width: 0; }
-.mo-plans-picker { display: flex; flex-direction: column; gap: var(--px-space-3); max-width: 640px; padding: var(--px-space-4); margin-bottom: var(--px-space-4); border: 1px solid var(--px-border); border-radius: var(--px-radius-lg); background: var(--px-bg-elevated); }
-.mo-plans-picker > .mo-clip-input, .mo-bd-picker > .mo-clip-input { flex: none; height: var(--px-control-h); }
-.mo-plans-picker-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: var(--px-space-2); }
-.mo-plans-picker-grid .mo-plans-pick { aspect-ratio: 1; height: auto; min-width: 0; padding: 0; overflow: hidden; border-radius: var(--px-radius-sm); }
+/* Painting Plans: a picture, its name and canvas; what can be done with one on the one in use */
+.mo-planlist .px-page-header { padding-left: 0; padding-right: 0; }
+.mo-planlist .mo-plans-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(210px, 100%), 1fr)); gap: var(--px-space-4) var(--px-space-3); margin-top: var(--px-space-2); }
+.mo-planlist .mo-plans-grid > :not(.mo-plans-card) { grid-column: 1 / -1; }
+.mo-planlist .mo-plans-card { position: relative; min-width: 0; max-width: 260px; margin-left: calc(-1 * var(--px-space-2)); border-radius: var(--px-radius-lg); }
+.mo-planlist .mo-plans-card:hover, .mo-planlist .mo-plans-card:focus-within { background: var(--px-surface-hover); }
+.mo-planlist .mo-plans-card .px-btn.mo-plans-open { width: 100%; border: 0; height: auto; display: flex; flex-direction: column; align-items: stretch; gap: var(--px-space-2); padding: var(--px-space-2); border-radius: var(--px-radius-lg); background: none; font-weight: normal; }
+.mo-planlist .mo-plans-open img { width: 100%; aspect-ratio: 1; object-fit: cover; display: block; border-radius: var(--px-radius-md); background: var(--px-bg-inset); }
+.mo-planlist .mo-plans-cap { display: flex; align-items: center; gap: var(--px-space-2); min-width: 0; height: 24px; padding-right: 28px; }
+.mo-planlist .mo-plans-card-title { min-width: 0; font-size: var(--px-text-base); color: var(--px-text); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mo-planlist .mo-plans-size { flex: none; color: var(--px-text-muted); font-size: var(--px-text-sm); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.mo-planlist .mo-plans-card .mo-plans-more { position: absolute; right: var(--px-space-2); bottom: var(--px-space-2); opacity: 0; /* not visibility: its menu gives it the keys back while the card has neither pointer nor keys */ }
+.mo-planlist .mo-plans-card:hover .mo-plans-more, .mo-planlist .mo-plans-card:focus-within .mo-plans-more, [data-input-modality="touch"] .mo-planlist .mo-plans-more { opacity: 1; }
+/* Colour Study's home: its cards as they were, until that page is drawn */
+.mo-cs-home .mo-plans-grid { display: flex; flex-wrap: wrap; gap: 12px; margin-top: 16px; }
+.mo-cs-home .mo-plans-head { display: flex; align-items: flex-end; gap: var(--px-space-4); margin-bottom: var(--px-space-4); }
+.mo-cs-home .mo-plans-words { flex: 1 1 auto; min-width: 0; }
+.mo-cs-home .mo-plans-card { width: 200px; display: flex; flex-direction: column; border: 1px solid var(--px-border); border-radius: var(--px-radius-md); background: var(--px-bg-elevated); overflow: hidden; }
+.mo-cs-home .mo-plans-card .mo-plans-open { height: auto; padding: var(--px-space-2); display: flex; flex-direction: column; align-items: stretch; gap: 3px; text-align: left; border-radius: 0; font-size: var(--px-text-sm); white-space: normal; }
+.mo-cs-home .mo-plans-card-title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mo-cs-home .mo-plans-actions { display: flex; align-items: center; gap: var(--px-space-1); padding: var(--px-space-1) var(--px-space-2) var(--px-space-2); }
+.mo-cs-home .mo-plans-actions > :first-child { margin-right: auto; }
+.mo-bd-picker > .mo-clip-input { flex: none; height: var(--px-control-h); }
+/* The library's photos: in a dialog, for a new plan or a progress photo */
+.px-dialog .mo-plans-search { width: 100%; height: var(--px-control-h); padding: 0 var(--px-space-3); border: 1px solid var(--px-border); border-radius: var(--px-radius-md); background: var(--px-bg-inset); color: var(--px-text); font: inherit; }
+.px-dialog .mo-plans-search:focus { outline: none; border-color: var(--px-accent); box-shadow: 0 0 0 3px var(--px-accent-soft); }
+.mo-plans-photos { display: grid; grid-template-columns: repeat(auto-fill, minmax(88px, 1fr)); gap: var(--px-space-2); max-height: min(420px, 55vh); margin-top: var(--px-space-3); padding: 2px; overflow-y: auto; }
+.px-btn.mo-plans-pick { aspect-ratio: 1; height: auto; min-width: 0; padding: 0; overflow: hidden; border-radius: var(--px-radius-md); }
 .mo-plans-pick img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.mo-plans-card { width: 200px; display: flex; flex-direction: column; border: 1px solid var(--px-border); border-radius: var(--px-radius-md); background: var(--px-bg-elevated); overflow: hidden; }
-.mo-plans-card .mo-plans-open { height: auto; padding: var(--px-space-2); display: flex; flex-direction: column; align-items: stretch; gap: 3px; text-align: left; border-radius: 0; font-size: var(--px-text-sm); white-space: normal; }
-.mo-plans-open img { width: 100%; aspect-ratio: 1; object-fit: cover; display: block; border-radius: var(--px-radius-sm); background: var(--px-bg-inset); margin-bottom: var(--px-space-1); }
-.mo-plans-card-title { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.mo-plans-dots { display: flex; gap: 3px; min-height: 12px; margin-top: 2px; }
-.mo-plans-dots span { width: 12px; height: 12px; border-radius: var(--px-radius-full); box-shadow: var(--px-ring); }
-.mo-plans-actions { display: flex; align-items: center; gap: var(--px-space-1); padding: var(--px-space-1) var(--px-space-2) var(--px-space-2); }
-.mo-plans-actions > :first-child { margin-right: auto; }
 /* Image editor (docs/IMAGE_EDITOR.md, docs/mockups/image-editor-redesign.html):
    top bar · presets | the stage over the filmstrip | the panel with its tool
    tabs. --px-* tokens and the Tier 3 "Image editor" block in px-tokens.css. */

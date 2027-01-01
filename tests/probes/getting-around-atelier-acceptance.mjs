@@ -556,7 +556,10 @@ try {
   const step = await centre('.mo-plan-step[aria-label="Colour"]');
   if (step) { await page.mouse.click(step.x, step.y); await wait(1_800); }
   const k3 = await read();
-  const myPaints = await pressInPage('My Paints', { ms: 1_800 });
+  // My Paints is in the palette's menu since 2026-12-31.
+  await page.locator('[data-px-id="media-organizer.plan.studyMenu"]').locator('visible=true').first().click(); await wait(500);
+  const myPaints = await page.locator('.context-menu .context-menu-item', { hasText: 'My Paints' }).first().click({ timeout: 5_000 }).then(() => true, () => false);
+  await wait(1_800);
   const k4 = await read();
   const backColours = await pageHas('Back To Colours');
   check('K3 a plan\'s Colour step, My Paints: no hand-made "Back To Colours"; the trail carries the step (one crumb more, under Atelier)', !!card && !!step && myPaints && !backColours && k4.crumbs[0]?.label === 'Atelier' && k4.crumbs.length === k3.crumbs.length + 1, { card: !!card, step: !!step, myPaints, backColours, before: k3.crumbs.map((c) => c.label), after: k4.crumbs.map((c) => c.label) });
