@@ -44,4 +44,17 @@ warnings, BMI (his rule: a page shows, it does not analyse); a smoothed trend
 for weight, which hides the number on the scale; quarters; goals tied to
 Worksheets, Study or Budget.
 
+**His word on the drawing (2027-01-01, spelling corrected):** "We should be
+smart about it. I need you to demo the process we would take." A walkthrough
+is drawn, `docs/mockups/habits/goal-demo.html`, three goals through six steps:
+he says it in a sentence; it asks only what it cannot know (today's weight),
+or drafts the steps; it suggests habits that get there, one of which carries
+the goal; they sit in Day; the goal moves; the year.
+
+- The smart part is his local model over `api.lm`, one call with a set answer
+  form: the kind, the numbers, the date, two or three habits. He confirms or
+  changes them. With no model running, the form is the way in.
+- Not yet tried: what his model answers. That is the first thing to test when
+  this is built, before the page around it.
+
 **Unknown:** whether his own goals all fit the three kinds (asked).
