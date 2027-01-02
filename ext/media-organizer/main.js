@@ -18644,40 +18644,74 @@ async function moPurgeOrphanRecordings(api) {
 // erase callback — are handed to the provider via _moClipEditors keyed by a
 // fresh instanceId, since openEditor only forwards typeId/title/icon/instanceId.
 async function moOpenClipDialog(api, videoPath, duration, initialIn, initialOut, opts = {}) {
-  // A recording (onClose erases it) keeps nothing; a video opens with the edit it was left with.
-  // In and Out set in the player come on top of it, as an edit Undo takes back.
+  const title = 'Clip · ' + (String(videoPath).split(/[\\/]/).pop() || 'clip');
+  // A video's tab is the video's own: opened again, it is the tab it has, and
+  // the next start finds it there (moRenderVideoClip). In and Out set in the
+  // player come on top of its edit, as a step Undo takes back.
   if (!opts.onClose) {
-    const kept = await moClipEditLoad(videoPath);
-    opts = { ...opts, initialQueue: (kept && kept.queue) || [], initialState: kept && kept.state,
-      marks: kept && kept.state && (initialIn > 0.01 || initialOut < duration - 0.01) ? [initialIn, initialOut] : null,
-      onPersist: ({ state, edited, queue }) => moClipEditSave(videoPath, edited ? state : null, queue), onlyChanges: true };
-  }
-  // Tool detection only runs during a scan, so a fresh session that opens
-  // an already-indexed video and clicks "trim" would see _toolPaths.ffmpeg
-  // as null even though ffmpeg is on PATH. Detect on demand.
-  if (!_toolPaths.ffmpeg) {
-    try { await detectAllTools(); } catch { /* ignore — fall through to error */ }
-  }
-  if (!_toolPaths.ffmpeg) {
-    api.window.showErrorMessage('ffmpeg not available. Cannot export clips.');
-    if (typeof opts?.onClose === 'function') { try { opts.onClose(); } catch { /* ignore */ } }
+    _moClipAsked.set(videoPath, initialIn > 0.01 || initialOut < duration - 0.01 ? [initialIn, initialOut] : null);
+    try { await api.editors.openEditor({ typeId: 'media-organizer-clip', title, icon: 'file-media', instanceId: MO_CLIP_VIDEO_PREFIX + videoPath }); } catch (err) {
+      _moClipAsked.delete(videoPath);
+      api.window.showErrorMessage('Could not open the clip editor: ' + (err && err.message || err));
+      return;
+    }
+    const open = _moClipOpen.get(videoPath);
+    if (open) { const marks = _moClipAsked.get(videoPath); _moClipAsked.delete(videoPath); open.focus(); if (marks) open.mark(marks); }
     return;
   }
-  if (!duration || duration <= 0) {
-    api.window.showErrorMessage('Video duration unknown. Cannot export.');
-    if (typeof opts?.onClose === 'function') { try { opts.onClose(); } catch { /* ignore */ } }
-    return;
-  }
+  // A recording, which onClose erases: its tab lives as long as it does.
+  const why = await moClipCannot(duration);
+  if (why) { api.window.showErrorMessage(why); try { opts.onClose(); } catch { /* ignore */ } return; }
   const instanceId = 'clip:' + Date.now() + ':' + Math.random().toString(36).slice(2, 8);
-  _moClipEditors.set(instanceId, { videoPath, duration, inT: initialIn, outT: initialOut, opts: opts || {} });
-  const base = String(videoPath).split(/[\\/]/).pop() || 'clip';
+  _moClipEditors.set(instanceId, { videoPath, duration, inT: initialIn, outT: initialOut, opts });
   try {
-    await api.editors.openEditor({ typeId: 'media-organizer-clip', title: 'Clip · ' + base, icon: 'file-media', instanceId });
+    await api.editors.openEditor({ typeId: 'media-organizer-clip', title, icon: 'file-media', instanceId });
   } catch (err) {
     _moClipEditors.delete(instanceId);
-    if (typeof opts?.onClose === 'function') { try { opts.onClose(); } catch { /* ignore */ } }
+    try { opts.onClose(); } catch { /* ignore */ }
     api.window.showErrorMessage('Could not open the clip editor: ' + (err && err.message || err));
   }
+}
+
+const MO_CLIP_VIDEO_PREFIX = 'clip-video:';
+/** Videos someone just asked to open, by path, with the In and Out to open on ([in, out], or null). */
+const _moClipAsked = new Map();
+/** The open editor of a video, by path: { mark([in, out]), focus() }. */
+const _moClipOpen = new Map();
+
+/** Why a clip cannot be edited now, in words, or '' when it can. Tools are looked for in a scan, and here when none has run. */
+async function moClipCannot(duration) {
+  if (!_toolPaths.ffmpeg) { try { await detectAllTools(); } catch { /* said below */ } }
+  if (!_toolPaths.ffmpeg) return 'ffmpeg not available. Cannot export clips.';
+  return duration > 0 ? '' : 'Video duration unknown. Cannot export.';
+}
+
+/** A video's clip tab, from nothing but its path: just opened, shown again, or there when the app starts. */
+function moRenderVideoClip(container, api, instanceId) {
+  const videoPath = instanceId.slice(MO_CLIP_VIDEO_PREFIX.length);
+  let editor = null, gone = false;
+  const say = (text) => container.appendChild(moEl('div', 'mo-clip-unavailable', { textContent: text }));
+  void (async () => {
+    const there = await window.parallxElectron.fs.exists(videoPath).catch(() => false);
+    let why = there ? await moClipCannot(1) : `${videoPath.split(/[\\/]/).pop()} is not in its folder any more.`;
+    const duration = why ? 0 : await moProbeDuration(videoPath);
+    why = why || await moClipCannot(duration);
+    const kept = why ? null : await moClipEditLoad(videoPath).catch((err) => { console.error('[media-organizer] the kept clip edit could not be read', err); why = 'This video’s edit could not be read. Close the tab and open the video again.'; return null; });
+    if (gone) return;
+    const asked = _moClipAsked.has(videoPath), marks = _moClipAsked.get(videoPath) || null;
+    _moClipAsked.delete(videoPath);
+    if (why) { say(why); return; }
+    const state = kept && kept.state, [from, to] = (!state && marks) || [0, duration];
+    try {
+      editor = moBuildClipEditor(api, container, instanceId, videoPath, duration, from, to, {
+        initialQueue: (kept && kept.queue) || [], initialState: state, marks: state ? marks : null,
+        quiet: !asked, // nobody pressed anything: it does not play, nor take the keys
+        onPersist: (e) => moClipEditSave(videoPath, e.edited ? e.state : null, e.queue), onlyChanges: true,
+      });
+      _moClipOpen.set(videoPath, editor);
+    } catch (err) { console.error('[media-organizer] the clip editor failed to open', err); say('The clip editor could not open this video.'); }
+  })();
+  return { dispose() { gone = true; if (_moClipOpen.get(videoPath) === editor) _moClipOpen.delete(videoPath); if (editor) editor.dispose(); } };
 }
 
 // ── Clip projects (docs/CLIPS.md, Phase 2) ───────────────────────────────────
@@ -23284,7 +23318,7 @@ function moBuildClipEditor(api, container, instanceId, videoPath, duration, init
     playing = (playing + 1) % segments.length;
     if (Math.abs(segments[playing].in - p.out) > 0.011 || t > p.out + 0.05) go(segments[playing].in);
   }
-  preview.addEventListener('loadedmetadata', () => loopPreview(true));
+  preview.addEventListener('loadedmetadata', () => loopPreview(!opts.quiet));
   inInput.addEventListener('change', () => loopPreview(false));
   outInput.addEventListener('change', () => loopPreview(false));
   // An Out point at the video's tail can slip past the 200ms wrap timer and
@@ -25915,11 +25949,15 @@ function moBuildClipEditor(api, container, instanceId, videoPath, duration, init
       } catch (err) { console.warn('[media-organizer] could not open the clip', err); }
     }
   }
-  if (opts.marks) {
-    const kept = takeEditSnapshot();
-    undoStack.push({ snap: kept, key: editKey(kept) });
-    loadSnapshot({ ...kept, inT: opts.marks[0], outT: opts.marks[1], segments: [], frameEdits: null });
+  /** In and Out set in the player, on the edit as it is: a step of its own. */
+  function mark([a, b]) {
+    flushHistory();
+    const kept = takeEditSnapshot(), key = editKey(kept);
+    if (!undoStack.length || undoStack[undoStack.length - 1].key !== key) undoStack.push({ snap: kept, key });
+    loadSnapshot({ ...kept, inT: a, outT: b, segments: [], frameEdits: null });
+    scheduleHistory();
   }
+  if (opts.marks) mark(opts.marks);
   savedKey = moClipChoices(takeEditSnapshot()) + JSON.stringify(clipQueue);
   // What its commands act on: the editor last used.
   const here = { root: overlay, savePreset: () => savePreset(), makeFile: () => { setPopOpen(false); exportBtn.focus(); return runExport(false); } };
@@ -25929,7 +25967,7 @@ function moBuildClipEditor(api, container, instanceId, videoPath, duration, init
   void loadYours();
   container.appendChild(overlay);
   // Focus the page so the I/O/Space hotkeys work without a click first.
-  try { overlay.focus(); } catch { /* ignore */ }
+  if (!opts.quiet) { try { overlay.focus(); } catch { /* ignore */ } }
 
   // Editor-page lifecycle. IMPORTANT: the workbench disposes + recreates panes on
   // every TAB SWITCH (editorPane saveViewState/dispose/restoreViewState), not
@@ -25976,7 +26014,8 @@ function moBuildClipEditor(api, container, instanceId, videoPath, duration, init
     }
   };
   return {
-    dispose,
+    dispose, mark,
+    focus() { overlay.focus({ preventScroll: true }); },
     saveViewState() { try { return snapshotCurrent(); } catch { return null; } },
     restoreViewState(state) { if (state) { try { loadSnapshot(state); } catch { /* ignore */ } } },
   };
@@ -37355,6 +37394,7 @@ export async function activate(api, context) {
           const pid = parseInt(instanceId.slice(MO_CLIP_PROJECT_PREFIX.length), 10);
           if (Number.isFinite(pid)) return renderClipProject(container, api, pid, input);
         }
+        if (instanceId.startsWith(MO_CLIP_VIDEO_PREFIX)) return moRenderVideoClip(container, api, instanceId);
         const params = _moClipEditors.get(instanceId);
         if (!params) {
           const msg = moEl('div', 'mo-clip-unavailable', {

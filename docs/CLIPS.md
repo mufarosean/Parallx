@@ -156,7 +156,9 @@ A video's edit and its queued clips are kept in `mo_clip_edits`, by the video's 
 and size, and it opens as it was left; the file is never changed. A rename takes the
 edit along, and another file at the path starts anew. A tab where nothing was done
 saves nothing. In and Out marked in the player come on top of the kept edit, as a step
-Undo takes back. ⋯ has Start Over (Undo brings the edit back). A recording not
+Undo takes back. A video has one tab (`clip-video:` and its path):
+opened again it is that tab, and the next start has it with its edit, not playing
+(`moRenderVideoClip`). ⋯ has Start Over (Undo brings the edit back). A recording not
 yet saved keeps nothing.
 
 Text on the video exports where it is drawn: `moCaptionLayout` places each line (the
@@ -228,6 +230,7 @@ extracted verbatim by the unit test and by the ffmpeg probe.
 | Editor on screen | `node tests/probes/ui-screenshot-probe.mjs <out> clip` | split, cut, bring back, undo; blur, follow, pixelate; text dragged; a real MP4 export and a cancelled one (partial file removed); narrow sheet and tiny pane; 20 shots reviewed |
 | The editor as drawn, and saved looks | `npm run probes -- atelier-clip` | lanes in use, panels, crop brightness inside and outside, blur and text rows by keys, a saved look on the stage and in the exported file, a deleted preset |
 | The timeline, worked by hand | `npm run probes -- atelier-timeline` | edges over each other and back, gaps, I and O, speeds, ease, order, playing, text, undo, then random steps; each export read back frame by frame (`SEED`, `STEPS`) |
+| One tab a video | `npm run probes -- atelier-clip-tabs` | opened twice, In and Out from the player, the app started again, a video that is gone |
 | What is seen is what is saved | `npm run probes -- atelier-clip-true` | every look on the stage, and in GIFs; a GIF with a part left out; speed and length; Save Frame with look and blur; an edit kept, Start Over |
 | Clip projects | `node tests/probes/ui-screenshot-probe.mjs <out> project` | a project from two videos; In moved and a clip queued on the first; the second opens untouched; the first comes back as left; the app quit and started again: the project is in the sidebar and opens with the same In, Out and queued clip; a clip queued on each video lines up in the Sequence; a real export of both (9.36 s file = the two clips); a heavier export cancelled mid-render stops in about a second with ffmpeg gone and the partial file removed; double-click opens a clip for editing; Delete Project closes the tab and empties the list |
 | Media stream | `npx vitest run tests/unit/mediaStreamBridge.test.ts` | 9 pass |

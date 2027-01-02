@@ -90,10 +90,10 @@ const parse = (text) => { try { return JSON.parse(text); } catch { return null; 
 /** A file's size, or null: another video put at the same path does not get the edit of the one before. */
 const sizeOf = async (path) => { const st = await window.parallxElectron.fs.stat(path).catch(() => null); return st && Number.isFinite(st.size) ? st.size : null; };
 
-/** The kept edit of a video: { state, queue }, or null. */
+/** The kept edit of a video: { state, queue }, or null when it has none. Not to be read is no answer: it throws, or an empty edit would be saved over it. */
 export async function moClipEditLoad(path) {
   await waiting.get(path);
-  const row = await db.get('SELECT file_size, state_json, queue_json FROM mo_clip_edits WHERE path = ?', [path]).catch(() => null);
+  const row = await db.get('SELECT file_size, state_json, queue_json FROM mo_clip_edits WHERE path = ?', [path]);
   if (!row || (row.file_size != null && row.file_size !== await sizeOf(path))) return null;
   return { state: parse(row.state_json), queue: parse(row.queue_json) || [] };
 }

@@ -188,8 +188,7 @@ try {
   await cmdNoWait(page, 'workbench.action.closeActiveEditor'); await wait(1_500);
   const closed = await page.evaluate(() => !Array.from(document.querySelectorAll('.mo-ce')).some((r) => r.offsetParent));
   await open(video); await press('tab.trim');
-  // A second tab on it, where nothing is done, leaves the kept edit alone.
-  await open(video); await cmdNoWait(page, 'workbench.action.closeActiveEditor'); await wait(1_200);
+  // Opened and closed with nothing done, the kept edit is left alone.
   await cmdNoWait(page, 'workbench.action.closeActiveEditor'); await wait(1_200);
   await open(video); await press('tab.trim');
   const back = { speed: await active(), look: await until(() => patchesOf('.mo-ce-lookview')), length: await length() };

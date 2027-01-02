@@ -248,9 +248,12 @@ Draw".
   `atelier-clip-true-probe` and `ui-screenshot-probe` use the one Export button,
   the typed speed and the gap's label; `moClipGraph.test.ts` and
   `clip-graph-probe` load the parts' module, and ask Split of it.
-- **Seen, not done:** a clip's tab left open when the app closes says it is no
-  longer available at the next start, though its edit is kept; and opening a
-  video twice makes two tabs.
+- **Clip tabs, fixed 2027-01-02** ("yes, fix the clip tabs"). A video has one
+  tab; opened again it is that one, and In and Out marked in the player go on it
+  as a step Undo takes back. The next start has the tab with its edit, not
+  playing; a video that is gone says so. A recording not yet saved still goes
+  with the app. `atelier-clip-tabs-probe.mjs` (new) starts the app twice;
+  `atelier-clip-true-probe` no longer opens a second tab, since there is none.
 - Offered, not agreed: cutting by words (the Voice tool listens on this
   machine), and finding a moment by describing it. Slow motion with drawn-in
   frames stays out ("nope, all are bad", 2026-12-25).
