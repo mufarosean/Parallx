@@ -614,7 +614,7 @@ const recDays = (ws, planId) => studyAll(ws, 'SELECT date, hours, off, paper_id,
 const recBreaks = (ws, planId) => studyAll(ws, 'SELECT id, name, start_date, end_date, source FROM st_plan_breaks WHERE plan_id = ? ORDER BY start_date, id', [planId]) || [];
 const recUndo = (ws, planId) => studyAll(ws, 'SELECT plan_id, label, at FROM st_plan_undo WHERE plan_id = ?', [planId]) || [];
 /** Every task of a plan, by id: what a replan may and may not touch. */
-const recTasks = (ws, planId) => (studyAll(ws, 'SELECT id, date, paper_id, kind, title, target_from, target_to, minutes_planned, done_at, ord, placed_by, pinned, carried_from FROM st_tasks WHERE plan_id = ? ORDER BY id', [planId]) || []).map((r) => ({ ...r, id: Number(r.id), paper_id: Number(r.paper_id), done_at: Number(r.done_at), pinned: Number(r.pinned), ord: Number(r.ord), minutes_planned: Number(r.minutes_planned) }));
+const recTasks = (ws, planId) => (studyAll(ws, 'SELECT id, date, paper_id, kind, title, target_from, target_to, target_tag, minutes_planned, done_at, ord, placed_by, pinned, carried_from FROM st_tasks WHERE plan_id = ? ORDER BY id', [planId]) || []).map((r) => ({ ...r, id: Number(r.id), paper_id: Number(r.paper_id), done_at: Number(r.done_at), pinned: Number(r.pinned), ord: Number(r.ord), minutes_planned: Number(r.minutes_planned) }));
 const recTitled = (ws, planId, title) => recTasks(ws, planId).filter((t) => t.title === title);
 const placedOf = (rows) => rows.map((t) => ({ id: t.id, date: t.date, ord: t.ord, placed_by: t.placed_by, pinned: t.pinned, carried_from: t.carried_from }));
 /** The hours a day comes to, from the record: the week rule, none in a break, none outside the plan, a day he set over all of it. */
