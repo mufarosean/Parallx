@@ -108,6 +108,11 @@ function stDisposeOwned() {
   for (const own of [..._stOwned]) own.dispose();
 }
 
+/** What a failed database call throws: the host closes Study's database as it turns Study off, so a read caught by that is stale work, not a fault. */
+function stDbError(error) {
+  return !_dbBridge || /No database open for extension/.test(String(error.message)) ? stStoppedError() : new Error(`[ST-DB] ${error.message}`);
+}
+
 /** The Flashcards database wrapper, copied: errors surface as thrown Errors
  *  with a prefix, so a failed statement never reads as an empty result.
  *  With Study off (no bridge) every call throws stStoppedError. */
@@ -115,19 +120,19 @@ const db = {
   async run(sql, params = []) {
     if (!_dbBridge) throw stStoppedError();
     const res = await _dbBridge.run(sql, params);
-    if (res.error) throw new Error(`[ST-DB] ${res.error.message}`);
+    if (res.error) throw stDbError(res.error);
     return res;
   },
   async get(sql, params = []) {
     if (!_dbBridge) throw stStoppedError();
     const res = await _dbBridge.get(sql, params);
-    if (res.error) throw new Error(`[ST-DB] ${res.error.message}`);
+    if (res.error) throw stDbError(res.error);
     return res.row ?? null;
   },
   async all(sql, params = []) {
     if (!_dbBridge) throw stStoppedError();
     const res = await _dbBridge.all(sql, params);
-    if (res.error) throw new Error(`[ST-DB] ${res.error.message}`);
+    if (res.error) throw stDbError(res.error);
     return res.rows ?? [];
   },
   /**
@@ -140,7 +145,7 @@ const db = {
     if (!statements.length) return [];
     if (typeof _dbBridge.runTransaction === 'function') {
       const res = await _dbBridge.runTransaction(statements.map((s) => ({ type: 'run', sql: s.sql, params: s.params })));
-      if (res.error) throw new Error(`[ST-DB] ${res.error.message}`);
+      if (res.error) throw stDbError(res.error);
       return (res.results ?? []).map((r) => r?.lastInsertRowid);
     }
     const ids = [];

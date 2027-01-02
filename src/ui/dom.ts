@@ -390,7 +390,9 @@ export function keysBackToModal(dialog: HTMLElement, home: () => HTMLElement | n
   return addDisposableListener(document, 'keydown', (e) => {
     const a = document.activeElement;
     if (!dialog.isConnected || dialog.contains(a) || modalOnTop() !== dialog) return;
-    if (a && a !== document.body && a !== document.documentElement) return; // something in front of the dialog has it (a menu, a picker)
+    // Something in front of the dialog has it (a menu, a picker): left alone. A page behind it that took it while it loaded (a sheet) gives it back.
+    const part = a?.closest('[data-part-id]');
+    if (a && a !== document.body && a !== document.documentElement && !(part && !part.contains(dialog))) return;
     home()?.focus();
     if (e.key === 'Escape' && onEscape) { e.preventDefault(); e.stopPropagation(); onEscape(); }
     else if (e.key === 'Tab') e.preventDefault(); // the focus is back in the dialog; Tab from there next

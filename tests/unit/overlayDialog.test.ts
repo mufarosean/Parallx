@@ -39,6 +39,24 @@ describe('overlay as a dialog', () => {
     overlay.dispose();
   });
 
+  it('Escape closes it when a page behind it took the focus, and not when a menu in front of it has it', () => {
+    const behind = document.body.appendChild(document.createElement('div')); behind.setAttribute('data-part-id', 'workbench.parts.editor');
+    const sheet = behind.appendChild(document.createElement('div')); sheet.tabIndex = 0;
+    const overlay = new Overlay(document.body, { label: 'Leave the quiz?' });
+    const field = overlay.contentElement.appendChild(document.createElement('button'));
+    overlay.show(); field.focus();
+    const menu = document.body.appendChild(document.createElement('div')); menu.tabIndex = 0; menu.focus();
+    menu.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(overlay.visible).toBe(true);
+    sheet.focus();
+    sheet.dispatchEvent(new KeyboardEvent('keydown', { key: 'a', bubbles: true }));
+    expect(document.activeElement).toBe(field);
+    sheet.focus();
+    sheet.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+    expect(overlay.visible).toBe(false);
+    overlay.dispose();
+  });
+
   it('keeps Tab inside: past the last control to the first, Shift+Tab back to the last', () => {
     const overlay = new Overlay(document.body, { label: 'Settings' });
     const [a, b] = [document.createElement('button'), document.createElement('button')];

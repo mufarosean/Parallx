@@ -126,6 +126,15 @@
       "times": 1,
       "where": "probes",
       "message": "failed beside other probes, passed alone"
+    },
+    {
+      "file": "tests/probes/study-plan-record-acceptance.mjs",
+      "name": "FAIL Z2 no page errors, over a run that reached the piece (a check of the new behaviour passed) :: [\"Error: [ST-DB] [ExtensionDB] No database open for extension \\\"study\\\". Call open() first.\"]",
+      "first": "2027-01-02",
+      "last": "2027-01-02",
+      "times": 1,
+      "where": "probes",
+      "message": "failed beside other probes, passed alone"
     }
   ]
 }
