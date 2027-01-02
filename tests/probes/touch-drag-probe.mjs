@@ -136,6 +136,8 @@ try {
   // 7. A dashboard widget's corner.
   await cmd(page, 'dashboard.open');
   await page.waitForTimeout(1_200);
+  // With the chat open beside it the dashboard is one column, where a wider widget looks the same: the chat is closed first.
+  if (await page.evaluate(() => (document.querySelector('.dashboard-grid')?.clientWidth ?? 0) < 760)) { await cmd(page, 'workbench.action.toggleAuxiliaryBar'); await page.waitForTimeout(800); }
   const widget = () => page.evaluate(() => { const w = Array.from(document.querySelectorAll('.dashboard-widget')).find((x) => x.getClientRects().length); return w ? w.getBoundingClientRect().width : null; });
   const w0 = await widget();
   // A finger shows a widget's handles as a phone does: tap the widget, then drag a corner.
