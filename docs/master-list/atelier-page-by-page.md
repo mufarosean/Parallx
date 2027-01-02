@@ -346,3 +346,16 @@ Mock-up: https://claude.ai/artifact/M9LCHxUEA5rtd7avDaofRW
 - `image-editor-probe` is out of date since the October redesign: it looks for
   buttons that have not existed since. Not repaired; its arithmetic (each slider
   against the saved file) is worth bringing back.
+
+## Queue, GIF frames, film (drawn 2027-01-02: "Sure go ahead")
+
+Mock-up: https://claude.ai/artifact/8UnhgiSUC1JCdJ5mcHtTm8
+
+Waiting on his word to build. Found while drawing, all part of the build:
+
+- The Sequence page's rows are broken: Colour Study's sheet has a class of the
+  same name, `.mo-cs-row`, and lays them out as its own. One of the two needs
+  another name.
+- The timeline's zoom stops at 120 px a second, so a GIF's frames are about
+  8 px wide at 15 a second, and a short video cannot zoom at all.
+- A GIF's frames take a mouse only: no keys, no touch for leaving one out.
