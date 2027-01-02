@@ -99,3 +99,23 @@ Brief run: the raw first line of what each tool sent back.
   themselves), Zapier's run history (plain words, then the log) and Vercel's AI
   components (steps that fold). None of the pages could be opened from the cloud.
   The AI's sentences as the steps, and one heartbeat line a day, are judgment.
+
+## Routines (drawn 2027-01-02: "yes, draw"; his word owed)
+
+Mock-up: https://claude.ai/artifact/1HmaSCRafEhasNhQbGGrVC
+
+- **A routine is one line:** its name, when it runs, its switch; the heartbeat is one of
+  them. Run and ⋯ show on the line in use; a right-click opens the same menu (Edit…,
+  Steps…, Tell Me, Last Run, Delete…).
+- **New** is a menu: Blank Routine…, Blank Steps…, Morning Report, Weekly Review Nudge,
+  Tidy Memory. Scheduled Agent Task goes: it is a blank routine.
+- **1A (pick):** a click opens the short form, filled in; a routine the form cannot hold
+  opens in the step editor. Today a routine is changed only there. **1B:** a click opens
+  the step editor.
+- **Goes:** how the last run went (Companion says it; Last Run goes there), the next run,
+  the next three in the form, the boxes, dots and sentences, the second New Routine.
+- **Schedules in words** on Companion's clock: "Weekdays, 7:45 AM", never a cron line.
+- **Not there today:** Resume on the line that says all is paused (it opens Settings now).
+- **Rests on** search extracts of Apple's alarms (one picked opens the fields that made
+  it) and ChatGPT's scheduled tasks (open one to edit, pause or delete); the pages were
+  not opened. The rest is his rules and Companion as he approved it.
