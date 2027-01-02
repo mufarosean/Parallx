@@ -6,7 +6,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { LanguageModelToolsService } from '../../src/services/languageModelToolsService';
 import { ALWAYS_REQUIRE_CONFIRMATION, PermissionService } from '../../src/services/permissionService';
 import { EPHEMERAL_SESSION_ID_PREFIX } from '../../src/services/chatSessionPersistence';
-import { isActionableHeartbeat } from '../../src/built-in/agents/agentsHistory';
+import { isActionableHeartbeat } from '../../src/built-in/agents/agentsFindings';
 import type { IChatTool } from '../../src/services/chatTypes';
 
 const token = { isCancellationRequested: false, onCancellationRequested: () => ({ dispose() { /* none */ } }) } as never;

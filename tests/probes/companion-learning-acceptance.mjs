@@ -364,7 +364,7 @@ try {
     const opened = await openLearned();
     const tabs = await agentsTabs();
     const p = await learned();
-    check('F. the Agents view\'s tabs are Companion, Routines, Learned, History, Mind, in that order', same((tabs ?? []).map((t) => t.label), ['Companion', 'Routines', 'Learned', 'History', 'Mind']), tabs?.map((t) => t.label) ?? 'no agents.tab on screen');
+    check('F. the Agents view\'s tabs are Companion, Routines, Learned, in that order', same((tabs ?? []).map((t) => t.label), ['Companion', 'Routines', 'Learned']), tabs?.map((t) => t.label) ?? 'no agents.tab on screen');
     check('F. "companion.openLearned" opens the page: the tab chosen is Learned and "agents.learned" is on screen', opened.ok && (await chosenTab()) === 'Learned' && p !== null, { command: opened, chosen: await chosenTab(), page: p === null ? 'no agents.learned on screen' : 'shown' });
     check('F empty: with nothing learned the page has an empty state in words and no rows: no habit row, no Forget button, no "Usually by", no "Not now"', p !== null && norm(p.text).length > 10 && p.rows.length === 0 && p.forgets.length === 0 && !has(p.text, 'Usually by') && !has(p.text, 'Not now'), p === null ? 'no agents.learned on screen' : { text: p.text.slice(0, 200), rows: p.rows.length, forgets: p.forgets.length });
     await shot('1-learned-empty.png');

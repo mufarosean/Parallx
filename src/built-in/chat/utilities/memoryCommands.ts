@@ -3,7 +3,7 @@
 // docs/MEMORY_BRIEF.md step 2. The lessons the agent writes
 // (.parallx/memory/lessons, indexed in MEMORY.md) had no surface: the only
 // way to read or fix what it had written down was to open hidden files.
-// These commands serve any view that shows them (Agents' Mind tab draws
+// These commands serve any view that shows them (Agents' Learned tab draws
 // them); the files stay the truth.
 //
 //   parallx.memory.lessons        → { available, lessons: [{ slug, description, sources }] }

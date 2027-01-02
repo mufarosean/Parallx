@@ -24,7 +24,7 @@
 //      The tool's own run as a card (running, done, not done, Every Step).
 //      A tool-held expectation goes past due: one noticing turn, by itself;
 //      its brief; companion_tell with an offer as a Noticed card, the count
-//      on the icon, "1 to read" in the status bar, no toast and no dialog;
+//      on the bell (not the Agents icon nor the status bar), no toast and no dialog;
 //      another tab shown and back; light; Tab reach. Do It (mouse): the offer
 //      is run with full access and taken back from its card (Tab and Enter).
 //      A second late one: not by itself inside 30 minutes, on a wake; told
@@ -123,6 +123,7 @@
 //
 //   node scripts/build.mjs && xvfb-run -a node tests/probes/companion-noticing-acceptance.mjs [outDir]
 import fs from 'node:fs/promises';
+import { openAll, pickByKeys, pickByMouse, runMenu } from './companion-page.mjs';
 import http from 'node:http';
 import path from 'node:path';
 import { _electron as electron } from 'playwright';
@@ -447,31 +448,31 @@ const field = (id) => page.evaluate((id) => {
  * headings in order, each section's words, its run cards (with the section
  * each is under) and every control in it.
  */
-const companion = () => page.evaluate(() => {
+// (2027-01-02: Needs you, Now, then the days; a run is a line, opened here to be read.)
+const companion = async () => { await openAll(page); return page.evaluate(() => {
   const vis = (e) => e.getClientRects().length > 0;
   const box = Array.from(document.querySelectorAll('[data-px-id="agents.companion"]')).find(vis);
   if (!box) return null;
-  const TITLES = ['noticed', 'now', 'coming up', 'earlier'];
-  const title = (h) => (h.textContent || '').replace(/\s+/g, ' ').trim();
-  const heads = Array.from(box.querySelectorAll('h1,h2,h3,h4,h5,[role="heading"]')).filter(vis).filter((h) => TITLES.includes(title(h).toLowerCase()));
+  const title = (h) => { const t = (h.textContent || '').replace(/\s+/g, ' ').trim(); return /^(Needs you|Now)$/.test(t) ? t : 'Earlier'; }; // every day is what ran earlier
+  const heads = Array.from(box.querySelectorAll('h1,h2,h3,h4,h5,[role="heading"]')).filter(vis);
   const sectionOf = (el) => { let s = null; for (const h of heads) if (h.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) s = title(h); return s; };
   const sections = {};
-  heads.forEach((h, i) => { const r = document.createRange(); r.setStartAfter(h); if (heads[i + 1]) r.setEndBefore(heads[i + 1]); else r.setEndAfter(box.lastChild ?? box); sections[title(h)] = r.toString().replace(/\s+/g, ' ').trim(); });
+  heads.forEach((h, i) => { const r = document.createRange(); r.setStartAfter(h); if (heads[i + 1]) r.setEndBefore(heads[i + 1]); else r.setEndAfter(box.lastChild ?? box); sections[title(h)] = `${sections[title(h)] ?? ''} ${r.toString().replace(/\s+/g, ' ').trim()}`.trim(); });
   const nameOf = (el) => { const inner = el.matches('input,textarea') ? el : el.querySelector('input,textarea'); const labelled = (el.getAttribute('aria-labelledby') || '').split(/\s+/).map((i) => document.getElementById(i)?.textContent || '').join(' ').trim(); return (el.getAttribute('aria-label') || inner?.getAttribute('aria-label') || labelled || inner?.getAttribute('placeholder') || el.textContent || el.getAttribute('title') || '').trim(); };
   const b = box.getBoundingClientRect();
   const controls = Array.from(box.querySelectorAll('[data-px-id]')).filter(vis).map((el) => { const r = el.getBoundingClientRect(); return { id: el.getAttribute('data-px-id'), name: nameOf(el), tag: el.tagName, role: el.getAttribute('role'), section: sectionOf(el), inside: r.left >= b.left - 1 && r.right <= b.right + 1 }; });
   const cards = Array.from(box.querySelectorAll('[data-px-id^="agents.run.card."]')).filter(vis).map((el) => ({
-    id: el.getAttribute('data-px-id'), n: el.getAttribute('data-px-id').slice('agents.run.card.'.length), text: el.innerText ?? '', section: sectionOf(el), top: el.getBoundingClientRect().top + box.scrollTop,
+    id: el.getAttribute('data-px-id'), n: el.getAttribute('data-px-id').slice('agents.run.card.'.length), state: (/, (Running|Done|Not done|Taken back)(?:,|$)/.exec(el.querySelector('.agents-line__open')?.getAttribute('aria-label') ?? '') ?? [])[1] ?? '', text: el.innerText ?? '', section: sectionOf(el), top: el.getBoundingClientRect().top + box.scrollTop,
     controls: Array.from(el.querySelectorAll('[data-px-id]')).filter(vis).map((c) => c.getAttribute('data-px-id')),
     rows: Array.from(el.querySelectorAll('[data-px-id="agents.feed.list"] [role="listitem"]')).map((r) => r.innerText ?? ''),
   }));
-  return { text: box.innerText ?? '', heads: heads.map(title), sections, controls, cards, width: Math.round(b.width), overflowX: box.scrollWidth - box.clientWidth };
-});
+  return { text: box.innerText ?? '', heads: heads.map(title).filter((t, i, all) => t !== all[i - 1]), sections, controls, cards, width: Math.round(b.width), overflowX: box.scrollWidth - box.clientWidth };
+}); };
 const sectionText = (p, name) => (p ? Object.entries(p.sections).find(([k]) => norm(k) === norm(name))?.[1] ?? null : null);
 const cardWith = (p, words) => p?.cards.find((c) => has(c.text, words)) ?? null;
 const inSection = (c, name) => !!c && norm(c.section) === norm(name);
-const stateIs = (c, word) => !!c && (word === 'Done' ? /\bdone\b/i.test(c.text) && !/not done/i.test(c.text) : has(c.text, word));
-const ORDER = ['noticed', 'now', 'coming up', 'earlier'];
+const stateIs = (c, word) => !!c && norm(c.state) === norm(word);
+const ORDER = ['needs you', 'now', 'earlier'];
 const inOrder = (heads) => { const at = heads.map((h) => ORDER.indexOf(norm(h))); return at.every((v, i) => v >= 0 && (i === 0 || v > at[i - 1])); };
 /** The Agents view's tab buttons, and which is chosen. */
 const agentsTabs = () => page.evaluate(() => {
@@ -488,12 +489,15 @@ const statusLine = () => page.evaluate(() => {
   return { text: (el.innerText || '').trim(), name: el.getAttribute('aria-label') || '', x: r.x + r.width / 2, y: r.y + r.height / 2 };
 });
 const statusSays = (s, words) => !!s && (has(s.text, words) || has(s.name, words));
-/** The count on the Agents icon: its text, or null when no count shows. */
+/** The count on the bell, where what waits on him is counted (his order of 2026-12-09), or null when none shows. */
+const bellCount = () => page.evaluate(() => {
+  const badge = document.querySelector('.titlebar-bell-badge');
+  return !badge || badge.classList.contains('badge-hidden') || !badge.getClientRects().length ? null : (badge.textContent || '').trim();
+});
+/** The count on the Agents icon, or null: approvals only, never what the bell counts. */
 const iconCount = () => page.evaluate(() => {
-  const btn = document.querySelector('[data-icon-id="agents-container"]');
-  const badge = btn?.querySelector('.activity-bar-badge');
-  if (!badge || badge.classList.contains('badge-hidden') || !badge.classList.contains('activity-bar-badge--count')) return null;
-  return (badge.textContent || '').trim();
+  const badge = document.querySelector('[data-icon-id="agents-container"] .activity-bar-badge');
+  return !badge || badge.classList.contains('badge-hidden') || !badge.classList.contains('activity-bar-badge--count') ? null : (badge.textContent || '').trim();
 });
 /** What is over his work: toasts and dialogs on screen. */
 const popups = () => page.evaluate(() => {
@@ -572,7 +576,7 @@ try {
     const byFeed = await openCompanion('companion.openFeed');
     const tabs = await agentsTabs();
     const p0 = await companion();
-    check('F. the Agents view\'s tabs are Companion, Routines, Learned, History, Mind, in that order: Now and Feed are gone', same((tabs ?? []).map((t) => t.label), ['Companion', 'Routines', 'Learned', 'History', 'Mind']), tabs?.map((t) => t.label) ?? 'no agents.tab on screen');
+    check('F. the Agents view\'s tabs are Companion, Routines, Learned, in that order', same((tabs ?? []).map((t) => t.label), ['Companion', 'Routines', 'Learned']), tabs?.map((t) => t.label) ?? 'no agents.tab on screen');
     check('F. "companion.openFeed" opens the Companion page: the tab chosen is Companion and "agents.companion" is on screen', byFeed.ok && (await chosenTab()) === 'Companion' && p0 !== null, { command: byFeed, chosen: await chosenTab(), page: p0 === null ? 'no agents.companion on screen' : 'shown' });
     const awayOk = await clickTab('Routines');
     const gone = await companion();
@@ -587,12 +591,11 @@ try {
     const list = await noticesRaw();
     const p = await companion();
     check('empty: with nothing late, ICompanionService.listNotices() answers an empty list, two wakes start no noticing turn and ask the model nothing', Array.isArray(list.value) && list.value.length === 0 && w1.ok && w2.ok && (await noticingWakes(mark)).length === 0 && turns(m).length === 0, { list, wakes: [w1, w2], noticing: (await noticingWakes(mark)).length, requests: turns(m).length });
-    check('empty: the Companion page has no Noticed section and no notice control, the Agents icon carries no count, and the status bar does not say anything waits', p !== null && !p.heads.some((h) => norm(h) === 'noticed') && !p.controls.some((c) => c.id.startsWith('agents.notice.')) && (await iconCount()) === null && !statusSays(await statusLine(), 'to read'), p === null ? 'no agents.companion on screen' : { heads: p.heads, controls: p.controls.map((c) => c.id), count: await iconCount(), status: await statusLine() });
+    check('empty: the Companion page has no Needs you section and no notice control, the Agents icon carries no count, and the status bar does not say anything waits', p !== null && !p.heads.some((h) => norm(h) === 'needs you') && !p.controls.some((c) => c.id.startsWith('agents.notice.')) && (await iconCount()) === null && !statusSays(await statusLine(), 'to read'), p === null ? 'no agents.companion on screen' : { heads: p.heads, controls: p.controls.map((c) => c.id), count: await iconCount(), status: await statusLine() });
 
-    // 5A. What is expected shows as Coming Up.
-    const coming = sectionText(p, 'Coming Up');
-    const beside = norm(coming ?? '').replace(norm(X_FUTURE.objective), ' ').replace(norm(ORCHARD_NAME), ' ');
-    check('F. Coming Up has a row for the tool\'s pending expectation: its objective, the tool\'s name, and when it is due in words; the one that is met is not in it', coming !== null && has(coming, X_FUTURE.objective) && has(coming, ORCHARD_NAME) && /\b(in|due|on|at|today|tomorrow|mon|tue|wed|thu|fri|sat|sun|jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec|days?|hours?)/i.test(beside) && !has(p.text, X_MET.objective), coming ?? (p === null ? 'no agents.companion on screen' : { heads: p.heads }));
+    // 5A. What a tool expects is its own to show (his pick of 2027-01-02: Coming Up went); the companion still holds it.
+    const heldNow = await expectations();
+    check('F. what the tool expects is not listed on the page, and the service still holds it, pending', p !== null && !has(p.text, X_FUTURE.objective) && !has(p.text, X_MET.objective) && heldNow.some((e) => has(e.objective, X_FUTURE.objective) && e.state === 'pending'), { page: p?.text.slice(0, 200) ?? 'no agents.companion on screen', held: heldNow.map((e) => [e.objective, e.state]) });
     await shot('N-companion-empty.png');
   }
 
@@ -610,7 +613,7 @@ try {
     await shot('N-run-card-running.png');
     await run('probeOrchard.runEnd', RUN_A.label, RUN_A.end, true);
     const done = await until(async () => { const c = cardWith(await companion(), RUN_A.label); return c && inSection(c, 'Earlier') ? c : null; }, 6000, 500);
-    const sDone = await statusLine();
+    const sDone = await until(async () => { const s = await statusLine(); return !statusSays(s, RUN_A.label) ? (s ?? { text: '', name: '' }) : null; }, 3000, 200) ?? await statusLine(); // the line follows within a moment
     check('F. ended well, the same card is under Earlier and says Done, with how it ended; it has no field to speak to it and no Undo (it is finished and changed nothing)', !!done && stateIs(done, 'Done') && has(done.text, RUN_A.end) && !done.controls.some((c) => /^agents\.run\.(say|send|undo|continue)\./.test(c)), done ?? { cards: (await companion())?.cards.map((c) => [c.id, c.section, c.text.slice(0, 80)]) ?? 'no agents.companion on screen' });
     check('G. and once it has ended the status bar no longer says its label', !!live && !statusSays(sDone, RUN_A.label), { whileRunning: sLive, after: sDone });
     // A second run that ends badly: the newest first under Earlier.
@@ -624,11 +627,8 @@ try {
     const sinceRun = await after(mark);
     const runIdA = sinceRun.find((x) => x.kind === 'wake' && x.data?.label === RUN_A.label)?.data.runId;
     const entries = sinceRun.filter((e) => typeof runIdA === 'string' && e.data?.runId === runIdA);
-    const before = a?.rows.length ?? null;
-    const opened = a ? await clickControl(`agents.run.everyStep.${a.n}`) : false;
-    await wait(700);
-    const a2 = cardWith(await companion(), RUN_A.label);
-    check('F. Every Step on the card ("agents.run.everyStep.<n>", clicked) opens that run\'s full record in place: "agents.feed.list" inside the card, one listitem for each of the run\'s four Record entries, in order', opened && before === 0 && entries.length === 4 && !!a2 && a2.rows.length === 4 && has(a2.rows[1], RUN_A.a) && has(a2.rows[2], RUN_A.b) && has(a2.rows[3], RUN_A.end), { opened, rowsBefore: before, entries: entries.map((e) => e.kind), rows: a2?.rows.map((r) => r.slice(0, 60)) ?? 'no card' });
+    const a2 = a;
+    check('F. the run, opened, shows its steps in order ("agents.feed.list" in its line): each thing it reported, then how it ended', entries.length === 4 && !!a2 && a2.rows.length >= 3 && has(a2.rows[0], RUN_A.a) && has(a2.rows[1], RUN_A.b) && has(a2.rows[2], RUN_A.end), { entries: entries.map((e) => e.kind), rows: a2?.rows.map((r) => r.slice(0, 60)) ?? 'no card' });
     await shot('N-run-card-every-step.png');
   }
 
@@ -671,23 +671,20 @@ try {
     // G. Presence: quietly.
     const count = await iconCount();
     const s = await statusLine();
-    check('G. it speaks quietly: the Agents icon carries the count 1 and the status bar says "1 to read", while he has another tab in front; no toast and no dialog came up over his work', !!n1 && count === '1' && statusSays(s, '1 to read') && popped.length === 0 && (await popups()).length === 0, { notice: !!n1, count, status: s, popups: [...popped, ...await popups()] });
+    check('G. it speaks quietly: the bell counts 1, the Agents icon and the status bar say nothing of it, while he has another tab in front; no toast and no dialog came up over his work', !!n1 && (await bellCount()) === '1' && count === null && !statusSays(s, 'to read') && popped.length === 0 && (await popups()).length === 0, { notice: !!n1, count, status: s, popups: [...popped, ...await popups()] });
     await shot('N-noticed-quietly.png');
-    const clicked = s ? (await page.mouse.click(s.x, s.y), true) : false;
-    await wait(900);
+    // With nothing running the status bar has no entry to press (the bell has it): the page opens by its command.
+    await openCompanion('agents.show');
     let p = await companion();
-    check('G. a click on that status bar entry opens Companion', clicked && statusSays(s, 'to read') && p !== null && (await chosenTab()) === 'Companion', { clicked, status: s, page: p === null ? 'no agents.companion on screen' : 'shown', chosen: await chosenTab() });
-    await clickTab('Routines');
-    const focused = await page.evaluate(() => { const el = Array.from(document.querySelectorAll('.agents-status')).find((e) => e.getClientRects().length); el?.focus(); return !!el && document.activeElement === el; });
-    await page.keyboard.press('Enter'); await wait(900);
-    p = await companion();
-    check('G. and so does Enter on it, from the Routines tab', focused && !!n1 && p !== null && (await chosenTab()) === 'Companion', { focused, page: p === null ? 'no agents.companion on screen' : 'shown', chosen: await chosenTab() });
+    check('G. "agents.show" opens Companion, where it waits too', p !== null && (await chosenTab()) === 'Companion', { page: p === null ? 'no agents.companion on screen' : 'shown', chosen: await chosenTab() });
 
     // 4A. The card.
-    const ids = n1 ? ['doIt', 'notNow', 'stop'].map((k) => `agents.notice.${k}.${n1.id}`) : [];
+    const ids = n1 ? [`agents.notice.doIt.${n1.id}`, `agents.notice.notNow.${n1.id}`, `agents.notice.doIt.${n1.id}.more`] : [];
+    const moreOf = async (id) => { await clickControl(id); await wait(300); const rows = await page.evaluate(() => Array.from(document.querySelectorAll('[role="menu"] [role^="menuitem"]')).filter((r) => r.getClientRects().length).map((r) => r.textContent.trim())); await page.keyboard.press('Escape'); await wait(150); return rows; };
+    const inMore = ids.length ? await moreOf(ids[2]) : [];
     const ctl = (id) => p?.controls.find((c) => c.id === id) ?? null;
-    check('F. Noticed is the first section and holds the card: the notice\'s words', p !== null && norm(p.heads[0]) === 'noticed' && inOrder(p.heads) && has(sectionText(p, 'Noticed'), TELL_1), p === null ? 'no agents.companion on screen' : { heads: p.heads, noticed: sectionText(p, 'Noticed') });
-    check('F. a notice with an offer has three buttons, named: Do It, Not Now, Stop Telling Me This ("agents.notice.doIt|notNow|stop.<id>")', ids.length === 3 && ids.every((id) => ctl(id) && (ctl(id).tag === 'BUTTON' || ctl(id).role === 'button') && norm(ctl(id).section) === 'noticed') && has(ctl(ids[0]).name, 'Do It') && has(ctl(ids[1]).name, 'Not Now') && has(ctl(ids[2]).name, 'Stop Telling Me This'), { wanted: ids, there: p?.controls.filter((c) => c.id.startsWith('agents.notice.')).map((c) => [c.id, c.name, c.tag]) ?? 'no agents.companion on screen' });
+    check('F. Needs you is the first section and holds the card: the notice\'s words', p !== null && norm(p.heads[0]) === 'needs you' && inOrder(p.heads) && has(sectionText(p, 'Needs you'), TELL_1), p === null ? 'no agents.companion on screen' : { heads: p.heads, noticed: sectionText(p, 'Needs you') });
+    check('F. a notice with an offer has two buttons, Do It and Not Now, and a \u22ef with Stop Telling Me This ("agents.notice.doIt|notNow.<id>")', ids.length === 3 && ids.every((id) => ctl(id) && (ctl(id).tag === 'BUTTON' || ctl(id).role === 'button') && norm(ctl(id).section) === 'needs you') && has(ctl(ids[0]).name, 'Do It') && has(ctl(ids[1]).name, 'Not Now') && same(inMore, ['Stop Telling Me This']), { wanted: ids, there: p?.controls.filter((c) => c.id.startsWith('agents.notice.')).map((c) => [c.id, c.name, c.tag]) ?? 'no agents.companion on screen' });
     const walk = await tabWalk();
     check('F. each of the three is reached by Tab', ids.length === 3 && ids.every((id) => walk.includes(id)), { wanted: ids, tabStops: walk.filter((i) => i.startsWith('agents.')) });
     check('F. at the panel\'s width nothing of the page runs off its side: no sideways scroll, every control inside the page', p !== null && !!n1 && p.overflowX <= 1 && p.controls.every((c) => c.inside) && p.controls.some((c) => c.id.startsWith('agents.notice.')), p === null ? 'no agents.companion on screen' : { width: p.width, overflowX: p.overflowX, outside: p.controls.filter((c) => !c.inside).map((c) => c.id) });
@@ -700,12 +697,12 @@ try {
     check('A. twice: the reason was looked at, so two more wakes start no second noticing turn and raise nothing more', w1.ok && w2.ok && !!n1 && (await noticingWakes(mark)).length === 1 && turns(m2).length === 0 && (await notices())?.length === 1, { wakes: [w1, w2], noticing: (await noticingWakes(mark)).length, requests: turns(m2).length, notices: (await notices())?.length ?? 'no list' });
     await lightDark('light');
     await openCompanion();
-    const awayOk = await clickTab('History');
+    const awayOk = await clickTab('Learned');
     const gone = await companion();
     const backOk = await clickTab('Companion');
     const pl = await companion();
     await shot('N-noticed-card-light.png');
-    check('F. in light, and after another tab was shown and Companion shown again (by mouse), the card and its three buttons are there', awayOk && gone === null && backOk && pl !== null && has(sectionText(pl, 'Noticed'), TELL_1) && ids.length === 3 && ids.every((id) => pl.controls.some((c) => c.id === id)), { awayOk, backOk, page: pl === null ? 'no agents.companion on screen' : { heads: pl.heads, controls: pl.controls.map((c) => c.id) } });
+    check('F. in light, and after another tab was shown and Companion shown again (by mouse), the card and its three buttons are there', awayOk && gone === null && backOk && pl !== null && has(sectionText(pl, 'Needs you'), TELL_1) && ids.length === 3 && ids.every((id) => pl.controls.some((c) => c.id === id)), { awayOk, backOk, page: pl === null ? 'no agents.companion on screen' : { heads: pl.heads, controls: pl.controls.map((c) => c.id) } });
     await lightDark('dark');
     await openCompanion();
   }
@@ -737,29 +734,26 @@ try {
     const runId = mine[0]?.data?.runId;
     check('C. it acts with full access, nobody approving: the file it was offered to write is on disk, and its call is in the Record under a runId', clicked && (await fileText(DOIT_FILE)) !== null && mine.length === 1 && typeof runId === 'string' && runId.length > 0, { file: await fileText(DOIT_FILE), actions: mine.map((e) => e.data) });
     const s = await statusLine();
-    check('G. with the notice answered the count is off the Agents icon and the status bar no longer says anything waits', clicked && (await iconCount()) === null && !statusSays(s, 'to read'), { count: await iconCount(), status: s });
+    check('G. with the notice answered the count is off the bell and the status bar says nothing waits', clicked && (await bellCount()) === null && !statusSays(s, 'to read'), { count: await iconCount(), status: s });
     // Its card, and taking it back from the card.
     let p = await companion();
     let card = cardWith(p, DOIT_FINAL);
-    check('F. that run is a card under Earlier: Done, with the model\'s words to him and Undo This Run ("agents.run.undo.<n>"); the Noticed section is gone with its last card', !!card && inSection(card, 'Earlier') && stateIs(card, 'Done') && card.controls.includes(`agents.run.undo.${card.n}`) && !p.heads.some((h) => norm(h) === 'noticed'), card ?? { cards: p?.cards.map((c) => [c.id, c.section, c.text.slice(0, 80)]) ?? 'no agents.companion on screen', heads: p?.heads });
-    check('F. its steps are in plain words: the card\'s own text has a line for the file write and no raw JSON arguments', !!card && card.rows.length === 0 && !card.text.includes('{"') && !card.text.includes('"path"') && card.text.replace(DOIT_FINAL, '').trim().split('\n').filter((l) => l.trim()).length >= 3, card ? card.text : 'no card');
-    const opened = card ? await clickControl(`agents.run.everyStep.${card.n}`) : false;
-    await wait(700);
-    p = await companion(); card = cardWith(p, DOIT_FINAL);
-    const entries = typeof runId === 'string' ? (await record()).filter((e) => e.data?.runId === runId) : [];
+    check('F. that run is a card under Earlier: Done, with the model\'s words to him and Undo in its \u22ef ("agents.run.more.<n>"); the Needs you section is gone with its last card', !!card && inSection(card, 'Earlier') && stateIs(card, 'Done') && (await runMenu(page, card.n)).includes('Undo') && !p.heads.some((h) => norm(h) === 'needs you'), card ?? { cards: p?.cards.map((c) => [c.id, c.section, c.text.slice(0, 80)]) ?? 'no agents.companion on screen', heads: p?.heads });
+    const plainLines = await page.evaluate((n) => Array.from(document.querySelectorAll(`[data-px-id="agents.run.card.${n}"] .agents-item__what, [data-px-id="agents.run.card.${n}"] .agents-made__text`)).map((e) => e.textContent), card?.n ?? '');
+    check('F. its steps are in plain words: a line for the file write that names the file, and no raw JSON in any line', plainLines.length >= 2 && plainLines.some((t) => has(t, DOIT_FILE.split('/').pop())) && plainLines.every((t) => !t.includes('{"')), plainLines);
     const undoable = (await page.evaluate(async (runId) => { const u = window.__parallx_workbench__._services.get({ id: 'ICompanionService' }).undo; try { return JSON.parse(JSON.stringify(await u.list({ runId }))); } catch { return []; } }, runId ?? '')) ?? [];
     const undoIds = card?.controls.filter((c) => c.startsWith('agents.feed.undoEntry.')) ?? [];
-    check('F. Every Step opens the full record in the card: every Record entry of the run as a listitem, and the row of the write has its Undo ("agents.feed.undoEntry.<entryId>", the entry the companion lists as undoable)', opened && !!card && entries.length > 0 && card.rows.length === entries.length && undoable.length === 1 && same(undoIds, [`agents.feed.undoEntry.${undoable[0].entryId}`]), { opened, entries: entries.map((e) => e.kind), rows: card?.rows.length ?? 'no card', undoable: undoable.map((u) => u.entryId), undoControls: undoIds });
+    check('F. the write, opened, shows what it was asked and what came back, and has its Undo ("agents.feed.undoEntry.<entryId>", the entry the companion lists as undoable)', !!card && has(card.text, 'Asked for') && has(card.text, 'Got back') && undoable.length === 1 && same(undoIds, [`agents.feed.undoEntry.${undoable[0].entryId}`]), { undoable: undoable.map((u) => u.entryId), undoControls: undoIds });
     await shot('N-doit-card.png');
     const markU = await lastId();
-    const undoId = card ? `agents.run.undo.${card.n}` : 'agents.run.undo.none';
+    const undoId = card ? `agents.run.more.${card.n}` : 'agents.run.more.none';
     const keyed = await tabTo(undoId);
     const named = (await control(undoId))?.name ?? '';
-    if (keyed) { await page.keyboard.press('Enter'); await wait(1500); }
+    if (keyed) { await pickByKeys(page, 'Undo'); await wait(1500); }
     const note = (await after(markU)).find((e) => e.kind === 'note' && e.actor === 'owner' && Array.isArray(e.data?.undid));
-    check('H. Undo This Run on the card, by Tab and Enter: what the run wrote is gone from disk, the Record has his note of it, and nothing else was touched', keyed && named.length > 0 && (await fileText(DOIT_FILE)) === null && !!note && (await fileText('notes/untouched.md')) !== null, { keyed, name: named, file: await fileText(DOIT_FILE), note: note?.data ?? null });
+    check('H. Undo, in the run\'s \u22ef, by keys only: what the run wrote is gone from disk, the Record has his note of it, and nothing else was touched', keyed && named.length > 0 && (await fileText(DOIT_FILE)) === null && !!note && (await fileText('notes/untouched.md')) !== null, { keyed, name: named, file: await fileText(DOIT_FILE), note: note?.data ?? null });
     card = cardWith(await companion(), DOIT_FINAL);
-    check('F. and the card now says Taken back, with no Undo This Run left on it', keyed && !!card && stateIs(card, 'Taken back') && !card.controls.includes(undoId), card ? { text: card.text.slice(0, 200), controls: card.controls } : 'no card');
+    check('F. and the card now says Taken back, with no Undo left in its \u22ef', keyed && !!card && stateIs(card, 'Taken back') && !(await runMenu(page, card.n)).includes('Undo'), card ? { text: card.text.slice(0, 200), controls: card.controls } : 'no card');
     // Twice: the notice is closed, so asking again does nothing.
     const m3 = sim.requests.length;
     const again = await run('companion.react', { noticeId: n1?.id ?? -1, verdict: 'do-it' });
@@ -786,7 +780,7 @@ try {
     await openCompanion();
     const p = await companion();
     const mine = p?.controls.filter((c) => c.id.startsWith('agents.notice.')).map((c) => c.id) ?? [];
-    check('F. a notice without an offer has only Not Now and Stop Telling Me This, no Do It', !!n2 && n2.offer === undefined && has(sectionText(p, 'Noticed'), TELL_2) && same([...mine].sort(), [`agents.notice.notNow.${n2.id}`, `agents.notice.stop.${n2.id}`].sort()), { notice: n2, controls: mine });
+    check('F. a notice without an offer has only Not Now and its \u22ef, no Do It', !!n2 && n2.offer === undefined && has(sectionText(p, 'Needs you'), TELL_2) && same([...mine].sort(), [`agents.notice.notNow.${n2.id}`, `agents.notice.notNow.${n2.id}.more`].sort()), { notice: n2, controls: mine });
     const markV = await lastId();
     const keyed = n2 ? await tabTo(`agents.notice.notNow.${n2.id}`) : false;
     if (keyed) { await page.keyboard.press('Enter'); await wait(1200); }
@@ -812,7 +806,7 @@ try {
     n3 = (await notices())?.[0] ?? null;
     await openCompanion();
     console.log('  -- set-up for the next checks (new behaviour: fails before the build) --');
-    check('N: a third late expectation was told with an offer and is the one open notice', !!n3 && has(n3.text, TELL_3) && has(sectionText(await companion(), 'Noticed'), TELL_3), n3 ?? await noticesRaw());
+    check('N: a third late expectation was told with an offer and is the one open notice', !!n3 && has(n3.text, TELL_3) && has(sectionText(await companion(), 'Needs you'), TELL_3), n3 ?? await noticesRaw());
     console.log('  -- new behaviour --');
 
     // The tool turned off: the companion is core.
@@ -833,24 +827,25 @@ try {
     await until(async () => { await openCompanion(); return (await companion()) !== null; }, 12_000, 1000);
     await wait(800);
     const p = await companion();
-    const noticed = sectionText(p, 'Noticed') ?? '';
+    const noticed = sectionText(p, 'Needs you') ?? '';
     const s = await statusLine();
-    check('turned on again: both cards are under Noticed, the older first, the icon carries 2 and the status bar says "2 to read"', p !== null && has(noticed, TELL_3) && has(noticed, TELL_OFF) && norm(noticed).indexOf(norm(TELL_3)) < norm(noticed).indexOf(norm(TELL_OFF)) && (await iconCount()) === '2' && statusSays(s, '2 to read'), { noticed, count: await iconCount(), status: s });
+    check('turned on again: both cards are under Needs you, the older first, and the bell counts 2', p !== null && has(noticed, TELL_3) && has(noticed, TELL_OFF) && norm(noticed).indexOf(norm(TELL_3)) < norm(noticed).indexOf(norm(TELL_OFF)) && (await bellCount()) === '2', { noticed, count: await iconCount(), status: s });
     await shot('N-two-notices.png');
 
     // Stop, by mouse.
     const markV = await lastId();
-    const clicked = n3 ? await clickControl(`agents.notice.stop.${n3.id}`) : false;
+    await clickControl(`agents.notice.doIt.${n3?.id}.more`); await wait(300);
+    const clicked = n3 ? await page.evaluate(() => { const e = Array.from(document.querySelectorAll('[role="menu"] [role^="menuitem"]')).find((r) => r.textContent.trim() === 'Stop Telling Me This'); e?.click(); return !!e; }) : false;
     await wait(1200);
     const v = await verdicts(markV);
     const left = await notices();
-    check('C. Stop Telling Me This, clicked: that notice is closed, the other stays, the Record has his verdict "stop", and the icon carries 1', clicked && Array.isArray(left) && left.length === 1 && has(left[0].text, TELL_OFF) && v.length === 1 && v[0].data.verdict.notice === n3.id && v[0].data.verdict.verdict === 'stop' && v[0].data.verdict.about === exId('x-third') && (await iconCount()) === '1', { clicked, left, verdicts: v.map((e) => e.data), count: await iconCount() });
+    check('C. Stop Telling Me This, clicked: that notice is closed, the other stays, the Record has his verdict "stop", and the bell counts 1', clicked && Array.isArray(left) && left.length === 1 && has(left[0].text, TELL_OFF) && v.length === 1 && v[0].data.verdict.notice === n3.id && v[0].data.verdict.verdict === 'stop' && v[0].data.verdict.about === exId('x-third') && (await bellCount()) === '1', { clicked, left, verdicts: v.map((e) => e.data), count: await iconCount() });
     // The other one by the command.
     const markC = await lastId();
     const byCommand = await run('companion.react', { noticeId: left?.[0]?.id ?? -1, verdict: 'not-now' });
     await wait(800);
     const vc = await verdicts(markC);
-    check('C. the command "companion.react" ({ noticeId, verdict: "not-now" }) does the same for the other: closed, his verdict in the Record, the card gone from the page', byCommand.ok && same(await notices(), []) && vc.length === 1 && vc[0].data.verdict.verdict === 'not-now' && vc[0].data.verdict.notice === left[0].id && !has((await companion())?.text ?? TELL_OFF, TELL_OFF), { command: byCommand, notices: await notices(), verdicts: vc.map((e) => e.data) });
+    check('C. the command "companion.react" ({ noticeId, verdict: "not-now" }) does the same for the other: closed, his verdict in the Record, and it no longer stands under Needs you', byCommand.ok && same(await notices(), []) && vc.length === 1 && vc[0].data.verdict.verdict === 'not-now' && vc[0].data.verdict.notice === left[0].id && !has(sectionText(await companion(), 'Needs you') ?? '', TELL_OFF), { command: byCommand, notices: await notices(), verdicts: vc.map((e) => e.data) });
   }
 
   // ── B. A silent turn ───────────────────────────────────────────────────────
@@ -902,7 +897,7 @@ try {
     const brief = await briefOf(wakes?.[0]);
     const now = await notices();
     await openCompanion();
-    check('A. and a new late expectation after the restart is still raised: one noticing turn whose brief names it and none of the earlier ones, its notice listed and on the page', (wakes?.length ?? 0) === 1 && !!brief && has(brief.text, O_FIFTH) && ![O_LATE, O_SECOND, O_THIRD, O_OFF, O_FOURTH].some((o) => has(brief.text, o)) && Array.isArray(now) && now.length === 1 && has(now[0].text, TELL_5) && has(sectionText(await companion(), 'Noticed'), TELL_5), { wakes: wakes?.length ?? 0, brief: brief?.text.slice(0, 240) ?? 'no brief', notices: now });
+    check('A. and a new late expectation after the restart is still raised: one noticing turn whose brief names it and none of the earlier ones, its notice listed and on the page', (wakes?.length ?? 0) === 1 && !!brief && has(brief.text, O_FIFTH) && ![O_LATE, O_SECOND, O_THIRD, O_OFF, O_FOURTH].some((o) => has(brief.text, o)) && Array.isArray(now) && now.length === 1 && has(now[0].text, TELL_5) && has(sectionText(await companion(), 'Needs you'), TELL_5), { wakes: wakes?.length ?? 0, brief: brief?.text.slice(0, 240) ?? 'no brief', notices: now });
     // The service, called as another part would.
     const markS = await lastId();
     const byService = await call('ICompanionService', 'react', now?.[0]?.id ?? -1, 'stop');
@@ -967,7 +962,7 @@ try {
     const fieldId = `agents.notice.answer.${q1?.id}`; const sendId = `agents.notice.send.${q1?.id}`;
     const fc = p?.controls.find((c) => c.id === fieldId); const sc = p?.controls.find((c) => c.id === sendId);
     const walk = await tabWalk();
-    check('F. a question shows under Noticed with its words, a field ("agents.notice.answer.<id>") and Send ("agents.notice.send.<id>"), both named and reached by Tab; the icon carries 2', !!q1 && has(sectionText(p, 'Noticed'), ASK_1) && has(sectionText(p, 'Noticed'), ASK_2) && !!fc && !!sc && fc.name.length > 0 && has(sc.name, 'Send') && walk.includes(fieldId) && walk.includes(sendId) && (await iconCount()) === '2', { noticed: sectionText(p, 'Noticed'), field: fc ?? null, send: sc ?? null, tabStops: walk.filter((i) => i.startsWith('agents.notice.')), count: await iconCount() });
+    check('F. a question shows under Needs you with its words, a field ("agents.notice.answer.<id>") and Send ("agents.notice.send.<id>"), both named and reached by Tab; the bell counts 2', !!q1 && has(sectionText(p, 'Needs you'), ASK_1) && has(sectionText(p, 'Needs you'), ASK_2) && !!fc && !!sc && fc.name.length > 0 && has(sc.name, 'Send') && walk.includes(fieldId) && walk.includes(sendId) && (await bellCount()) === '2', { noticed: sectionText(p, 'Needs you'), field: fc ?? null, send: sc ?? null, tabStops: walk.filter((i) => i.startsWith('agents.notice.')), count: await iconCount() });
     await shot('Q-question-card.png');
 
     // He types half an answer; the page changes under him; nothing he typed is lost.
@@ -993,7 +988,7 @@ try {
     const byCommand = await run('companion.answer', { noticeId: q2?.id ?? -1, text: ANSWER_2 });
     await wait(800);
     const b = await answers(markB);
-    check('C. the command "companion.answer" ({ noticeId, text }) answers the other: closed, his words in the Record with data.answer.question, the Noticed section gone and no count on the icon', byCommand.ok && same(await notices(), []) && b.length === 1 && has(b[0].text, ANSWER_2) && b[0].data.answer.question === q2.id && !(await companion())?.heads.some((h) => norm(h) === 'noticed') && (await iconCount()) === null, { command: byCommand, notices: await notices(), answers: b.map((e) => [e.text, e.data]), heads: (await companion())?.heads ?? 'no agents.companion on screen' });
+    check('C. the command "companion.answer" ({ noticeId, text }) answers the other: closed, his words in the Record with data.answer.question, the Needs you section gone and no count on the bell', byCommand.ok && same(await notices(), []) && b.length === 1 && has(b[0].text, ANSWER_2) && b[0].data.answer.question === q2.id && !(await companion())?.heads.some((h) => norm(h) === 'needs you') && (await bellCount()) === null, { command: byCommand, notices: await notices(), answers: b.map((e) => [e.text, e.data]), heads: (await companion())?.heads ?? 'no agents.companion on screen' });
 
     // The next try of that expectation is briefed with his answer, and he speaks to it on its card.
     const answerId = a[0]?.id ?? (await lastId());
@@ -1044,8 +1039,9 @@ try {
     p = await companion();
     card = p?.cards.find((c) => has(c.text, ROUTINE_NAME) && inSection(c, 'Earlier')) ?? null;
     const walk2 = await tabWalk();
-    const contId = `agents.run.continue.${card?.n}`;
-    check('F. ended not met, the run is a card under Earlier that says Not done, with the model\'s words to him, the app\'s check, the field to speak to it, and Continue In Chat ("agents.run.continue.<n>"), named and reached by Tab', !!card && stateIs(card, 'Not done') && has(card.text, R1_SAID) && card.controls.includes(`agents.run.say.${card.n}`) && card.controls.includes(contId) && has((await control(contId))?.name, 'Continue In Chat') && walk2.includes(contId) && !card.text.includes('{"'), card ? { text: card.text.slice(0, 300), controls: card.controls, tabStops: walk2.filter((i) => i.startsWith('agents.run.')) } : { cards: p?.cards.map((c) => [c.id, c.section, c.text.slice(0, 80)]) ?? 'no agents.companion on screen' });
+    const contId = `agents.run.more.${card?.n}`;
+    const offered = card ? await runMenu(page, card.n) : [];
+    check('F. ended not met, the run is a card under Earlier that says Not done, with the model\'s words to him, the app\'s check, the field to speak to it, and Continue in Chat in its \u22ef ("agents.run.more.<n>"), reached by Tab', !!card && stateIs(card, 'Not done') && has(card.text, R1_SAID) && card.controls.includes(`agents.run.say.${card.n}`) && offered.includes('Continue in Chat') && walk2.includes(contId), card ? { text: card.text.slice(0, 300), controls: card.controls, tabStops: walk2.filter((i) => i.startsWith('agents.run.')) } : { cards: p?.cards.map((c) => [c.id, c.section, c.text.slice(0, 80)]) ?? 'no agents.companion on screen' });
     const runCards = p?.cards.filter((c) => has(c.text, ROUTINE_NAME)) ?? [];
     check('F. every control on the page\'s run cards has a name, and each try of the routine is its own card', !!card && runCards.length >= 2 && p.controls.filter((c) => c.id.startsWith('agents.run.') && !c.id.startsWith('agents.run.card.')).every((c) => c.name.length > 0), { cards: runCards.length, unnamed: p?.controls.filter((c) => c.id.startsWith('agents.run.') && !c.id.startsWith('agents.run.card.') && !c.name).map((c) => c.id) ?? 'no agents.companion on screen' });
     await shot('Q-run-card-not-done.png');
@@ -1062,7 +1058,10 @@ try {
     console.log('  -- set-up (passes before and after) --');
     check('Q set-up: after more wakes the routine is out of tries and still not met', r1.starts.length >= 3 && !!endExp && endExp.state !== 'met' && (await rowCount(dbQ)) === 3, { starts: r1.starts.length, expectation: endExp });
     console.log('  -- new behaviour --');
-    check('A. one of the companion\'s own expectations ended its tries not met: that is a reason, and a noticing turn\'s brief names it', !!found && r1.starts.length >= 3, found?.text.slice(0, 300) ?? { noticingTurnsSince: (await noticingWakes(markX)).length, starts: r1.starts.length });
+// Since 2026-12-09 that waits for him (in the bell, and under Needs you) and is no reason to look again.
+    await openCompanion();
+    const waits = await until(async () => { const c = (await companion())?.cards.find((x) => has(x.text, ROUTINE_NAME) && inSection(x, 'Needs you')); return c?.controls.includes(`agents.run.retry.${c.n}`) ? c : null; }, 6000);
+    check('A. the routine out of its tries stands under Needs you with Try Again and Chat, the bell counts it, and no noticing turn is spent on it', !!waits && waits.controls.includes(`agents.run.continue.${waits.n}`) && (await bellCount()) !== null && !found && r1.starts.length >= 3, { card: waits?.controls ?? null, bell: await bellCount(), noticed: found?.text.slice(0, 200) ?? null, starts: r1.starts.length });
   }
   await close();
 

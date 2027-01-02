@@ -18,7 +18,7 @@
 // Readability (Mozilla's article extractor) is the vendored ./readability.js.
 
 import { Readability } from './readability.js';
-import { httpStatusMessage, isRefusal, pagePart, partText, readOffset, wrapUntrusted } from './page-reading.js';
+import { httpStatusMessage, isRefusal, pagePart, partText, readOffset, wrapUntrusted } from './page-reading.js'; import { describeFetch, describeSearch } from './call-words.js';
 
 // ═══════════════════════════════════════════════════════════════════════════
 // SECTION 1 — Constants & module state
@@ -870,7 +870,7 @@ function _registerTools(api) {
       },
       required: ['query'],
     },
-    handler: async (args, token) => webSearchTool(args, getTurnId(token)),
+    handler: async (args, token) => webSearchTool(args, getTurnId(token)), describeCall: describeSearch,
     requiresConfirmation: false,
     reachesNetwork: true,
     untrustedOutput: true,
@@ -886,7 +886,7 @@ function _registerTools(api) {
       },
       required: ['url'],
     },
-    handler: async (args, token, invocation) => webFetchTool(args, getTurnId(token), Number(invocation?.resultCharBudget) || 0),
+    handler: async (args, token, invocation) => webFetchTool(args, getTurnId(token), Number(invocation?.resultCharBudget) || 0), describeCall: describeFetch,
     requiresConfirmation: false,
     reachesNetwork: true,
     untrustedOutput: true,

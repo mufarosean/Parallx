@@ -49,10 +49,7 @@
 }
 /* Only the first paint fades in; a repaint that brings a card back must not. */
 .agents-view--settled .agents-card, .agents-view--settled .px-empty { animation: none; }
-.agents-card--needs { border-color: var(--px-warning); }
-.agents-card__line { line-height: 1.45; }
 .agents-card__name { font-weight: 600; }
-.agents-card__what { color: var(--px-text-secondary); }
 .agents-card__detail, .agents-card__step {
   color: var(--px-text-muted);
   font-size: var(--px-text-xs);
@@ -60,7 +57,6 @@
 }
 .agents-card__top { display: flex; align-items: center; gap: var(--px-space-2); }
 .agents-card__top .agents-card__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.agents-card__count { color: var(--px-text-muted); font-size: var(--px-text-xs); font-variant-numeric: tabular-nums; }
 .agents-card__actions { display: flex; flex-wrap: wrap; gap: var(--px-space-1); margin-top: var(--px-space-1); }
 
 .agents-dot {
@@ -70,36 +66,12 @@
   border-radius: var(--px-radius-full);
   background: var(--px-accent);
 }
-.agents-card--working .agents-dot { animation: agents-breathe 1.4s ease-in-out infinite; }
-.agents-card--waiting .agents-dot { background: var(--px-warning); }
-.agents-card--paused .agents-dot { background: var(--px-text-faint); }
-
-.agents-progress {
-  height: 3px;
-  margin-top: var(--px-space-1);
-  border-radius: var(--px-radius-full);
-  background: var(--px-surface-hover);
-  overflow: hidden;
-}
-.agents-progress__fill {
-  height: 100%;
-  background: var(--px-accent);
-  border-radius: inherit;
-  transition: width var(--px-dur-slow) var(--px-ease-out);
-}
 
 .agents-row {
   display: flex;
   align-items: baseline;
   gap: var(--px-space-2);
   padding: var(--px-space-1) 0;
-}
-.agents-row__when {
-  flex: none;
-  min-width: 76px;
-  color: var(--px-text-secondary);
-  font-size: var(--px-text-xs);
-  font-variant-numeric: tabular-nums;
 }
 .agents-row__text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
 .agents-row__name { font-weight: 500; }
@@ -110,12 +82,6 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.agents-row__at { flex: none; color: var(--px-text-muted); font-size: var(--px-text-xs); font-variant-numeric: tabular-nums; }
-.agents-row__icon { flex: none; align-self: center; color: var(--px-success); }
-.agents-row--failed .agents-row__icon { color: var(--px-danger); }
-.agents-row--stopped .agents-row__icon { color: var(--px-text-faint); }
-
-.agents-foot { display: flex; justify-content: flex-start; margin-top: auto; }
 
 @keyframes agents-in {
   from { opacity: 0; transform: translateY(4px); }
@@ -250,7 +216,6 @@
 .agents-routine__day:hover { background: var(--px-surface-hover); }
 .agents-routine__day[aria-pressed="true"] { background: var(--px-accent-soft); border-color: transparent; color: var(--px-accent-text); }
 .agents-routine__day:focus-visible { outline: var(--px-focus-width) solid var(--px-accent); outline-offset: 1px; }
-.agents-routine__time { width: auto; }
 .agents-routine__next { display: flex; flex-direction: column; gap: var(--px-space-1); }
 .agents-routine__run { color: var(--px-text-secondary); font-variant-numeric: tabular-nums; }
 .agents-routine__error { color: var(--px-danger); font-size: var(--px-text-xs); }
@@ -262,7 +227,7 @@
   .agents-status--working .agents-status__dot, .agents-run__step--running .agents-run__step-icon svg, .agents-routine { animation: none; }
 }
 
-/* ── Tabs: Now · Routines · History · Mind ── */
+/* ── Tabs: Companion · Routines · Learned ── */
 .agents-tabs {
   flex: none;
   padding: var(--px-space-2) var(--px-space-3);
@@ -273,16 +238,6 @@
 .agents-tabs .ui-segmented-control__segment { padding-inline: var(--px-space-1); } /* five equal parts in a narrow panel: the longest word still fits */
 .agents-rt__switch { flex: none; display: inline-flex; margin-left: auto; }
 .agents-dot--off { background: var(--px-text-faint); }
-.agents-card__finding {
-  color: var(--px-text-secondary);
-  font-size: var(--px-text-xs);
-  line-height: 1.5;
-  white-space: pre-wrap;
-  display: -webkit-box;
-  -webkit-line-clamp: 4;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
 
 /* ── Routines (agentsRoutines.ts) ── */
 .agents-rt__status {
@@ -347,58 +302,8 @@
 }
 .agents-rt__tpl-text { min-width: 0; display: flex; flex-direction: column; }
 
-/* ── History (agentsHistory.ts) ── */
-.agents-hist__head > * { width: 100%; }
-.agents-hist__tools { display: flex; align-items: center; gap: var(--px-space-1); }
-.agents-hist__count { flex: 1; color: var(--px-accent-text); font-size: var(--px-text-xs); font-weight: 600; }
-.agents-hist__list { display: flex; flex-direction: column; gap: var(--px-space-1); }
-.agents-hist__empty { color: var(--px-text-muted); font-size: var(--px-text-xs); padding: var(--px-space-2) 0; }
-.agents-hist__row {
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: var(--px-space-2) var(--px-space-2) var(--px-space-2) var(--px-space-3);
-  border-radius: var(--px-radius-md);
-  cursor: default;
-  transition: background-color var(--px-dur-fast) var(--px-ease);
-}
-.agents-hist__row:hover { background: var(--px-surface-hover); }
-.agents-hist__row:has(.agents-hist__body) { cursor: pointer; }
-/* Unread: a small accent rail at the left edge. */
-.agents-hist__row--unread::before {
-  content: '';
-  position: absolute;
-  left: 2px;
-  top: 10px;
-  bottom: 10px;
-  width: 2px;
-  border-radius: var(--px-radius-full);
-  background: var(--px-accent);
-}
-.agents-hist__top { display: flex; align-items: center; gap: var(--px-space-2); }
-.agents-hist__icon { flex: none; color: var(--px-success); }
-.agents-hist__row--failed .agents-hist__icon { color: var(--px-danger); }
-.agents-hist__who { flex: 1; min-width: 0; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.agents-hist__at { flex: none; color: var(--px-text-muted); font-size: var(--px-text-xs); font-variant-numeric: tabular-nums; }
-.agents-hist__title { color: var(--px-text-secondary); font-size: var(--px-text-xs); overflow-wrap: anywhere; }
-.agents-hist__body {
-  color: var(--px-text);
-  font-size: var(--px-text-xs);
-  line-height: 1.5;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  display: -webkit-box;
-  -webkit-line-clamp: 3;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-.agents-hist__row--open .agents-hist__body { display: block; -webkit-line-clamp: unset; }
-.agents-hist__meta { color: var(--px-text-faint); font-size: var(--px-text-2xs); }
-.agents-hist__row--failed .agents-hist__meta { color: var(--px-danger); }
-.agents-hist__actions { display: flex; flex-wrap: wrap; gap: var(--px-space-1); margin-top: var(--px-space-1); }
-
 /* ── Mind (agentsMind.ts) ── */
+.agents-hist__empty { color: var(--px-text-muted); font-size: var(--px-text-xs); padding: var(--px-space-2) 0; }
 .agents-mind { display: flex; flex-direction: column; gap: var(--px-space-4); }
 .agents-mind__meters {
   display: flex;
@@ -425,30 +330,11 @@
 
 .agents-paused__text { flex: 1; min-width: 0; }
 
-/* ── The Companion page: noticed, now, coming up, earlier ── */
-.agents-companion { display: flex; flex-direction: column; gap: var(--px-space-4); }
+/* ── Companion and Learned share these (Companion's own look: agentsCompanion.css) ── */
 .agents-companion__body { display: flex; flex-direction: column; gap: var(--px-space-2); }
-.agents-companion__needs { display: flex; flex-direction: column; gap: var(--px-space-4); }
-.agents-companion__needs:empty { display: none; }
 .agents-companion [hidden] { display: none; }
 .agents-companion__status { color: var(--px-text-secondary); font-size: var(--px-text-sm); line-height: 1.4; }
 .agents-companion__status:empty { display: none; }
-
-.agents-runcard, .agents-notice {
-  display: flex;
-  flex-direction: column;
-  gap: var(--px-space-2);
-  padding: var(--px-space-2) var(--px-space-3);
-  border: 1px solid var(--px-border);
-  border-radius: var(--px-radius-md);
-  background: var(--px-bg-elevated);
-}
-.agents-runcard--live { border-color: var(--px-accent); }
-.agents-notice { border-color: var(--px-warning); }
-.agents-runcard__head, .agents-notice__head { display: flex; align-items: baseline; gap: var(--px-space-2); min-width: 0; }
-.agents-runcard__name { font-weight: 600; min-width: 0; overflow-wrap: anywhere; flex: 1; }
-.agents-notice__text { font-weight: 600; min-width: 0; overflow-wrap: anywhere; flex: 1; line-height: 1.4; }
-.agents-notice__offer { color: var(--px-text-secondary); line-height: 1.4; overflow-wrap: anywhere; }
 .agents-runcard__state {
   flex: none;
   padding: 0 var(--px-space-2);
@@ -458,71 +344,7 @@
   font-size: var(--px-text-xs);
   line-height: 1.6;
 }
-.agents-runcard__state--running { border-color: var(--px-accent); }
 .agents-runcard__state--done { border-color: var(--px-success); }
-.agents-runcard__state--not-done { border-color: var(--px-danger); color: var(--px-text); }
-.agents-runcard__when { flex: none; color: var(--px-text-muted); font-size: var(--px-text-xs); font-variant-numeric: tabular-nums; }
-.agents-runcard__steps { display: flex; flex-direction: column; gap: var(--px-space-1); }
-.agents-runcard__step { line-height: 1.4; overflow-wrap: anywhere; color: var(--px-text); }
-.agents-runcard__step--said, .agents-runcard__step--quiet { color: var(--px-text-secondary); }
-.agents-runcard__step--you { color: var(--px-accent-text, var(--px-accent)); }
-.agents-runcard__step--failed { color: var(--px-danger); }
-.agents-runcard__step--now { color: var(--px-text-secondary); font-style: italic; }
-.agents-runcard__refusal { color: var(--px-danger); line-height: 1.4; overflow-wrap: anywhere; }
-.agents-runcard__say { display: flex; align-items: flex-start; gap: var(--px-space-2); }
-.agents-runcard__say > :first-child { flex: 1; min-width: 0; }
-.agents-runcard__actions { display: flex; flex-wrap: wrap; gap: var(--px-space-2); }
-.agents-runcard__actions:empty { display: none; }
-.agents-runcard__every { border-top: 1px solid var(--px-border); padding-top: var(--px-space-2); }
-
-.agents-coming { display: grid; grid-template-columns: minmax(0, 1fr) auto; column-gap: var(--px-space-2); align-items: baseline; padding: var(--px-space-1) 0; }
-.agents-coming__what { min-width: 0; overflow-wrap: anywhere; line-height: 1.4; }
-.agents-coming__when { color: var(--px-text-secondary); font-size: var(--px-text-xs); font-variant-numeric: tabular-nums; }
-.agents-coming--due .agents-coming__when { color: var(--px-text); font-weight: 600; }
-.agents-coming__by { grid-column: 1 / -1; color: var(--px-text-muted); font-size: var(--px-text-xs); }
-.agents-coming__by:empty { display: none; }
-
-/* Every step of one run, opened on its card */
-.agents-feed__list {
-  max-height: 320px;
-  overflow-y: auto;
-  display: flex;
-  flex-direction: column;
-  gap: var(--px-space-1);
-  padding: var(--px-space-1);
-  border-radius: var(--px-radius-md);
-}
-.agents-feed__list:focus-visible {
-  outline: var(--px-focus-width) solid var(--px-accent);
-  outline-offset: -2px;
-}
-.agents-feed__row {
-  display: grid;
-  grid-template-columns: auto 72px minmax(0, 1fr) auto;
-  align-items: baseline;
-  gap: var(--px-space-2);
-  padding: var(--px-space-1) 0;
-}
-.agents-feed__when {
-  color: var(--px-text-muted);
-  font-size: var(--px-text-xs);
-  font-variant-numeric: tabular-nums;
-}
-.agents-feed__who {
-  color: var(--px-text-secondary);
-  font-size: var(--px-text-xs);
-  font-weight: 500;
-}
-.agents-feed__text {
-  min-width: 0;
-  white-space: pre-wrap;
-  overflow-wrap: anywhere;
-  font-size: var(--px-text-sm);
-}
-.agents-feed__row--thought .agents-feed__text,
-.agents-feed__row--brief .agents-feed__text { color: var(--px-text-secondary); }
-.agents-feed__row--owner .agents-feed__who { color: var(--px-accent-text, var(--px-accent)); }
-.agents-feed__row--failed .agents-feed__who { color: var(--px-danger); }
 
 /* ── The Learned page ── */
 .agents-learned__row { display: flex; align-items: center; gap: var(--px-space-2); padding: var(--px-space-1) 0; min-width: 0; }

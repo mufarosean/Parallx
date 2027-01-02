@@ -29,6 +29,7 @@ import { rawDbPageWriter, type ICanvasPageWriter, type PageDocJson } from './pag
 import { excerpt } from './pageEdit.js';
 import { findPagesTool } from './pageFindTool.js';
 import { cellText, given } from './toolArgs.js';
+import { describeCreatePage, describeReadPage } from './callWords.js';
 
 export { createMovePageTool, type MovePageFn } from './pageMoveTool.js';
 export { createSetPagePropertyTool } from './pagePropertyTool.js';
@@ -71,6 +72,7 @@ export function createReadPageTool(
         pageId: { type: 'string', description: 'Page UUID, page title (whole, or a part only one page has), or "current" for the editor page. Pass the title directly — this tool resolves it.' },
       },
     },
+    describeCall: describeReadPage,
     requiresConfirmation: false,
     permissionLevel: 'always-allowed' as ToolPermissionLevel,
     category: 'canvas',
@@ -377,6 +379,7 @@ export function createCreatePageTool(
         icon: { type: 'string', description: 'Icon emoji.' },
       },
     },
+    describeCall: describeCreatePage,
     requiresConfirmation: true,
     permissionLevel: 'requires-approval' as ToolPermissionLevel,
     category: 'canvas',

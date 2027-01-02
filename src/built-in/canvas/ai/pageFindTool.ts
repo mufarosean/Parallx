@@ -11,6 +11,7 @@ import { applySort, ruleMatches } from '../database/databaseViewModel.js';
 import { TITLE_KEY, type IDatabaseRow } from '../database/databaseTypes.js';
 import { isComputedType, type PropertyType } from '../properties/propertyTypes.js';
 import { FILTER_OPS, cellText, given, optionMeant, optionNames, readCount, readRules, readSort, ruleProblem, type AskedRule } from './toolArgs.js';
+import { describeFindPages } from './callWords.js';
 
 const SHOWN = 50;
 const AT_MOST = 200;
@@ -106,6 +107,7 @@ export function findPagesTool(db: IBuiltInToolDatabase | undefined, text: PageTe
         offset: { type: 'number', description: 'Pages to skip, to read on after a result that stopped early.' },
       },
     },
+    describeCall: describeFindPages,
     requiresConfirmation: false,
     permissionLevel: 'always-allowed' as ToolPermissionLevel,
     category: 'canvas',

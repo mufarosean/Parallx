@@ -2,43 +2,45 @@
 // its own.
 //
 // Chat is where you talk; Agents is the one place for everything the AI
-// does on its own. Four tabs:
-//   Now       what needs you (approvals, heartbeat findings), what is
-//             running, what is coming up, what finished today;
-//   Routines  the heartbeat, scheduled routines and workflows, suggestions,
-//             and ways to add one (agentsRoutines.ts);
-//   History   every background run, newest first (agentsHistory.ts);
-//   Mind      what it believes, habits it noticed, what it may do without
-//             asking (agentsMind.ts).
+// does on its own. Three tabs:
+//   Companion  what needs you, what is running, and what ran, by day
+//              (agentsCompanion.ts);
+//   Routines   the heartbeat, scheduled routines and workflows, suggestions,
+//              and ways to add one (agentsRoutines.ts);
+//   Learned    your usual times, what it believes, what it has written down
+//              and what it may do without asking (agentsLearned.ts,
+//              agentsMind.ts).
 // What agents may do on their own (the global pause included) is set in
 // Settings › Agents, registered here (agentsSettings.ts). This replaced the
 // Autonomy Log panel, which kept the same things in a second place.
 
 import './agents.css';
+import './agentsCompanion.css';
 
 import type { ToolContext } from '../../tools/toolModuleLoader.js';
 import { DisposableStore, type IDisposable } from '../../platform/lifecycle.js';
 import { $ } from '../../ui/dom.js';
-import { createButton, createIconButton, createSectionLabel, createSegmented, createSurface } from '../../ui/kit.js';
+import { createButton, createIconButton, createSegmented } from '../../ui/kit.js';
 import type { AgentApprovalResolution } from '../../agent/agentTypes.js';
 import type { IAgentsSnapshot } from './agentsModel.js';
 import { agentsViewInFront, startAgentsPresence } from './agentsPresence.js';
 import { AGENT_RUN_EDITOR, renderAgentRun } from './agentsRun.js';
 import { renderRoutineForm } from './agentsRoutine.js';
 import { answerApproval, convertScheduledJobs, isPaused, onAnyChange, readSnapshot, resolveServices, svc, type ParallxApi } from './agentsServices.js';
-import { heartbeatActions, handledHeartbeat, isActionableHeartbeat, renderHistory } from './agentsHistory.js';
+import { answerFinding, openFindings } from './agentsFindings.js';
 import { renderRoutines } from './agentsRoutines.js';
 import { renderMind } from './agentsMind.js';
-import { companionPageAct, mountCompanion, type ICompanionPage } from './agentsCompanion.js';
+import { companionPageAct, mountCompanion, type ICompanionPage, type INeed, type ITaskLine } from './agentsCompanion.js';
+import { showChoices, type IMenuChoice } from './agentsRunLine.js';
+import { ILinkResolverService } from '../../links/linkResolverService.js';
 import { mountLearned } from './agentsLearned.js';
 import { registerLessonCommands } from './agentsLessons.js';
 import { WorkflowEditorPane } from './workflowEditorPane.js';
 import { AGENTS_SETTINGS_GROUP, registerAgentsSettings } from './agentsSettings.js';
 import { ISettingsRegistryService, ICanvasPageQueryService } from '../../services/serviceTypes.js';
 import { ILanguageModelToolsService, ILanguageModelsService } from '../../services/chatTypes.js';
-import type { IAutonomyLogEntry } from '../../services/autonomyLogService.js';
 
-type AgentsTab = 'companion' | 'routines' | 'learned' | 'history' | 'mind';
+type AgentsTab = 'companion' | 'routines' | 'learned';
 let currentTab: AgentsTab = 'companion';
 /** The mounted view's tab switch, for commands that land on a tab. */
 let _showTab: ((tab: AgentsTab) => void) | undefined;
@@ -95,13 +97,15 @@ export function activate(api: ParallxApi, context: ToolContext): void {
     return true;
   };
   context.subscriptions.push(api.commands.registerCommand('agents.showRoutines', () => showTab('routines')));
-  context.subscriptions.push(api.commands.registerCommand('agents.showHistory', () => showTab('history')));
+  context.subscriptions.push(api.commands.registerCommand('agents.showHistory', () => showTab('companion')));
   // Agents opens on Companion: what it noticed, what it is doing, what is next.
   context.subscriptions.push(api.commands.registerCommand('agents.show', () => showTab('companion')));
   context.subscriptions.push(api.commands.registerCommand('companion.openFeed', () => showTab('companion')));
   context.subscriptions.push(api.commands.registerCommand('companion.openLearned', () => showTab('learned')));
+  // The view's menu: what the page shows, clearing it, and the settings.
+  context.subscriptions.push(api.commands.registerCommand('agents.more', () => { _openMore?.(); }));
   context.subscriptions.push(api.commands.registerCommand('agents.companion.act', (id?: unknown) => companionPageAct(id)));
-  context.subscriptions.push(...registerLessonCommands(api, () => _showTab?.('mind')));
+  context.subscriptions.push(...registerLessonCommands(api, () => _showTab?.('learned')));
   context.subscriptions.push(api.commands.registerCommand('autonomyLog.markAllRead', () => { resolveServices(api); svc.log?.markRead(); }));
   context.subscriptions.push(api.commands.registerCommand('autonomyLog.clear', () => { resolveServices(api); svc.log?.clear(); }));
 
@@ -198,14 +202,8 @@ function registerWorkflows(api: ParallxApi, context: ToolContext): void {
 
 }
 
-/** Heartbeat findings from the last day you haven't acted on: they belong
- *  with what needs you. */
-function openFindings(): IAutonomyLogEntry[] {
-  const since = Date.now() - 24 * 3600_000;
-  return (svc.log?.getEntries({ limit: 30, origin: 'heartbeat' }) ?? [])
-    .filter((e) => e.timestamp >= since && isActionableHeartbeat(e, handledHeartbeat))
-    .slice(0, 3);
-}
+/** The mounted view's menu, for the command. */
+let _openMore: (() => void) | undefined;
 
 /** The mounted view's "open the New Routine form", for the command. */
 let _openRoutine: (() => void) | undefined;
@@ -219,7 +217,7 @@ function renderAgentsView(container: HTMLElement, api: ParallxApi): IDisposable 
 
   // ── New Routine. Running in the background is a setting (Settings ›
   // Agents); when it is off, the body says so with a way there. ──
-  // One row: the tabs, then New Routine and Agent Settings at its end.
+  // One row: the tabs, then the menu at its end.
   const tabs = $('div.agents-tabs');
   const tabSwitch = createSegmented(tabs, {
     id: 'agents.tab',
@@ -229,13 +227,10 @@ function renderAgentsView(container: HTMLElement, api: ParallxApi): IDisposable 
       { value: 'companion', label: 'Companion' },
       { value: 'routines', label: 'Routines' },
       { value: 'learned', label: 'Learned' },
-      { value: 'history', label: 'History' },
-      { value: 'mind', label: 'Mind' },
     ],
     onChange: (v) => { currentTab = v as AgentsTab; body.scrollTop = 0; repaint(); },
   });
-  createIconButton(tabs, { id: 'agents.newRoutine', command: 'agents.newRoutine', icon: 'plus', title: 'New Routine', size: 'sm', onClick: () => openRoutine() });
-  createIconButton(tabs, { id: 'agents.openSettings', command: 'agents.openSettings', icon: 'settings', title: 'Agent Settings', size: 'sm' });
+  const moreButton = createIconButton(tabs, { id: 'agents.more', command: 'agents.more', icon: 'ellipsis', title: 'More', size: 'sm' });
   root.appendChild(tabs);
 
   const body = $('div.agents-body');
@@ -253,7 +248,7 @@ function renderAgentsView(container: HTMLElement, api: ParallxApi): IDisposable 
     tabSwitch.value = 'routines';
     currentTab = 'routines';
     if (page) { page.dispose(); page = undefined; }
-    if (learned) { learned.dispose(); learned = undefined; }
+    closeLearned();
     body.replaceChildren();
     root.classList.add('agents-view--form');
     closeRoutine = renderRoutineForm(body, () => {
@@ -264,6 +259,11 @@ function renderAgentsView(container: HTMLElement, api: ParallxApi): IDisposable 
     });
   };
   _openRoutine = openRoutine;
+  const openMore = (): void => showChoices(moreButton, [
+    ...(closeRoutine ? [] : page?.choices() ?? []),
+    { id: 'settings', label: 'Settings…', group: '2_page', run: () => { void api.commands.executeCommand('agents.openSettings'); } },
+  ]);
+  _openMore = openMore;
   _showTab = (tab) => { tabSwitch.value = tab; currentTab = tab; repaint(); };
 
 
@@ -295,94 +295,50 @@ function renderAgentsView(container: HTMLElement, api: ParallxApi): IDisposable 
     requestAnimationFrame(() => root.classList.add('agents-view--settled'));
   }
 
+  /** What waits on him besides the companion's own, and the tasks that are running, given to the page. */
   function paint(s: IAgentsSnapshot): void {
     root.classList.toggle('agents-view--paused', s.paused);
-    // Drawn off-screen, then swapped in only if anything differs (swap).
-    // What needs his OK and the tasks that are running: the page's own part above the runs.
-    const into = page?.needsHost;
-    if (!into) return;
-    const host = into.cloneNode(false) as HTMLElement;
-    if (s.paused) pausedNotice(host, api);
+    const note = body.querySelector('.agents-paused');
+    if (s.paused && !note) { const box = $('div'); pausedNotice(box, api); body.prepend(...box.childNodes); } else if (!s.paused) note?.remove();
 
-    const findings = openFindings();
-    if (s.needsYou.length || findings.length) {
-      const sec = section(host, 'Needs you', 'agents-section--needs');
-      for (const f of findings) {
-        const card = $('div.agents-card.agents-card--needs');
-        const line = $('div.agents-card__line');
-        const who = $('span.agents-card__name'); who.textContent = 'The heartbeat noticed something';
-        line.appendChild(who);
-        card.appendChild(line);
-        const body2 = $('div.agents-card__finding'); body2.textContent = f.content;
-        card.appendChild(body2);
-        card.appendChild(heartbeatActions(api, f, repaint));
-        sec.appendChild(card);
-      }
-      for (const n of s.needsYou) {
-        const card = $('div.agents-card.agents-card--needs');
-        const line = $('div.agents-card__line');
-        const who = $('span.agents-card__name'); who.textContent = n.who;
-        const what = $('span.agents-card__what'); what.textContent = ` wants to ${lowerFirst(n.what)}`;
-        line.append(who, what);
-        card.appendChild(line);
-        if (n.detail) { const d = $('div.agents-card__detail'); d.textContent = n.detail; card.appendChild(d); }
-        createSurface(card, { id: 'agents.approval', owner: 'agents', label: `${n.who} wants to ${lowerFirst(n.what)}`, instance: n.requestId });
-        const bar = $('div.agents-card__actions');
-        const waiting = busy.has(n.requestId);
-        createButton(bar, { id: 'agents.approval.allow', label: 'Allow', icon: 'check', kind: 'primary', size: 'sm', disabled: waiting, onClick: () => resolveApproval(n.taskId, n.requestId, 'approve-once') });
-        createButton(bar, { id: 'agents.approval.allowTask', label: 'Allow This Task', icon: 'check-check', kind: 'secondary', size: 'sm', disabled: waiting, title: 'Don’t ask again until this task finishes', onClick: () => resolveApproval(n.taskId, n.requestId, 'approve-for-task') });
-        createButton(bar, { id: 'agents.approval.reject', label: 'Reject', icon: 'x', kind: 'secondary', size: 'sm', disabled: waiting, onClick: () => resolveApproval(n.taskId, n.requestId, 'deny') });
-        card.appendChild(bar);
-        sec.appendChild(card);
-      }
+    const needs: INeed[] = openFindings().map((f) => ({
+      id: `finding.${f.id}`, text: f.content,
+      answers: [
+        { id: `agents.finding.doIt.${f.id}`, label: 'Handle', run: () => { answerFinding(api, f, 'handle'); repaint(); } },
+        { id: `agents.finding.dismiss.${f.id}`, label: 'Dismiss', run: () => { answerFinding(api, f, 'dismiss'); repaint(); } },
+      ],
+      more: [{ id: 'ask', label: 'Ask in Chat', icon: 'message-circle-question', run: () => { answerFinding(api, f, 'ask'); repaint(); } }],
+    }));
+    for (const n of s.needsYou) {
+      if (busy.has(n.requestId)) continue;
+      needs.push({
+        id: `approval.${n.requestId}`, who: n.who, text: `wants to ${lowerFirst(n.what)}`, tip: n.detail || undefined,
+        answers: [
+          { id: `agents.approval.allow.${n.requestId}`, label: 'Allow', run: () => resolveApproval(n.taskId, n.requestId, 'approve-once') },
+          { id: `agents.approval.reject.${n.requestId}`, label: 'Reject', run: () => resolveApproval(n.taskId, n.requestId, 'deny') },
+        ],
+        more: [
+          { id: 'allowTask', label: 'Allow This Task', icon: 'check-check', run: () => resolveApproval(n.taskId, n.requestId, 'approve-for-task') },
+          { id: 'watch', label: 'Watch', icon: 'eye', run: () => { void api.commands.executeCommand('agents.openRun', n.taskId, n.who); } },
+        ],
+      });
     }
 
-    const tasks = s.running.filter((r) => r.kind !== 'run');
-    if (tasks.length) {
-      const sec = section(host, 'Running now');
-      for (const r of tasks) {
-        const card = $(`div.agents-card.agents-card--${r.state}`);
-        createSurface(card, { id: 'agents.run', owner: 'agents', label: r.name, instance: r.taskId });
-        const top = $('div.agents-card__top');
-        top.appendChild($('span.agents-dot'));
-        const name = $('span.agents-card__name'); name.textContent = r.name;
-        top.appendChild(name);
-        if (r.total > 0) { const c = $('span.agents-card__count'); c.textContent = `${r.done} of ${r.total}`; top.appendChild(c); }
-        card.appendChild(top);
-        const step = $('div.agents-card__step'); step.textContent = r.step;
-        card.appendChild(step);
-        if (r.total > 0) {
-          const track = $('div.agents-progress');
-          const fill = $('div.agents-progress__fill');
-          fill.style.width = `${Math.round((r.done / r.total) * 100)}%`;
-          track.appendChild(fill);
-          card.appendChild(track);
-        }
-        {
-          const bar = $('div.agents-card__actions');
-          const waiting = busy.has(r.taskId);
-          // A background run (routine, heartbeat, widget) opens its transcript, filling in as it streams.
-          createButton(bar, { id: 'agents.run.watch', command: r.kind === 'run' ? 'chat.openArchivedRun' : 'agents.openRun', label: 'Watch', icon: 'eye', kind: 'secondary', size: 'sm', onClick: () => { void (r.kind === 'run' ? api.commands.executeCommand('chat.openArchivedRun', { sessionId: r.taskId, title: r.name }) : api.commands.executeCommand('agents.openRun', r.taskId, r.name)); } });
-          if (!r.action) { /* waiting on you, or already pausing */ } else if (r.action === 'stop') {
-            createButton(bar, { id: 'agents.run.stop', label: 'Stop', icon: 'square', kind: 'secondary', size: 'sm', disabled: waiting, title: 'Stop this run now', onClick: () => act(r.taskId, async () => { svc.chat?.cancelRequest(r.taskId); }) });
-          } else if (r.action === 'pause') {
-            createButton(bar, { id: 'agents.run.pause', label: 'Pause', icon: 'pause', kind: 'secondary', size: 'sm', disabled: waiting, title: 'Stop after the current step', onClick: () => act(r.taskId, () => svc.sessions!.requestStopAfterCurrentStep(r.taskId)) });
-          } else {
-            createButton(bar, { id: 'agents.run.continue', label: 'Continue', icon: 'play', kind: 'secondary', size: 'sm', disabled: waiting, onClick: () => act(r.taskId, async () => { await svc.sessions!.continueTask(r.taskId); await svc.execution?.runTask(r.taskId); }) });
-          }
-          card.appendChild(bar);
-        }
-        sec.appendChild(card);
-      }
-    }
-
-    swap(host, into);
+    const tasks: ITaskLine[] = s.running.filter((r) => r.kind !== 'run' && r.state !== 'waiting').map((r) => {
+      const more: IMenuChoice | undefined = busy.has(r.taskId) ? undefined
+        : r.action === 'pause' ? { id: 'pause', label: 'Pause', icon: 'pause', run: () => act(r.taskId, () => svc.sessions!.requestStopAfterCurrentStep(r.taskId)) }
+          : r.action === 'continue' ? { id: 'continue', label: 'Continue', icon: 'play', run: () => act(r.taskId, async () => { await svc.sessions!.continueTask(r.taskId); await svc.execution?.runTask(r.taskId); }) }
+            : undefined;
+      return { item: r, open: () => { void api.commands.executeCommand('agents.openRun', r.taskId, r.name); }, ...(more ? { more } : {}) };
+    });
+    page?.setAround({ needs, tasks });
   }
 
-  let shownTab: AgentsTab | undefined;
   // The Companion page stays mounted while it shows: it draws its own arrivals.
   let page: ICompanionPage | undefined;
-  let learned: IDisposable | undefined;
+  // Learned: what it saw of his habits stays mounted; under it, what it believes and may do.
+  let learned: { part: IDisposable; mind: HTMLElement } | undefined;
+  const closeLearned = (): void => { learned?.part.dispose(); learned = undefined; };
 
   // Coalesce bursts of change events into one read per frame-ish.
   function repaint(): void {
@@ -393,18 +349,32 @@ function renderAgentsView(container: HTMLElement, api: ParallxApi): IDisposable 
       if (disposed) return;
       if (closeRoutine) return;
       if (currentTab !== 'companion' && page) { page.dispose(); page = undefined; }
-      if (currentTab !== 'learned' && learned) { learned.dispose(); learned = undefined; }
+      if (currentTab !== 'learned') closeLearned();
       if (currentTab === 'learned') {
-        if (!learned) { shownTab = 'learned'; body.replaceChildren(); learned = mountLearned(body, api); }
+        if (!learned) {
+          body.replaceChildren();
+          const part = mountLearned(body, api);
+          const mind = $('div');
+          body.appendChild(mind);
+          learned = { part, mind };
+        }
+        const into = learned.mind;
+        const next = $('div');
+        void renderMind(next, api, repaint).then(() => { if (!disposed && learned?.mind === into) swap(next, into); });
         return;
       }
       if (currentTab === 'companion') {
         if (!page) {
-          shownTab = 'companion';
           body.replaceChildren();
           page = mountCompanion(body, api, {
             stopSession: (sessionId) => { resolveServices(api); svc.chat?.cancelRequest(sessionId); },
-            nextRunAt: (routineId) => { resolveServices(api); return svc.workflows?.nextRunAt(routineId) ?? undefined; },
+            runRoutine: (routineId) => { resolveServices(api); void svc.workflows?.runNow(routineId).catch((err) => console.warn('[Agents] the retried run failed:', err)); },
+            isSilent: (routineId) => svc.workflows?.workflows.find((w) => w.id === routineId)?.tell === 'never',
+            openMade: (made) => {
+              if (made.command) { void api.commands.executeCommand(made.command, ...(made.commandArgs ?? [])).catch(() => api.window.showWarningMessage('The tool that made this is turned off, so it cannot be opened.')); return; }
+              if (made.uri && api.services.has(ILinkResolverService)) void api.services.get<ILinkResolverService>(ILinkResolverService).open(made.uri);
+            },
+            transcript: (sessionId, title) => { void api.commands.executeCommand('chat.openArchivedRun', { sessionId, title }).catch(() => undefined); },
           });
         }
         void readSnapshot(api).then((s) => { if (!disposed && !closeRoutine && currentTab === 'companion') paint(s); });
@@ -416,15 +386,8 @@ function renderAgentsView(container: HTMLElement, api: ParallxApi): IDisposable 
       root.classList.toggle('agents-view--paused', paused);
       const next = body.cloneNode(false) as HTMLElement;
       if (paused) pausedNotice(next, api);
-      const tab = currentTab;
-      const filled = tab === 'routines' ? (renderRoutines(next, api, openRoutine, repaint), undefined)
-        : tab === 'history' ? renderHistory(next, api, repaint)
-        : renderMind(next, api, repaint);
-      // A tab just opened shows at once (its "Reading…" line, then the
-      // read fills it in place); one already showing swaps only once its
-      // read is done, so a change never flashes the placeholder.
-      if (!filled || shownTab !== tab) { shownTab = tab; swap(next); return; }
-      void filled.then(() => { if (!disposed && !closeRoutine && currentTab === tab) swap(next); });
+      renderRoutines(next, api, openRoutine, repaint);
+      swap(next);
     }, 60);
   }
 
@@ -458,9 +421,10 @@ function renderAgentsView(container: HTMLElement, api: ParallxApi): IDisposable 
       disposed = true;
       if (_openRoutine === openRoutine) _openRoutine = undefined;
       _showTab = undefined;
+      if (_openMore === openMore) _openMore = undefined;
       tabSwitch.dispose();
       page?.dispose();
-      learned?.dispose();
+      closeLearned();
       clearTimeout(heal);
       clearInterval(tick);
       busy = new Set();
@@ -478,13 +442,6 @@ function pausedNotice(host: HTMLElement, api: ParallxApi): void {
   note.appendChild(text);
   createButton(note, { id: 'agents.paused.openSettings', command: 'agents.openSettings', label: 'Open Settings', icon: 'settings', kind: 'ghost', size: 'sm', onClick: () => { void api.commands.executeCommand('agents.openSettings', 'schema:Agents'); } });
   host.appendChild(note);
-}
-
-function section(parent: HTMLElement, label: string, extra = ''): HTMLElement {
-  const sec = $(`section.agents-section${extra ? `.${extra}` : ''}`);
-  createSectionLabel(sec, label);
-  parent.appendChild(sec);
-  return sec;
 }
 
 function lowerFirst(s: string): string {

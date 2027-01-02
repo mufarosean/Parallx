@@ -10,6 +10,7 @@ import { registerQuickOpenSource } from '../quickOpenSources.js';
 import type { CompanionService } from './companionService.js';
 import { buildRuns, stateWords } from './companionRuns.js';
 
+
 const QUICK_OPEN_LIMIT = 200;
 
 function when(ms: number): string {
@@ -33,6 +34,7 @@ export function createCompanionTools(companion: CompanionService): IChatTool[] {
           limit: { type: 'number', description: 'How many at most (default 20).' },
         },
       },
+      describeCall: (args, r) => ({ icon: 'search', noun: ['search', 'searches'], failed: 'did not work', what: String(args['query'] ?? '') || 'The latest records', where: /^(\d+) record/.exec(r.content)?.[1].concat(' found') ?? 'None found' }),
       requiresConfirmation: false,
       permissionLevel: 'always-allowed' as ToolPermissionLevel,
       async handler(args: Record<string, unknown>, _token: ICancellationToken): Promise<IToolResult> {
@@ -60,6 +62,7 @@ export function createCompanionTools(companion: CompanionService): IChatTool[] {
         + 'Includes what the tools that are turned on hold (things with a time), and the routines the companion runs. '
         + 'Use it to know what is due, overdue or coming up before answering about plans or priorities.',
       parameters: { type: 'object', properties: {} },
+      describeCall: (_args, r) => ({ icon: 'calendar-clock', noun: ['look', 'looks'], failed: 'did not work', what: 'What is due', where: /^(\d+) expectation/.exec(r.content)?.[1].concat(' listed') ?? 'Nothing listed' }),
       requiresConfirmation: false,
       permissionLevel: 'always-allowed' as ToolPermissionLevel,
       async handler(): Promise<IToolResult> {
@@ -87,6 +90,7 @@ export function createCompanionTools(companion: CompanionService): IChatTool[] {
           limit: { type: 'number', description: 'How many runs to list (default 8).' },
         },
       },
+      describeCall: () => ({ icon: 'history', noun: ['look', 'looks'], failed: 'did not work', what: 'What ran before' }),
       requiresConfirmation: false,
       permissionLevel: 'always-allowed' as ToolPermissionLevel,
       async handler(args: Record<string, unknown>): Promise<IToolResult> {

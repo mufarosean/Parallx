@@ -130,6 +130,8 @@ export class ChatBridge {
       profiles?: readonly string[];
       /** Always sent to the model, never behind tool_search. */
       alwaysLoad?: boolean;
+      /** What one call did, in words a person reads (IChatTool.describeCall). */
+      describeCall?: IChatTool['describeCall'];
     },
   ): IDisposable {
     this._throwIfDisposed();
@@ -148,6 +150,7 @@ export class ChatBridge {
       ...repeatableOf(tool),
       ...(typeof tool.displaySummary === 'string' ? { displaySummary: tool.displaySummary } : {}),
       ...(typeof tool.category === 'string' ? { category: tool.category } : {}),
+      ...(typeof tool.describeCall === 'function' ? { describeCall: tool.describeCall } : {}),
       source: 'bridge',
       ownerToolId: this._toolId,
       reachesNetwork: tool.reachesNetwork === true,

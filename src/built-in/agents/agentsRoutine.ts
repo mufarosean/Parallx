@@ -116,7 +116,7 @@ export function renderRoutineForm(host: HTMLElement, onClose: (saved: boolean) =
   when.append(whenLabel, whenRow);
   form.appendChild(when);
 
-  form.appendChild(field('Where it writes', page, 'agents-routine-page', 'A canvas page for the result. Leave empty to keep it in History only.'));
+  form.appendChild(field('Where it writes', page, 'agents-routine-page', 'A canvas page for the result. Leave empty to keep it in Companion only.'));
 
   const nextBox = $('div.agents-routine__next');
   createSectionLabel(nextBox, 'Next runs');

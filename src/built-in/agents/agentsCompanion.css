@@ -1,0 +1,130 @@
+/* Companion: what needs him, what is running, and what ran, by day
+   (agentsCompanion.ts, agentsRunLine.ts). One left edge for the headings, one
+   column for the marks, one right edge for the times. */
+
+/* Its own width takes in what a line's highlight needs beyond the text. */
+.agents-companion { display: flex; flex-direction: column; gap: var(--px-space-5); margin: 0 calc(-1 * var(--px-space-2)); padding: 0 var(--px-space-2); }
+.agents-companion__days { display: flex; flex-direction: column; gap: var(--px-space-5); }
+.agents-companion__days:empty, .agents-companion__foot:empty { display: none; }
+.agents-companion .agents-section { gap: var(--px-space-1); }
+.agents-lines { display: flex; flex-direction: column; }
+
+/* ── What needs him ── */
+.agents-need { padding: var(--px-space-3) 0; }
+.agents-lines > .agents-need:first-child { padding-top: var(--px-space-1); }
+.agents-need + *, .agents-line--need + .agents-line--need { border-top: 1px solid var(--px-border); }
+.agents-need__text { font-size: var(--px-text-base); line-height: 1.45; overflow-wrap: anywhere; }
+.agents-need__text strong { font-weight: 600; }
+.agents-need__answers { display: flex; align-items: center; gap: var(--px-space-2); margin-top: var(--px-space-2); }
+.agents-say { display: flex; align-items: center; gap: var(--px-space-2); }
+.agents-say > :first-child { flex: 1; min-width: 0; }
+
+/* ── A run's line ── */
+.agents-line__head {
+  display: flex;
+  align-items: center;
+  gap: var(--px-space-1);
+  position: relative;
+  margin: 0 calc(-1 * var(--px-space-2));
+  padding: 0 calc(var(--px-space-2) + 28px) 0 var(--px-space-2);
+  border-radius: var(--px-radius-md);
+}
+.agents-line__head:hover { background: var(--px-surface-hover); }
+.agents-line--open > .agents-line__head { background: var(--px-surface-selected); }
+.agents-line__open {
+  flex: 1;
+  min-width: 0;
+  min-height: 34px;
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+  align-items: center;
+  column-gap: var(--px-space-2);
+  cursor: pointer;
+  border-radius: var(--px-radius-sm);
+}
+.agents-line__mark { display: inline-flex; color: var(--px-text-muted); }
+.agents-line__mark--running { color: var(--px-accent); }
+.agents-line__mark--not-done { color: var(--px-danger); }
+.agents-line__words { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agents-line__name { font-size: var(--px-text-base); font-weight: 500; }
+.agents-line__note { color: var(--px-text-muted); font-size: var(--px-text-sm); }
+.agents-line__note:not(:empty) { margin-left: var(--px-space-2); }
+.agents-line__when { color: var(--px-text-muted); font-size: var(--px-text-sm); font-variant-numeric: tabular-nums; white-space: nowrap; }
+/* Every line keeps room for the menu, so the times stand on one edge and
+   pointing at a line moves nothing. */
+.agents-line__more { position: absolute; right: var(--px-space-2); opacity: 0; }
+.agents-line__head--stop .agents-line__stop { margin-right: var(--px-space-1); }
+.agents-line__head:hover .agents-line__more,
+.agents-line__head:focus-within .agents-line__more,
+.agents-line--open > .agents-line__head .agents-line__more,
+[data-input-modality="touch"] .agents-line__more { opacity: 1; }
+.agents-line__trouble {
+  margin: -2px 0 var(--px-space-2) 26px;
+  color: var(--px-text-secondary);
+  font-size: var(--px-text-sm);
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.agents-line__inside { padding-left: 26px; }
+.agents-line--need { padding: var(--px-space-1) 0 var(--px-space-3); }
+.agents-line--need > .agents-line__head .agents-line__open { grid-template-columns: minmax(0, 1fr); }
+.agents-line--need > .agents-line__head .agents-line__mark, .agents-line--need > .agents-line__head .agents-line__when { display: none; }
+.agents-line--need > .agents-line__head .agents-line__name { font-weight: 600; }
+.agents-line--need > .agents-line__head .agents-line__note { margin-left: var(--px-space-1); color: var(--px-text); font-size: var(--px-text-base); }
+.agents-line--need > .agents-line__trouble, .agents-line--need > .agents-line__body { margin-left: 0; }
+.agents-line__body { margin: var(--px-space-1) 0 var(--px-space-3) 26px; }
+
+/* ── What it made ── */
+.agents-made { display: flex; align-items: center; gap: var(--px-space-2); min-height: 30px; }
+.agents-made__text { flex: 1; min-width: 0; font-size: var(--px-text-base); line-height: 1.4; overflow-wrap: anywhere; }
+.agents-made__refusal { color: var(--px-danger); font-size: var(--px-text-sm); line-height: 1.4; overflow-wrap: anywhere; }
+.agents-story__made:not(:empty) { margin-bottom: var(--px-space-1); }
+
+/* ── Its steps: a sentence, and what it did under it ── */
+.agents-story__none { color: var(--px-text-muted); font-size: var(--px-text-sm); }
+.agents-stage__head { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; align-items: center; column-gap: var(--px-space-2); min-height: 28px; padding: 2px 0; border-radius: var(--px-radius-sm); }
+.agents-stage__head[role="button"] { cursor: pointer; }
+.agents-stage__head[role="button"]:hover .agents-stage__text { color: var(--px-text); }
+.agents-stage__chevron { display: inline-flex; color: var(--px-text-muted); }
+.agents-stage__text { font-size: var(--px-text-base); line-height: 1.4; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agents-stage--open .agents-stage__text { white-space: normal; overflow-wrap: anywhere; }
+.agents-stage__count { color: var(--px-text-muted); font-size: var(--px-text-sm); white-space: nowrap; }
+.agents-stage__rest { margin: 0 0 var(--px-space-2) 22px; color: var(--px-text-secondary); font-size: var(--px-text-sm); line-height: 1.5; white-space: pre-wrap; overflow-wrap: anywhere; }
+.agents-stage__items { margin-left: 22px; }
+
+.agents-item__line { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; align-items: center; column-gap: var(--px-space-2); min-height: 26px; border-radius: var(--px-radius-sm); color: var(--px-text-secondary); font-size: var(--px-text-sm); }
+.agents-item__line[role="button"] { cursor: pointer; }
+.agents-item__line[role="button"]:hover { color: var(--px-text); }
+.agents-item__icon { display: inline-flex; color: var(--px-text-muted); }
+.agents-item__what { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agents-item--you .agents-item__what, .agents-item--note .agents-item__what { white-space: normal; overflow-wrap: anywhere; }
+.agents-item__where { max-width: 14em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--px-text-muted); }
+.agents-item--trouble .agents-item__line { color: var(--px-text); }
+.agents-item--trouble .agents-item__icon { color: var(--px-warning); }
+.agents-line:has(> .agents-line__head .agents-line__mark--not-done) .agents-item--trouble .agents-item__icon { color: var(--px-danger); }
+.agents-item__why { margin: -2px 0 var(--px-space-1) 22px; color: var(--px-text-secondary); font-size: var(--px-text-sm); line-height: 1.4; overflow-wrap: anywhere; }
+.agents-item__raw {
+  max-height: 260px;
+  overflow: auto;
+  margin: var(--px-space-1) 0 var(--px-space-2) 22px;
+  padding: var(--px-space-2);
+  border: 1px solid var(--px-border);
+  border-radius: var(--px-radius-md);
+  background: var(--px-bg-inset);
+  color: var(--px-text-secondary);
+  font-family: var(--px-font-mono);
+  font-size: var(--px-text-xs);
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.agents-item__label { color: var(--px-text-muted); font-weight: 600; }
+.agents-item__raw > .agents-item__label:not(:first-child) { margin-top: var(--px-space-2); }
+.agents-item__undo { margin: 0 0 var(--px-space-2) 22px; }
+.agents-line__body > .agents-say { margin-top: var(--px-space-2); }
+
+.agents-line [role="button"]:focus-visible { outline: var(--px-focus-width) solid var(--px-accent); outline-offset: 2px; }
+.agents-item__raw:focus-visible { outline: var(--px-focus-width) solid var(--px-accent); outline-offset: -2px; }
+
+.agents-spin svg { animation: agents-spin 1.2s linear infinite; }
+@media (prefers-reduced-motion: reduce) { .agents-spin svg { animation: none; } }

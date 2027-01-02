@@ -12,6 +12,7 @@
 //   src/vs/workbench/contrib/chat/common/tools/languageModelToolsService.ts
 //   Parallx folds confirmation logic into this single service.
 
+import { readCallWords, type IToolCallWords } from './toolCallWords.js';
 import { Disposable } from '../platform/lifecycle.js';
 import { readToolIntent } from './toolIntent.js';
 import { Emitter } from '../platform/events.js';
@@ -151,7 +152,7 @@ export interface IToolInvocationTap {
   /** The call was allowed and its tool runs next: what it changes is noted from here. */
   toolStarts?(sessionId: string | undefined): Promise<void>;
   /** `stillWorking`: the turn went on without a cancelled tool; settles when the tool really ends. */
-  toolDidRun(sessionId: string | undefined, tool: string, result: { content: string; isError?: boolean }, stillWorking?: Promise<unknown>): Promise<void>;
+  toolDidRun(sessionId: string | undefined, tool: string, result: { content: string; isError?: boolean }, stillWorking?: Promise<unknown>, words?: IToolCallWords): Promise<void>;
 }
 
 export class LanguageModelToolsService extends Disposable implements ILanguageModelToolsService, ILanguageModelToolsRuntimeControl {
@@ -424,7 +425,7 @@ export class LanguageModelToolsService extends Disposable implements ILanguageMo
     await tap.toolWillRun(sessionId, name, args, readToolIntent(name, args));
     const call: { left?: Promise<unknown> } = {};
     const result = await this._invokeGated(name, args, token, observer, sessionId, callOptions, call);
-    await tap.toolDidRun(sessionId, name, result, call.left);
+    await tap.toolDidRun(sessionId, name, result, call.left, readCallWords(this.getTool(name)?.describeCall, args, result));
     return result;
   }
 

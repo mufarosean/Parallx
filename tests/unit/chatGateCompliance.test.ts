@@ -116,7 +116,8 @@ const FOLDER_RULES: Record<string, string[]> = {
   'tools/planTools.ts':     ['tools/toolArgs'],                // M85 — plan_update (the planning organ)
   'tools/terminalTools.ts': ['tools/toolArgs'],
   'tools/transcriptTools.ts': ['tools/toolArgs'],
-  'tools/writeTools.ts':    ['tools/toolArgs', 'tools/contentLoss'],
+  'tools/writeTools.ts':    ['tools/toolArgs', 'tools/contentLoss', 'tools/fileCallWords'],
+  'tools/fileCallWords.ts': [],                 // what a file tool's call did, in words: pure functions
   'tools/surfaceTools.ts':  ['tools/toolArgs'],                // M58 W6 — surface_send / surface_list
   'tools/cronTools.ts':     ['tools/toolArgs'],                // M58 W4 — 8 cron_* scheduler actions
   'tools/subagentTools.ts': ['tools/toolArgs'],                // M58 W5 — sessions_spawn

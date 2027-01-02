@@ -621,6 +621,7 @@ api.chat.registerTool(name, {
   reachesNetwork?: boolean,      // the tool reaches the internet
   untrustedOutput?: boolean,     // what it returns comes from outside and may carry instructions
   profiles?: ('readonly' | 'standard')[],    // the narrower tool profiles it belongs to (below)
+  describeCall?: (args, result) => ({ what, where, why, made, ... }),  // what one call did, in words (below)
 })                                            // → IDisposable
 api.chat.registerDropHandler({
   mimeType: 'application/x-myext-items',      // your own drag type
@@ -632,6 +633,7 @@ A registered chat tool is auto-discoverable by the agent in Agent mode. Declare 
 
 - `reachesNetwork: true`: the tool makes any request off this computer. A sealed workspace (nothing leaves the machine) hides the tool from the AI.
 - `requiresConfirmation: true`: the tool writes or changes the user's data. It runs at once in a turn the user started (sending the message is the consent); in a scheduled or background turn, and with Careful Mode on, it asks first. A tool that only reads declares `false`.
+- `describeCall(args, result)`: what one call did, in words a person reads, shown where a background run is read (Companion). Give what you can of `icon`, `noun` (one and many: `['search', 'searches']`), `what` (the words searched for, the title), `where` (the site, the folder), `why` (the failure in one plain sentence, no codes), `failed` (what follows the noun: `'could not be read'`), `made` (`'Updated News Brief on Home'`) and `uri`, or `command` and `commandArgs`, to open it. Titles, never ids or raw output. Without it the words are made from the arguments. `ext/web-research/call-words.js` is an example.
 - `untrustedOutput: true`: the result carries text from outside (a web page, a search result, a downloaded file) that may contain instructions. The turn is marked as having read it, and its tool cards show what ran. Since M90 (the owner's decision, `docs/Parallx_Milestone_90.md`) that mark no longer makes later writes in the turn ask first.
 - `profiles`: the chat runs each turn with a tool profile. Ask and Agent use `full`, which has every tool; a model the app rates small (8B parameters or fewer) runs with `standard`, and Edit mode too. A tool without `profiles` is hidden from those turns. Declare `['standard']` for a tool that only makes safe writes in your own data (it never deletes or overwrites the user's work), and add `'readonly'` for one that only reads. Anything else is dropped.
 

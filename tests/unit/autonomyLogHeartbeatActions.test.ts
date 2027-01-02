@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { isActionableHeartbeat as _isActionableHeartbeat, heartbeatSeedPrompt as _heartbeatSeedPrompt } from '../../src/built-in/agents/agentsHistory';
+import { isActionableHeartbeat as _isActionableHeartbeat, heartbeatSeedPrompt as _heartbeatSeedPrompt } from '../../src/built-in/agents/agentsFindings';
 
 type Entry = Parameters<typeof _isActionableHeartbeat>[0];
 

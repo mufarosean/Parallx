@@ -27,7 +27,7 @@ import { AnthropicProvider, getAnthropicBridge } from './providers/anthropicProv
 import { createChatView } from './widgets/chatView.js';
 import type { ChatWidget } from './widgets/chatWidget.js';
 import { AUTONOMY_ACTIVITY_WIDGET } from './widgets/autonomyActivityWidget.js';
-import { backgroundTurnsInFlight, companionRunDeps, createBackgroundPromptRunner, endRecordedRun, recordRun } from './utilities/backgroundPromptRunner.js';
+import { backgroundTurnsInFlight, companionRunDeps, createBackgroundPromptRunner, endRecordedRun, recordRun, recordedSessions, recordedTurn } from './utilities/backgroundPromptRunner.js';
 import { wireEngineBrokerPresence } from './utilities/engineBrokerPresence.js';
 import { chatContextPick, chatContextSize } from './utilities/chatContextDefault.js'; import { registerMemoryCommands, registerOffRecordCommand } from './utilities/memoryCommands.js'; import { registerChatTitleNamer } from '../../services/chatTitle.js'; import { registerAnswerTimingCommand } from './rendering/chatMessageMeta.js';
 import { registerSkillDraftCommands } from './utilities/skillDraftCommands.js';
@@ -1653,7 +1653,7 @@ export async function activate(api: ParallxApi, context: ToolContext): Promise<v
       if (cronService) {
         const chatServiceForCron = chatService as unknown as import('../../services/chatService.js').ChatService;
         const cronExecutor = createCronTurnExecutor(surfaceRouter, {
-          chatService: {
+          chatService: recordedSessions(api.services, 'cron', {
             createEphemeralSession: (parentId, seed) =>
               chatServiceForCron.createEphemeralSession(parentId, seed),
             purgeEphemeralSession: (handle) =>
@@ -1662,7 +1662,7 @@ export async function activate(api: ParallxApi, context: ToolContext): Promise<v
             cancelRequest: (sid) => chatService.cancelRequest(sid),
             getWaitingMs: (sid) => languageModelsService.getEngineBroker?.().waitingMs(sid) ?? 0,
             getSession: (sid) => chatService.getSession(sid),
-          },
+          }),
           getParentSessionId: () => _activeWidget?.getSession()?.id,
         });
         const cronContextFetcher = createCronContextLineFetcher({
@@ -1853,7 +1853,7 @@ export async function activate(api: ParallxApi, context: ToolContext): Promise<v
       // decoupled from the full service surface.
       const chatServiceForSubagent = chatService as unknown as import('../../services/chatService.js').ChatService;
       const subagentExecutor = createSubagentTurnExecutor({
-        chatService: {
+        chatService: recordedSessions(api.services, 'subagent', {
           createEphemeralSession: (parentId, seed) =>
             chatServiceForSubagent.createEphemeralSession(parentId, seed),
           purgeEphemeralSession: (handle) =>
@@ -1862,7 +1862,7 @@ export async function activate(api: ParallxApi, context: ToolContext): Promise<v
           cancelRequest: (sid) => chatService.cancelRequest(sid),
           updateSessionModel: (sid, modelId) => chatService.updateSessionModel(sid, modelId),
           getSession: (sid) => chatService.getSession(sid),
-        },
+        }),
         getParentSessionId,
         permissionService: _permissionService
           ? {
@@ -2329,7 +2329,7 @@ export async function activate(api: ParallxApi, context: ToolContext): Promise<v
           purgeEphemeralSession: (handle) =>
             (chatService as unknown as import('../../services/chatService.js').ChatService)
               .purgeEphemeralSession(handle),
-          sendRequest: (sid, msg, opts) => chatService.sendRequest(sid, msg, opts),
+          sendRequest: (sid, msg, opts) => recordedTurn(api.services, sid, chatService.sendRequest(sid, msg, opts)),
           cancelRequest: (sid) => chatService.cancelRequest(sid),
           getWaitingMs: (sid) => languageModelsService.getEngineBroker?.().waitingMs(sid) ?? 0,
           getSession: (sid) => chatService.getSession(sid),

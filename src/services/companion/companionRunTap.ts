@@ -6,6 +6,7 @@
 // and its words as they stream. What the owner says to a run waits here until
 // the model's next step reads it.
 
+import type { IToolCallWords } from '../toolCallWords.js';
 import type { IDisposable } from '../../platform/lifecycle.js';
 import type { IRecordDraft, IRecordEntry, IRunBinding } from './companionTypes.js';
 
@@ -212,24 +213,24 @@ export class CompanionRunTap {
    * `stillWorking`, the turn went on without a cancelled tool: what it changes
    * is noted until it ends, or until the next call of the run begins.
    */
-  async toolDidRun(sessionId: string | undefined, tool: string, result: { content: string; isError?: boolean }, stillWorking?: Promise<unknown>): Promise<void> {
+  async toolDidRun(sessionId: string | undefined, tool: string, result: { content: string; isError?: boolean }, stillWorking?: Promise<unknown>, words?: IToolCallWords): Promise<void> {
     const bound = sessionId ? this._bound.get(sessionId) : undefined;
     if (!bound) return;
     // The capture belongs to this call from here on, whenever it ends.
     const capture = bound.capture;
     bound.capture = undefined;
-    if (!stillWorking) { await this._ended(bound, tool, result, capture); return; }
+    if (!stillWorking) { await this._ended(bound, tool, result, capture, words); return; }
     let ending: Promise<void> | undefined;
     const end = (): Promise<void> => {
       if (bound.endLate === end) bound.endLate = undefined;
-      return ending ??= this._ended(bound, tool, result, capture);
+      return ending ??= this._ended(bound, tool, result, capture, words);
     };
     bound.endLate = end;
     void stillWorking.then(end, end).catch(() => { /* the record never breaks a turn */ });
   }
 
   /** What a call changed, so it can be taken back later, and what it answered. */
-  private async _ended(bound: Bound, tool: string, result: { content: string; isError?: boolean }, capture: string | undefined): Promise<void> {
+  private async _ended(bound: Bound, tool: string, result: { content: string; isError?: boolean }, capture: string | undefined, words?: IToolCallWords): Promise<void> {
     let changes = 0;
     if (capture) { try { changes = (await this._host.endCapture?.(capture)) ?? 0; } catch { changes = 0; } }
     await this._host.append({
@@ -238,6 +239,7 @@ export class CompanionRunTap {
       data: {
         tool, isError: result.isError === true, ...this._of(bound),
         ...(capture && changes > 0 ? { capture, changes } : {}),
+        ...(words ? { words } : {}),
       },
     });
     if (bound.chat) this._scheduleRecheck(bound);
@@ -351,6 +353,14 @@ export class CompanionRunTap {
     if (!bound) return;
     this.onModelCallEnd(sessionId!);
     void this._host.append({ kind: 'note', actor: 'companion', ...this._ids(bound), text, data: this._of(bound) });
+  }
+
+  /** The run could not finish: said as its end. A try of the loop's own is concluded by the loop. */
+  couldNotFinish(sessionId: string | undefined, why: string): void {
+    const bound = sessionId ? this._bound.get(sessionId) : undefined;
+    if (!bound || bound.chat || bound.binding.attemptId) return;
+    this.onModelCallEnd(sessionId!);
+    void this._host.append({ kind: 'check', actor: 'app', text: `It could not finish: ${why.trim() || 'no reason was given.'}`, data: { ok: false, ...this._of(bound) } });
   }
 
   /**

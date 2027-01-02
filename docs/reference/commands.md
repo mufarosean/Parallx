@@ -7,6 +7,7 @@ Every command the app and its tools register, with the tool that owns it (`core`
 | Id | Title | Owner | Category | Keybinding | When |
 |---|---|---|---|---|---|
 | `activityLog.copyRecent` | Activity: Copy Timeline to Clipboard | activity-log |  |  |  |
+| `agents.more` | Agents: More | agents |  |  |  |
 | `agents.newRoutine` | Agents: New Routine… | agents |  |  |  |
 | `agents.openRun` | Agents: Watch Run | agents |  |  |  |
 | `agents.show` | Agents: Show | agents |  |  |  |

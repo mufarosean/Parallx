@@ -6,6 +6,8 @@
 // background run with its own id, or a tool's own run of AI work.
 
 import type { IExpectationView, IRecordEntry } from './companionTypes.js';
+import { toolWords } from '../toolCallWords.js';
+export { toolWords };
 import { appDateString, appTimeString } from '../../platform/localTime.js';
 
 export type RunState = 'running' | 'done' | 'not-done' | 'taken-back';
@@ -72,13 +74,6 @@ export function firstLine(text: string): string {
   return line.length > STEP_MAX ? `${line.slice(0, STEP_MAX - 1)}…` : line;
 }
 
-/** A tool's id as words, for a call whose result says nothing: canvas_add_database_row → "Add database row". */
-export function toolWords(tool: string): string {
-  const parts = tool.replace(/[._-]+/g, ' ').replace(/([a-z])([A-Z])/g, '$1 $2').trim().split(/\s+/);
-  const words = (parts.length > 1 ? parts.slice(1) : parts).join(' ').toLowerCase();
-  return words ? words.charAt(0).toUpperCase() + words.slice(1) : tool;
-}
-
 function keyOf(entry: IRecordEntry): string | undefined {
   if (entry.attemptId) return `a:${entry.attemptId}`;
   const runId = entry.data?.['runId'];
@@ -104,7 +99,7 @@ function stepOf(entry: IRecordEntry): IRunStep | undefined {
       return line ? { entryId: entry.id, kind: 'checked', text: line } : undefined;
     }
     case 'note': {
-      // A tool's own report of its work is a step; his words are his; the app's notes are in Every Step.
+      // A tool's own report of its work is a step; his words are his; the app's notes are in the run's steps (companionSteps.ts).
       if (entry.data?.['undid'] || entry.data?.['undoRefused'] || entry.data?.['verdict']) return undefined;
       if (entry.actor === 'app') return undefined;
       const line = firstLine(entry.text);

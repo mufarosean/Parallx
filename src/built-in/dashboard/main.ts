@@ -569,12 +569,12 @@ async function _headlessWidgetRefresh(api: ParallxApi, widgetId: string): Promis
 // ─── Commands ──────────────────────────────────────────────────────────────
 
 function _registerCommands(api: ParallxApi, context: ToolContext): void {
-  // dashboard.open — open (or focus) the first dashboard page.
+  // dashboard.open — open (or focus) the first dashboard page, or the one a widget is on.
   context.subscriptions.push(
-    api.commands.registerCommand('dashboard.open', async () => {
+    api.commands.registerCommand('dashboard.open', async (widgetId?: unknown) => {
       if (!_dataService) return;
       try {
-        const page = await _dataService.ensureDefaultPage();
+        const on = typeof widgetId === 'string' ? await _dataService.getWidget(widgetId) : null; const page = (on && await _dataService.getPage(on.pageId)) || await _dataService.ensureDefaultPage();
         await api.editors.openEditor({
           typeId: 'dashboard',
           title: page.name || 'Dashboard',

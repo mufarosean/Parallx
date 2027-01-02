@@ -148,7 +148,7 @@ export function renderRoutines(host: HTMLElement, api: ParallxApi, openNewRoutin
   createSectionLabel(sec, 'Your routines');
   if (!mine.length && !jobs.length) {
     const empty = $('div.agents-rt__hint');
-    empty.textContent = 'None yet. A routine runs on a schedule or when something happens, and everything it does shows up in History.';
+    empty.textContent = 'None yet. A routine runs on a schedule or when something happens, and everything it does shows up on Companion.';
     sec.appendChild(empty);
   }
 

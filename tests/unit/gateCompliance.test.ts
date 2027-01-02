@@ -98,6 +98,7 @@ const EXEMPT_FILES = new Set([
   'pageCounts.ts',                 // how long a page is: pure, for the ribbon and the read tool
   'pageReading.ts',                // a page looked at is read: watches its scroller, no canvas imports
   'ai/editPageTool.ts',            // canvas_edit_page, beside the other page tools
+  'ai/callWords.ts',               // What a canvas tool's call did, in words: pure functions
   'ai/toolArgs.ts',                // How the AI tools read a call's arguments: pure functions
   'ai/pageFindTool.ts',            // canvas_find_pages (takes DB as a dependency)
   'ai/pageMoveTool.ts',            // canvas_move_page (dep-injected)

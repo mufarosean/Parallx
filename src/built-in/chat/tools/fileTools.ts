@@ -20,6 +20,7 @@ import {
 } from './sourceReading.js';
 import { citeSource } from '../../../services/sourceHandles.js';
 import { answering, BadArgument, flagArg, numberArg, textArg, wordsArg, MAX_DOC_TEXT_CHARS, readRoom } from './toolArgs.js';
+import { describeFileSearch, describeRead } from './fileCallWords.js';
 
 // ── Constants ──
 
@@ -110,6 +111,7 @@ export function createListFilesTool(fs: IBuiltInToolFileSystem | undefined): ICh
         path: { type: 'string', description: 'Relative directory path (default: workspace root ".")' },
       },
     },
+    describeCall: describeRead('folder', ['folder', 'folders']),
     requiresConfirmation: false,
     permissionLevel: 'always-allowed' as ToolPermissionLevel,
     category: 'file-system',
@@ -163,6 +165,7 @@ export function createReadFileTool(fs: IBuiltInToolFileSystem | undefined, retri
         end_page: { type: 'number', description: 'PDF only: last page to read (inclusive).' },
       },
     },
+    describeCall: describeRead('file-text', ['file', 'files']),
     requiresConfirmation: false,
     permissionLevel: 'always-allowed' as ToolPermissionLevel,
     category: 'file-system',
@@ -356,6 +359,7 @@ export function createSearchFilesTool(fs: IBuiltInToolFileSystem | undefined): I
         path: { type: 'string', description: 'Directory to search (default: workspace root).' },
       },
     },
+    describeCall: describeFileSearch,
     requiresConfirmation: false,
     permissionLevel: 'always-allowed' as ToolPermissionLevel,
     category: 'file-system',
@@ -416,6 +420,7 @@ export function createGrepSearchTool(fs: IBuiltInToolFileSystem | undefined, ret
         case_sensitive: { type: 'boolean', description: 'Case-sensitive match.' },
       },
     },
+    describeCall: describeFileSearch,
     requiresConfirmation: false,
     permissionLevel: 'always-allowed' as ToolPermissionLevel,
     category: 'file-system',

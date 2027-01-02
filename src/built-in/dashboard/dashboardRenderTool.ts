@@ -86,6 +86,12 @@ export function createDashboardRenderTool(deps: RenderDeps) {
       const was = before && before !== content ? ` It replaced all it showed before ("${excerpt(before)}", ${before.length} characters), which is kept: restorePrevious: true puts it back.` : '';
       return { isError: false, content: `Delivered ${content.length} characters to ${name}.${was}` };
     },
+    describeCall: (args: Readonly<Record<string, unknown>>, result: { readonly content: string; readonly isError?: boolean }) => {
+      const m = /^Delivered \d+ characters to "(.+?)" on (.+?) \(id ([^)]+)\)/.exec(result.content) ?? /^Put back what "(.+?)" on (.+?) \(id ([^)]+)\)/.exec(result.content);
+      const what = m?.[1] ?? (typeof args['title'] === 'string' ? args['title'] : undefined);
+      const base = { icon: 'layout-dashboard', noun: ['widget', 'widgets'] as const, failed: 'could not be updated', ...(what ? { what } : {}), ...(m ? { where: m[2] } : {}) };
+      return result.isError || !m ? base : { ...base, made: `Updated ${m[1]} on ${m[2]}`, command: 'dashboard.open', commandArgs: [m[3]] };
+    },
     requiresConfirmation: false,
   };
 }

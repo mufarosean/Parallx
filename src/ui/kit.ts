@@ -263,16 +263,18 @@ export function createButton(container: HTMLElement | null | undefined, options:
   return btn;
 }
 
-/**
- * A quiet reading that opens something ("105 words"): text that tells, not a
- * button that asks. It looks like the text around it until pointed at or focused.
- */
+/** A quiet reading that opens something ("105 words"): it looks like the text around it until pointed at or focused. */
 export function createReading(container: HTMLElement | null | undefined, options: IKitControlDeclaration & IKitCommandAction & { readonly label: string; readonly text: string; readonly className?: string }): HTMLElement {
   const el = createBlock(container, 'span', { className: options.className, text: options.text, attrs: { title: options.label } });
   el.addEventListener('click', () => runCommand(options));
   declareControl(el, { id: options.id ?? '', label: options.label, command: options.command });
   return el;
 }
+
+/** Makes `el`, a line of text, something a press opens, and says whether what it opens is open. */
+export function declareOpener(el: HTMLElement, options: IKitControlDeclaration & IKitCommandAction & { readonly label: string; readonly expanded?: boolean }): void {
+  for (const [k, v] of [['aria-label', options.label], ['aria-expanded', options.expanded]] as const) if (v !== undefined) el.setAttribute(k, String(v));
+  el.addEventListener('click', () => runCommand(options)); declareControl(el, { id: options.id ?? '', label: options.label, command: options.command }); }
 
 export function createIconButton(container: HTMLElement | null | undefined, options: IKitIconButtonOptions): HTMLButtonElement {
   const btn = document.createElement('button');

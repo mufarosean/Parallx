@@ -63,7 +63,7 @@ export function renderAgentRun(container: HTMLElement, taskId: string, api: Para
     root.replaceChildren();
     if (!task) {
       const gone = $('div.agents-run__gone');
-      gone.textContent = 'This task is no longer around. Finished tasks keep their record in History, in Agents.';
+      gone.textContent = 'This task is no longer around. What finished tasks did is in Agents, on Companion.';
       root.appendChild(gone);
       return;
     }

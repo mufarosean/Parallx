@@ -10,6 +10,7 @@ import { decodeCanvasContent } from '../contentSchema.js';
 import { validateBlockDoc, type DocNode } from './blockApi.js';
 import { isBlankBlock, planReplace, planUpdate, reportEdit, standInIn } from './pageEdit.js';
 import { rawDbPageWriter, type ICanvasPageWriter, type PageDocJson } from './pageWriter.js';
+import { describeEditPage } from './callWords.js';
 
 function requireDb(db: IBuiltInToolDatabase | undefined): asserts db is IBuiltInToolDatabase {
   if (!db || !db.isOpen) throw new Error('Database is not available');
@@ -105,6 +106,7 @@ export function createEditPageTool(
         shortenBlockIds: { type: 'array', items: { type: 'string' }, description: 'Ids of blocks in `markdown` that are meant to end up with fewer lines than now.' },
       },
     },
+    describeCall: describeEditPage,
     requiresConfirmation: true,
     permissionLevel: 'requires-approval' as ToolPermissionLevel,
     category: 'canvas',

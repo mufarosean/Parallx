@@ -38,6 +38,8 @@ import {
   ISettingsRegistryService,
   IWorkspaceStorageService,
 } from './serviceTypes.js';
+import { ICompanionService } from './companion/companionService.js';
+import { recordRoutineRun } from './companion/companionRoutineRuns.js';
 
 
 /**
@@ -187,6 +189,7 @@ export async function bootstrapAutonomyServices(
           },
         });
       } catch { /* the feed never breaks a run */ }
+      void recordRoutineRun(services.tryGet(ICompanionService), run).catch(() => undefined); // the record never breaks a run
       // Audit trail (ndjson event log).
       try {
         eventLog?.emit({

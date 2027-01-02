@@ -136,6 +136,7 @@
 // not be started in the last 40 minutes before local midnight. About 8 minutes.
 //
 //   node scripts/build.mjs && xvfb-run -a node tests/probes/companion-undo-acceptance.mjs [outDir]
+import { openSteps, pickByKeys, pickByMouse, runMenu } from './companion-page.mjs';
 import fs from 'node:fs/promises';
 import http from 'node:http';
 import path from 'node:path';
@@ -413,11 +414,13 @@ const newestCard = () => page.evaluate(() => {
 async function everyStep(ms = 5000) {
   const c = await until(newestCard, ms);
   if (!c) return false;
-  if (c.open) return true;
+  if (c.open) { await openSteps(page, c.n); return true; }
   const at = await page.evaluate((id) => { const el = Array.from(document.querySelectorAll(`[data-px-id="${CSS.escape(id)}"]`)).find((e) => e.getClientRects().length); if (!el) return null; el.scrollIntoView({ block: 'center' }); const r = el.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }, `agents.run.everyStep.${c.n}`);
   if (!at) return false;
   await page.mouse.click(at.x, at.y);
-  return !!(await until(async () => (await newestCard())?.open, 4000));
+  const open = !!(await until(async () => (await newestCard())?.open, 4000));
+  if (open) await openSteps(page, c.n);
+  return open;
 }
 /** The words of each row of the open full record, as on screen. */
 const feedRows = () => page.evaluate(() => { const list = Array.from(document.querySelectorAll('[data-px-id="agents.feed.list"]')).find((e) => e.getClientRects().length); return Array.from(list?.querySelectorAll('[role="listitem"]') ?? []).map((r) => r.innerText ?? ''); });
@@ -452,7 +455,7 @@ const UNDO_ENTRY = 'agents.feed.undoEntry.'; const UNDO_RUN = 'agents.run.undo.'
  * `live` is one that can be used (not disabled, not in a hidden part); `row` is
  * the words of the row of the full record it sits in.
  */
-const feedUndo = () => page.evaluate(() => Array.from(document.querySelectorAll('[data-px-id^="agents.feed.undoEntry."],[data-px-id^="agents.run.undo"]')).map((el, n) => {
+const entryUndo = () => page.evaluate(() => Array.from(document.querySelectorAll('[data-px-id^="agents.feed.undoEntry."]')).map((el, n) => {
   const labelled = (el.getAttribute('aria-labelledby') || '').split(/\s+/).map((i) => document.getElementById(i)?.textContent || '').join(' ').trim();
   return {
     n, id: el.getAttribute('data-px-id'), tag: el.tagName, role: el.getAttribute('role'),
@@ -461,6 +464,15 @@ const feedUndo = () => page.evaluate(() => Array.from(document.querySelectorAll(
     row: (el.closest('[role="listitem"]')?.innerText ?? '').slice(0, 400),
   };
 }));
+// Undo and Undo the Rest of a whole run are in its ⋯ (2027-01-02): read from there, as controls with a number of their own.
+const IN_MENU = { 1000: 'Undo', 1001: 'Undo the Rest' };
+const feedUndo = async () => {
+  const list = await entryUndo();
+  const card = await newestCard();
+  const rows = card ? await runMenu(page, card.n) : [];
+  for (const [n, label] of Object.entries(IN_MENU)) if (rows.includes(label)) list.push({ n: Number(n), id: `${label === 'Undo' ? UNDO_RUN : UNDO_ANYWAY}${card.n}`, tag: 'BUTTON', role: 'menuitem', name: label, live: true, row: '' });
+  return list;
+};
 const liveOf = (list, prefix) => list.filter((c) => c.live && c.id.startsWith(prefix));
 /** If a dialog asks before it acts, its confirming button is pressed. */
 async function confirmIfAsked() {
@@ -478,8 +490,9 @@ async function confirmIfAsked() {
 }
 /** Click the n-th undo control as a hand does: point at its row, then at it. */
 async function clickFeedUndo(n) {
+  if (IN_MENU[n]) { const ok = await pickByMouse(page, (await newestCard()).n, IN_MENU[n]); await confirmIfAsked(); return ok || 'its menu does not offer it'; }
   const row = await page.evaluate((n) => {
-    const el = document.querySelectorAll('[data-px-id^="agents.feed.undoEntry."],[data-px-id^="agents.run.undo"]')[n];
+    const el = document.querySelectorAll('[data-px-id^="agents.feed.undoEntry."]')[n];
     if (!el) return null;
     const host = el.closest('[role="listitem"]') ?? el;
     host.scrollIntoView({ block: 'center' });
@@ -489,7 +502,7 @@ async function clickFeedUndo(n) {
   if (!row) return 'there is no such control';
   await page.mouse.move(row.x, row.y); await wait(300);
   const at = await page.evaluate((n) => {
-    const el = document.querySelectorAll('[data-px-id^="agents.feed.undoEntry."],[data-px-id^="agents.run.undo"]')[n];
+    const el = document.querySelectorAll('[data-px-id^="agents.feed.undoEntry."]')[n];
     const r = el?.getBoundingClientRect();
     if (!r || !r.width || !r.height) return null;
     const x = r.x + r.width / 2; const y = r.y + r.height / 2;
@@ -509,14 +522,27 @@ async function tabReach(max = 150) {
   const seen = new Set();
   for (let i = 0; i < max; i++) {
     await page.keyboard.press('Tab');
-    const n = await page.evaluate(() => { const el = document.activeElement?.closest?.('[data-px-id^="agents.feed.undoEntry."],[data-px-id^="agents.run.undo"]'); return el ? Array.from(document.querySelectorAll('[data-px-id^="agents.feed.undoEntry."],[data-px-id^="agents.run.undo"]')).indexOf(el) : -1; });
+    const n = await page.evaluate(() => { const el = document.activeElement?.closest?.('[data-px-id^="agents.feed.undoEntry."]'); return el ? Array.from(document.querySelectorAll('[data-px-id^="agents.feed.undoEntry."]')).indexOf(el) : -1; });
     if (n >= 0) seen.add(n);
+    // The menu of the newest run, and with it what it offers.
+    if (await page.evaluate((id) => document.activeElement?.getAttribute('data-px-id') === id, `agents.run.more.${(await newestCard())?.n}`)) { const rows = await runMenu(page, (await newestCard()).n); for (const [k, label] of Object.entries(IN_MENU)) if (rows.includes(label)) seen.add(Number(k)); await page.evaluate((id) => document.querySelector(`[data-px-id="${id}"]`)?.focus(), `agents.run.more.${(await newestCard())?.n}`); }
   }
   return [...seen];
 }
 /** With Tab only, go to the first usable control whose id starts so, and press Enter. What it was, or null. */
 async function keyFeedUndo(prefix, max = 150) {
   await focusAgentsTabs();
+  const label = { [UNDO_RUN]: 'Undo', [UNDO_ANYWAY]: 'Undo the Rest' }[prefix];
+  if (label) {
+    const id = `agents.run.more.${(await newestCard())?.n}`;
+    for (let i = 0; i < max; i++) {
+      await page.keyboard.press('Tab');
+      if (!(await page.evaluate((id) => document.activeElement?.getAttribute('data-px-id') === id, id))) continue;
+      const ok = await pickByKeys(page, label); await confirmIfAsked();
+      return ok ? { id: `${prefix}x`, name: label } : null;
+    }
+    return null;
+  }
   for (let i = 0; i < max; i++) {
     await page.keyboard.press('Tab');
     const on = await page.evaluate((prefix) => {
@@ -645,7 +671,7 @@ try {
     ['canvas_add_database_row', { databaseId: db2, title: Q2, values: { Author: 'Heraclitus' } }],
     ['canvas_create_page', { title: AI_PAGE, markdown: 'PROBE-AI-PAGE made by the run.' }],
     ['canvas_read_page', { pageId: planId }],
-    ['canvas_edit_page', { pageId: planId, markdown: NEW_PLAN, mode: 'replace' }],
+    ['canvas_edit_page', { pageId: planId, markdown: NEW_PLAN, mode: 'replace', removeBlockIds: ['all'] }],
     ['fs_read_file', { path: 'notes/journal.md' }],
     ['fs_write_file', { path: 'notes/journal.md', content: NEW_J, allow_shrink: true }],
     ['fs_write_file', { path: 'notes/new-by-ai.md', content: 'PROBE-NEW-FILE made by the run\n' }],
@@ -911,7 +937,7 @@ try {
     await wait(1000);
     check('10. Undo on the row\'s call, clicked: exactly that row is gone (the three older rows and his own stay), the run\'s file and page are untouched', clicked === true && same(await state4(), { row: false, file: true, page: true, his: true, rows: 4 }), { clicked, control: rowCtl ?? null, state: await state4() });
     let note = ownerNote(await notesAfter(mark));
-    check('10. it did what the command does: the Record has his note with one capture id, the list says that change is undone, and the run\'s full record on the page shows the note\'s words', clicked === true && !!note && note.data.undid.length === 1 && ((await undoList({ attemptId: a4 })) ?? []).filter((i) => i.undone).length === 1 && alnum((await feedText()) ?? '').includes(alnum(note.text).slice(0, 16)), note ?? (await notesAfter(mark)));
+    check('10. it did what the command does: the Record has his note with one capture id, the list says that change is undone, and the run\'s full record on the page shows the note\'s words', clicked === true && !!note && note.data.undid.length === 1 && ((await undoList({ attemptId: a4 })) ?? []).filter((i) => i.undone).length === 1 && (await everyStep(), alnum((await feedText()) ?? '').includes(alnum(note.text).slice(0, 16))), note ?? (await notesAfter(mark)));
     ctl = await feedUndo();
     check('10. that row\'s Undo is no longer offered: two Undo controls are left', clicked === true && entryCtl().length === 2, ctl.map((c) => [c.id, c.live, c.name]));
     await shot('W2-feed-after-one.png');
@@ -1017,7 +1043,7 @@ try {
       check('10. and the page names the row there, on screen: the row\'s own title (his, or the run\'s) is in the page\'s text because of this refusal (more often than before Undo was pressed, or in one more row of the full record that holds the refusal\'s words)', clicked === true && !!no && said.some((t) => t.onScreenNow > 0 && (t.onScreenNow > t.onScreenBefore || t.refusalRowsNow > t.refusalRowsBefore)), { said, note: no?.text ?? null, feedTail: feed.slice(-300) });
     }
     const reached = await tabReach();
-    const hit = anyway[0] ? await page.evaluate((n) => { const el = document.querySelectorAll('[data-px-id^="agents.feed.undoEntry."],[data-px-id^="agents.run.undo"]')[n]; el.scrollIntoView({ block: 'center' }); const r = el.getBoundingClientRect(); const h = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return r.width > 0 && !!h && (h === el || el.contains(h)); }, anyway[0].n) : false;
+    const hit = anyway[0] ? await page.evaluate((id) => { const el = document.querySelector(`[data-px-id="${id}"]`); el.scrollIntoView({ block: 'center' }); const r = el.getBoundingClientRect(); const h = document.elementFromPoint(r.x + r.width / 2, r.y + r.height / 2); return r.width > 0 && !!h && (h === el || el.contains(h)); }, `agents.run.more.${(await newestCard()).n}`) : false;
     check('10. with a way to do it anyway: "agents.run.undoAnyway.<n>" on the card, one button, named, reached by Tab and open to a click', anyway.length === 1 && anyway[0].name.length > 0 && (anyway[0].tag === 'BUTTON' || anyway[0].role === 'button') && reached.includes(anyway[0].n) && hit, { controls: ctl.map((c) => [c.n, c.id, c.name, c.live]), reachedByTab: reached, hit });
     await shot('W3-feed-conflict.png');
 

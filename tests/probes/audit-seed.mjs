@@ -155,6 +155,23 @@ export async function seedAfterLaunch(page, pre) {
   log('cover', await page.evaluate(() => { const b = Array.from(document.querySelectorAll('[data-px-id="canvas.page.addCover"]')).find((x) => x.isConnected); if (!b) return 'no Add Cover'; b.click(); return 'ok'; }));
   await page.waitForTimeout(1_000);
 
+  // Companion with something on it: a question, a run with trouble, a heartbeat's day, and a run opened to a call's raw text.
+  log('companion', await page.evaluate(async () => {
+    const companion = window.__parallx_workbench__._services.get({ id: 'ICompanionService' }); const tap = companion.tap;
+    const pause = (ms) => new Promise((r) => setTimeout(r, ms));
+    const words = { icon: 'globe', noun: ['page', 'pages'], failed: 'could not be read', what: 'When to sow', where: 'example.com', why: 'The page had no text to read.' };
+    for (const [session, origin, label, said] of [['kb-1', 'dashboard', 'Garden Brief', 'Let me look it up.'], ['kb-2', 'heartbeat', 'The heartbeat', 'NOOP'], ['kb-3', 'heartbeat', 'The heartbeat', 'NOTE: Two pages disagree.']]) {
+      const run = companion.beginRun(session, { origin, label });
+      tap.onModelDelta(session, { content: said }); await pause(50); tap.onModelCallEnd(session);
+      if (origin === 'dashboard') { await tap.toolWillRun(session, 'webFetch', { url: 'https://example.com/when-to-sow' }); await tap.toolDidRun(session, 'webFetch', { content: 'nothing', isError: true }, undefined, words); }
+      run.dispose();
+    }
+    await companion.noticing.raise('question', { text: 'Which page should it go in?' });
+    return (await companion.getRecord()).length;
+  }));
+  await run(page, 'agents.show'); await page.waitForTimeout(1_200);
+  for (const name of ['Garden Brief', 'When to sow', 'Heartbeat']) { await page.evaluate((n) => Array.from(document.querySelectorAll('[data-px-id="agents.companion"] [role="button"][aria-expanded="false"]')).find((e) => (e.getAttribute('aria-label') || '').startsWith(n))?.click(), name); await page.waitForTimeout(250); }
+
   // A concept map, the way chat sends one (its own page).
   const mapId = await run(page, 'canvas.saveConceptMap', 'Reserving\n  Chain Ladder\n    Mack\n  Bornhuetter\n  Cape Cod', 'right');
   log('concept map', mapId);

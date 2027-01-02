@@ -9,6 +9,7 @@ import type { CompanionService } from './companionService.js';
 import { minuteWords } from './companionLearning.js';
 import { runAbout } from './companionNoticing.js';
 
+
 interface Commands {
   registerCommand(command: { id: string; title: string; category?: string; handler: (accessor: unknown, ...args: unknown[]) => unknown }): IDisposable;
   executeCommand(id: string, ...args: unknown[]): Promise<unknown>;
@@ -34,6 +35,7 @@ export function createSpeakingTools(companion: CompanionService): IChatTool[] {
           offer: { type: 'string', description: 'One thing you could do about it, in words. Leave out if there is none.' },
         },
       },
+      describeCall: (args, r) => ({ icon: 'bell', noun: ['notice', 'notices'], failed: 'could not be told', what: String(args['text'] ?? ''), ...(/^It waits/.test(r.content) ? { made: `Told you: ${String(args['text'] ?? '')}` } : {}) }),
       requiresConfirmation: false,
       permissionLevel: 'always-allowed' as ToolPermissionLevel,
       async handler(args: Record<string, unknown>, _token: ICancellationToken, invocation?: IChatToolInvocationCallContext): Promise<IToolResult> {
@@ -59,6 +61,7 @@ export function createSpeakingTools(companion: CompanionService): IChatTool[] {
           about: { type: 'string', description: 'The id of the expectation the answer is for.' },
         },
       },
+      describeCall: (args, r) => ({ icon: 'message-circle-question', noun: ['question', 'questions'], failed: 'could not be asked', what: String(args['question'] ?? ''), ...(/^The question waits/.test(r.content) ? { made: `Asked you: ${String(args['question'] ?? '')}` } : {}) }),
       requiresConfirmation: false,
       permissionLevel: 'always-allowed' as ToolPermissionLevel,
       async handler(args: Record<string, unknown>, _token: ICancellationToken, invocation?: IChatToolInvocationCallContext): Promise<IToolResult> {

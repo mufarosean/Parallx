@@ -112,6 +112,8 @@ export interface IBackgroundPromptCompanion {
   takeInbox(sessionId: string): readonly string[];
   /** A line about the run itself, written into the run as one of its steps. */
   note?(sessionId: string, text: string): void;
+  /** The run could not finish, and why. */
+  couldNotFinish?(sessionId: string, why: string): void;
 }
 
 /** The companion's side of a background run, from the services that hold it. */
@@ -136,6 +138,7 @@ export function companionRunDeps(
       beginRun: (sid, run) => companion.beginRun(sid, run),
       takeInbox: (sid) => companion.tap.takeInbox(sid),
       note: (sid, text) => companion.tap.note(sid, text),
+      couldNotFinish: (sid, why) => companion.tap.couldNotFinish(sid, why),
     },
   };
 }
@@ -143,11 +146,36 @@ export function companionRunDeps(
 const _recorded = new Map<string, { dispose(): void }>();
 
 /** A run that makes its own session (the heartbeat) is in the Record from here to endRecordedRun. */
-export function recordRun(services: { has(id: unknown): boolean; get<T>(id: unknown): T }, sessionId: string, origin: string): void {
+export function recordRun(services: { has(id: unknown): boolean; get<T>(id: unknown): T }, sessionId: string, origin: string, label?: string): void {
   if (!services.has(ICompanionService) || _recorded.has(sessionId)) return;
   try {
-    _recorded.set(sessionId, services.get<CompanionService>(ICompanionService).beginRun(sessionId, { origin, label: origin === 'heartbeat' ? 'The heartbeat' : undefined }));
+    _recorded.set(sessionId, services.get<CompanionService>(ICompanionService).beginRun(sessionId, { origin, label: label ?? (origin === 'heartbeat' ? 'The heartbeat' : undefined) }));
   } catch { /* the record never stops a run */ }
+}
+
+/** A turn of a recorded run: one that ends in an error says why in the run. */
+export async function recordedTurn<T>(services: { has(id: unknown): boolean; get<T>(id: unknown): T }, sessionId: string, turn: Promise<T>): Promise<T> {
+  const failed = (why: string): void => { if (_recorded.has(sessionId)) services.get<CompanionService>(ICompanionService).tap.couldNotFinish(sessionId, why); };
+  try {
+    const result = await turn;
+    const details = (result as { errorDetails?: { message?: string } } | undefined)?.errorDetails;
+    if (details) failed(details.message ?? '');
+    return result;
+  } catch (err) { failed(err instanceof Error ? err.message : String(err)); throw err; }
+}
+
+/** The chat service for work that makes its own session: each session is a run in the Record, from its making to its end. */
+export function recordedSessions<S extends { createEphemeralSession(p: string, seed?: { readonly label?: string }): { readonly sessionId: string }; purgeEphemeralSession(h: never): void; sendRequest(sid: string, msg: string, opts?: never): Promise<unknown> }>(services: { has(id: unknown): boolean; get<T>(id: unknown): T }, origin: string, chat: S): S {
+  return {
+    ...chat,
+    createEphemeralSession: (parent: string, seed?: { readonly label?: string }) => {
+      const handle = chat.createEphemeralSession(parent, seed);
+      recordRun(services, handle.sessionId, origin, seed?.label);
+      return handle;
+    },
+    sendRequest: (sid: string, msg: string, opts?: never) => recordedTurn(services, sid, chat.sendRequest(sid, msg, opts)),
+    purgeEphemeralSession: (handle: { readonly sessionId: string }) => { endRecordedRun(handle.sessionId); chat.purgeEphemeralSession(handle as never); },
+  } as S;
 }
 
 export function endRecordedRun(sessionId: string): void {
@@ -318,6 +346,7 @@ export function createBackgroundPromptRunner(
         object: label,
         detail: model ? `${error} (model: ${model})` : error,
       });
+      try { deps.companion?.couldNotFinish?.(handle.sessionId, error); } catch { /* the record never stops a run */ }
       return { ok: false, error, model };
     };
 

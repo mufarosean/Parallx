@@ -28,6 +28,7 @@ import { keptRefusal, mayWrite } from '../database/keptColumns.js';
 import { rollupValue } from '../database/rollups.js';
 import { FormulaError, formulaValue } from '../database/formula.js';
 import { FILTER_OPS, cellText, given, optionMeant, optionNames, readCount, readNames, readObject, readObjects, readRules, readSort, ruleProblem, unknownKeys, valueForColumn, type Read } from './toolArgs.js';
+import { describeAddRow, describeCreateDatabase, describeQueryDatabase } from './callWords.js';
 
 const VALID_TYPES: PropertyType[] = PROPERTY_TYPE_META.filter((m) => !isComputedType(m.type) && m.type !== 'relation').map((m) => m.type);
 
@@ -120,6 +121,7 @@ export function createDatabaseTools(db: DatabaseDataService): IChatTool[] {
           },
         },
       },
+      describeCall: describeCreateDatabase,
       requiresConfirmation: true,
       permissionLevel: 'requires-approval' as ToolPermissionLevel,
       category: 'canvas',
@@ -163,6 +165,7 @@ export function createDatabaseTools(db: DatabaseDataService): IChatTool[] {
           values: { type: 'object', description: 'Cell values keyed by property NAME, e.g. {"Status": "Done", "Estimate": 5}. Formats: date = "YYYY-MM-DD"; datetime = "YYYY-MM-DDTHH:mm" (user\'s local time, no "Z"); checkbox = boolean; tags = array of strings.' },
         },
       },
+      describeCall: describeAddRow,
       requiresConfirmation: true,
       permissionLevel: 'requires-approval' as ToolPermissionLevel,
       category: 'canvas',
@@ -283,6 +286,7 @@ export function createDatabaseTools(db: DatabaseDataService): IChatTool[] {
           offset: { type: 'number', description: 'Rows to skip, to read on after a result that stopped early.' },
         },
       },
+      describeCall: describeQueryDatabase,
       requiresConfirmation: false,
       permissionLevel: 'always-allowed' as ToolPermissionLevel,
       category: 'canvas',

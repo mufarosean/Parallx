@@ -22,7 +22,51 @@ Not seen: the page of a full run, the dashboard part, light as it is today.
 - **All:** five tab names are cut in a narrow panel; "5:00 AM" in one tab, "05:00"
   in another.
 
-## Companion (drawn 2027-01-02, his word owed)
+## Companion (drawn and built 2027-01-02: "Build 1A and 2A")
+
+- **Built as drawn**, in `agentsCompanion.ts` (the page), `agentsRunLine.ts` (a run's
+  line and its steps) and `companionSteps.ts` (an entry of the Record read as a step).
+- **A tool says what its call did** (`describeCall` on a chat tool, `toolCallWords.ts`;
+  extensions have it too): what, where, why it failed, what it made and how to open it.
+  Kept with the call. Given by the web, pages, databases, files, the dashboard and the
+  companion's own tools. For others, and for runs kept before, the words are made from
+  what the call was asked; an error's code is left off.
+- **More is in the Record**, so nothing went with History: helpers, scheduled jobs of
+  extensions, a run whose model did not answer, a routine with no turn for the model,
+  one that failed before or after its turn, one held back for approval.
+- **Not as drawn:** the line under a run that needs him says why ("No row was added to
+  Quotes"); every line keeps room for its ⋯, so the times stand on one edge and nothing
+  moves when it is pointed at; What It Was Told is a line of the first step (it was in
+  Every Step); Transcript is in a run's ⋯ (it was View Full Run in History); Show More
+  at the end of the days.
+- **Learned** is the old Learned with Mind under it, neither redrawn yet.
+- **Clear…** takes runs off the page; the Record keeps them, so Undo and chat still
+  know them.
+- **Review** (one, of the whole change): seven defects, all mended: a routine that
+  failed outside its turn was told nowhere; Clear hid a run still going; the steps were
+  drawn anew with each word, losing scroll and focus; a filter hid what was further
+  back; the keys were lost on opening the heartbeat's day; Open went to the first
+  dashboard whichever held the widget; a routine out of tries left Needs you once 3,000
+  entries followed it. Its test found an eighth: a step he was reading shut when the
+  run went on.
+- **Checks:** `companion-runs-probe` (new, 20), `companionSteps.test.ts` and
+  `companionPage.test.ts` (new). In the
+  real app, hidden: that probe; the companion's own (core 92, noticing 93, undo 79,
+  learning 36, the bell 24); the keyboard audit on Agents, by keys, touch and in light
+  (all 0). Nothing here is dragged, so the touch-drag probe was not run.
+- **Checks changed with the page** (none removed to pass): the five companion probes read
+  the new page: a run is opened before it is read, Undo and Continue in Chat are in its
+  ⋯, three tabs, Needs you for Noticed. Coming Up's check now holds that it is not on
+  the page. Two held what ended on 9 December, when notices moved to the bell ("1 to
+  read" in the status bar; a routine out of tries read again by the model) and hold the
+  bell now. The undo probe's page edit says what it removes, as the tool has asked since
+  29 December.
+- **Not from this, and left:** `companion-tools-acceptance` fails 13 checks on Budget's
+  reading of its sample emails (0 of 6 recorded), the same on the version before.
+- **Only his computer can show:** how his own model's runs read, and how often it says
+  a sentence before it acts (a step without one is named by what it did).
+
+The drawing:
 
 Mock-up: https://claude.ai/artifact/LCQUSfKjUBmYrNAe18stS1
 

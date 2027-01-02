@@ -3432,6 +3432,35 @@ export interface ChatToolDefinition {
    * a second time: a model that lost its place repeats itself.
    */
   readonly repeatable?: (args: Record<string, unknown>) => boolean;
+  /**
+   * What one call did, in words a person reads, shown where a background run
+   * is read (Companion). Every part may be left out; without this, words are
+   * made from what the call was asked.
+   */
+  readonly describeCall?: (args: Readonly<Record<string, unknown>>, result: ChatToolResult) => ChatToolCallWords | undefined;
+}
+
+/** What one call of a tool did, as the tool says it. Each text is one short line. */
+export interface ChatToolCallWords {
+  /** An icon of the app's registry, such as `'search'`. */
+  readonly icon?: string;
+  /** What calls of this kind are counted as, one and many: `['search', 'searches']`. */
+  readonly noun?: readonly [string, string];
+  /** What it was about: the words searched for, a page's title. */
+  readonly what?: string;
+  /** Where that is: a site, a folder. */
+  readonly where?: string;
+  /** Why it failed, in one plain sentence. */
+  readonly why?: string;
+  /** What went wrong, said after the noun: `'could not be read'`. */
+  readonly failed?: string;
+  /** What it made or changed: `'Updated News Brief on Home'`. */
+  readonly made?: string;
+  /** A link that opens what it made. */
+  readonly uri?: string;
+  /** Or a command of yours that opens it, with its arguments. */
+  readonly command?: string;
+  readonly commandArgs?: readonly unknown[];
 }
 
 /**

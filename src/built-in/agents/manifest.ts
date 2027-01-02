@@ -21,11 +21,12 @@ export const AGENTS_MANIFEST: IToolManifest = {
         aiInvocable: true, aiDescription: 'Reveal the Agents view: approvals, running tasks, upcoming routines.' },
       // Not aiInvocable: making a routine is the user's call (the model has its own cron tools).
       { id: 'agents.newRoutine', title: 'Agents: New Routine…' },
+      { id: 'agents.more', title: 'Agents: More' },
       { id: 'agents.openRun', title: 'Agents: Watch Run' },
       { id: 'agents.showRoutines', title: 'Agents: Show Routines',
         aiInvocable: true, aiDescription: 'Reveal the Agents view on its Routines tab: the heartbeat, scheduled routines and workflows.' },
       { id: 'agents.showHistory', title: 'Agents: Show History',
-        aiInvocable: true, aiDescription: 'Reveal the Agents view on its History tab: every background run, newest first.' },
+        aiInvocable: true, aiDescription: 'Reveal the Agents view on its Companion tab: what needs the user, what is running, and every background run by day.' },
       { id: 'workflows.new', title: 'Workflows: New Workflow',
         aiInvocable: true, aiDescription: 'Create a blank workflow and open it in the editor.' },
       { id: 'workflows.openEditor', title: 'Workflows: Open Editor' },

@@ -120,6 +120,7 @@
 //
 //   node scripts/build.mjs && xvfb-run -a node tests/probes/companion-core-acceptance.mjs [outDir]
 import fs from 'node:fs/promises';
+import { openAll, pickByMouse, runMenu, shutRuns } from './companion-page.mjs';
 import http from 'node:http';
 import path from 'node:path';
 import { _electron as electron } from 'playwright';
@@ -313,16 +314,17 @@ const control = (id) => page.evaluate((id) => {
 }, id);
 const clickControl = async (id) => { const c = await control(id); if (!c) return false; await page.mouse.click(c.x, c.y); return true; };
 /** The Companion page as it is on screen, or null: its words and its run cards in the order shown (the newest first), each with its full record's rows when Every Step is open. */
-const companionPage = () => page.evaluate(() => {
+// (2027-01-02: a run is a line; it, its steps and its calls are opened to be read, unless `shut`.)
+const companionPage = async ({ shut = false } = {}) => { if (!shut) await openAll(page); return page.evaluate(() => {
   const vis = (e) => e.getClientRects().length > 0;
   const box = Array.from(document.querySelectorAll('[data-px-id="agents.companion"]')).find(vis);
   if (!box) return null;
   const cards = Array.from(box.querySelectorAll('[data-px-id^="agents.run.card."]')).filter(vis).map((el) => {
     const list = Array.from(el.querySelectorAll('[data-px-id="agents.feed.list"]')).find(vis);
-    return { n: el.getAttribute('data-px-id').slice('agents.run.card.'.length), text: el.innerText ?? '', open: !!list, rows: list ? Array.from(list.querySelectorAll('[role="listitem"]')).map((r) => r.innerText ?? '') : [], controls: Array.from(el.querySelectorAll('[data-px-id]')).filter(vis).map((c) => c.getAttribute('data-px-id')) };
+    return { n: el.getAttribute('data-px-id').slice('agents.run.card.'.length), text: `${(/, (Running|Done|Not done|Taken back)(?:,|$)/.exec(el.querySelector('.agents-line__open')?.getAttribute('aria-label') ?? '') ?? [])[1] ?? ''}\n${el.innerText ?? ''}`, open: !!list, rows: list ? Array.from(list.querySelectorAll('[role="listitem"]')).map((r) => r.innerText ?? '') : [], controls: Array.from(el.querySelectorAll('[data-px-id]')).filter(vis).map((c) => c.getAttribute('data-px-id')) };
   });
   return { text: box.innerText ?? '', cards };
-});
+}); };
 /** What the Companion page shows (with the rows of a full record that is open), or null when the page is not on screen. */
 const feedText = async () => (await companionPage())?.text ?? null;
 /** The run card that shows these words, or the newest card. */
@@ -397,6 +399,9 @@ const chatText = () => page.evaluate(() => { const w = Array.from(document.query
 const alnum = (s) => norm(s).replace(/[^a-z0-9]/g, '');
 const shownIn = (text, entries) => entries.filter((e) => alnum(e.text).length >= 4 && !alnum(text).includes(alnum(e.text).slice(0, 16)));
 
+/** What a call was asked for, as the page shows it when the call is opened. */
+const askedOf = (e) => ({ ...e, text: Object.entries(e.data?.args ?? {}).map(([k, v]) => `${k}: ${typeof v === 'string' ? v : JSON.stringify(v)}`).join('\n') });
+
 // ── Seeding ─────────────────────────────────────────────────────────────────
 /** First open of a new workspace: the Quotes database with three rows. */
 async function seedQuotes() {
@@ -463,10 +468,8 @@ async function everythingSaid() {
   for (const t of await agentsTabs()) { await page.mouse.click(t.x, t.y); await wait(700); out.screen += `\n${await bodyText()}`; }
   await openFeed();
   out.screen += `\n${await bodyText()}`;
-  // Every run's full record, one card at a time (only one is open at once); the last is closed again.
-  let last = null;
-  for (const c of (await companionPage())?.cards ?? []) { if (await clickControl(`agents.run.everyStep.${c.n}`)) { await wait(400); out.screen += `\n${await bodyText()}`; last = c.n; } }
-  if (last !== null) { await clickControl(`agents.run.everyStep.${last}`); await wait(400); }
+  // Every run opened to all it kept.
+  out.screen += `\n${await feedText()}`;
   return out;
 }
 
@@ -540,7 +543,7 @@ try {
     const opened = await openFeed();
     const card1 = await everyStep();
     const text1 = await feedText();
-    const worded = mine.filter((e) => ['intent', 'said', 'check'].includes(e.kind));
+    const worded = mine.filter((e) => ['said', 'check'].includes(e.kind)).concat(mine.filter((e) => e.kind === 'intent').map(askedOf));
     check('9. "companion.openFeed" shows the Companion page, and the run\'s card with Every Step open ("agents.feed.list") has each entry\'s own words', opened.ok && text1 !== null && card1?.open === true && worded.length > 0 && shownIn(text1, worded).length === 0, { opened, feed: text1?.slice(0, 200), missing: shownIn(text1 ?? '', worded).map((e) => [e.kind, e.text.slice(0, 40)]) });
     await shot('A-feed-dark.png');
     const away = text1 !== null ? await clickTabUntilFeed(false) : null;
@@ -622,7 +625,9 @@ try {
     check('2. the model was given the tool\'s own error for the failed write', toolMsgs.some((t) => t.includes(REAL_REASON)), toolMsgs.filter((t) => !t.includes('|')).slice(-3));
     check('2. the reason recorded is the real one: a "result" entry and the expectation\'s reason carry the tool\'s error', mine.some((e) => e.kind === 'result' && J(e).includes(REAL_REASON)) && String(exp?.reason ?? '').includes('Database not found'), { reason: exp?.reason, results: mine.filter((e) => e.kind === 'result').map((e) => e.text.slice(0, 80)) });
     const said = await everythingSaid();
-    check('2. the reason shown is the real one: the Companion page (the run\'s card, Every Step closed) says "Database not found"', /Database not found/.test((await feedText()) ?? '') && !(await companionPage())?.cards.some((c) => c.open), (await feedText())?.slice(0, 400) ?? 'no agents.companion on screen');
+    await shutRuns(page);
+    const line = await companionPage({ shut: true });
+    check('2. the reason shown is the real one: the Companion page (the run\'s line, not opened) says "Database not found"', /Database not found/.test(line?.text ?? '') && !line?.cards.some((c) => c.open), line?.text.slice(0, 400) ?? 'no agents.companion on screen');
     check('2. "rejected by user" appears nowhere: nobody rejected anything (record, expectations, log, tool results, screen)', Object.values(said).every((t) => !/rejected by user/i.test(t)), Object.fromEntries(Object.entries(said).map(([k, t]) => [k, (t.match(/.{0,80}rejected by user.{0,40}/i) || [''])[0]])));
     await shot('B-feed-failed.png');
     check('3. the model said it finished but no row was added: the expectation is there and is NOT met', !!exp && ['pending', 'due', 'missed'].includes(exp.state), exp ?? 'no expectation for the routine');
@@ -676,16 +681,17 @@ try {
 
     // 5. Continue In Chat, by the control on the run's card.
     await openFeed();
-    const contId = (await until(() => firstControl('agents.run.continue.'), 6000)) ?? 'agents.run.continue.(none)';
-    const contCard = (await companionPage())?.cards.find((c) => c.controls.includes(contId)) ?? null;
+    const contCard = await until(async () => (await companionPage())?.cards.find((c) => /not done/i.test(c.text)) ?? null, 6000);
+    const contId = `agents.run.more.${contCard?.n}`; // what is rare on a run is in its ⋯ (2027-01-02)
+    const offered = contCard ? await runMenu(page, contCard.n) : [];
     const cont = await control(contId);
     const walk = await tabWalk();
-    check('5. an unmet attempt has Continue In Chat ("agents.run.continue.<n>") on its card (a run that is Not done), named and reached by Tab', !!cont && cont.name.length > 0 && walk.includes(contId) && !!contCard && /not done/i.test(contCard.text), { control: cont, tabStops: [...new Set(walk)].filter((i) => i.startsWith('agents.')) });
+    check('5. an unmet attempt has Continue in Chat in the \u22ef ("agents.run.more.<n>") of its line (a run that is Not done), named and reached by Tab', !!cont && cont.name.length > 0 && offered.includes('Continue in Chat') && walk.includes(contId), { control: cont, offered, tabStops: [...new Set(walk)].filter((i) => i.startsWith('agents.')) });
     await shot('B-feed-continue.png');
     const chatMark = sim.requests.length;
     b.finish = true; // from here the model writes to the right database
     await useModel();
-    const clicked = await clickControl(contId);
+    const clicked = !!contCard && await pickByMouse(page, contCard.n, 'Continue in Chat');
     let chatTurn = await until(() => turns(chatMark)[0], 12_000);
     if (clicked && !chatTurn) {
       // The chat opened and waits for him: he says go on.
@@ -764,7 +770,7 @@ try {
     check('9. the words the model is streaming are in the Record while its reply is still held open (by the companion)', heldAt >= 0 && sim.held?.entry.i === heldAt && live.some(streamed), { held: !!sim.held, said: live.filter((e) => ['said', 'thought'].includes(e.kind)).map((e) => e.text.slice(0, 60)) });
     // The page and the card's full record were opened before any of this existed and have not been touched since.
     const fresh = live.filter((e) => !ids0.has(e.id));
-    const worded = fresh.filter((e) => e.kind === 'intent');
+    const worded = fresh.filter((e) => e.kind === 'intent').map(askedOf);
     const onScreen = (t) => t !== null && shownIn(t, worded).length === 0 && alnum(t).includes(alnum(THOUGHT_C));
     await until(async () => onScreen(await feedText()), 8000);
     const text = await feedText();

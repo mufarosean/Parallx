@@ -16,6 +16,7 @@ import { INTENT_PARAM_NAME, INTENT_PARAM_SCHEMA } from '../../../services/toolIn
 import { recordCheckpoint } from '../../../services/fileCheckpointService.js';
 import { answering, flagArg, readRoom, textArg, wordsArg } from './toolArgs.js';
 import { bigLoss, bulletList, filledLines, itemsGone, standInLine, standInRefusal } from './contentLoss.js';
+import { describeChange } from './fileCallWords.js';
 
 /**
  * Files whose bytes are not their text: Word, Excel, PDF, slides, e-books,
@@ -185,6 +186,7 @@ export function createWriteFileTool(
         [INTENT_PARAM_NAME]: INTENT_PARAM_SCHEMA,
       },
     },
+    describeCall: describeChange('file-text', 'Wrote'),
     requiresConfirmation: true,
     permissionLevel: 'requires-approval' as ToolPermissionLevel,
     category: 'file-system',
@@ -312,6 +314,7 @@ export function createEditFileTool(
         [INTENT_PARAM_NAME]: INTENT_PARAM_SCHEMA,
       },
     },
+    describeCall: describeChange('pencil', 'Changed'),
     requiresConfirmation: true,
     permissionLevel: 'requires-approval' as ToolPermissionLevel,
     category: 'file-system',
@@ -437,6 +440,7 @@ export function createDeleteFileTool(
         [INTENT_PARAM_NAME]: INTENT_PARAM_SCHEMA,
       },
     },
+    describeCall: describeChange('trash-2', 'Deleted'),
     requiresConfirmation: true,
     permissionLevel: 'requires-approval' as ToolPermissionLevel,
     category: 'file-system',

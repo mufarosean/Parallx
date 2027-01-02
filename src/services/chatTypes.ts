@@ -17,7 +17,7 @@
 //   src/vs/workbench/contrib/chat/common/chatService/chatService.ts
 //   src/vs/workbench/contrib/chat/common/tools/languageModelToolsService.ts
 
-import { createServiceIdentifier } from '../platform/types.js'; import type { ISpokenTurn } from './spokenTurn.js';
+import { createServiceIdentifier } from '../platform/types.js'; import type { ISpokenTurn } from './spokenTurn.js'; import type { DescribeToolCall } from './toolCallWords.js';
 import type { IDisposable } from '../platform/lifecycle.js';
 import type { Event } from '../platform/events.js';
 import type { URI } from '../platform/uri.js';
@@ -1192,11 +1192,11 @@ export interface IChatTool {
   readonly untrustedOutput?: boolean;
   /**
    * The tool works only inside a chat turn: what it holds is keyed to the
-   * request and released when the request completes. A workflow Tool step
-   * refuses it and the workflow editor does not offer it. Declared by whoever
-   * registers the tool.
+   * request and released when it completes. A workflow Tool step refuses it
+   * and the workflow editor does not offer it. Declared by who registers it.
    */
   readonly needsChatTurn?: boolean;
+  readonly describeCall?: DescribeToolCall; // what one call did, in words a person reads (toolCallWords.ts)
 }
 
 /** What a workflow Tool step gets instead of running a tool that needs a chat turn. */

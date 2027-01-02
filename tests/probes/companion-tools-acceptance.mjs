@@ -115,6 +115,7 @@
 //
 //   node scripts/build.mjs && xvfb-run -a node tests/probes/companion-tools-acceptance.mjs [outDir]
 import fs from 'node:fs/promises';
+import { openAll } from './companion-page.mjs';
 import http from 'node:http';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
@@ -433,9 +434,10 @@ const control = (id) => page.evaluate((id) => {
 }, id);
 const clickControl = async (id) => { const c = await control(id); if (!c) return false; await page.mouse.click(c.x, c.y); return true; };
 /** What the Companion page shows (its run cards, each report a step), or null when the page is not on screen. */
-const feedText = () => page.evaluate(() => { const box = Array.from(document.querySelectorAll('[data-px-id="agents.companion"]')).find((e) => e.getClientRects().length); return box ? (box.innerText ?? '') : null; });
+// (2027-01-02: a run is a line; it and its steps are opened to be read.)
+const feedText = async () => { await openAll(page); return page.evaluate(() => { const box = Array.from(document.querySelectorAll('[data-px-id="agents.companion"]')).find((e) => e.getClientRects().length); return box ? (box.innerText ?? '') : null; }); };
 /** The run cards on the Companion page: their words, and whether a full record (Every Step) is open in one. */
-const runCards = () => page.evaluate(() => Array.from(document.querySelectorAll('[data-px-id="agents.companion"] [data-px-id^="agents.run.card."]')).filter((e) => e.getClientRects().length).map((el) => ({ text: el.innerText ?? '', open: !!el.querySelector('[data-px-id="agents.feed.list"]') })));
+const runCards = () => page.evaluate(() => Array.from(document.querySelectorAll('[data-px-id="agents.companion"] [data-px-id^="agents.run.card."]')).filter((e) => e.getClientRects().length).map((el) => ({ text: `${(/, (Running|Done|Not done|Taken back)(?:,|$)/.exec(el.querySelector('.agents-line__open')?.getAttribute('aria-label') ?? '') ?? [])[1] ?? ''}\n${el.innerText ?? ''}`, open: !!el.querySelector('[data-px-id="agents.feed.list"]') })));
 const openFeed = async () => { const r = await run('companion.openFeed'); await wait(900); return r; };
 const agentsTabs = () => page.evaluate(() => {
   const seg = Array.from(document.querySelectorAll('[data-px-id="agents.tab"]')).find((e) => e.getClientRects().length);
@@ -689,7 +691,7 @@ try {
     const mid = await mine();
     check('5. a report marked isError carries data.isError true, the others do not', mid.find((e) => e.text.includes(RUN1.e))?.data?.isError === true && mid.filter((e) => !e.text.includes(RUN1.e)).every((e) => e.data?.isError !== true), mid.map((e) => [e.kind, e.text.slice(0, 16), e.data?.isError]));
     const feedMid = await until(async () => { const t = await feedText(); return t !== null && notOnFeed(t, [RUN1.a, RUN1.b, RUN1.c, RUN1.d, RUN1.e]).length === 0 ? t : null; }, 4000);
-    check('5. the run\'s card shows the run while it is going, the probe not touching it (Every Step never opened): every report\'s words are on screen before the run has ended', feedMid !== null && !(await mine()).some((e) => e.kind === 'check') && (await runCards()).some((c) => !c.open && notOnFeed(c.text, [RUN1.label, RUN1.a, RUN1.b, RUN1.c, RUN1.d, RUN1.e]).length === 0), { feed: (await feedText())?.slice(-300) ?? 'no agents.companion on screen', missing: notOnFeed((await feedText()) ?? '', [RUN1.a, RUN1.b, RUN1.c, RUN1.d, RUN1.e]) });
+    check('5. the run\'s card shows the run while it is going, its line opened once and its steps coming by themselves: every report\'s words are on screen before the run has ended', feedMid !== null && !(await mine()).some((e) => e.kind === 'check') && (await runCards()).some((c) => c.open && notOnFeed(c.text, [RUN1.label, RUN1.a, RUN1.b, RUN1.c, RUN1.d, RUN1.e]).length === 0), { feed: (await feedText())?.slice(-300) ?? 'no agents.companion on screen', missing: notOnFeed((await feedText()) ?? '', [RUN1.a, RUN1.b, RUN1.c, RUN1.d, RUN1.e]) });
     await shot('T-feed-run-live.png');
     const ended = await gizmo('runEnd', RUN1.end, true);
     const done = await until(async () => { const r = await mine(); return r.at(-1)?.kind === 'check' ? r : null; }, 2500, 150) ?? await mine();
