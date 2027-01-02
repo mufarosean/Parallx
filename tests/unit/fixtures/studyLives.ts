@@ -66,7 +66,7 @@ export async function studyLife(seed: number, setClock: (date: string) => void, 
     if (exams !== sits()) { fail('an exam lost or doubled', [act, exams, sits()]); exams = sits(); }
     for (const t of now) {
       if (!t.title || /undefined|NaN|(^|\D)0 (problems|questions)/.test(t.title)) fail('a broken title', [act, t.title]);
-      if (!(t.minutes_planned >= 0) || (t.minutes_planned > 900 && !(t.kind === 'campaign' && (!laid || !t.date)))) fail('a broken time', [act, t.title, t.minutes_planned]);
+      if (!(t.minutes_planned >= 0) || (t.minutes_planned > 900 && !(t.kind === 'campaign' && !t.date))) fail('a broken time', [act, t.title, t.minutes_planned]);
     }
     const phases = p.phases.filter((x: Any) => !x.pick).sort((a: Any, b: Any) => (a.start < b.start ? -1 : 1));
     phases.forEach((x: Any, i: number) => { if (x.end < x.start) fail('a phase ends before it starts', [act, x.name]); if (i && x.start <= phases[i - 1].end) fail('phases overlap', [act, phases[i - 1].name, x.name]); });
@@ -102,14 +102,15 @@ export async function studyLife(seed: number, setClock: (date: string) => void, 
   const reads = () => rows().filter((t) => !t.done_at).map((t) => `${t.date} ${t.title} ${t.minutes_planned}`).sort();
   /** What a person holds a plan to: the practice exams on days, and the minutes that have none. */
   const sums = () => { const open = rows().filter((t) => !t.done_at); return { exams: open.filter((t) => t.kind === 'exam' && t.date).length, waits: open.filter((t) => !t.date).reduce((a, t) => a + t.minutes_planned, 0) }; };
-  /** Replan pressed again and again settles; the exam moved and moved back strands no work and costs no practice exam. */
+  /** Replan pressed again changes nothing; the exam moved and moved back is the plan it was, strands no work and costs no practice exam. */
   const roundTrip = async () => {
     const other = days(exam, pick([-14, -7, 7, 14, 30])); if (other <= days(day, 2)) return;
-    for (let i = 0; i < 2; i++) await act('Replan', () => S.stRecReplanApply(plan, day), { laid: true });
+    await act('Replan', () => S.stRecReplanApply(plan, day), { laid: true });
     const was = reads(); await act('Replan again', () => S.stRecReplanApply(plan, day), { laid: true });
     if (reads().join() !== was.join()) { const now = reads(); fail('Replan pressed again gives another plan', [was.filter((x) => !now.includes(x)).slice(0, 4), now.filter((x) => !was.includes(x)).slice(0, 4)]); }
     const back = exam; const before = sums();
     for (const e of [other, back]) { await act(`exam on ${e}`, async () => { if (!(await S.stRecPlanSet(plan, { exam: e }))) exam = e; }); await act('Replan', () => S.stRecReplanApply(plan, day), { laid: true }); }
+    if (reads().join() !== was.join()) { const now = reads(); fail('the exam there and back gives another plan', [back, other, was.filter((x) => !now.includes(x)).slice(0, 5), now.filter((x) => !was.includes(x)).slice(0, 5)]); }
     const after = sums();
     if (after.exams < before.exams || after.waits > before.waits * 1.1 + 120) fail('the exam there and back costs work', [back, other, before, after]);
   };
