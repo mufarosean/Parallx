@@ -347,15 +347,23 @@ Mock-up: https://claude.ai/artifact/M9LCHxUEA5rtd7avDaofRW
   buttons that have not existed since. Not repaired; its arithmetic (each slider
   against the saved file) is worth bringing back.
 
-## Queue, GIF frames, film (drawn 2027-01-02: "Sure go ahead")
+## Queue, GIF frames, film (drawn and built 2027-01-02: "Sure go ahead", "yeah build")
 
 Mock-up: https://claude.ai/artifact/8UnhgiSUC1JCdJ5mcHtTm8
 
-Waiting on his word to build. Found while drawing, all part of the build:
-
-- The Sequence page's rows are broken: Colour Study's sheet has a class of the
-  same name, `.mo-cs-row`, and lays them out as its own. One of the two needs
-  another name.
-- The timeline's zoom stops at 120 px a second, so a GIF's frames are about
-  8 px wide at 15 a second, and a short video cannot zoom at all.
-- A GIF's frames take a mouse only: no keys, no touch for leaving one out.
+- Built as drawn (`docs/CLIPS.md` has how each works). Gone: the dialog that
+  asked for milliseconds, "30 parts, 0.07 s each", the crosses; "Clip 1", the
+  count beside Queue and in Export All, "None yet", the boxes; the project's
+  line of counts, a video's length in the list, the film's numbers and its row
+  of settings, which are in Export.
+- Put right on the way: the film's rows were laid out by Colour Study's sheet;
+  the timeline could not zoom past 120 px a second; the queue's list showed
+  three clips and scrolled; Runs for did not follow In and Out; queueing a clip
+  took the playhead away for a moment; with two clips open, pressing a
+  switch's word turned the other one's.
+- One review found eleven faults in the first build (undo by the keys worked
+  once; frames of an old range after another format), all fixed.
+- `atelier-clip-film-probe.mjs` and `moClipStrip.test.ts` are new, and the
+  accessibility audit opens a GIF's frames and a film. `atelier-timeline-probe`
+  reads a frame's time from its field, where a line said it; the project scene
+  of `ui-screenshot-probe` presses Export twice, for its panel.

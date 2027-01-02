@@ -218,7 +218,7 @@ try {
   await until(async () => (await page.locator('.mo-clip-frame').locator('visible=true').count()) === 30, 20_000);
   await page.locator('.mo-ce-panel .mo-ce-tcfield').locator('visible=true').nth(1).fill('0:03.00'); await page.keyboard.press('Enter'); await wait(900);
   await until(async () => (await page.locator('.mo-clip-frame').locator('visible=true').count()) === 30, 20_000); await wait(600);
-  check('a new Out gives the frames of the new range', /0\.10 s each/.test(await page.evaluate(() => Array.from(document.querySelectorAll('.mo-clip-strip-status')).find((x) => x.offsetParent)?.textContent)), 0);
+  check('a new Out gives the frames of the new range', await (async () => { await page.locator('.mo-clip-frame').locator('visible=true').nth(2).click(); await wait(300); return (await at('frames.shows').inputValue()) === '0.10 s'; })(), 0);
   await press('export', 200); await press('format.mp4', 200); await press('export', 200);
 
   // ── text stays on its moment ──

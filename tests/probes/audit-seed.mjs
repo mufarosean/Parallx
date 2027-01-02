@@ -548,5 +548,24 @@ export async function seedAfterLaunch(page, pre) {
     'seed:plan.masks': planTool('Photo', async () => { await page.locator('[data-px-id="media-organizer.plan.photoTool.masks"]').locator('visible=true').first().click().catch(() => {}); await page.waitForTimeout(800); await page.locator('[data-px-id="media-organizer.plan.masks.new"]:visible').first().click().catch(() => {}); for (let i = 0; i < 9; i++) await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter'); await page.waitForTimeout(1_500); }), // Radial Gradient
     'seed:plan.masks.words': planTool('Photo', async () => { await page.locator('[data-px-id="media-organizer.plan.photoTool.masks"]').locator('visible=true').first().click().catch(() => {}); await page.waitForTimeout(800); await page.locator('[data-px-id="media-organizer.plan.masks.new"]:visible').first().click().catch(() => {}); for (let i = 0; i < 5; i++) await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter'); await page.waitForTimeout(2_500); }),
     'seed:clipEditor': async () => { await run(page, 'media-organizer.openClipEditor', pre.video); },
+    // A GIF's frames on the timeline, one chosen.
+    'seed:clipFrames': async () => {
+      await run(page, 'media-organizer.openClipEditor', pre.video); await page.waitForTimeout(2_500);
+      const at = (id) => page.locator(`[data-px-id="media-organizer.clipEditor.${id}"]`).locator('visible=true').first();
+      await at('export').click(); await at('format.gif').click(); await page.keyboard.press('Escape');
+      if (await page.locator('[data-px-id="media-organizer.clipEditor.sheet.close"]').locator('visible=true').count()) await at('sheet.close').click();
+      await page.evaluate(() => { for (const v of document.querySelectorAll('.mo-ce video')) v.pause(); }); // a timeline that follows a playing video does not hold still
+      await page.locator('.mo-clip-frame').nth(2).waitFor({ timeout: 20_000 }); await page.waitForTimeout(800);
+      await page.locator('.mo-clip-frame').nth(2).click(); await at('tab.trim').click();
+    },
+    // A clip project's film, with one clip in it.
+    'seed:clipFilm': async () => {
+      await page.evaluate((v) => { void window.__parallx_workbench__._services.get({ id: 'ICommandService' }).executeCommand('media-organizer.newClipProject', [v]).catch(() => {}); }, pre.video);
+      await page.locator('[data-px-id="inputBox.input"]').waitFor({ timeout: 8_000 }); await page.keyboard.type('Seeded film'); await page.keyboard.press('Enter');
+      await page.locator('.mo-cp .mo-clip-page').locator('visible=true').waitFor({ timeout: 20_000 }); await page.waitForTimeout(2_500);
+      await page.locator('.mo-cp .mo-clip-page').locator('visible=true').focus(); await page.keyboard.press('q'); await page.waitForTimeout(1_500);
+      const shut = page.locator('[data-px-id="media-organizer.clipProject.showVideos"]').locator('visible=true'); if (await shut.count()) await shut.click();
+      await page.locator('.mo-cp-film').locator('visible=true').click(); await page.waitForTimeout(600);
+    },
   };
 }

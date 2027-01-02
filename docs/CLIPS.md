@@ -86,14 +86,16 @@ drawing and his words: `docs/master-list/atelier-page-by-page.md`.
   them, zoom stretches in amber), Blur and Text (bars that drag in time). Snap (on by
   default) settles drags on the playhead, In/Out, edges and keys. Zoom by slider
   or Ctrl+scroll. Split (S) and Dead Air are on its bar, with what just happened for a
-  few seconds. For a GIF the video lane shows the frames over the range
-  (click for a delay, right-click to drop) and the timeline zooms to it.
+  few seconds. For a GIF the video lane shows the frames over the range,
+  none narrower than 44 px, and the timeline zooms to them (`clip-strip.js`). A press
+  or the arrow keys choose one, Shift more; the Trim tab then says how long each shows
+  and whether it is left out, and Delete leaves out or brings back.
 - **Export menu**: length and estimated size; the eight places (Slack, GitHub, X,
   Discord, Email, Messages, Chat GIF, Custom); Format, Frame rate, Size, Mute, Name;
   Encoding, folded (GIF: loop, dither with Sierra, Max size, the frames and Reverse;
   MP4/WebM: quality or target size, GPU); Queue (Q).
-- **Queue panel**: clips with a thumbnail, name and summary, and a ⋯ menu (Rename,
-  Format, Duplicate, Remove); Update Clip while editing one; Export
+- **Queue panel**: clips with a picture, their name (their times, when they have none), their
+  times, format and look, and a ⋯ menu (Edit, Rename, Format, Duplicate, Move, Remove); Update Clip while editing one; Export
   All.
 - **Narrow panes**: below 900 px the inspector is a sheet over the timeline, opened
   from the tabs as icons under the transport; below 640 px the timeline keeps Video
@@ -237,6 +239,7 @@ extracted verbatim by the unit test and by the ffmpeg probe.
 | Real ffmpeg graphs | `node tests/probes/clip-graph-probe.mjs` | 28/28 (incl. segments at 1×, 2×, 8× and 32× with crop, blur, a 1.5 s hold, before and after and an end card: length exact, sound throughout, held frames identical (PSNR 70 dB); before and after on a tall picture; and a sequence of 640×360 sound, 360×640 silent and 1280×720 60 fps parts: even size, sound throughout, length = sum) |
 | Editor on screen | `node tests/probes/ui-screenshot-probe.mjs <out> clip` | split, cut, bring back, undo; blur, follow, pixelate; text dragged; a real MP4 export and a cancelled one (partial file removed); narrow sheet and tiny pane; 20 shots reviewed |
 | The editor as drawn, and saved looks | `npm run probes -- atelier-clip` | lanes in use, panels, crop brightness inside and outside, blur and text rows by keys, a saved look on the stage and in the exported file, a deleted preset |
+| A GIF's frames, the queue, a film | `npm run probes -- atelier-clip-film` | frames chosen, held, left out, undone, and the GIF's length; clips by name; the film in order, made at 1080p with the page left and come back to, and cancelled |
 | Looks drawn frame by frame | `npm run probes -- atelier-clip-effects` | stage against file, whole, cropped and at half the size; grain, a GIF, the end card, Cancel |
 | The timeline, worked by hand | `npm run probes -- atelier-timeline` | edges over each other and back, gaps, I and O, speeds, ease, order, playing, text, undo, then random steps; each export read back frame by frame (`SEED`, `STEPS`) |
 | One tab a video | `npm run probes -- atelier-clip-tabs` | opened twice, In and Out from the player, the app started again, a video that is gone |
@@ -308,13 +311,14 @@ clips. Phase 2 makes it a third Media Organizer surface:
    (a file dialog) or the library's right-click menu (Add to Clip Project, one
    video or a selection). Only videos in the workspace are taken, as for Open
    Clip Editor. The bin closes to a rail on a narrow tab or on request.
-3. **Many sources: the project's Sequence (done 2026-10-01).** Above the videos in
-   the bin sits the Sequence: every clip queued on any of the project's videos, in
+3. **Many sources: the project's Film (done 2026-10-01 as the Sequence, its name in
+   the code; redrawn 2027-01-02).** Above the videos in the bin sits the Film, a strip of
+   its clips, each as wide as it is long: every clip queued on any of the project's videos, in
    order (bin order, then queue order, until rearranged). Rows drag to reorder, a
    switch leaves a clip out, double-click (or Edit Clip) opens its video with that
    clip loaded for Update Clip. Format, size (as the first clip, 1080p, 720p,
-   square, vertical), frame rate and quality are kept with the project.
-   Export Sequence… renders each clip through the queue's own path
+   square, vertical), frame rate and quality are in its Export panel and kept with the
+   project. Export renders each clip through the queue's own path
    (`moExportClipPipeline`: cuts, crop and motion, look, blur, text, speed, audio
    finish) to a near-lossless part at the sequence's frame rate, joins the parts
    with `moSequenceGraph` (fitted inside the size with black bars, never

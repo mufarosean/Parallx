@@ -61,6 +61,7 @@
 //
 
 import { moDeclare, moEl, moList, moSlug, moSurface, moTree, setSceneUi } from './dom.js';
+import { MO_FRAME_PX, moClipStrip } from './clip-strip.js';
 import { MO_SPEED_MAX, MO_SPEED_MIN, moPartAt, moPartPace, moPartsEdge, moPartsFrom, moPartsMark, moPartsMomentAt, moPartsOnly, moPartsPlayAt, moPartsRestore, moPartsSeconds, moPartsSlide, moPartsSound, moPartsSplit, moPartsStayAt, moSpeedFrom, moSpeedParse, moSpeedPos, moSpeedStep, moSpeedText } from './clip-parts.js'; import { moClipChoices, moClipEditLoad, moClipEditMoved, moClipEditSave, moClipEditsActivate, moClipRange, moClipRangeSeconds, moFrameEdits, moFrameEditsFit, moFrameEditsTo, moFrameParts, moFrameVf } from './clip-edits.js'; import { moClipDrawFrames } from './clip-frames.js'; import { MO_EXACT, moClipLookCube, moClipLookList, moClipLookParams, moClipLookView, moClipNeedsFrames, moClipReach, moIsClipLook } from './clip-looks.js'; import { moRenderTagReview, moTagReviewActivate } from './tag-review.js'; import { mapBounded, qMarks, sqlChunks } from './batches.js'; import { readTagRequest } from './tag-tool.js';
 import { moBoxKeys, moReorderKeys, moSliderKeys, moViewKeys } from './keys.js';
 import { carryItems } from './drag-items.js';
@@ -7699,12 +7700,16 @@ button.mo-view-row:hover { background: var(--vscode-list-hoverBackground, var(--
 .mo-ce-queue-head { display: flex; align-items: center; gap: var(--px-space-2); padding: var(--px-space-2) var(--px-space-2) var(--px-space-2) var(--px-space-4); border-bottom: 1px solid var(--px-border); }
 .mo-ce-queue-head .mo-ce-sum { margin-left: 0; }
 .mo-ce-queue-body { flex: 1 1 auto; overflow-y: auto; padding: var(--px-space-3) var(--px-space-3); }
+.mo-ce .mo-clip-queue-list { max-height: none; overflow: visible; gap: 2px; }
 .mo-ce .mo-clip-queue-row {
-  display: flex; align-items: center; flex-wrap: wrap; gap: var(--px-space-2);
-  padding: var(--px-space-2); border-radius: var(--px-radius-md); border: 1px solid var(--px-border); margin-bottom: var(--px-space-2); cursor: pointer;
+  display: flex; align-items: center; gap: var(--px-space-2); padding: var(--px-space-2) var(--px-space-1);
+  border-radius: var(--px-radius-md); background: none; cursor: pointer;
 }
-.mo-ce .mo-clip-queue-row.mo-active { background: var(--px-surface-selected); border-color: var(--px-accent-soft); }
-.mo-ce .mo-clip-queue-thumb { width: 56px; height: 32px; border-radius: var(--px-radius-sm); object-fit: cover; background: var(--px-viewer-scrim); display: inline-block; }
+.mo-ce .mo-clip-queue-row:hover { background: var(--px-surface-hover); }
+.mo-ce .mo-clip-queue-row.mo-active { background: var(--px-surface-selected); outline: none; }
+.mo-ce .mo-clip-queue-thumb { width: 72px; height: 41px; border-radius: var(--px-radius-sm); object-fit: cover; background: var(--px-viewer-scrim); display: inline-block; }
+.mo-ce .mo-clip-queue-row > .mo-clip-queue-handle, .mo-ce .mo-clip-queue-row > .px-btn { opacity: 0; }
+.mo-ce .mo-clip-queue-row:is(:hover, :focus-within, .mo-active) > :is(.mo-clip-queue-handle, .px-btn), [data-input-modality="touch"] .mo-ce .mo-clip-queue-row > :is(.mo-clip-queue-handle, .px-btn) { opacity: 1; }
 .mo-ce .mo-clip-queue-name { flex: 1 1 100%; }
 .mo-ce .mo-clip-queue-empty { color: var(--px-text-muted); font-size: var(--px-text-sm); line-height: 1.45; }
 .mo-ce .mo-clip-presets-row { display: flex; flex-wrap: wrap; align-items: center; gap: var(--px-space-2); margin-top: var(--px-space-3); padding-top: var(--px-space-3); border-top: 1px solid var(--px-border); }
@@ -7800,7 +7805,6 @@ button.mo-view-row:hover { background: var(--vscode-list-hoverBackground, var(--
 
 /* GIF frames row (per-frame delays and drops) */
 .mo-ce .mo-clip-stripwrap { display: flex; flex-direction: column; gap: var(--px-space-1); padding: var(--px-space-2) var(--px-space-2) var(--px-space-2); border-top: 1px solid var(--px-border); }
-.mo-ce .mo-clip-wave { display: none !important; }
 .mo-ce-frames-head { display: flex; align-items: center; gap: var(--px-space-2); color: var(--px-text-muted); font-size: var(--px-text-xs); }
 .mo-ce .mo-clip-strip-status { color: var(--px-text-muted); font-size: var(--px-text-xs); }
 
@@ -7932,7 +7936,6 @@ button.mo-view-row:hover { background: var(--vscode-list-hoverBackground, var(--
 .mo-ce-caption:hover { outline: 1px dashed var(--px-viewer-ink-muted); outline-offset: 4px; }
 .mo-ce-caption.mo-active { outline: 1.5px solid var(--px-viewer-ink); outline-offset: 4px; }
 /* Queue rows and footer */
-.mo-ce .mo-clip-queue-row { flex-wrap: nowrap; }
 .mo-ce .mo-clip-queue-handle { color: var(--px-text-faint); display: inline-flex; cursor: grab; }
 .mo-ce-qtext { flex: 1 1 auto; min-width: 0; }
 .mo-ce-qname { font-weight: 600; font-size: var(--px-text-sm); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
@@ -7949,12 +7952,15 @@ button.mo-view-row:hover { background: var(--vscode-list-hoverBackground, var(--
 .mo-ce .mo-ce-lane--video .mo-clip-framestrip { display: flex; gap: 2px; height: 100%; overflow: hidden; }
 .mo-ce .mo-ce-lane--video .mo-clip-frame { flex: 1 1 0; min-width: 0; height: 100%; position: relative; border-radius: 2px; overflow: hidden; cursor: pointer; }
 .mo-ce .mo-ce-lane--video .mo-clip-frame img { width: 100%; height: 100%; object-fit: cover; display: block; }
-.mo-ce .mo-ce-lane--video .mo-clip-frame-idx { display: none; }
+.mo-ce .mo-ce-lane--video .mo-clip-frame:focus { outline: none; }
 .mo-ce .mo-ce-lane--video .mo-clip-frame-delay {
-  position: absolute; left: 2px; bottom: 2px; padding: 0 3px; border-radius: 2px;
-  background: var(--px-viewer-bar); color: var(--px-viewer-ink); font-size: var(--px-text-2xs);
+  position: absolute; right: 3px; top: 3px; padding: 1px 3px; border-radius: var(--px-radius-sm); line-height: 1.2;
+  background: var(--px-viewer-bar); color: var(--px-viewer-ink); font-size: var(--px-text-2xs); font-variant-numeric: tabular-nums;
 }
-.mo-ce .mo-ce-lane--video .mo-clip-frame:hover { outline: 2px solid var(--px-accent); outline-offset: -2px; }
+.mo-ce .mo-ce-lane--video .mo-clip-frame::after { content: ''; position: absolute; inset: 0; border-radius: inherit; pointer-events: none; }
+.mo-ce .mo-ce-lane--video .mo-clip-frame:hover::after { box-shadow: inset 0 0 0 1px var(--px-accent); }
+.mo-ce .mo-ce-lane--video .mo-clip-frame[aria-selected="true"]::after { box-shadow: inset 0 0 0 2px var(--px-accent); }
+.mo-ce .mo-ce-lane--video .mo-clip-frame:focus-visible::after { box-shadow: inset 0 0 0 2px var(--px-accent), inset 0 0 0 4px var(--px-viewer-ink); }
 .mo-ce-tl--gif .mo-ce-thumbs, .mo-ce-tl--gif .mo-scrub-segs { visibility: hidden; }
 .mo-ce .mo-ce-tlbar .mo-clip-strip-status { color: var(--px-text-muted); font-size: var(--px-text-xs); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; }
 /* Marks on the video lane (tiny panes only) */
@@ -8063,10 +8069,6 @@ button.mo-view-row:hover { background: var(--vscode-list-hoverBackground, var(--
 .mo-cp-head > .mo-ce-ico { color: var(--px-text-muted); }
 .mo-cp-name { flex: 1 1 auto; min-width: 0; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .mo-cp-head-btns { display: flex; align-items: center; gap: 2px; flex: none; }
-.mo-cp-sub {
-  padding: var(--px-space-2) var(--px-space-3) var(--px-space-1); flex: none;
-  color: var(--px-text-muted); font-size: var(--px-text-sm); font-variant-numeric: tabular-nums;
-}
 .mo-cp-list { flex: 1 1 auto; min-height: 0; overflow-y: auto; padding: var(--px-space-1) var(--px-space-2); display: flex; flex-direction: column; gap: 2px; }
 .mo-cp-list-empty { padding: var(--px-space-3) var(--px-space-1); color: var(--px-text-muted); font-size: var(--px-text-sm); }
 .mo-cp-row {
@@ -8103,53 +8105,52 @@ button.mo-view-row:hover { background: var(--vscode-list-hoverBackground, var(--
 .mo-cp-sidebar { max-height: 200px; overflow-y: auto; }
 .mo-ce-segspeed { margin-left: auto; color: var(--px-text-secondary); font-size: var(--px-text-sm); font-variant-numeric: tabular-nums; }
 .mo-ce-block--fast { background-image: repeating-linear-gradient(90deg, transparent 0 10px, color-mix(in srgb, var(--px-accent) 22%, transparent) 10px 12px); }
-/* The sequence: a row above the videos, and a view of every queued clip in order. */
-.mo-cp-seqrow { margin: var(--px-space-1) var(--px-space-2) 0; flex: none; }
-.mo-cp-seqrow > .mo-cp-grip { visibility: hidden; }
-.mo-cp-thumb--seq { background: var(--px-accent-soft); color: var(--px-accent-text); }
-.mo-cp-row--busy .mo-cp-row-meta { color: var(--px-accent-text); }
+/* The film: a strip of its clips above the videos, and a page of them in order. */
+.mo-cp-film { flex: none; margin: var(--px-space-2) var(--px-space-2) 0; padding: var(--px-space-2); border-radius: var(--px-radius-md); cursor: pointer; }
+.mo-cp-film:hover { background: var(--px-surface-hover); }
+.mo-cp-film:focus-visible { box-shadow: inset 0 0 0 1px var(--px-accent); }
+.mo-cp-film--active, .mo-cp-film--active:hover { background: var(--px-surface-selected); }
+.mo-cp-filmstrip { display: flex; gap: 1px; height: 72px; overflow: hidden; border-radius: var(--px-radius-sm); background: var(--px-viewer-scrim); }
+.mo-cp-filmpart { flex: 1 1 0; min-width: 0; position: relative; }
+.mo-cp-filmpart img { position: absolute; width: 100%; height: 100%; object-fit: cover; }
+.mo-cp-filmline { display: flex; align-items: baseline; justify-content: space-between; padding-top: var(--px-space-1); }
+.mo-cp-film--busy .mo-cp-row-meta { color: var(--px-accent-text); }
 .mo-cp-list-label {
   flex: none; padding: var(--px-space-3) var(--px-space-3) 0;
   color: var(--px-text-muted); font-size: var(--px-text-sm); font-weight: 600;
 }
-.mo-cs {
+.mo-film {
   position: absolute; inset: 0; display: flex; flex-direction: column; overflow: hidden;
   background: var(--px-bg); color: var(--px-text);
   font-family: var(--px-font-ui); font-size: var(--px-text-base);
 }
-.mo-cs-toolbar { flex: none; }
-.mo-cs-toolbar .mo-ce-name { max-width: none; }
-.mo-cs-export { position: relative; overflow: hidden; }
-.mo-cs-export.mo-ce-busy {
+.mo-film-toolbar { flex: none; }
+.mo-film-toolbar .mo-ce-name { max-width: none; }
+.mo-film-export { position: relative; overflow: hidden; }
+.mo-film-export.mo-ce-busy {
   background: linear-gradient(90deg, var(--px-accent-strong) 0 var(--mo-ce-progress, 0%), var(--px-accent) var(--mo-ce-progress, 0%) 100%);
   font-variant-numeric: tabular-nums;
 }
-.mo-cs-opts {
-  flex: none; display: flex; flex-wrap: wrap; align-items: center; gap: var(--px-space-2) var(--px-space-4);
-  padding: var(--px-space-2) var(--px-space-3); border-bottom: 1px solid var(--px-divider);
-}
-.mo-cs-field { display: inline-flex; align-items: center; gap: var(--px-space-2); }
-.mo-cs-field-label { color: var(--px-text-muted); font-size: var(--px-text-sm); white-space: nowrap; }
-.mo-cs-field .mo-select { min-width: 120px; }
-.mo-cs-list {
+.mo-film .mo-ce-pop .mo-select { flex: 1 1 auto; }
+.mo-film .mo-ce-pop-body { padding-bottom: var(--px-space-3); }
+.mo-film-list {
   flex: 1 1 auto; min-height: 0; overflow-y: auto;
   padding: var(--px-space-2) var(--px-space-3); display: flex; flex-direction: column; gap: 2px;
 }
-.mo-cs-row { padding-right: var(--px-space-2); cursor: default; }
-.mo-cs-row .mo-cp-thumb { width: 80px; height: 45px; }
-.mo-cs-row--off .mo-cp-thumb, .mo-cs-row--off .mo-cp-row-text, .mo-cs-row--off .mo-cs-len, .mo-cs-row--off .mo-cs-num { opacity: 0.45; }
-.mo-cs-num { flex: none; min-width: 20px; text-align: right; color: var(--px-text-muted); font-size: var(--px-text-sm); font-variant-numeric: tabular-nums; }
-.mo-cs-len { flex: none; color: var(--px-text-secondary); font-size: var(--px-text-sm); font-variant-numeric: tabular-nums; }
-.mo-cs-row .mo-clip-check { flex: none; margin: 0 var(--px-space-1); }
-.mo-cs-status {
+.mo-film-row { gap: var(--px-space-3); padding: var(--px-space-1) var(--px-space-2); cursor: default; }
+.mo-film-row .mo-cp-thumb { width: 128px; height: 72px; }
+.mo-film-row--off .mo-cp-thumb, .mo-film-row--off .mo-cp-row-text, .mo-film-row--off .mo-film-len { opacity: 0.45; }
+.mo-film-len { flex: none; color: var(--px-text-secondary); font-size: var(--px-text-sm); font-variant-numeric: tabular-nums; }
+.mo-film-row .mo-clip-check { flex: none; margin: 0 var(--px-space-1); }
+.mo-film-status {
   flex: none; min-height: 28px; padding: var(--px-space-1) var(--px-space-3);
   border-top: 1px solid var(--px-divider); color: var(--px-text-muted); font-size: var(--px-text-sm);
   display: flex; align-items: center;
 }
-.mo-cs-status { gap: var(--px-space-2); }
-.mo-cs-status-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.mo-cs-empty { flex: 1 1 auto; display: flex; align-items: center; justify-content: center; padding: var(--px-space-6); }
-.mo-cs-empty .px-empty { max-width: 460px; }
+.mo-film-status { gap: var(--px-space-2); }
+.mo-film-status-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mo-film-empty { flex: 1 1 auto; display: flex; align-items: center; justify-content: center; padding: var(--px-space-6); }
+.mo-film-empty .px-empty { max-width: 460px; }
 
 .mo-clip-unavailable {
   display: flex; align-items: center; justify-content: center;
@@ -8339,47 +8340,8 @@ select.mo-select-bound:disabled { opacity: 0.55; cursor: default; }
   background: var(--vscode-focusBorder, var(--px-accent, var(--mo-accent))); color: #fff;
 }
 
-/* M59 P2: frame strip + waveform */
-.mo-clip-framestrip {
-  display: flex;
-  gap: 2px;
-  overflow-x: auto;
-  padding: 2px 0;
-  min-height: 56px;
-}
-.mo-clip-frame {
-  position: relative;
-  flex: 0 0 80px;
-  width: 80px;
-  height: 45px;
-  border-radius: 2px;
-  cursor: pointer;
-  background: #000;
-  user-select: none;
-}
-.mo-clip-frame img {
-  width: 100%; height: 100%; display: block; object-fit: cover;
-  border-radius: 2px;
-}
-.mo-clip-frame-idx {
-  position: absolute; bottom: 2px; left: 3px;
-  font-size: 9px; line-height: 1; padding: 1px 3px;
-  background: rgba(0, 0, 0, 0.65); color: #fff;
-  border-radius: 2px; font-variant-numeric: tabular-nums;
-}
-.mo-clip-frame-delay {
-  position: absolute; top: 2px; right: 2px;
-  font-size: 9px; line-height: 1; padding: 1px 3px;
-  background: var(--vscode-focusBorder, var(--px-accent, var(--mo-accent))); color: #fff;
-  border-radius: 2px; font-variant-numeric: tabular-nums;
-}
-.mo-clip-frame-deleted img { opacity: 0.25; filter: grayscale(1); }
-.mo-clip-frame-deleted::after {
-  content: '×';
-  position: absolute; top: 50%; left: 50%; transform: translate(-50%, -50%);
-  color: #ff6b6b; font-size: 28px; line-height: 1; font-weight: 700;
-  text-shadow: 0 0 3px rgba(0, 0, 0, 0.7); pointer-events: none;
-}
+/* A GIF's frames: one left out is dark */
+.mo-clip-frame-deleted img { opacity: 0.18; filter: grayscale(1); }
 .mo-clip-strip-status {
   font-size: 11px; opacity: 0.65; padding: 2px 4px;
   font-variant-numeric: tabular-nums;
@@ -18415,6 +18377,7 @@ const _moClipQueueByVideo = new Map();
 // forwards typeId/title/icon/instanceId.
 /** The clip editor last used: { root, savePreset(), makeFile() }, or null. */
 let _moClipHere = null;
+let _moFilmHere = null; // makes the film whose Export panel was last worked in
 const _moClipEditors = new Map();
 // Pending secure-erase timers keyed by instanceId. The workbench DISPOSES +
 // RECREATES editor panes on every tab switch (editorPane saveViewState/dispose/
@@ -19002,9 +18965,9 @@ function moClipProjectMenu(api, getPaths) {
 }
 
 /** One frame of a video as a JPEG data URL (width w), or null. */
-async function moGrabVideoFrame(p, t, w) {
-  let url = null;
-  try { url = await localFileToUrl(p); } catch { url = null; }
+async function moGrabVideoFrame(p, t, w, from) { // `from`: the address of a copy that plays, when there is one
+  let url = from || null;
+  try { url = url || await localFileToUrl(p); } catch { url = null; }
   if (!url) return null;
   return new Promise((resolve) => {
     const v = document.createElement('video');
@@ -19050,14 +19013,6 @@ async function moVideoIdForPath(p) {
   } catch { return null; }
 }
 
-function moClipProjectSummary(sources) {
-  const clips = sources.reduce((n, s) => n + (s.queueCount || 0), 0);
-  const total = sources.reduce((n, s) => n + (s.duration || 0), 0);
-  const parts = [`${sources.length} video${sources.length === 1 ? '' : 's'}`];
-  if (total > 0) parts.push(moTcStr(total));
-  if (clips) parts.push(`${clips} clip${clips === 1 ? '' : 's'} queued`);
-  return parts.join(' · ');
-}
 
 // A project's sequence export outlives its view: switching to a video or to
 // another tab leaves it running, and the view that comes back shows it.
@@ -19091,6 +19046,33 @@ function moParseSequence(text) {
 // the editor on the open video or the project's sequence (every queued clip,
 // from every video, in order, to export as one). Switching saves the one
 // being left (the editor saves on dispose) and opens the next where it was left.
+let _moClipTabs = 0;
+
+/**
+ * The panel under an Export button: `head`, `body` and `foot` to fill. A press
+ * outside closes it; its dropdown lists are at body level and do not count.
+ */
+function moExportPanel(host, button, onOpen) {
+  const el = moEl('div', 'mo-ce-pop', { role: 'dialog', 'aria-label': 'Export' });
+  el.style.display = 'none';
+  const head = moEl('div', 'mo-ce-pop-head'), body = moEl('div', 'mo-ce-pop-body'), foot = moEl('div', 'mo-ce-pop-foot px-btn-row px-btn-row--fill');
+  el.append(head, body, foot);
+  host.appendChild(el);
+  const isOpen = () => el.style.display !== 'none';
+  function setOpen(open) {
+    el.style.display = open ? '' : 'none';
+    button.setAttribute('aria-expanded', String(open));
+    if (open) onOpen();
+  }
+  button.setAttribute('aria-haspopup', 'dialog'); button.setAttribute('aria-expanded', 'false');
+  const outside = (e) => {
+    if (!isOpen() || !(e.target instanceof Element) || el.contains(e.target) || button.contains(e.target) || e.target.closest('.ui-dropdown__list, .context-menu')) return;
+    setOpen(false);
+  };
+  document.addEventListener('mousedown', outside, true);
+  return { el, head, body, foot, isOpen, setOpen, dispose: () => document.removeEventListener('mousedown', outside, true) };
+}
+
 function renderClipProject(container, api, projectId, input) {
   const SEQ = 'seq'; // activeId while the sequence is open (stored as -1)
   const page = moEl('div', 'mo-cp');
@@ -19119,7 +19101,7 @@ function renderClipProject(container, api, projectId, input) {
     const r = e.currentTarget.getBoundingClientRect();
     showContextMenu(r.left, r.bottom + 2, [
       { label: 'Add Videos…', handler: () => void addFromFiles() },
-      { label: 'Open Sequence', handler: () => openSequence() },
+      { label: 'Open Film', handler: () => openSequence() },
       { label: 'Rename Project…', handler: () => void renameProject() },
       { separator: true },
       { label: 'Delete Project…', danger: true, handler: () => void deleteProject() },
@@ -19127,18 +19109,15 @@ function renderClipProject(container, api, projectId, input) {
   } });
   api.ui.createIconButton(headBtns, { id: 'media-organizer.clipProject.hideVideos', icon: 'panel-left-close', title: 'Hide the Videos', size: 'sm', onClick: () => setBinClosed(true, false) });
   head.append(moEl('span', 'mo-ce-ico', { innerHTML: moIcon('clapperboard', 16) }), nameEl, headBtns);
-  const sub = moEl('div', 'mo-cp-sub');
-  // The sequence sits above the videos: what the project becomes.
-  const seqRow = moEl('div', 'mo-cp-row mo-cp-seqrow');
+  // The film sits above the videos: what the project becomes, as a strip of its clips.
+  const seqRow = moEl('div', 'mo-cp-film');
   seqRow.tabIndex = 0;
-  seqRow.setAttribute('role', 'button'); moDeclare(seqRow, 'media-organizer.clipProject.sequence', { label: 'Sequence' });
-  const seqThumb = moEl('div', 'mo-cp-thumb mo-cp-thumb--seq', { innerHTML: moIcon('list-video', 16) });
-  const seqText = moEl('div', 'mo-cp-row-text');
-  const seqName = moEl('div', 'mo-cp-row-name', { textContent: 'Sequence' });
-  const seqMeta = moEl('div', 'mo-cp-row-meta');
-  seqText.append(seqName, seqMeta);
-  seqRow.append(moEl('span', 'mo-cp-grip'), seqThumb, seqText);
-  seqRow.title = 'Every queued clip, from every video, in order: exports as one video';
+  seqRow.setAttribute('role', 'button'); moDeclare(seqRow, 'media-organizer.clipProject.sequence', { label: 'Film' });
+  const seqStrip = moEl('div', 'mo-cp-filmstrip');
+  const seqMeta = moEl('span', 'mo-cp-row-meta');
+  const seqLine = moEl('div', 'mo-cp-filmline');
+  seqLine.append(moEl('span', null, { textContent: 'Film' }), seqMeta);
+  seqRow.append(seqStrip, seqLine);
   seqRow.addEventListener('click', () => { if (activeId !== SEQ) openSequence(); });
   seqRow.addEventListener('keydown', (e) => { if ((e.key === 'Enter' || e.key === ' ') && activeId !== SEQ) { e.preventDefault(); openSequence(); } });
   const listLabel = moEl('div', 'mo-cp-list-label', { textContent: 'Videos' });
@@ -19148,7 +19127,7 @@ function renderClipProject(container, api, projectId, input) {
   const foot = moEl('div', 'mo-cp-foot');
   const addBtn = api.ui.createButton(foot, { id: 'media-organizer.clipProject.addVideos', label: 'Add Videos…', icon: 'plus', title: 'Add videos from your files. You can also right-click videos in the library and choose Add to Clip Project.', onClick: () => void addFromFiles() });
   addBtn.classList.add('mo-cp-add');
-  bin.append(head, sub, seqRow, listLabel, list, foot);
+  bin.append(head, seqRow, listLabel, list, foot);
 
   // The closed bin is a rail with one button to bring it back.
   const rail = moEl('div', 'mo-cp-rail');
@@ -19183,11 +19162,9 @@ function renderClipProject(container, api, projectId, input) {
     stage.appendChild(wrap);
   }
 
+  const moFileStem = (name) => name.replace(/\.[^.]+$/, '');
   function rowMeta(s) {
-    const bits = [moTcStr(s.duration || 0)];
-    if (s.queueCount) bits.push(`${s.queueCount} clip${s.queueCount === 1 ? '' : 's'}`);
-    else if (s.edited) bits.push('edited');
-    return bits.join(' · ');
+    return s.queueCount ? `${s.queueCount} clip${s.queueCount === 1 ? '' : 's'}` : s.edited ? 'edited' : '';
   }
 
   // ── The sequence's data ──
@@ -19217,20 +19194,38 @@ function renderClipProject(container, api, projectId, input) {
     }
     return out;
   }
+  // A clip's picture: the one it was queued with, or one taken now when its editor closed before it came.
+  const clipPictures = new Map();
+  let endedAway = null; // an export that ended with the film's page closed: said when it is opened again
+  function pictureOf(x) {
+    if (x.c.thumb || x.s.id === activeId || x.s.missing) return x.c.thumb || '';
+    const key = `${x.s.id} ${x.c.id} ${x.c.inT}`;
+    if (!clipPictures.has(key)) {
+      clipPictures.set(key, '');
+      void moGrabVideoFrame(x.s.path, x.c.inT || 0, 256).then((url) => { if (!url || disposed) return; clipPictures.set(key, url); syncSeqRow(); if (seqView) seqView.render(); });
+    }
+    return clipPictures.get(key);
+  }
   function syncSeqRow() {
     const list = seqEntries().filter((x) => !x.e.off);
     const total = list.reduce((n, x) => n + x.len, 0);
-    seqMeta.textContent = list.length ? `${list.length} clip${list.length === 1 ? '' : 's'} · ${moTcStr(total)}` : 'Queued clips line up here';
-    seqRow.classList.toggle('mo-cp-row--active', activeId === SEQ);
+    seqMeta.textContent = list.length ? moTcStr(total) : '';
+    seqStrip.replaceChildren(...list.map((x) => {
+      const part = moEl('span', 'mo-cp-filmpart');
+      part.style.flexGrow = String(Math.max(0.1, x.len));
+      const picture = pictureOf(x);
+      if (picture) part.appendChild(moEl('img', null, { src: picture, alt: '' }));
+      return part;
+    }));
+    seqRow.classList.toggle('mo-cp-film--active', activeId === SEQ);
     seqRow.setAttribute('aria-pressed', activeId === SEQ ? 'true' : 'false');
     const ex = _moSeqExports.get(projectId);
-    seqRow.classList.toggle('mo-cp-row--busy', !!ex);
+    seqRow.classList.toggle('mo-cp-film--busy', !!ex);
   }
 
   function renderBin() {
     nameEl.textContent = project ? project.name : '';
     nameEl.title = project ? project.name : '';
-    sub.textContent = sources.length ? moClipProjectSummary(sources) : 'No videos yet';
     railCount.textContent = sources.length ? String(sources.length) : '';
     syncSeqRow();
     list.innerHTML = '';
@@ -19253,7 +19248,7 @@ function renderClipProject(container, api, projectId, input) {
       if (!s.missing) void loadThumb(s, img, thumb);
       const text = moEl('div', 'mo-cp-row-text');
       text.append(
-        moEl('div', 'mo-cp-row-name', { textContent: s.name }),
+        moEl('div', 'mo-cp-row-name', { textContent: moFileStem(s.name) }),
         moEl('div', 'mo-cp-row-meta', { textContent: s.missing ? 'File not found' : rowMeta(s) }),
       );
       const more = api.ui.createIconButton(null, { icon: 'ellipsis', title: 'Video Actions', size: 'sm', onClick: (e) => {
@@ -19416,7 +19411,6 @@ function renderClipProject(container, api, projectId, input) {
           if (rowMeta(cur) !== before) {
             const metaEl = list.querySelector(`.mo-cp-row[data-source-id="${s.id}"] .mo-cp-row-meta`);
             if (metaEl) metaEl.textContent = rowMeta(cur);
-            sub.textContent = moClipProjectSummary(sources);
           }
           reconcileSequence();
           syncSeqRow();
@@ -19441,32 +19435,37 @@ function renderClipProject(container, api, projectId, input) {
 
   // ── The sequence view ──
   function buildSequenceView() {
-    const root = moEl('div', 'mo-cs mo-ce');
-    const ico = (name) => moEl('span', 'mo-ce-ico', { innerHTML: moIcon(name, 16) });
+    const root = moEl('div', 'mo-film mo-ce');
     // Toolbar: the name, the total, Export.
-    const bar = moEl('div', 'mo-ce-toolbar mo-cs-toolbar');
+    const bar = moEl('div', 'mo-ce-toolbar mo-film-toolbar');
     const meta = moEl('span', 'mo-ce-meta');
-    bar.append(ico('list-video'), moEl('span', 'mo-ce-name', { textContent: 'Sequence' }), meta, moEl('span', 'mo-ce-spacer'));
-    const exportBtn = api.ui.createButton(bar, { id: 'media-organizer.clipProject.exportSequence', label: 'Export Sequence…', icon: 'clapperboard', kind: 'primary', title: 'Render every clip that is in and join them into one video' });
-    exportBtn.classList.add('mo-cs-export');
+    bar.append(moEl('span', 'mo-ce-name', { textContent: 'Film' }), meta, moEl('span', 'mo-ce-spacer'));
+    const exportBtn = api.ui.createButton(bar, { id: 'media-organizer.clipProject.exportSequence', label: 'Export', kind: 'primary' });
+    exportBtn.classList.add('mo-film-export');
     root.appendChild(bar);
 
     // Output settings, kept with the project.
-    const optsRow = moEl('div', 'mo-cs-opts');
+    const makeFilm = () => { panel.setOpen(false); void exportSequence(); };
+    const panel = moExportPanel(root, exportBtn, () => runBtn.focus());
+    for (const ev of ['pointerdown', 'focusin']) panel.el.addEventListener(ev, () => { _moFilmHere = makeFilm; }, true);
+    const group = moEl('div', 'mo-ce-panel-body');
+    panel.body.appendChild(group);
     const field = (label, control, title) => {
-      const f = moEl('label', 'mo-cs-field');
+      const f = moEl('div', 'mo-clip-row');
       if (title) f.title = title;
-      f.append(moEl('span', 'mo-cs-field-label', { textContent: label }), control);
-      optsRow.appendChild(f);
+      f.append(moEl('span', 'mo-clip-label', { textContent: label }), control);
+      group.appendChild(f);
       return f;
     };
+    const runBtn = api.ui.createButton(panel.foot, { id: 'media-organizer.clipProject.makeFilm', label: 'Export', icon: 'download', kind: 'primary', command: 'media-organizer.clipProject.exportFilm' });
+    root.addEventListener('keydown', (e) => { if (e.key === 'Escape' && panel.isOpen()) { e.preventDefault(); e.stopPropagation(); panel.setOpen(false); exportBtn.focus(); } });
     const fmtSel = moSelect([['mp4', 'MP4'], ['webm', 'WebM'], ['gif', 'GIF']], seq.format, { ariaLabel: 'Format', id: 'media-organizer.clipProject.sequence.format' });
     const sizeSel = moSelect([
       ['first', 'As the first clip'], ['1920x1080', '1920 × 1080'], ['1280x720', '1280 × 720'],
       ['1080x1080', '1080 × 1080 square'], ['1080x1920', '1080 × 1920 vertical'], ['720x1280', '720 × 1280 vertical'],
     ], seq.size, { ariaLabel: 'Size', id: 'media-organizer.clipProject.sequence.size' });
     const fpsSel = moSelect([['12', '12 fps'], ['15', '15 fps'], ['24', '24 fps'], ['30', '30 fps'], ['60', '60 fps']], String(seq.fps), { ariaLabel: 'Frame rate', id: 'media-organizer.clipProject.sequence.fps' });
-    const qSel = moSelect([['18', 'High'], ['23', 'Standard'], ['28', 'Small file']], String(seq.crf), { ariaLabel: 'Quality' });
+    const qSel = moSelect([['18', 'High'], ['23', 'Standard'], ['28', 'Small file']], String(seq.crf), { ariaLabel: 'Quality', id: 'media-organizer.clipProject.sequence.quality' });
     field('Format', fmtSel);
     field('Size', sizeSel, 'Clips of another shape are fitted inside, with black bars, never stretched.');
     field('Frame rate', fpsSel);
@@ -19482,12 +19481,11 @@ function renderClipProject(container, api, projectId, input) {
       saveSequence();
     };
     for (const el of [fmtSel, sizeSel, fpsSel, qSel]) el.addEventListener('change', onOpt);
-    root.appendChild(optsRow);
 
-    const listEl = moEl('div', 'mo-cs-list');
+    const listEl = moEl('div', 'mo-film-list');
     listEl.setAttribute('role', 'list');
     root.appendChild(listEl);
-    const statusEl = moEl('div', 'mo-cs-status');
+    const statusEl = moEl('div', 'mo-film-status');
     root.appendChild(statusEl);
     stage.appendChild(root);
 
@@ -19495,51 +19493,41 @@ function renderClipProject(container, api, projectId, input) {
       const entries = seqEntries();
       const inList = entries.filter((x) => !x.e.off);
       const total = inList.reduce((n, x) => n + x.len, 0);
-      meta.textContent = entries.length
-        ? `${inList.length} of ${entries.length} clip${entries.length === 1 ? '' : 's'} · ${moTcStr(total)}`
-        : '';
+      meta.textContent = inList.length ? moTcStr(total) : '';
       if (!_moSeqExports.get(projectId)) exportBtn.disabled = inList.length === 0;
       listEl.innerHTML = '';
       if (!entries.length) {
-        const wrap = moEl('div', 'mo-cs-empty');
+        const wrap = moEl('div', 'mo-film-empty');
         api.ui.createEmptyState(wrap, {
           icon: 'list-video',
           headline: 'No clips yet',
-          hint: 'Open a video, set up a clip and choose Add to Queue (Q). The queued clips of every video in the project line up here, in order, to export as one video.',
+          hint: 'Open a video, set up a clip and choose Add to Queue (Q). The queued clips of every video line up here, to export as one.',
           action: sources[0] ? { label: 'Open the First Video', onClick: () => void openSource(sources[0].id) } : undefined,
         });
         listEl.appendChild(wrap);
         return;
       }
-      // Each video's clips are numbered as in its own queue.
-      const nthInSource = new Map();
       entries.forEach((x, idx) => {
-        const n = (nthInSource.get(x.s.id) || 0) + 1;
-        nthInSource.set(x.s.id, n);
-        const qIdx = queueOf(x.s).findIndex((c) => c.id === x.c.id);
-        const row = moEl('div', 'mo-cp-row mo-cs-row' + (x.e.off ? ' mo-cs-row--off' : ''));
+        const row = moEl('div', 'mo-cp-row mo-film-row' + (x.e.off ? ' mo-film-row--off' : ''));
         row.setAttribute('role', 'listitem');
         const grip = moEl('span', 'mo-cp-grip', { innerHTML: moIcon('grip-vertical', 12), title: 'Drag to reorder' });
-        const num = moEl('span', 'mo-cs-num', { textContent: String(idx + 1) });
         const thumb = moEl('div', 'mo-cp-thumb');
-        if (x.c.thumb) {
+        const picture = pictureOf(x);
+        if (picture) {
           const img = moEl('img', null, { alt: '' });
-          img.src = x.c.thumb;
+          img.src = picture;
           thumb.classList.add('mo-cp-thumb--img');
           thumb.appendChild(img);
         } else {
           thumb.appendChild(moEl('span', 'mo-ce-ico', { innerHTML: moIcon('film', 16) }));
         }
         const text = moEl('div', 'mo-cp-row-text');
-        const name = (x.c.name || '').trim() || `Clip ${qIdx >= 0 ? qIdx + 1 : n}`;
-        const bits = [x.s.name, `${moTcStr(x.c.inT || 0)} to ${moTcStr(x.c.outT || 0)}`];
-        if (Array.isArray(x.c.segments) && x.c.segments.length >= 2) bits.push(`${x.c.segments.length} parts`);
-        if (Number.isFinite(x.c.speed) && Math.abs(x.c.speed - 1) > 0.001) bits.push(`${x.c.speed >= 10 ? Math.round(x.c.speed) : Math.round(x.c.speed * 100) / 100}×`);
-        text.append(moEl('div', 'mo-cp-row-name', { textContent: name }), moEl('div', 'mo-cp-row-meta', { textContent: bits.join(' · '), title: x.s.path }));
-        const len = moEl('span', 'mo-cs-len', { textContent: moTcStr(x.len) });
+        const name = moClipName(x.c, moFileStem(x.s.name));
+        text.append(moEl('div', 'mo-cp-row-name', { textContent: name }), moEl('div', 'mo-cp-row-meta', { textContent: [moClipTimes(x.c), ...moClipPace(x.c)].join(' · '), title: x.s.path }));
+        const len = moEl('span', 'mo-film-len', { textContent: moTcStr(x.len) });
         const chk = document.createElement('input');
         chk.type = 'checkbox'; chk.className = 'mo-clip-check'; chk.checked = !x.e.off;
-        chk.title = x.e.off ? 'Left out. Turn on to put it back in the sequence.' : 'In the sequence. Turn off to leave it out.';
+        chk.title = x.e.off ? 'Left out of the film' : 'In the film';
         chk.setAttribute('aria-label', `Include ${name}`);
         chk.addEventListener('click', (e) => e.stopPropagation());
         chk.addEventListener('change', () => setOff(x.e, !chk.checked));
@@ -19549,11 +19537,11 @@ function renderClipProject(container, api, projectId, input) {
           showClipMenu(x, idx, entries.length, r.left, r.bottom + 2);
         } });
         more.classList.add('mo-cp-row-more');
-        row.append(grip, num, thumb, text, len, chk, more);
+        row.append(grip, thumb, text, len, chk, more);
         row.title = 'Double-click to edit this clip';
         row.addEventListener('dblclick', () => void openSource(x.s.id, { editClipId: x.c.id }));
         row.addEventListener('contextmenu', (e) => { e.preventDefault(); showClipMenu(x, idx, entries.length, e.clientX, e.clientY); });
-        grip.style.touchAction = 'none'; grip.addEventListener('pointerdown', (e) => beginDragReorder(e, listEl, '.mo-cs-row', idx, (to) => moveEntry(idx, to)));
+        grip.style.touchAction = 'none'; grip.addEventListener('pointerdown', (e) => beginDragReorder(e, listEl, '.mo-film-row', idx, (to) => moveEntry(idx, to)));
         listEl.appendChild(row);
       });
     }
@@ -19572,12 +19560,12 @@ function renderClipProject(container, api, projectId, input) {
       order.splice(to, 0, m);
       const rest = seq.items.filter((i) => !order.includes(i));
       seq.items = order.concat(rest);
-      saveSequence(); render();
+      saveSequence(); render(); syncSeqRow();
     }
     function showClipMenu(x, idx, count, px, py) {
       showContextMenu(px, py, [
         { label: 'Edit Clip', handler: () => void openSource(x.s.id, { editClipId: x.c.id }) },
-        { label: x.e.off ? 'Put Back in the Sequence' : 'Leave Out of the Sequence', handler: () => setOff(x.e, !x.e.off) },
+        { label: x.e.off ? 'Put Back' : 'Leave Out', handler: () => setOff(x.e, !x.e.off) },
         { separator: true },
         { label: 'Move to Start', handler: () => moveEntry(idx, 0), disabled: idx === 0 },
         { label: 'Move Up', handler: () => moveEntry(idx, idx - 1), disabled: idx === 0 },
@@ -19594,20 +19582,29 @@ function renderClipProject(container, api, projectId, input) {
         exportBtn.style.setProperty('--mo-ce-progress', (Math.max(0, Math.min(1, ex.pct || 0)) * 100).toFixed(1) + '%');
         const lbl = exportBtn.querySelector('.px-btn__label');
         if (lbl) lbl.textContent = `Cancel · ${Math.round((ex.pct || 0) * 100)}%`;
-        exportBtn.title = 'Exporting the sequence. Click to cancel.';
         statusEl.textContent = ex.stage ? `${ex.stage}…` : '';
       } else {
         exportBtn.classList.remove('mo-ce-busy');
         exportBtn.style.removeProperty('--mo-ce-progress');
         const lbl = exportBtn.querySelector('.px-btn__label');
-        if (lbl) lbl.textContent = 'Export Sequence…';
-        exportBtn.title = 'Render every clip that is in and join them into one video';
+        if (lbl) lbl.textContent = 'Export';
       }
     }
-    const listener = (ex) => { if (_moSeqExports.get(projectId) === ex) showExport(ex); };
+    /** How an export ended, said where the work is, like the editor's own note: in whichever view is open then. */
+    function showEnd(ex) {
+      showExport(null);
+      statusEl.textContent = ex.scope.cancelled ? 'Export cancelled.' : '';
+      if (ex.made) {
+        statusEl.append(moEl('span', 'mo-film-status-text', { textContent: ex.made.text, title: ex.made.path }));
+        api.ui.createButton(statusEl, { id: 'media-organizer.clipProject.showInFolder', label: 'Show in Folder', icon: 'folder-open', kind: 'ghost', size: 'sm', onClick: () => { try { window.parallxElectron.shell.showItemInFolder(ex.made.path); } catch { /* ignore */ } } });
+      }
+      render();
+    }
+    const listener = (ex) => { if (_moSeqExports.get(projectId) === ex) showExport(ex); else { showEnd(ex); syncSeqRow(); } };
     const attach = () => {
       const ex = _moSeqExports.get(projectId);
       if (ex) { ex.listeners.add(listener); showExport(ex); }
+      else if (endedAway) { const end = endedAway; endedAway = null; showEnd(end); }
     };
     attach();
 
@@ -19631,7 +19628,7 @@ function renderClipProject(container, api, projectId, input) {
       const ext = seq.format;
       const stem = String(project ? project.name : 'sequence').trim().replace(/[\\/:*?"<>|]+/g, '_').replace(/\s+/g, '_').slice(0, 64) || 'sequence';
       const chosen = await window.parallxElectron.dialog.saveFile({
-        title: 'Export Sequence',
+        title: 'Export Film',
         defaultPath: `${dir}${sep}${stem}.${ext}`,
         filters: [{ name: ext.toUpperCase(), extensions: [ext] }],
       });
@@ -19642,8 +19639,7 @@ function renderClipProject(container, api, projectId, input) {
       const scope = { procs: new Set(), cancelled: false };
       const ex = { scope, pct: 0, stage: 'Starting', listeners: new Set() };
       _moSeqExports.set(projectId, ex);
-      ex.listeners.add(listener);
-      showExport(ex);
+      if (seqView) { ex.listeners.add(seqView.listener); seqView.listener(ex); } // the page may have been left while the file was named
       syncSeqRow();
       const outName = chosen.split(/[\\/]/).pop();
       try {
@@ -19658,30 +19654,30 @@ function renderClipProject(container, api, projectId, input) {
         try { await moIndexExportedFile(out); } catch { /* the file is still there */ }
         let sizeText = '';
         try { const st = await window.parallxElectron.fs.stat(out); if (st && st.size) sizeText = ` · ${formatFileSize(st.size)}`; } catch { /* ignore */ }
-        // Said where the work is, like the editor's own note: no dialog to dismiss.
-        statusEl.textContent = '';
-        statusEl.append(moEl('span', 'mo-cs-status-text', { textContent: `Exported ${outName}${sizeText}`, title: out }));
-        api.ui.createButton(statusEl, { id: 'media-organizer.clipProject.showInFolder', label: 'Show in Folder', icon: 'folder-open', kind: 'ghost', size: 'sm', onClick: () => { try { window.parallxElectron.shell.showItemInFolder(out); } catch { /* ignore */ } } });
-        if (api.statusBar) api.statusBar.setMessage(`Sequence exported: ${outName}`, 4000);
+        ex.made = { path: out, text: `Exported ${outName}${sizeText}` };
+        if (api.statusBar) api.statusBar.setMessage(`Film exported: ${outName}`, 4000);
       } catch (err) {
         if (scope.cancelled) {
-          statusEl.textContent = 'Export cancelled.';
           await window.parallxElectron.fs.delete(chosen, { useTrash: false }).catch(() => {});
         } else {
-          statusEl.textContent = '';
-          api.window.showErrorMessage('Sequence export failed: ' + (err && err.message || err));
+          api.window.showErrorMessage('The film could not be exported: ' + (err && err.message || err));
         }
       } finally {
         _moSeqExports.delete(projectId);
-        if (!disposed) { showExport(null); render(); syncSeqRow(); }
+        if (!ex.listeners.size) endedAway = ex;
+        for (const fn of ex.listeners) fn(ex);
+        if (!disposed) syncSeqRow();
       }
     }
-    exportBtn.addEventListener('click', () => void exportSequence());
+    exportBtn.addEventListener('click', () => { if (_moSeqExports.get(projectId)) void exportSequence(); else panel.setOpen(!panel.isOpen()); });
 
     render();
     return {
       render,
+      listener,
       dispose() {
+        panel.dispose();
+        if (_moFilmHere === makeFilm) _moFilmHere = null;
         const ex = _moSeqExports.get(projectId);
         if (ex) ex.listeners.delete(listener);
       },
@@ -19739,7 +19735,7 @@ function renderClipProject(container, api, projectId, input) {
     if (want == null) {
       activeId = null;
       setStageEmpty('Add the videos this project is made from',
-        'Each video keeps its own cuts, crops, text and queued clips, saved until you delete the project. Queued clips from every video line up in the Sequence, to export as one video. You can also right-click videos in the library and choose Add to Clip Project.',
+        'Each video keeps its own cuts, crops, text and queued clips, saved until you delete the project. Queued clips from every video line up in the Film, to export as one video. You can also right-click videos in the library and choose Add to Clip Project.',
         { label: 'Add Videos…', icon: 'plus', onClick: () => void addFromFiles() });
     } else if (want === SEQ) {
       if (seqView) seqView.render(); else openSequence();
@@ -20677,6 +20673,15 @@ function moClipSourceTime(segments, inPoint, t) {
 // ── Clip project sequence (docs/CLIPS.md, Phase 2) ──
 
 /** A queued clip's length once exported (seconds): what it keeps, its end card, at its speed. */
+/** A queued clip's place in its video, `0:00.50 to 0:03.00`. */
+const moClipTimes = (c) => `${moTcStr(c.inT || 0)} to ${moTcStr(c.outT || 0)}`;
+/** What it is called: its name, what stands for one (its video, in a film), or its times. */
+const moClipName = (c, instead) => String(c.name || '').trim() || instead || moClipTimes(c);
+/** Its parts and its speed, when it has any. */
+function moClipPace(c) {
+  const parts = Array.isArray(c.segments) ? c.segments.length : 0, v = Number(c.speed);
+  return [...(parts >= 2 ? [`${parts} parts`] : []), ...(Number.isFinite(v) && Math.abs(v - 1) > 0.001 ? [moSpeedText(v)] : [])];
+}
 function moClipOutLength(c) {
   if (!c || typeof c !== 'object') return 0;
   const segs = Array.isArray(c.segments) && c.segments.length >= 2 ? c.segments : null;
@@ -21129,6 +21134,8 @@ function moBuildClipEditor(api, container, instanceId, videoPath, duration, init
   let keptFrames = null;  // frame edits waiting for the strip of their range (reopened, undone)
   let revFrames = false;
   const frameEdits = () => moFrameEdits(frames, stripRange) || keptFrames;
+  /** Whether the strip's frames are those of In and Out as they are, at this speed and rate. */
+  const stripCurrent = () => { const [a, b] = getInOut(); return !!stripRange && moFrameEditsFit({ a, b }, stripRange[0], stripRange[1]) && moFrameParts((b - a) / effectiveSpeed(), outFps()) === frames.length; };
   let outMode = 'out'; // 'out' | 'duration' (the editor shows In, Out and Length; Duration mode is kept for old snapshots)
   let cropEnabled = false;
   // Crop in normalized [0..1] coords relative to the actual video frame.
@@ -21455,7 +21462,7 @@ function moBuildClipEditor(api, container, instanceId, videoPath, duration, init
   const tabEls = {};
   let activeTab = 'trim';
   for (const [id, icon, label] of TABS) {
-    const tab = moEl('button', 'mo-ce-tab', { sceneId: `media-organizer.clipEditor.tab.${moSlug(id)}`, sceneLabel: `${label}`, role: 'tab', title: label });
+    const tab = moEl('button', 'mo-ce-tab', { sceneId: `media-organizer.clipEditor.tab.${moSlug(id)}`, sceneLabel: `${label}`, role: 'tab', title: label, 'aria-label': label });
     tab.append(ico(icon, 16), moEl('span', null, { textContent: label }), moEl('span', 'mo-ce-tab-dot'));
     tab.addEventListener('click', () => {
       // In a narrow pane the active tab's icon closes its sheet again.
@@ -21484,40 +21491,17 @@ function moBuildClipEditor(api, container, instanceId, videoPath, duration, init
   }
 
   // ── Export menu (format, size, quality) and Queue panel ──
-  const pop = moEl('div', 'mo-ce-pop');
-  pop.style.display = 'none';
-  const popHead = moEl('div', 'mo-ce-pop-head');
+  const exportPanel = moExportPanel(overlay, exportBtn, () => { setQueueOpen(false); runBtn.focus(); });
+  const { el: pop, body: popBody, foot: popFoot, setOpen: setPopOpen } = exportPanel;
   const popLength = moEl('span', 'mo-ce-pop-title', { title: 'How long the exported clip is' });
   const popEstimate = moEl('span', 'mo-ce-pop-est', { title: 'How big the file will be, about' });
-  popHead.append(popLength, popEstimate);
-  const popBody = moEl('div', 'mo-ce-pop-body');
-  const popFoot = moEl('div', 'mo-ce-pop-foot px-btn-row px-btn-row--fill');
-  pop.append(popHead, popBody, popFoot);
-  overlay.appendChild(pop);
-  function setPopOpen(open) {
-    pop.style.display = open ? '' : 'none';
-    exportBtn.setAttribute('aria-expanded', String(open));
-    if (open) { setQueueOpen(false); runBtn.focus(); }
-  }
-  exportBtn.setAttribute('aria-haspopup', 'dialog'); exportBtn.setAttribute('aria-expanded', 'false');
-  pop.setAttribute('role', 'dialog'); pop.setAttribute('aria-label', 'Export');
+  exportPanel.head.append(popLength, popEstimate);
   const runBtn = api.ui.createButton(null, { id: 'media-organizer.clipEditor.export.run', label: 'Export', icon: 'download', kind: 'primary', title: 'Make the file: it asks where', command: 'media-organizer.clipEditor.makeFile' });
-  // Outside clicks close the menu; its dropdown lists live at body level.
-  const onDocDown = (e) => {
-    if (pop.style.display === 'none') return;
-    const t = e.target;
-    if (!(t instanceof Element)) return;
-    if (pop.contains(t) || exportBtn.contains(t) || t.closest('.ui-dropdown__list, .context-menu')) return;
-    setPopOpen(false);
-  };
-  document.addEventListener('mousedown', onDocDown, true);
 
   const queuePanel = moEl('div', 'mo-ce-queue');
   queuePanel.style.display = 'none';
   const queuePanelHead = moEl('div', 'mo-ce-queue-head');
   queuePanelHead.appendChild(moEl('span', 'mo-ce-pop-title', { textContent: 'Queue' }));
-  const queueHeadBadge = moEl('span', 'mo-ce-badge', { textContent: '0' });
-  queuePanelHead.appendChild(queueHeadBadge);
   queuePanelHead.appendChild(moEl('span', 'mo-ce-spacer'));
   api.ui.createIconButton(queuePanelHead, { id: 'media-organizer.clipEditor.queue.close', icon: 'x', size: 'sm', title: 'Close the queue', onClick: () => setQueueOpen(false) });
   const queuePanelBody = moEl('div', 'mo-ce-queue-body');
@@ -21532,9 +21516,7 @@ function moBuildClipEditor(api, container, instanceId, videoPath, duration, init
     const editing = editingId != null && clipQueue.some((x) => x.id === editingId);
     queueUpdateBtn.style.display = editing ? '' : 'none';
     queueStopBtn.style.display = editing ? '' : 'none';
-    queueExportAll.querySelector('.px-btn__label').textContent = clipQueue.length ? `Export All ${clipQueue.length}\u2026` : 'Export All\u2026';
     queueExportAll.disabled = clipQueue.length === 0;
-    queueHeadBadge.textContent = String(clipQueue.length);
   }
   overlay.appendChild(queuePanel);
   function setQueueOpen(open) {
@@ -21563,6 +21545,7 @@ function moBuildClipEditor(api, container, instanceId, videoPath, duration, init
   api.ui.createIconButton(toast, { id: 'media-organizer.clipEditor.toast.dismiss', icon: 'x', size: 'sm', title: 'Dismiss', onClick: () => { toast.style.display = 'none'; overlay.focus(); } });
   overlay.appendChild(toast);
 
+  const tabNo = ++_moClipTabs, inTab = (id) => `${id}-${tabNo}`; // every clip's tab is in the page: a label is for its own field
   const lbl = (t) => moEl('label', 'mo-clip-label', { textContent: t });
 
   // Sections: the six tabs get a panel each; Output and Export are groups in
@@ -21668,7 +21651,7 @@ function moBuildClipEditor(api, container, instanceId, videoPath, duration, init
     inInput.value = a.toFixed(4);
     outInput.value = (outMode === 'duration' ? b - a : b).toFixed(4);
     updateAll();
-    if (fmtSel.value === 'gif' && !segments.length && !(stripRange && moFrameEditsFit({ a, b }, stripRange[0], stripRange[1]))) scheduleRegen(); // the frames are of this range
+    if (fmtSel.value === 'gif' && !segments.length && !stripCurrent()) scheduleRegen(); // the frames are of this range
   }
   /** In or Out to `t`: of the part chosen, or of the clip. */
   function setEdge(edge, t) {
@@ -21806,8 +21789,8 @@ function moBuildClipEditor(api, container, instanceId, videoPath, duration, init
     syncSpeed();
   });
   const easeRow = moEl('div', 'mo-clip-row mo-ce-switchrow');
-  const easeChk = moEl('input', 'mo-clip-check', { type: 'checkbox', id: 'mo-clip-ease' });
-  const easeLbl = lbl('Ease in and out'); easeLbl.htmlFor = 'mo-clip-ease';
+  const easeChk = moEl('input', 'mo-clip-check', { type: 'checkbox', id: inTab('mo-clip-ease') });
+  const easeLbl = lbl('Ease in and out'); easeLbl.htmlFor = inTab('mo-clip-ease');
   easeRow.append(easeLbl, easeChk); moDeclare(easeChk, 'media-organizer.clipEditor.ease', { label: 'Ease in and out' });
   easeChk.addEventListener('change', () => { const i = Math.max(0, selSeg); setParts(segments.map((p, k) => (k === i ? { ...p, ease: easeChk.checked } : p)), i); });
   timingGroup.append(speedRow.row, runsRow, easeRow);
@@ -22129,10 +22112,10 @@ function moBuildClipEditor(api, container, instanceId, videoPath, duration, init
       const tracked = !!(r.keys && r.keys.length >= 2);
       const trackRow = moEl('div', 'mo-clip-row mo-ce-switchrow');
       const trackChk = document.createElement('input');
-      trackChk.type = 'checkbox'; trackChk.className = 'mo-clip-check'; trackChk.checked = tracked; trackChk.id = 'mo-ce-blurtrack'; moDeclare(trackChk, 'media-organizer.clipEditor.blur.track', { label: 'Track' });
+      trackChk.type = 'checkbox'; trackChk.className = 'mo-clip-check'; trackChk.checked = tracked; trackChk.id = inTab('mo-ce-blurtrack'); moDeclare(trackChk, 'media-organizer.clipEditor.blur.track', { label: 'Track' });
       trackChk.title = tracked ? 'Tracking. Turn off to make the box still again.' : 'Turn on to follow what is under the box through the clip.';
       const trackTxt = moEl('label', 'mo-clip-label', { textContent: tracked ? `Track · ${r.keys.length} keys` : 'Track' });
-      trackTxt.htmlFor = 'mo-ce-blurtrack';
+      trackTxt.htmlFor = inTab('mo-ce-blurtrack');
       trackRow.append(trackTxt, trackChk);
       trackChk.addEventListener('change', () => {
         if (!trackChk.checked) { delete r.keys; renderBlurRegions(); syncOverlaysToPlayhead(); return; }
@@ -22294,9 +22277,9 @@ function moBuildClipEditor(api, container, instanceId, videoPath, duration, init
   const cropGroup = moEl('div', 'mo-ce-group');
   const cropHead = moEl('div', 'mo-ce-group-head');
   const cropChk = document.createElement('input');
-  cropChk.type = 'checkbox'; cropChk.id = 'mo-clip-crop'; cropChk.className = 'mo-clip-check';
+  cropChk.type = 'checkbox'; cropChk.id = inTab('mo-clip-crop'); cropChk.className = 'mo-clip-check';
   cropChk.title = 'Crop: frame part of the video';
-  const cropLabel = moEl('label', 'mo-ce-group-title', { textContent: 'Crop' }); cropLabel.htmlFor = 'mo-clip-crop';
+  const cropLabel = moEl('label', 'mo-ce-group-title', { textContent: 'Crop' }); cropLabel.htmlFor = inTab('mo-clip-crop');
   cropHead.append(cropLabel, cropChk); moDeclare(cropChk, 'media-organizer.clipEditor.crop', { label: 'Crop' });
   cropGroup.appendChild(cropHead);
   const cropBody = moEl('div', 'mo-ce-group-body');
@@ -22762,8 +22745,8 @@ function moBuildClipEditor(api, container, instanceId, videoPath, duration, init
   const fadeOutInput = fadeField('Fade out', (v) => { audioFx.fadeOut = v; });
   const switchRow = (id, label, title) => {
     const row = moEl('div', 'mo-clip-row mo-ce-switchrow');
-    const chk = document.createElement('input'); chk.type = 'checkbox'; chk.id = id; chk.className = 'mo-clip-check'; chk.setAttribute('aria-label', label); // named directly: a second editor repeats the id
-    const l = lbl(label); l.htmlFor = id; l.title = title;
+    const chk = document.createElement('input'); chk.type = 'checkbox'; chk.id = inTab(id); chk.className = 'mo-clip-check'; chk.setAttribute('aria-label', label); // named directly: a second editor repeats the id
+    const l = lbl(label); l.htmlFor = inTab(id); l.title = title;
     row.append(l, chk);
     audioGroup.appendChild(row);
     return chk;
@@ -22790,8 +22773,8 @@ function moBuildClipEditor(api, container, instanceId, videoPath, duration, init
   addSlider(holdInput, 0, 10, 0.5);
   holdInput.addEventListener('input', () => { holdEnd = Math.max(0, Math.min(10, parseFloat(holdInput.value) || 0)); updateAccordionSummaries(); try { updateEstimate(); } catch { /* pre-init */ } });
   const baRow = moEl('div', 'mo-clip-row mo-ce-switchrow');
-  const baChk = document.createElement('input'); baChk.type = 'checkbox'; baChk.id = 'mo-clip-before-after'; baChk.className = 'mo-clip-check';
-  const baLbl = lbl('Before and after'); baLbl.htmlFor = 'mo-clip-before-after';
+  const baChk = document.createElement('input'); baChk.type = 'checkbox'; baChk.id = inTab('mo-clip-before-after'); baChk.className = 'mo-clip-check';
+  const baLbl = lbl('Before and after'); baLbl.htmlFor = inTab('mo-clip-before-after');
   baLbl.title = 'A still of the first frame beside the last, labelled Before and After. Side by side for a wide picture, one above the other for a tall one.';
   baRow.append(baLbl, baChk); moDeclare(baChk, 'media-organizer.clipEditor.beforeAfter', { label: `${baLbl.textContent}` });
   finishGroup.appendChild(baRow);
@@ -22826,8 +22809,8 @@ function moBuildClipEditor(api, container, instanceId, videoPath, duration, init
 
   const cardGroup = moEl('div', 'mo-ce-group');
   const cardHead = moEl('div', 'mo-ce-group-head');
-  const cardChk = document.createElement('input'); cardChk.type = 'checkbox'; cardChk.id = 'mo-clip-card'; cardChk.className = 'mo-clip-check';
-  const cardLbl = moEl('label', 'mo-ce-group-title', { textContent: 'End card', title: 'A closing card with a title and a line under it, after the last segment.' }); cardLbl.htmlFor = 'mo-clip-card';
+  const cardChk = document.createElement('input'); cardChk.type = 'checkbox'; cardChk.id = inTab('mo-clip-card'); cardChk.className = 'mo-clip-check';
+  const cardLbl = moEl('label', 'mo-ce-group-title', { textContent: 'End card', title: 'A closing card with a title and a line under it, after the last segment.' }); cardLbl.htmlFor = inTab('mo-clip-card');
   cardHead.append(cardLbl, cardChk); moDeclare(cardChk, 'media-organizer.clipEditor.endCard', { label: `${cardLbl.textContent}` });
   cardGroup.appendChild(cardHead);
   const cardBody = moEl('div', 'mo-clip-cardbody');
@@ -22899,9 +22882,9 @@ function moBuildClipEditor(api, container, instanceId, videoPath, duration, init
   // what the user hears in preview is what they'll get on export.
   const muteRow = moEl('div', 'mo-clip-row mo-clip-video-only mo-ce-switchrow');
   const muteChk = document.createElement('input');
-  muteChk.type = 'checkbox'; muteChk.id = 'mo-clip-mute'; muteChk.className = 'mo-clip-check';
+  muteChk.type = 'checkbox'; muteChk.id = inTab('mo-clip-mute'); muteChk.className = 'mo-clip-check';
   muteChk.addEventListener('change', () => { preview.muted = muteChk.checked; });
-  const muteLabel = lbl('Mute'); muteLabel.htmlFor = 'mo-clip-mute';
+  const muteLabel = lbl('Mute'); muteLabel.htmlFor = inTab('mo-clip-mute');
   muteLabel.title = 'Export without sound (MP4 and WebM); mutes the preview too.';
   muteRow.append(muteLabel, muteChk); moDeclare(muteChk, 'media-organizer.clipEditor.muteAudio', { label: 'Mute audio' });
   secOutput.appendChild(muteRow);
@@ -22909,8 +22892,8 @@ function moBuildClipEditor(api, container, instanceId, videoPath, duration, init
   // Reverse playback
   const revRow = moEl('div', 'mo-clip-row mo-ce-switchrow');
   const revChk = document.createElement('input');
-  revChk.type = 'checkbox'; revChk.id = 'mo-clip-rev'; revChk.className = 'mo-clip-check';
-  const revLabel = lbl('Reverse'); revLabel.htmlFor = 'mo-clip-rev';
+  revChk.type = 'checkbox'; revChk.id = inTab('mo-clip-rev'); revChk.className = 'mo-clip-check';
+  const revLabel = lbl('Reverse'); revLabel.htmlFor = inTab('mo-clip-rev');
   revRow.append(revLabel, revChk); moDeclare(revChk, 'media-organizer.clipEditor.reverse', { label: `${revLabel.textContent}` });
   timingGroup.appendChild(revRow);
 
@@ -22934,10 +22917,10 @@ function moBuildClipEditor(api, container, instanceId, videoPath, duration, init
   // itself the "original", and re-exporting with other settings undoes it.
   const autoOptRow = moEl('div', 'mo-clip-row mo-clip-gif-only');
   const autoOptChk = document.createElement('input');
-  autoOptChk.type = 'checkbox'; autoOptChk.id = 'mo-clip-auto-opt'; autoOptChk.className = 'mo-clip-check';
+  autoOptChk.type = 'checkbox'; autoOptChk.id = inTab('mo-clip-auto-opt'); autoOptChk.className = 'mo-clip-check';
   autoOptChk.checked = true;
   const autoOptLabel = lbl('Max size');
-  autoOptLabel.htmlFor = 'mo-clip-auto-opt';
+  autoOptLabel.htmlFor = inTab('mo-clip-auto-opt');
   autoOptLabel.title = 'After export, shrink the GIF in place if it came out over this size';
   const autoOptThreshold = document.createElement('input');
   autoOptThreshold.type = 'number'; autoOptThreshold.min = '1'; autoOptThreshold.max = '500'; autoOptThreshold.step = '1';
@@ -22949,7 +22932,7 @@ function moBuildClipEditor(api, container, instanceId, videoPath, duration, init
   // GIF-only: the frames row's edits (drops, delays) and frame order.
   const revFrRow = moEl('div', 'mo-clip-row mo-clip-gif-only mo-ce-switchrow');
   const revFrChk = document.createElement('input');
-  revFrChk.type = 'checkbox'; revFrChk.id = 'mo-clip-rev-frames'; revFrChk.className = 'mo-clip-check';
+  revFrChk.type = 'checkbox'; revFrChk.id = inTab('mo-clip-rev-frames'); revFrChk.className = 'mo-clip-check';
   revFrChk.title = 'Reverse the order of the frames';
   const framesSummaryEl = moEl('span', 'mo-ce-sum mo-ce-sum--left');
   const syncFramesSummary = () => {
@@ -22960,7 +22943,7 @@ function moBuildClipEditor(api, container, instanceId, videoPath, duration, init
       : (revFrames ? 'Reverse order' : 'All frames');
   };
   revFrChk.addEventListener('change', () => { revFrames = revFrChk.checked; framesChanged(); });
-  const revFrLabel = lbl('Frames'); revFrLabel.htmlFor = 'mo-clip-rev-frames';
+  const revFrLabel = lbl('Frames'); revFrLabel.htmlFor = inTab('mo-clip-rev-frames');
   revFrRow.append(revFrLabel, framesSummaryEl, revFrChk); moDeclare(revFrChk, 'media-organizer.clipEditor.gif.reverseFrames', { label: `${revFrLabel.textContent}` });
   secExport.appendChild(revFrRow);
   syncFramesSummary();
@@ -23070,20 +23053,34 @@ function moBuildClipEditor(api, container, instanceId, videoPath, duration, init
 
   // ── GIF frames row: under the timeline, shown for GIF only ──
   const stripWrap = moEl('div', 'mo-clip-stripwrap');
-  const stripWave = document.createElement('img');
-  stripWave.className = 'mo-clip-wave';
-  stripWave.alt = '';
-  stripWave.style.display = 'none';
-  stripWrap.appendChild(stripWave);
   const stripEl = moEl('div', 'mo-clip-framestrip');
-  stripEl.title = 'Click frame to set per-frame delay (GIF). Right-click to delete (GIF).';
   stripWrap.appendChild(stripEl);
   const stripStatus = moEl('div', 'mo-clip-strip-status', { textContent: 'Loading frames…' });
   // For a GIF the video lane IS the frames: they sit over In→Out on that
-  // lane (the timeline zooms to the range), click one for its delay,
-  // right-click to drop it; dropped frames stay, faded, to bring back.
+  // lane (the timeline zooms to the range); clip-strip.js has what is done to
+  // them. Frames left out stay, dark, to bring back.
   lanes.video.appendChild(stripWrap);
-  let gifZoomed = false;
+  let gifZoomed = false, zoomBefore = 1, zoomWaits = false;
+  const strip = moClipStrip({
+    el: stripEl, host: secTrim,
+    frames: () => frames,
+    own: () => { const [a, b] = stripRange || getInOut(); return (b - a) / effectiveSpeed() / Math.max(1, frames.length); },
+    seek: (i) => { if (!stripRange) return; const [a, b] = stripRange; preview.pause(); preview.currentTime = a + ((i + 0.5) * (b - a)) / frames.length; },
+    chosen: () => { if (activeTab !== 'trim' && !overlay.classList.contains('mo-ce--narrow')) setTab('trim'); },
+    onPress: (el, fn) => _api.ui.onDragPress(el, fn),
+    changed: () => framesChanged(),
+    leave: () => overlay.focus({ preventScroll: true }),
+    refuse: () => { status.textContent = 'A GIF needs one frame at least.'; },
+  });
+  /** The timeline at the GIF's range, with its frames wide enough to press. */
+  function zoomToFrames() {
+    zoomWaits = !tlScroll.clientWidth; // not on screen yet: once it has a width
+    if (zoomWaits) return;
+    const [a, b] = getInOut(), len = Math.max(0.1, b - a);
+    const perSec = Math.max((tlViewportW() * 0.95) / len, (MO_FRAME_PX * moFrameParts(len / effectiveSpeed(), outFps())) / len);
+    setZoom((perSec * duration) / tlViewportW(), a);
+    tlScroll.scrollLeft = Math.max(0, (a / duration) * scrub.offsetWidth - 10);
+  }
 
   // ── Format visibility ──
   /** A GIF's frames are in the video's lane while it is one range; in parts, the parts are. */
@@ -23091,6 +23088,7 @@ function moBuildClipEditor(api, container, instanceId, videoPath, duration, init
     const on = fmtSel.value === 'gif' && !segments.length;
     stripWrap.style.display = stripStatus.style.display = on ? '' : 'none';
     tl.classList.toggle('mo-ce-tl--gif', on);
+    if (!on) strip.hide(); else if (!stripCurrent()) scheduleRegen();
     const head = tlHeads.querySelector('.mo-ce-lanehead--video .mo-ce-lanehead-label');
     if (head) head.textContent = on ? 'Frames' : 'Video';
   }
@@ -23110,14 +23108,13 @@ function moBuildClipEditor(api, container, instanceId, videoPath, duration, init
     // Audio settings mean nothing to a GIF; its frames row only to a GIF.
     muteRow.style.display = isGif ? 'none' : '';
     syncStripLane();
-    if (isGif && frames.length === 0) scheduleRegen();
     if (isGif && !gifZoomed) {
       // Zoom the timeline to the range so the frames have room.
       gifZoomed = true;
-      const [ga, gb] = getInOut();
-      try { setZoom(Math.max(1, (duration / Math.max(0.1, gb - ga)) * 0.9), ga); tlScroll.scrollLeft = Math.max(0, (ga / duration) * scrub.offsetWidth - 24); } catch { /* timeline not built yet */ }
+      try { zoomBefore = tlZoom; } catch { /* timeline not built yet */ }
+      try { zoomToFrames(); } catch { /* timeline not built yet */ }
     }
-    if (!isGif) gifZoomed = false;
+    if (!isGif && gifZoomed) { gifZoomed = false; try { setZoom(zoomBefore); } catch { /* as above */ } }
     try { paintVideoLane(); } catch { /* pre-init */ }
   }
   fmtSel.addEventListener('change', syncFormatVisibility);
@@ -23319,7 +23316,7 @@ function moBuildClipEditor(api, container, instanceId, videoPath, duration, init
     scrubInH.style.left = aPct + '%';
     scrubOutH.style.left = bPct + '%';
     for (const h of [scrubInH, scrubOutH]) h.style.display = segments.length ? 'none' : ''; // parts have edges of their own
-    try { updateAccordionSummaries(); } catch { /* first call runs pre-init */ }
+    try { updateAccordionSummaries(); syncSpeed(); } catch { /* first call runs pre-init */ }
     paintLanes();
   }
   inInput.addEventListener('input', updateAll);
@@ -23509,7 +23506,7 @@ function moBuildClipEditor(api, container, instanceId, videoPath, duration, init
   // the focus is in a text field (which keeps its own native undo).
   const claimEdit = (fn) => (e) => {
     const t = document.activeElement;
-    if (t && ((t.tagName === 'INPUT' && t.type !== 'range') || t.tagName === 'TEXTAREA' || t.isContentEditable)) return; // a slider has no undo of its own
+    if (t && ((t.tagName === 'INPUT' && !/^(range|checkbox)$/.test(t.type)) || t.tagName === 'TEXTAREA' || t.isContentEditable)) return; // a slider and a switch have no undo of their own
     e.preventDefault();
     fn();
   };
@@ -23653,9 +23650,13 @@ function moBuildClipEditor(api, container, instanceId, videoPath, duration, init
   // of the source duration, so zoom never re-lays a lane out. The ruler
   // draws only the ticks in view, which keeps a two-hour session light.
   let tlZoom = 1;
-  const TL_MAX_PX_PER_SEC = 120;
+  const TL_MAX_PX_PER_SEC = 400; // a frame of a 30 fps video is 13 px
   const tlViewportW = () => Math.max(1, tlScroll.clientWidth);
-  const tlMaxZoom = () => Math.max(1, (Math.max(0.1, duration) * TL_MAX_PX_PER_SEC) / tlViewportW());
+  const tlMaxZoom = () => {
+    const [a, b] = getInOut(), len = Math.max(0.1, b - a);
+    const perSec = fmtSel.value === 'gif' ? Math.max(TL_MAX_PX_PER_SEC, tlViewportW() / len, (MO_FRAME_PX * moFrameParts(len / effectiveSpeed(), outFps())) / len) : TL_MAX_PX_PER_SEC;
+    return Math.max(1, (Math.max(0.1, duration) * perSec) / tlViewportW());
+  };
   const pxPerSec = () => scrub.offsetWidth / Math.max(0.1, duration);
   const tlPct = (t) => (duration > 0 ? (Math.max(0, Math.min(duration, t)) / duration) * 100 : 0) + '%';
 
@@ -23693,7 +23694,7 @@ function moBuildClipEditor(api, container, instanceId, videoPath, duration, init
   }, { passive: false });
   let rulerRaf = 0;
   tlScroll.addEventListener('scroll', () => { if (!rulerRaf) rulerRaf = requestAnimationFrame(() => { rulerRaf = 0; renderRuler(); }); });
-  const tlResizeObs = new ResizeObserver(() => { setZoom(tlZoom); });
+  const tlResizeObs = new ResizeObserver(() => { if (zoomWaits) zoomToFrames(); else setZoom(tlZoom); });
   tlResizeObs.observe(tlScroll);
   const pageResizeObs = new ResizeObserver(() => {
     const w = overlay.clientWidth;
@@ -24702,7 +24703,6 @@ function moBuildClipEditor(api, container, instanceId, videoPath, duration, init
   }
 
   // ── M59 P2: Frame strip + waveform generator ──
-  const FRAME_COUNT = 30;
   const sepCh = _isWindows ? '\\' : '/';
   let stripDir = null;
   let stripGen = 0;
@@ -24717,7 +24717,7 @@ function moBuildClipEditor(api, container, instanceId, videoPath, duration, init
   }
 
   function clearStrip() {
-    while (stripEl.firstChild) stripEl.removeChild(stripEl.firstChild);
+    strip.clear();
     frames = []; stripRange = null;
   }
   /** Put the kept frame edits on the strip, when it is the strip of their range. */
@@ -24726,12 +24726,12 @@ function moBuildClipEditor(api, container, instanceId, videoPath, duration, init
     const e = moFrameEditsFit(keptFrames, stripRange[0], stripRange[1]) ? moFrameEditsTo(keptFrames, frames.length) : null;
     keptFrames = null;
     frames.forEach((f, i) => { f.deleted = !!e && e.drop.includes(i); f.delayMs = e && e.delay[i] != null ? e.delay[i] : null; f.paint(); });
-    syncFramesSummary(); updateEstimate(); // nothing a person did: no step for Undo
+    strip.sync(); syncFramesSummary(); updateEstimate(); // nothing a person did: no step for Undo
   }
   const framesChanged = () => { syncFramesSummary(); updateEstimate(); scheduleHistory(); };
 
   async function regenerateStrip() {
-    if (fmtSel.value !== 'gif') return; // only a GIF takes per-frame edits
+    if (fmtSel.value !== 'gif' || segments.length || stripCurrent()) return; // only a GIF in one part shows its frames, and these may be the ones it has
     if (!_toolPaths.ffmpeg) { stripStatus.textContent = 'ffmpeg unavailable'; return; }
     const [a, b] = getInOut();
     const len = Math.max(0.1, b - a);
@@ -24739,7 +24739,6 @@ function moBuildClipEditor(api, container, instanceId, videoPath, duration, init
     stripStatus.textContent = 'Loading frames…';
     keptFrames = frameEdits();
     clearStrip();
-    stripWave.style.display = 'none';
 
     const dir = await ensureStripDir();
     if (!dir) { stripStatus.textContent = 'Workspace unavailable'; return; }
@@ -24791,69 +24790,15 @@ function moBuildClipEditor(api, container, instanceId, videoPath, duration, init
       const fpath = dir + sepCh + jpgs[i].name;
       const url = await localFileToUrl(fpath);
       if (myGen !== stripGen) return;
-      const cell = moEl('div', 'mo-clip-frame');
-      cell.dataset.idx = String(i);
-      const img = document.createElement('img');
-      if (url) img.src = url;
-      cell.appendChild(img);
-      const idxLabel = moEl('div', 'mo-clip-frame-idx', { textContent: String(i + 1) });
-      cell.appendChild(idxLabel);
-      const delayBadge = moEl('div', 'mo-clip-frame-delay');
-      delayBadge.style.display = 'none';
-      cell.appendChild(delayBadge);
-      cell.addEventListener('click', async () => {
-        const f = frames[i];
-        if (!f || f.deleted) return;
-        const cur = f.delayMs == null ? '' : String(f.delayMs);
-        const inp = await api.window.showInputBox({
-          prompt: `How long part ${i + 1} shows, in milliseconds. Empty: its own ${Math.round(len * 1000 / jpgs.length)}.`,
-          value: cur,
-        });
-        if (inp === undefined) return;
-        if (inp === '') { f.delayMs = null; f.paint(); framesChanged(); return; }
-        const v = parseInt(inp, 10);
-        if (!Number.isFinite(v) || v < 0) return;
-        f.delayMs = v; f.paint(); framesChanged();
-      });
-      cell.addEventListener('contextmenu', (ev) => {
-        ev.preventDefault();
-        const f = frames[i];
-        if (!f) return;
-        f.deleted = !f.deleted; f.paint(); framesChanged();
-      });
-      stripEl.appendChild(cell);
-      const f = { index: i, src: fpath, deleted: false, delayMs: null };
-      f.paint = () => {
-        cell.classList.toggle('mo-clip-frame-deleted', f.deleted);
-        delayBadge.textContent = f.delayMs == null ? '' : `${f.delayMs}ms`;
-        delayBadge.style.display = f.delayMs == null ? 'none' : '';
-      };
-      frames.push(f);
+      frames.push(strip.add(url));
     }
     if (jpgs.length) stripRange = [a, b];
     applyKeptFrames();
-    stripStatus.textContent = jpgs.length === 0 ? 'No frames extracted' : `${jpgs.length} parts, ${(len / jpgs.length).toFixed(2)} s each`;
-
-    // Waveform (best-effort; ignore failure)
-    try {
-      const wavePath = dir + sepCh + 'wave.png';
-      await window.parallxElectron.fs.delete(wavePath).catch(() => {});
-      const cmdW = [
-        ff, '-hide_banner', '-loglevel', 'error', '-y',
-        '-ss', String(Math.max(0, a - 2)),
-        '-i', shellQuote(videoPath),
-        '-ss', String(Math.min(2, a)),
-        '-t', String(len),
-        '-filter_complex', shellQuote('showwavespic=s=' + (FRAME_COUNT * 80) + 'x36:colors=0x6e94ffaa:split_channels=0'),
-        '-frames:v', '1',
-        shellQuote(wavePath),
-      ].join(' ');
-      const rw = await window.parallxElectron.terminal.exec(cmdW, { timeout: 30000 });
-      if (myGen === stripGen && rw.exitCode === 0) {
-        const url = await localFileToUrl(wavePath);
-        if (url) { stripWave.src = url; stripWave.style.display = ''; }
-      }
-    } catch { /* no audio or failed */ }
+    stripStatus.textContent = jpgs.length === 0 ? 'No frames extracted' : '';
+    // A shorter range has thinner frames: closer, once the timeline is let go of.
+    if (jpgs.length && (zoomWaits || stripEl.offsetWidth / jpgs.length < MO_FRAME_PX - 1)) {
+      if (tl.matches(':active')) window.addEventListener('pointerup', () => zoomToFrames(), { once: true }); else zoomToFrames();
+    }
   }
 
   let regenTimer = null;
@@ -24864,7 +24809,7 @@ function moBuildClipEditor(api, container, instanceId, videoPath, duration, init
   inInput.addEventListener('input', scheduleRegen);
   outInput.addEventListener('input', scheduleRegen);
   // A GIF of few frames has a part for each: another rate or speed is another strip.
-  for (const el of [fpsSel, speedSel]) el.addEventListener('change', () => { const [a, b] = getInOut(); if (stripRange && moFrameParts((b - a) / effectiveSpeed(), outFps()) !== frames.length) scheduleRegen(); });
+  for (const el of [fpsSel, speedSel]) el.addEventListener('change', () => { if (stripCurrent()) strip.sync(); else scheduleRegen(); });
   preview.addEventListener('loadedmetadata', () => regenerateStrip().catch(() => {}));
 
   async function cleanupStripDir() {
@@ -24955,33 +24900,8 @@ function moBuildClipEditor(api, container, instanceId, videoPath, duration, init
 
   // Capture a thumb for a snapshot at its in-point. Renderer-only \u2014 uses
   // canvas#toDataURL so no fs writes are needed.
-  async function captureThumbForSnapshot(c) {
-    try {
-      if (!preview.videoWidth || !preview.videoHeight) return;
-      const targetW = 76; // 38px UI \u00d7 2 for HiDPI
-      const ratio = preview.videoWidth / preview.videoHeight;
-      const w = targetW;
-      const h = Math.max(1, Math.round(targetW / ratio));
-      const cv = document.createElement('canvas');
-      cv.width = w; cv.height = h;
-      const ctx = cv.getContext('2d');
-      // Seek without disturbing the user's playhead too much: stash, seek,
-      // capture, restore.
-      const wasPaused = preview.paused;
-      const prevTime = preview.currentTime;
-      preview.pause();
-      await new Promise((resolve) => {
-        const onSeeked = () => { preview.removeEventListener('seeked', onSeeked); resolve(); };
-        preview.addEventListener('seeked', onSeeked, { once: true });
-        try { preview.currentTime = c.inT; } catch { resolve(); }
-      });
-      ctx.drawImage(preview, 0, 0, w, h);
-      c.thumb = cv.toDataURL('image/jpeg', 0.6);
-      // Restore playhead. Don't await \u2014 best-effort.
-      try { preview.currentTime = prevTime; } catch { /* ignore */ }
-      if (!wasPaused) { try { preview.play(); } catch { /* ignore */ } }
-    } catch { /* ignore \u2014 thumbs are decorative */ }
-  }
+  /** Its picture, from a copy of the video: the playhead is the person's. 256 wide: the film's rows show it at 128, on a sharp screen. */
+  async function captureThumbForSnapshot(c) { c.thumb = (await moGrabVideoFrame(videoPath, c.inT, 256, preview.src)) || c.thumb || null; }
 
   // Load every control + crop state from a queue snapshot. Used when the user
   // clicks a queued clip to edit it. We dispatch 'change' on selects/inputs so
@@ -25128,10 +25048,7 @@ function moBuildClipEditor(api, container, instanceId, videoPath, duration, init
   }
   function renderPresets() {
     presetsHost.innerHTML = '';
-    if (presets.length === 0) {
-      presetsHost.appendChild(moEl('span', 'mo-clip-queue-empty', { textContent: 'None yet' }));
-      return;
-    }
+    presetsRow.style.display = presets.length ? '' : 'none';
     for (const p of presets) {
       const chip = moEl('button', 'mo-clip-preset-chip', { title: `Add “${p.name}” to the queue: ${p.clips.length} clip${p.clips.length === 1 ? '' : 's'}` });
       chip.appendChild(document.createTextNode(p.name + ' '));
@@ -25263,7 +25180,7 @@ function moBuildClipEditor(api, container, instanceId, videoPath, duration, init
         const row = moEl('div', 'mo-clip-queue-row');
         if (c.id === editingId) row.classList.add('mo-active');
         row.draggable = true;
-        row.dataset.clipId = String(c.id); moSurface(row, 'media-organizer.clipEditor.queueItem', c.name || `Clip ${idx + 1}`, c.id);
+        row.dataset.clipId = String(c.id); moSurface(row, 'media-organizer.clipEditor.queueItem', moClipName(c), c.id);
         row.appendChild(moEl('span', 'mo-clip-queue-handle', { innerHTML: moIcon('grip-vertical', 14), title: 'Drag to reorder' }));
         // Thumbnail (or placeholder)
         if (c.thumb) {
@@ -25275,20 +25192,33 @@ function moBuildClipEditor(api, container, instanceId, videoPath, duration, init
         } else {
           row.appendChild(moEl('span', 'mo-clip-queue-thumb'));
         }
-        // Name (or "Clip N") and what the clip is: format, range, the look.
+        // Its name, or its times when it has none, and what was done to it.
         const textCol = moEl('div', 'mo-ce-qtext');
-        const nameLine = moEl('div', 'mo-ce-qname', { textContent: c.name || `Clip ${idx + 1}` });
+        const nameLine = moEl('div', 'mo-ce-qname', { textContent: moClipName(c) });
         if (c.id === editingId) nameLine.appendChild(moEl('span', 'mo-ce-sum mo-ce-sum--left', { textContent: ' · editing' }));
-        const fmtName = c.format === 'webm' ? 'WebM' : String(c.format || 'mp4').toUpperCase();
-        const range = Array.isArray(c.segments) && c.segments.length >= 2 ? `${c.segments.length} segments` : `${moTcStr(c.inT)}–${moTcStr(c.outT)}`;
+        const bits = [c.format === 'webm' ? 'WebM' : String(c.format || 'mp4').toUpperCase()];
+        if (c.scale < 100 && preview.videoWidth) {
+          const win = c.cropEnabled && c.cropNorm ? c.cropNorm : { w: 1, h: 1 };
+          bits.push([preview.videoWidth * win.w, preview.videoHeight * win.h].map((px) => Math.round((px * c.scale) / 200) * 2).join(' × '));
+        }
         const lookName = moClipLookName(c.filter);
-        const bits = [fmtName, range];
         if (lookName) bits.push(lookName);
         if (c.cropEnabled) bits.push(Array.isArray(c.cropKeys) && c.cropKeys.length >= 2 ? 'moving crop' : 'crop');
+        bits.push(...moClipPace(c));
         if (c.mute) bits.push('muted');
-        textCol.append(nameLine, moEl('div', 'mo-ce-qmeta', { textContent: bits.join(' · ') }));
+        textCol.appendChild(nameLine);
+        if (c.name) textCol.appendChild(moEl('div', 'mo-ce-qmeta', { textContent: moClipTimes(c) }));
+        textCol.appendChild(moEl('div', 'mo-ce-qmeta', { textContent: bits.join(' · ') }));
         row.appendChild(textCol);
         const more = api.ui.createIconButton(row, { id: 'media-organizer.clipEditor.queueItem.more', icon: 'ellipsis', size: 'sm', title: 'More' });
+        const edit = () => {
+          if (editingId === c.id) return;
+          editingId = c.id;
+          loadSnapshot(c);
+          renderQueue();
+          updateAddBtnLabel();
+          status.textContent = `Editing ${moClipName(c)}.`;
+        };
         const rename = async () => {
           const v = await api.window.showInputBox({ prompt: 'Name this clip (also its file name)', value: c.name || '' });
           if (v === undefined) return;
@@ -25320,6 +25250,7 @@ function moBuildClipEditor(api, container, instanceId, videoPath, duration, init
           e.stopPropagation();
           const rr = more.getBoundingClientRect();
           showContextMenu(rr.left, rr.bottom + 4, [
+            { label: 'Edit', handler: edit },
             { label: 'Rename\u2026', handler: () => { void rename(); } },
             { label: 'Format', submenu: [['mp4', 'MP4'], ['webm', 'WebM'], ['gif', 'GIF']].map(([f, l]) => ({ label: l, checked: c.format === f, handler: () => setFormat(f) })) },
             { label: 'Duplicate', handler: duplicate },
@@ -25329,16 +25260,7 @@ function moBuildClipEditor(api, container, instanceId, videoPath, duration, init
             { label: 'Remove', danger: true, handler: remove },
           ]);
         });
-        // Click anywhere else on the row to load it for editing.
-        row.addEventListener('click', (e) => {
-          if (more.contains(e.target)) return;
-          if (editingId === c.id) return;
-          editingId = c.id;
-          loadSnapshot(c);
-          renderQueue();
-          updateAddBtnLabel();
-          status.textContent = `Editing clip ${idx + 1}. Click "Update" when done.`;
-        });
+        row.addEventListener('click', (e) => { if (!more.contains(e.target)) edit(); });
         // Drag-to-reorder
         row.addEventListener('dragstart', (e) => {
           row.classList.add('mo-dragging');
@@ -25394,7 +25316,7 @@ function moBuildClipEditor(api, container, instanceId, videoPath, duration, init
     const idx = editingId == null ? -1 : clipQueue.findIndex(x => x.id === editingId);
     addBtn.textContent = '';
     addBtn.append(ico(idx >= 0 ? 'check' : 'plus', 14), moEl('span', null, { textContent: idx >= 0 ? 'Update' : 'Queue' }));
-    addBtn.title = idx >= 0 ? `Replace queued clip ${idx + 1} with the current settings (Q)` : 'Add this clip to the ones that export together (Q)';
+    addBtn.title = idx >= 0 ? 'Replace the queued clip with the current settings (Q)' : 'Add this clip to the ones that export together (Q)';
     try { syncQueueFoot(); } catch { /* queue panel not built yet */ }
   }
   updateAddBtnLabel();
@@ -25414,7 +25336,7 @@ function moBuildClipEditor(api, container, instanceId, videoPath, duration, init
         clipQueue[idx] = replacement;
         // Refresh thumb in case the in-point moved
         captureThumbForSnapshot(replacement).then(() => renderQueue());
-        status.textContent = `Updated clip ${idx + 1}.`;
+        status.textContent = 'Updated in the queue.';
         editingId = null;
         renderQueue();
         updateExportLabel();
@@ -25431,7 +25353,7 @@ function moBuildClipEditor(api, container, instanceId, videoPath, duration, init
     updateExportLabel();
     updateAddBtnLabel();
     updateQueueTotal();
-    status.textContent = `Added clip ${clipQueue.length} to queue.`;
+    status.textContent = 'Added to the queue.';
     // Best-effort thumb capture (async). Re-render when done.
     captureThumbForSnapshot(snap).then(() => renderQueue());
   });
@@ -26002,7 +25924,7 @@ function moBuildClipEditor(api, container, instanceId, videoPath, duration, init
         loadSnapshot(clipQueue[ci]);
         renderQueue();
         updateAddBtnLabel();
-        status.textContent = `Editing clip ${ci + 1}. Choose Update Clip in the Queue when done.`;
+        status.textContent = `Editing ${moClipName(clipQueue[ci])}.`;
       } catch (err) { console.warn('[media-organizer] could not open the clip', err); }
     }
   }
@@ -26052,7 +25974,7 @@ function moBuildClipEditor(api, container, instanceId, videoPath, duration, init
     if (_moClipHere === here) _moClipHere = null;
     if (statusTimer) clearTimeout(statusTimer);
     try { tlResizeObs.disconnect(); pageResizeObs.disconnect(); } catch { /* ignore */ }
-    document.removeEventListener('mousedown', onDocDown, true);
+    exportPanel.dispose();
     cleanupTimelineDir().catch(() => {});
     try { stopCamLoop(); } catch { /* ignore */ }
     trackGen++; // aborts any in-flight auto-track at its next generation check
@@ -37624,6 +37546,7 @@ export async function activate(api, context) {
   _commandDisposables.push(
     api.commands.registerCommand('media-organizer.clipEditor.savePreset', () => _moClipHere?.savePreset()),
     api.commands.registerCommand('media-organizer.clipEditor.makeFile', () => _moClipHere?.makeFile()),
+    api.commands.registerCommand('media-organizer.clipProject.exportFilm', () => _moFilmHere?.()),
     api.commands.registerCommand('media-organizer.openClipEditor', async (videoPath) => {
       if (!videoPath || typeof videoPath !== 'string') {
         api.window.showInformationMessage('Open a video, then use the trim button on its player; or use Record Screen… from Studio\'s +.');

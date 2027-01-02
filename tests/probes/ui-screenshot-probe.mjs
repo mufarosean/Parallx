@@ -277,16 +277,15 @@ async function projectScene(appRoot, clip, clip2, errors) {
     const name = q('.mo-ce-name')[0]?.textContent || '';
     const badge = (__px.ctl('media-organizer.clipEditor.queue')?.textContent || '').replace(/\D/g, '');
     const rows = q('.mo-cp-bin .mo-cp-row').map((r) => `${r.querySelector('.mo-cp-row-name')?.textContent}[${r.querySelector('.mo-cp-row-meta')?.textContent}]${r.classList.contains('mo-cp-row--active') ? '*' : ''}`);
-    const sub = q('.mo-cp-sub')[0]?.textContent || '';
     const side = Array.from(__px.pane('mediaOrganizer.browser')?.querySelectorAll('.mo-cp-sidebar .mo-sidebar-item-label') || []).map((x) => x.textContent);
-    return `editor=${name} trim=${tcs.join('..')} queue=${badge} bin=${rows.join(' | ')} sub="${sub}" sidebar=${side.join(',')}`;
+    return `editor=${name} trim=${tcs.join('..')} queue=${badge} bin=${rows.join(' | ')} sidebar=${side.join(',')}`;
   });
   const seqState = (page) => page.evaluate(() => {
     const q = (s) => __px.all('media-organizer-clip', s);
-    const rows = q('.mo-cs-row').map((r) => `${r.querySelector('.mo-cs-num')?.textContent}. ${r.querySelector('.mo-cp-row-name')?.textContent} [${r.querySelector('.mo-cp-row-meta')?.textContent}] ${r.querySelector('.mo-cs-len')?.textContent}`);
-    const meta = q('.mo-cs .mo-ce-meta')[0]?.textContent || '';
+    const rows = q('.mo-film-row').map((r, i) => `${i + 1}. ${r.querySelector('.mo-cp-row-name')?.textContent} [${r.querySelector('.mo-cp-row-meta')?.textContent}] ${r.querySelector('.mo-film-len')?.textContent}`);
+    const meta = q('.mo-film .mo-ce-meta')[0]?.textContent || '';
     const btn = __px.ctl('media-organizer.clipProject.exportSequence')?.textContent || '';
-    const st = q('.mo-cs-status')[0]?.textContent || '';
+    const st = q('.mo-film-status')[0]?.textContent || '';
     const seqMeta = __px.ctl('media-organizer.clipProject.sequence')?.querySelector('.mo-cp-row-meta')?.textContent || '';
     return `meta="${meta}" bin="${seqMeta}" button="${btn}" status="${st}" rows=${rows.join(' | ')}`;
   });
@@ -301,9 +300,11 @@ async function projectScene(appRoot, clip, clip2, errors) {
     await page.keyboard.press('q');
     await page.waitForTimeout(1_500);
   };
-  const exportStatus = (page) => page.evaluate(() => __px.one('media-organizer-clip', '.mo-cs-status')?.textContent || '');
+  const exportStatus = (page) => page.evaluate(() => __px.one('media-organizer-clip', '.mo-film-status')?.textContent || '');
   const exportBusy = (page) => page.evaluate(() => !!__px.ctl('media-organizer.clipProject.exportSequence')?.classList.contains('mo-ce-busy'));
   const waitFor = async (page, test, ms) => { const t0 = Date.now(); while (Date.now() - t0 < ms) { if (await test()) return true; await page.waitForTimeout(300); } return false; };
+  // Export opens its panel; the settings are there, and the button that makes the file.
+  const makeFilm = async (page) => { if (!await page.locator(ctl('media-organizer.clipProject.makeFilm')).locator('visible=true').count()) await click(page, 'media-organizer.clipProject.exportSequence'); await page.waitForTimeout(200); await click(page, 'media-organizer.clipProject.makeFilm'); };
   // A dropdown by id: open it, step down `steps` options from the chosen one, take it.
   const choose = async (page, id, steps) => { await click(page, id); await page.waitForTimeout(200); for (let i = 0; i < steps; i++) await page.keyboard.press('ArrowDown'); await page.keyboard.press('Enter'); await page.waitForTimeout(200); };
   let { app, page } = await launchApp(appRoot, errors);
@@ -338,7 +339,7 @@ async function projectScene(appRoot, clip, clip2, errors) {
     const seqOut = path.join(path.dirname(clip), 'probe-sequence.mp4');
     await app.evaluate(({ dialog }, out) => { dialog.showSaveDialog = async () => ({ canceled: false, filePath: out }); }, seqOut);
     const t0 = Date.now();
-    await click(page, 'media-organizer.clipProject.exportSequence');
+    await makeFilm(page);
     await page.waitForTimeout(1_500);
     console.log(`[probe] project @exporting: ${await seqState(page)}`);
     await waitFor(page, async () => /^Exported|failed|cancelled/i.test(await exportStatus(page)) && !(await exportBusy(page)), 180_000);
@@ -349,9 +350,10 @@ async function projectScene(appRoot, clip, clip2, errors) {
     await shot(page, 'project-sequence-done');
     // Cancel: a heavier second export (1920 × 1080 at 60 fps) is stopped
     // mid-render; ffmpeg must die at once and the partial file go.
+    await click(page, 'media-organizer.clipProject.exportSequence');
     await choose(page, 'media-organizer.clipProject.sequence.size', 1);
     await choose(page, 'media-organizer.clipProject.sequence.fps', 1);
-    await click(page, 'media-organizer.clipProject.exportSequence');
+    await makeFilm(page);
     await waitFor(page, async () => /Rendering clip 2/.test(await exportStatus(page)), 60_000);
     console.log(`[probe] project @cancel before: ${await seqState(page)}`);
     const tc = Date.now();
@@ -362,10 +364,10 @@ async function projectScene(appRoot, clip, clip2, errors) {
     const ffLeft = spawnSync('pgrep', ['-f', 'part_001.mp4']).stdout?.toString().trim();
     console.log(`[probe] project @cancel: stopped in ${stopMs} ms, status="${await exportStatus(page)}" ${left}, ffmpeg ${ffLeft ? 'still running' : 'gone'}`);
     // Double-click a clip in the sequence: its video opens with that clip being edited.
-    await page.locator(`${surface(CLIP)} .mo-cs-row`).nth(1).dblclick();
+    await page.locator(`${surface(CLIP)} .mo-film-row`).nth(1).dblclick();
     await page.waitForSelector(`${surface(CLIP)} .mo-cp .mo-clip-page`, { timeout: 15_000 });
     await page.waitForTimeout(1_200);
-    console.log(`[probe] project @edit clip: ${await trimState(page)} status="${await page.evaluate(() => __px.all('media-organizer-clip', '.mo-clip-page *').map((e) => e.childElementCount === 0 ? e.textContent : '').find((t) => /^Editing clip/.test(t || '')) || 'no editing note')}"`);
+    console.log(`[probe] project @edit clip: ${await trimState(page)} status="${await page.evaluate(() => __px.all('media-organizer-clip', '.mo-clip-page *').map((e) => e.childElementCount === 0 ? e.textContent : '').find((t) => /^Editing /.test(t || '')) || 'no editing note')}"`);
     await openVideo(page, 0);
     // A narrow tab closes the bin to a rail.
     await page.setViewportSize({ width: 820, height: 900 }).catch(() => {});
