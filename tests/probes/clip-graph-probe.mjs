@@ -101,32 +101,15 @@ async function main() {
   check('synthetic source renders', mk.code === 0, mk.code === 0 ? '' : mk.err.slice(-300));
   if (mk.code !== 0) return finish();
 
-  // ── 1. Looks: every preset parses; soft looks lift the floor.
-  const baseMin = await ymin(src, '');
-  const baseAvg = await yavg(src, '');
-  for (const f of P.MO_CLIP_FILTERS) {
-    if (!f.vf) continue;
-    const r = await ff(['-ss', '1', '-i', src, '-vf', f.vf, '-frames:v', '1', '-f', 'null', '-']);
-    check(`look "${f.label}" parses`, r.code === 0, r.code === 0 ? '' : r.err.slice(-200));
-  }
-  for (const id of ['pastel', 'fade']) {
-    const vf = P.moClipFilterVf(id);
-    const mn = await ymin(src, vf);
-    check(`look "${id}" lifts the black floor`, mn > baseMin + 4, `YMIN ${baseMin} → ${mn}`);
-  }
+  // ── 1. A look: its colour table changes the picture as the table says. (That
+  // the table is the stage's own sum is atelier-clip-probe's.)
   {
-    // Vintage lifts the floor too, but its vignette darkens the corners, so
-    // measure the floor BEFORE the vignette and the picture change after it.
-    const vf = P.moClipFilterVf('vintage');
-    const mn = await ymin(src, vf.replace(/,vignette$/, ''));
-    check('look "vintage" lifts the black floor (pre-vignette)', mn > baseMin + 4, `YMIN ${baseMin} → ${mn}`);
-    const av = await yavg(src, vf);
-    check('vintage visibly changes the picture', Math.abs(av - baseAvg) > 1.5, `YAVG ${baseAvg} → ${av}`);
-  }
-  {
-    const vf = P.moClipFilterVf('pastel');
-    const av = await yavg(src, vf);
-    check('pastel visibly changes the picture', Math.abs(av - baseAvg) > 1.5, `YAVG ${baseAvg} → ${av}`);
+    const cube = path.join(OUT, 'lift.cube');
+    const rows = [];
+    for (let b = 0; b < 2; b++) for (let g = 0; g < 2; g++) for (let r = 0; r < 2; r++) rows.push([r, g, b].map((v) => (0.2 + 0.6 * v).toFixed(3)).join(' '));
+    await fs.writeFile(cube, `LUT_3D_SIZE 2\n${rows.join('\n')}\n`);
+    const baseMin = await ymin(src, ''), mn = await ymin(src, P.moClipFilterVf({ lut: cube }));
+    check('a look’s table lifts the black floor it says', mn > baseMin + 20, `YMIN ${baseMin} → ${mn}`);
   }
 
   // ── 2. Assembly: three segments, keyed camera crop, end card, audio.

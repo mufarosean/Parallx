@@ -205,11 +205,13 @@ try {
   const none = await own('none', 'none.mp4');
   check('no look leaves the colours as they are', far(before, none) <= 6, { before, none });
   const dusk = await own('dusk', 'dusk.mp4');
+  const onStage = await patchesOf('.mo-ce-lookview');
+  check('a look of the editor’s own: the file has the colours seen on the stage', far(onStage, dusk) <= 8 && far(before, onStage) > 15, { onStage, dusk });
   check('a look of the editor’s own keeps a green bar green', dusk && dusk[3][1] > dusk[3][0] + 60 && dusk[3][1] > dusk[3][2] + 60, dusk);
   await press('look.saved.1');
   const left = (await fs.readdir(ws, { recursive: true })).filter((f) => f.endsWith('.cube'));
   check('no colour table is left behind', !left.length, left);
-  await press('previewRender', 200);
+  await press('exportOptions'); await press('previewRender', 200);
   check('Preview renders with it', !!(await until(() => shown('previewRender.close'), 60_000)), (await see()).status);
   await press('previewRender.close');
 
@@ -230,12 +232,12 @@ try {
   check('a clip that wears it keeps it', far(seen, again) <= 3 && s.looks[0][0] === 'Night walk' && s.looks[0][1], { again, looks: s.looks });
   await press('look.dusk');
   s = await see();
-  check('a look of the editor’s own takes its place', !(await patchesOf('.mo-ce-lookview')) && s.looks.find((l) => l[0] === 'Dusk')[1] && s.looks[0][0] === 'Dry paper', s.looks);
+  check('a look of the editor’s own takes its place', far(onStage, await patchesOf('.mo-ce-lookview')) <= 3 && s.looks.find((l) => l[0] === 'Dusk')[1] && s.looks[0][0] === 'Dry paper', s.looks);
 
   // ── More, and the export popover ──
   await press('more', 300);
   const menu = await page.locator('.context-menu .context-menu-item').allTextContents();
-  check('More has the queue, its preset and the keys', menu.length === 3 && /Queue/.test(menu[0]) && /Save as Preset…/.test(menu[1]) && /Keyboard Shortcuts/.test(menu[2]), menu);
+  check('More has the queue, Start Over, the queue’s preset and the keys', menu.length === 4 && ['Queue', 'Start Over', 'Save as Preset…', 'Keyboard Shortcuts'].every((w, i) => menu[i].includes(w)), menu);
   await page.keyboard.press('Escape'); await wait(200);
   await press('exportOptions');
   const pop = await page.evaluate(() => {
@@ -243,7 +245,7 @@ try {
     const chips = Array.from(p.querySelectorAll('.mo-ce-chips button')).map((b) => Math.round(b.getBoundingClientRect().width));
     return { head: p.querySelector('.mo-ce-pop-head').textContent, chips, fields: Array.from(p.querySelectorAll('.mo-clip-label')).filter(vis).map((l) => l.textContent), foot: Array.from(p.querySelectorAll('.mo-ce-pop-foot button')).map((b) => b.textContent), over: p.scrollWidth - p.clientWidth };
   });
-  check('Export options: eight equal places, five fields, Queue', pop.chips.length === 8 && new Set(pop.chips).size === 1 && String(pop.fields) === 'Format,Frame rate,Size,Mute,Name' && String(pop.foot) === 'Queue' && pop.over <= 0 && /^0:08\.\d\d~/.test(pop.head), pop);
+  check('Export options: eight equal places, five fields, Preview and Queue', pop.chips.length === 8 && new Set(pop.chips).size === 1 && String(pop.fields) === 'Format,Frame rate,Size,Mute,Name' && String(pop.foot) === 'Preview,Queue' && pop.over <= 0 && /^0:08\.\d\d~/.test(pop.head), pop);
   await shot('export');
   await page.locator('.mo-ce-encoding > summary').locator('visible=true').click(); await wait(300);
   check('Encoding opens on the rest', await page.locator('.mo-ce-encoding .mo-clip-label', { hasText: 'Encode mode' }).locator('visible=true').count() === 1, 0);

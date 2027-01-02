@@ -190,6 +190,50 @@ The five steps and their tools stay as he approved them in October
 - Rests on his rules and the image and clip editors as he approved them; no other
   product was read for this one.
 
+## Clip editor, second round (asked 2027-01-02)
+
+His words: "I want yout o demo it, find things that are incositent, or that do
+not make intuitive sense to user ... I think it has a lit of potential thatw e
+have not tappe dinto yet. What new features can we add to it ... if I take a
+clip and want to save a aprt of it as gif and chage the rpeset to somehtign
+esle, what it looks like in viewport is not what the finale xport looks like
+... when it come to slowing down the clip, the options are limited and I have
+to click fit to get .75% ... a lack of flow in the process." Then: "Fix Then
+Draw".
+
+- **Found, by running it and reading its files back.** The built-in looks were
+  two recipes (a CSS filter on the stage, an ffmpeg chain in the file): Teal &
+  Orange, Vintage and Cinematic differed by as much as the look itself changes
+  the picture, in MP4 and GIF alike. One frame left out of a GIF took it from
+  180 frames to 30 (the strip is always 30 parts, and the export used only
+  those) and ignored the speed. 0.75× sat behind Fit…; segments had no 0.75×.
+  The length beside Export ignored the speed. Closing the tab lost the edit.
+  Save Frame had only the crop. Preview, which covers crop, blur and text too,
+  was in Look.
+- **Fixed (2027-01-02).** The looks are the image editor's presets of the same
+  names, through the one table that saved presets use. Frames left out or held
+  are cuts of the clip, at the full frame rate, speed, blur and all, and they
+  are kept and undone like any edit. 0.75× is a quick speed; segments have the
+  same speeds. The length counts the speed. A video's edit stays (migration
+  035); Start Over in ⋯ clears it. Save Frame is the picture on the stage.
+  Preview is beside Queue, under Export. `docs/CLIPS.md` has how each works.
+  Keeping a quick clip's edit reverses a choice of 2026-10-01 in that file
+  ("quick clips do not"), which was a session's, not his.
+- **One review** found twelve faults in the first build of this (an unedited
+  second tab wiped the kept edit; single short parts lost frames; text moved;
+  a JPEG of HD video shifted its greens, which Save Frame always did); all fixed.
+- **Checks:** `atelier-clip-true-probe.mjs` and `moClipEdits.test.ts` are new.
+  Changed with the requirement: `moClipGraph.test.ts` and `clip-graph-probe`
+  held the ffmpeg chains of the looks, which are gone (they now hold that the
+  two editors' looks are the same ones, and that a table does what it says);
+  `atelier-clip-probe` has Start Over in ⋯ and Preview under Export.
+- **Next: the new flow is drawn.** One speed control (any value, the length it
+  gives, for segments too); the image editor's light and colour in the clip
+  editor, saved as a preset there; speed that eases in and out. Offered, not
+  agreed: cutting by words (the Voice tool listens on this machine), and
+  finding a moment by describing it. Slow motion with drawn-in frames stays
+  out ("nope, all are bad", 2026-12-25).
+
 ## Practice and Colour Study: left as they are
 
 His words, 2026-12-31, asked which of the two to draw next: "you can leave

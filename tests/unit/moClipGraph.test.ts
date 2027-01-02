@@ -30,18 +30,17 @@ function loadPure(): Record<string, any> {
 const P = loadPure();
 
 describe('looks', () => {
-  it('soft looks lift the OUTPUT floor, never crush the input', () => {
-    for (const id of ['pastel', 'fade', 'vintage']) {
-      const vf = P.moClipFilterVf(id) as string;
-      expect(vf).toContain('romin=');
-      expect(vf).not.toMatch(/\brimin=/);
-    }
+  it('the editor’s own looks are the image editor’s presets, by the same ids and names', () => {
+    const src = readFileSync(resolve(__dirname, '../../ext/media-organizer/main.js'), 'utf8');
+    const at = src.indexOf('const MO_EDIT_PRESETS = [');
+    const presets = [...src.slice(at, src.indexOf('\n];', at)).matchAll(/^ {2}\['(\w+)', '([^']+)', \{/gm)].map((m) => ({ id: m[1], label: m[2] }));
+    expect(presets.length).toBe(12);
+    expect(P.MO_CLIP_FILTERS).toEqual([{ id: 'none', label: 'None' }, ...presets]);
   });
 
-  it('a look that works in RGB goes there and back with the matrix the player reads, marked for what plays it next', () => {
+  it('a look’s table is read in RGB: it goes there and back with the matrix the player reads, marked for what plays it next', () => {
     const back = 'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,setparams=colorspace=bt709';
-    expect(P.moClipFilterVf('dusk', 'smpte170m')).toBe(`scale=in_color_matrix=smpte170m,format=gbrp,colorbalance=bs=0.1:rs=-0.05,${back},eq=contrast=1.12:saturation=0.82:brightness=-0.03`);
-    expect(P.moClipFilterVf('vivid')).toBe('eq=contrast=1.13:saturation=1.38');
+    expect(P.moClipFilterVf({ lut: '/t/l.cube' }, 'smpte170m')).toBe(`scale=in_color_matrix=smpte170m,format=gbrp,lut3d=file='/t/l.cube',${back}`);
     expect(P.moClipFilterVf({ preset: 1, name: 'Mine', look: {}, lut: 'C:\\a b\\l.cube' })).toBe(`scale=in_color_matrix=bt709,format=gbrp,lut3d=file='C\\:/a b/l.cube',${back}`);
     expect(P.moClipFilterVf({ preset: 1, name: 'Mine', look: {} })).toBe('');
     expect(P.moClipFilterVf('none')).toBe('');

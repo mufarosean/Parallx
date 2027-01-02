@@ -44,7 +44,7 @@ program that turned a trimmer into a small editor and the recorder into a camera
 - End card: a title and a line on a plain background for a few seconds.
 - Smart Zoom: from a screen recording's cursor path, a camera that zooms to where
   you dwelt and pans between dwells.
-- Preview: three real seconds through ffmpeg, so the look, blur and text you
+- Preview (under Export, beside Queue): three real seconds through ffmpeg, so the look, blur and text you
   see are the ones you get.
 - Destination presets (Slack, GitHub, Twitter/X, Discord, Email, Custom) set format,
   size and fps in one click. After an export: Reveal and Copy Path.
@@ -58,7 +58,7 @@ drawing and his words: `docs/master-list/atelier-page-by-page.md`.
 
 - **Toolbar**: the name (its tooltip has size, frame rate and length); Undo and Redo
   (Ctrl+Z, Ctrl+Shift+Z: every settled edit is a snapshot); Queue with its count once a
-  clip waits; ⋯ (Queue, Save as Preset…, Keyboard Shortcuts); Export and its arrow. While
+  clip waits; ⋯ (Queue, Start Over, Save as Preset…, Keyboard Shortcuts); Export and its arrow. While
   a clip renders, Export is Cancel with the progress.
 - **Stage**: the video alone. The crop's frame, handles and size show on the Crop tab;
   on the others the crop is the finished picture, the rest dark, and it moves with its
@@ -71,12 +71,12 @@ drawing and his words: `docs/master-list/atelier-page-by-page.md`.
 - **Inspector**, six tabs with an in-use dot:
   - *Trim*: the segments, once there are any (drag the grip to reorder, Delete removes;
     speed and × on the row in use, a speed that is not 1× always); In, Out and Length
-    (of the selected segment); Speed (0.5×, 1×, 1.5×, 2×, and Fit… for a length and any
+    (of the selected segment); Speed (0.5×, 0.75×, 1×, 1.5×, 2×, and Fit… for a length and any
     speed up to 64×), Reverse.
   - *Crop*: its switch, six shapes, Reset; Motion (Keyframe K, Clear once there are any);
     Follow (Auto; Point, then Track); Smart Zoom (screen recordings only).
   - *Look*: Yours (the image editor's presets, below) and the editor's own looks, each a
-    swatch of the current frame; Preview.
+    swatch of the current frame.
   - *Blur* and *Text*: the list, each row with its ⋯ (Duplicate, Remove), Add, then the
     chosen one's settings.
   - *Audio*: fade in and out, Even out volume, Reduce noise; Finish; End card.
@@ -100,20 +100,38 @@ drawing and his words: `docs/master-list/atelier-page-by-page.md`.
   and Audio, with crop keys, blur and text as marks on the video lane.
 - **?** opens the keyboard sheet.
 
-### Looks saved in the image editor (2026-12-31)
+### Looks (one sum for the stage and the file, 2027-01-02)
 
-A preset saved in the image editor is a look here, under Yours. `clip-looks.js` runs a
-lattice of colours (52 to a side) through the image editor's own engine and writes the
-answers as a `.cube` file, which ffmpeg's `lut3d` reads at export; the file goes when the
-export ends. The player shows each frame through the same engine, so the two agree
-(checked on the exported file). A table maps a colour to a colour, so clarity, texture,
-dehaze, sharpening, noise, grain and vignette are left out of both. The clip keeps the
-look itself: changing or deleting the preset leaves a clip, a queued clip and a project
-as they were.
+Every look is an image editor look: the presets saved there come first, under Yours,
+then the image editor's own by the same names (`MO_CLIP_FILTERS` has the names,
+`MO_EDIT_PRESETS` what each does). `clip-looks.js` runs a lattice of colours (52 to a
+side) through the image editor's own engine and writes the answers as a `.cube` file,
+which ffmpeg's `lut3d` reads at export; the file goes when the export ends
+(`moWithClipLook`). The player shows each frame through the same engine, so the two
+agree (checked on exported MP4s and GIFs). Until then the built-in looks were a CSS
+filter on the stage and an ffmpeg chain in the file, and differed by about as much as
+the look changes the picture. A table maps a colour to a colour, so clarity, texture,
+dehaze, sharpening, noise, grain and vignette are left out of both. The clip keeps a
+saved look itself: changing or deleting the preset leaves a clip, a queued clip and a
+project as they were.
 
-What works in RGB (these, and the looks built on `colorbalance` and `colorlevels`) goes
-there and back with the matrix the player reads (`moShownMatrix`) and marks the file
-BT.709. ffmpeg on its own came back as BT.601, unmarked: greens and yellows shifted.
+The table is read in RGB, with the matrix the player reads (`moShownMatrix`), and marks
+the file BT.709. ffmpeg on its own came back as BT.601, unmarked: greens and yellows
+shifted.
+
+### A GIF's frames, and the kept edit (2027-01-02, `clip-edits.js`)
+
+The strip shows a GIF's range as 30 equal parts, or one for each frame when it has
+fewer. Parts left out or held are taken from the finished picture (`moFrameVf`), by
+whole frames: the rest keeps its frame rate, the text its moment, and speed, blur and
+the finish hold.
+
+A video's edit and its queued clips are kept in `mo_clip_edits`, by the video's path
+and size, and it opens as it was left; the file is never changed. A rename takes the
+edit along, and another file at the path starts anew. A tab where nothing was done
+saves nothing. In and Out marked in the player come on top of the kept edit, as a step
+Undo takes back. ⋯ has Start Over (Undo brings the edit back). A recording not
+yet saved keeps nothing.
 
 Text on the video exports where it is drawn: `moCaptionLayout` places each line (the
 export draws one drawtext per line) and the preview uses the same layout; a dragged
@@ -166,7 +184,7 @@ reload, the viewer on every move and on close. The probe scene `moart` drives bo
 Everything beyond one plain range is ASSEMBLED first: the kept segments, each with
 its own crop keys, blur regions and look, are cut together (plus the end card) into
 one near-lossless temp file, and that temp goes through the unchanged single-range
-exporter. So mp4/webm/gif, target size, GIF frame edits and hardware encoders keep
+exporter. So mp4/webm/gif, target size and hardware encoders keep
 working without a second code path. Captions and the audio finish are applied in
 that final pass because they live on the output timeline.
 
@@ -180,9 +198,10 @@ extracted verbatim by the unit test and by the ffmpeg probe.
 | --- | --- | --- |
 | Pure clip math | `npx vitest run tests/unit/moClipGraph.test.ts` | 28 pass (timecode, split, captions per line and placed, project "edited" check, sequence order, clip length, join graph, speed-aware time mapping, split keeps speed, atempo steps) |
 | Timelapse in the editor | `node tests/probes/ui-screenshot-probe.mjs <out> timelapse` | three segments, the middle at 4× (row 0:00.75, block "2 · 4×", readout "Clip 0:06.75 · then 0:03.50 of finish"); hold 1.5 s and before and after 2 s; a real export is 10.27 s for 10.25 s wanted, with sound; frames from the hold and the before and after checked by eye |
-| Real ffmpeg graphs | `node tests/probes/clip-graph-probe.mjs` | 44/44 (incl. segments at 1×, 2×, 8× and 32× with crop, blur, a 1.5 s hold, before and after and an end card: length exact, sound throughout, held frames identical (PSNR 70 dB); before and after on a tall picture; and a sequence of 640×360 sound, 360×640 silent and 1280×720 60 fps parts: even size, sound throughout, length = sum) |
+| Real ffmpeg graphs | `node tests/probes/clip-graph-probe.mjs` | 28/28 (incl. segments at 1×, 2×, 8× and 32× with crop, blur, a 1.5 s hold, before and after and an end card: length exact, sound throughout, held frames identical (PSNR 70 dB); before and after on a tall picture; and a sequence of 640×360 sound, 360×640 silent and 1280×720 60 fps parts: even size, sound throughout, length = sum) |
 | Editor on screen | `node tests/probes/ui-screenshot-probe.mjs <out> clip` | split, cut, bring back, undo; blur, follow, pixelate; text dragged; a real MP4 export and a cancelled one (partial file removed); narrow sheet and tiny pane; 20 shots reviewed |
 | The editor as drawn, and saved looks | `npm run probes -- atelier-clip` | lanes in use, panels, crop brightness inside and outside, blur and text rows by keys, a saved look on the stage and in the exported file, a deleted preset |
+| What is seen is what is saved | `npm run probes -- atelier-clip-true` | every look on the stage, and in GIFs; a GIF with a part left out; speed and length; Save Frame with look and blur; an edit kept, Start Over |
 | Clip projects | `node tests/probes/ui-screenshot-probe.mjs <out> project` | a project from two videos; In moved and a clip queued on the first; the second opens untouched; the first comes back as left; the app quit and started again: the project is in the sidebar and opens with the same In, Out and queued clip; a clip queued on each video lines up in the Sequence; a real export of both (9.36 s file = the two clips); a heavier export cancelled mid-render stops in about a second with ffmpeg gone and the partial file removed; double-click opens a clip for editing; Delete Project closes the tab and empties the list |
 | Media stream | `npx vitest run tests/unit/mediaStreamBridge.test.ts` | 9 pass |
 | Whole suite | `npx vitest run` | green apart from the four failures CLAUDE.md lists |
@@ -281,9 +300,8 @@ clips. Phase 2 makes it a third Media Organizer surface:
    the hold is `tpad` clone on the last segment; before and after is two
    one-frame stills through the same crop, blur and look, stacked and held. The
    clip's overall speed still applies on top.
-5. **Projects keep their edits; quick clips do not.** Two kinds of work, saved
-   differently on purpose. A quick clip (take a video, cut a GIF) stays as it is
-   today: its edits live in memory and go when the tab closes, nothing to manage. A
+5. **Projects keep their edits.** (So do quick clips since 2027-01-02, each by its
+   video: until then closing the tab lost them.) A
    project (the Clip Editor opened from the sidebar, built from several videos)
    saves its edits to the database and keeps them until the project is deleted.
    **Done 2026-10-01** (`db/migrations/media-organizer_029_clip_projects.sql`):
