@@ -205,12 +205,12 @@ function stRelay(plan, tasks, now, material) {
   const again = Math.max(0, whole.problems - inCampaigns);
   // A coverage quiz takes what its problems take; the minutes it stood at were fitted to a day.
   const series = drop.filter((t) => t.kind === 'quiz').sort((a, b) => a.from - b.from);
-  const quizMinutes = (of) => Math.ceil(whole.problems / Math.max(1, of)) * ST_LAY_MIN.again;
+  const quizMinutes = (of, count = 0) => (count || Math.ceil(whole.problems / Math.max(1, of))) * ST_LAY_MIN.again;
   const minutes = {
     Learn: units.length ? sums.pages * ST_LAY_MIN.page + sums.learnQuestions * ST_LAY_MIN.question + sums.learnProblems * ST_LAY_MIN.problem + units.filter((u) => u.whole).length * 60 + units.filter((u) => u.cards).length * ST_LAY_CARDS : 0,
     Mixed: open('Mixed') ? again * ST_LAY_MIN.again + whole.questions * ST_LAY_MIN.question : 0,
     'Hard Ones': open('Hard Ones') ? whole.hard * ST_LAY_MIN.problem : 0,
-    Quizzes: open('Quizzes') ? series.reduce((a, t) => a + quizMinutes(t.to), 0) * ST_LAY_WHOLE : 0,
+    Quizzes: open('Quizzes') ? series.reduce((a, t) => a + quizMinutes(t.to, t.count), 0) * ST_LAY_WHOLE : 0,
   };
   const free = stNewPlanStudyDays(left);
   const phases = []; const out = [];
@@ -242,11 +242,18 @@ function stRelay(plan, tasks, now, material) {
     } else if (w === 'Quizzes') {
       // None of the series sat yet: it is sized for the days it has now. Else what is left of it keeps its numbers.
       const fresh = series.length && series.length === series[0].to;
-      const of = fresh ? stLaySeries(whole.problems, span) : series[0].to;
+      const full = fresh ? stLaySeries(whole.problems, span) : series[0].to;
+      const each = quizMinutes(full, fresh ? 0 : series[0].count);
+      const holds = (d) => Math.floor((d.hours * 60 + 4) / each);
+      // A quiz is sat whole: a day with no time for one gets none, while there are others.
+      const can = span.filter((d) => holds(d) > 0); const on = can.length ? can : span;
+      const room = can.reduce((a, d) => a + holds(d), 0);
+      // More quizzes than the days hold, and the problems of the rest gone through in a campaign: the series is as many as fit, each as long as it was.
+      const fewer = fresh && room > 0 && room < full && inCampaigns >= (full - room) * Math.ceil(whole.problems / full);
+      const of = fewer ? room : full; const count = fewer ? each / ST_LAY_MIN.again : fresh ? 0 : series[0].count;
       const quizzes = fresh ? Array.from({ length: of }, (_, k) => k + 1) : series.map((t) => t.from);
-      const each = quizMinutes(of);
       let q = 0;
-      stCampaignDays(span.map((d) => Math.floor((d.hours * 60 + 4) / each)), 1, quizzes.length).forEach((n, k) => { for (let c = 0; c < n; c++) { const at = quizzes[q++]; put({ date: span[k].date, kind: 'quiz', title: `Coverage quiz ${at} of ${of}`, paperId: 0, from: at, to: of, count: 0, minutes: each }); } });
+      stCampaignDays(on.map(holds), 1, quizzes.length).forEach((n, k) => { for (let c = 0; c < n; c++) { const at = quizzes[q++]; put({ date: on[k].date, kind: 'quiz', title: `Coverage quiz ${at} of ${of}`, paperId: 0, from: at, to: of, count, minutes: each }); } });
     } else {
       const cut = (n) => Math.round(n * short);
       const m = { units: [{ id: 0, name: '', pages: 0, questions: w === 'Mixed' ? cut(whole.questions) : 0, problems: w === 'Mixed' ? cut(again) : whole.problems, hard: whole.hard }], loose: 0 };

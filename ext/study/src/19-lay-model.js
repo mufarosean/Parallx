@@ -448,7 +448,9 @@ function stTaskQuizOf(task, { rows = [], phase = null, held = new Set(), now = 0
       const k = Number(task.from) || 0; const total = Number(task.to) || 0;
       if (!k || !total) return { ids: pick(of({ kind: 'problem' }), n || ST_LAY_COVERAGE_SIZE) };
       const all = stBankPick(of({ kind: 'problem' }), { order: 'mixed', seed: `series:${task.planId}:${total}` }).sort((a, b) => stBankHash(`${task.planId}:${a}`) - stBankHash(`${task.planId}:${b}`));
-      return { ids: all.filter((_, i) => i % total === (k - 1) % total), exam: true };
+      const hand = all.filter((_, i) => i % total === (k - 1) % total);
+      // With a count, no more than it: a campaign goes through the rest.
+      return { ids: Number(task.count) > 0 ? hand.slice(0, Number(task.count)) : hand, exam: true };
     }
     case 'exam': {
       const name = stSubjectFold(String(task.title || '').replace(/^Practice exam:\s*/i, ''));

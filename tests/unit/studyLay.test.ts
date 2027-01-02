@@ -138,6 +138,26 @@ describe('a new plan', () => {
     expect(T.stLayFit([{ ...mixed }], 3)[0].count).toBe(28);
   });
 
+  it('with a campaign on, a coverage quiz goes only on a day that can hold it, and the series is as many as fit while the campaign has the rest', () => {
+    const p0 = plan({ studyDays: { Mon: 2, Tue: 2, Wed: 2, Thu: 2, Sat: 5, Sun: 4 } });
+    const m = { units: [{ id: 1, name: 'A', pages: 160, questions: 60, problems: 130, hard: 0, cards: 0 }, { id: 2, name: 'B', pages: 160, questions: 60, problems: 130, hard: 0, cards: 0 }], exams: ['a', 'b', 'c'], loose: 0 };
+    const laidOut = T.stLayPhases(p0, T.stLayCounts(m)).map((x: Any, i: number) => ({ ...x, id: i + 1, pick: null }));
+    const tasks = T.stLayTasks(p0, laidOut, m).tasks.map((t: Any, i: number) => ({ ...t, id: i + 1, phaseId: laidOut[t.phase].id, minutesPlanned: t.minutes, doneAt: 0, placedBy: 'study', pinned: false }));
+    const camp = { id: 9, name: 'C', work: '', start: '2027-03-01', end: '2027-04-04', pick: { kind: 'problem', from: '', paperId: 0 } };
+    const day = (d: Any) => Math.floor((d.hours * 60) / 15);
+    const own = T.stNewPlanStudyDays(p0).filter((d: Any) => d.date >= camp.start && d.date <= camp.end).map((d: Any, i: number) => { const n = Math.max(1, day(d) - (d.hours > 2 ? 1 : 0)); return { id: 900 + i, date: d.date, kind: 'campaign', title: 'c', count: n, from: 0, to: 0, paperId: 0, minutesPlanned: n * 15, doneAt: 0, placedBy: 'study', pinned: false, phaseId: 9 }; });
+    const r = T.stRelay({ ...p0, phases: [...laidOut, camp] }, [...tasks, ...own], '2027-01-04', { units: m.units, loose: 0, questions: 120, problems: 260, exams: m.exams });
+    const quizzes = r.tasks.filter((t: Any) => t.kind === 'quiz');
+    expect(quizzes.length).toBeGreaterThan(2);
+    expect(quizzes.length).toBe(quizzes[0].to);
+    for (const t of quizzes) {
+      const taken = sum(own.filter((x: Any) => x.date === t.date), (x) => x.minutesPlanned);
+      const hours = T.stNewPlanStudyDays(p0).find((d: Any) => d.date === t.date).hours;
+      expect(t.minutes).toBeGreaterThanOrEqual(80);
+      expect(taken + sum(r.tasks.filter((x: Any) => x.date === t.date), (x) => x.minutes)).toBeLessThanOrEqual(hours * 60 + 5);
+    }
+  });
+
   it('with fewer days than papers, lets papers share a day and leaves none out', () => {
     const { tasks } = laid(plan({ exam: '2027-01-06' }));
     expect(new Set(tasks.filter((t: Any) => t.kind === 'read').map((t: Any) => t.paperId)).size).toBeGreaterThanOrEqual(2);

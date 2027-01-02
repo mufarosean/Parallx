@@ -53,7 +53,7 @@ async function renderProgress(host, route, ctx) {
       const col = block(plot, 'st-prog__week', { attrs: { title: `${w.label}, ${stBreakSpanWords(w.monday, w.sunday)}: ${stHomeNum(w[measure])}` } });
       const rise = block(col, 'st-prog__rise');
       block(rise, 'st-prog__value', { text: stHomeNum(w[measure]) });
-      block(rise, 'st-prog__bar').style.height = `${Math.round((w[measure] / top) * 100)}%`;
+      block(rise, 'st-prog__bar').style.setProperty('--st-part', String(w[measure] / top));
       block(col, 'st-prog__weekname', { text: tight ? w.short : w.label });
     }
     // The same figures as a table, for a screen reader.

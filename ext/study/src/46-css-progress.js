@@ -18,7 +18,7 @@ const ST_CSS_PROGRESS = `
 .st-prog__plot { display: flex; align-items: stretch; gap: var(--px-space-2); height: 10rem; }
 .st-prog__week { flex: 1 1 0; display: flex; flex-direction: column; align-items: center; gap: var(--px-space-2); min-width: 0; }
 .st-prog__rise { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; width: 100%; min-height: 0; }
-.st-prog__bar { flex: 0 1 auto; width: min(100%, 2.75rem); min-height: 2px; border-radius: var(--px-radius-sm) var(--px-radius-sm) 0 0; background: var(--px-accent); }
+.st-prog__bar { flex: none; height: calc((100% - 1.5rem) * var(--st-part, 0)); width: min(100%, 2.75rem); min-height: 2px; border-radius: var(--px-radius-sm) var(--px-radius-sm) 0 0; background: var(--px-accent); }
 .st-prog__week:hover .st-prog__bar { background: var(--px-accent-hover); }
 .st-prog__value, .st-prog__weekname, .st-prog__legend { font-size: var(--px-text-xs); color: var(--px-text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .st-prog__value { flex: none; margin-bottom: var(--px-space-1); }
