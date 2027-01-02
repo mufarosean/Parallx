@@ -1,6 +1,8 @@
 // parts.js — small pieces the page, the form and the column share: a habit's
-// color and icon, its name as a button, its menu, and what a finished habit
-// throws in the air.
+// color and icon, its name as a button, its menu, the page's top row, and what
+// a finished habit throws in the air.
+
+import { worth } from './model.js';
 
 /** The colors a habit can have, by the names of their tokens (--px-habits-<value>). */
 export const COLORS = ['Amber', 'Orange', 'Red', 'Pink', 'Violet', 'Blue', 'Teal', 'Green', 'Lime'].map((label) => ({ value: label.toLowerCase(), label }));
@@ -32,6 +34,16 @@ export function nameButton(api, host, habit, id, deps) {
   return btn;
 }
 
+/** Call as a dialog opens; what it returns is called once it has closed: the page was drawn again under it, so the control that opened it is a new one (the page's title, when it is gone). */
+export function focusAfter() {
+  const id = document.activeElement?.getAttribute('data-px-id');
+  const shown = (sel) => [...document.querySelectorAll(sel)].find((el) => el.getClientRects().length);
+  return () => {
+    if (document.activeElement && document.activeElement !== document.body) return;
+    ((id && shown(`[data-px-id="${CSS.escape(id)}"]`)) ?? shown('.hb-page .px-page-header__title'))?.focus({ preventScroll: true });
+  };
+}
+
 /** The habit's menu on `el`: a right-click, a long press, the menu key. `before`: rows to put first. */
 export function withMenu(api, el, habit, deps, before = () => []) {
   el.addEventListener('contextmenu', (e) => {
@@ -43,6 +55,18 @@ export function withMenu(api, el, habit, deps, before = () => []) {
       { label: 'Delete…', icon: 'trash-2', danger: true, onSelect: () => deps.remove(habit) },
     ]);
   });
+}
+
+/** The top row of Habits and Goals: the balance, Cash Out, the switch between the two, and what `more (row)` adds. Returns its `sync (balance, rate)` and the balance's element. */
+export function topRow(api, bar, host, place, more = () => {}) {
+  const row = api.ui.createBlock(bar, 'div', { className: 'hb-row' });
+  const money = api.ui.createBlock(row, 'div', { className: 'hb-money', attrs: { role: 'status' } });
+  const cash = api.ui.createButton(row, { id: 'habits.cashOut', label: 'Cash Out…', icon: 'coins', command: 'habits.cashOut' });
+  api.ui.createBlock(row, 'span', { className: 'hb-space' });
+  api.ui.createSegmented(row, { id: 'habits.place', ariaLabel: 'Show', items: [{ value: 'habits', label: 'Habits' }, { value: 'goals', label: 'Goals' }], value: place, onChange: (to) => { if (to !== place) host.go({ place: to }); } });
+  more(row);
+  api.ui.createIconButton(row, { id: 'habits.settings', icon: 'settings', title: 'Settings', command: 'habits.settings' });
+  return { money, sync(balance, rate) { money.textContent = worth(balance, rate); cash.hidden = !(rate > 0); cash.disabled = balance <= 0; } };
 }
 
 const still = () => document.documentElement.dataset.pxMotion === 'reduced' || matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -60,6 +84,13 @@ export function burst(api, page, el, color, count) {
     bit.animate([{ transform: 'none', opacity: 1 }, { transform: `translate(${Math.cos(angle) * out}px, ${Math.sin(angle) * out + 80}px) rotate(${Math.random() * 900}deg)`, opacity: 0 }],
       { duration: 800 + Math.random() * 600, easing: 'cubic-bezier(.1,.7,.4,1)' }).onfinish = () => bit.remove();
   }
+}
+
+/** What a goal paid, off `el`: words into the balance and confetti, more of it when the goal is reached. */
+export function cheerGoal(api, page, el, money, goal, { xp, reached }, delay = 0) {
+  if (!(xp > 0) && !reached) return;
+  burst(api, page, el, `rgb(${colorOf(goal)})`, reached ? 90 : 40);
+  flyTo(api, page, el, money, `${reached ? 'Goal reached' : 'Milestone'}${xp > 0 ? ` +${xp} XP` : ''}`, delay);
 }
 
 /** Words that rise off `el` and fly into the balance, which swells as they land. */

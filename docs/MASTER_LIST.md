@@ -82,7 +82,7 @@ user. All four came from the Papers With Code read of 2026-11-09.
 Licences are not checked for any of them; that is the first step of each.
 
 - [Habits: its own extension, not the canvas (his word 2026-12-31; built 2026-12-31, his verdict owed)](master-list/habits.md)
-- [Goals: a year's goals, inside Habits (drawn 2027-01-01, his go owed)](master-list/goals.md)
+- [Goals: a year's goals, inside Habits (built 2027-01-02; his own model's reading to be tried)](master-list/goals.md)
 - [Build plan for the three (proposed 2026-11-12)](master-list/build-plan-for-the-three.md)
 - [Read Anything: a better local reader for scans and photos of pages](master-list/read-anything.md)
 - [Voice, both ways, local (dictation built 2026-12-26; speaking and conversation next)](master-list/voice-both-ways-local.md)

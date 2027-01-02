@@ -465,6 +465,7 @@ async function auditScreen(label) {
   const row = { screen: label, tabs, trap, incomplete: tabs >= limit, f6Missing, notFocusable: res.notFocusable, tabHole: res.tabHole, noRing: res.noRing, noName, mouseOnly: mouse, touchDead: [], lowContrast, lowContrastLight: [], thirdParty: res.thirdParty.length, reached: res.reached, interactive: res.interactive };
   report.push(row);
   console.log(`[screen] ${label}: tabs=${tabs} reached=${res.reached}/${res.interactive} notFocusable=${res.notFocusable.length} tabHole=${res.tabHole.length} f6Missing=${f6Missing.length} noFocusRing=${res.noRing.length} noName=${noName.length} mouseOnly=${mouse.length} lowContrast=${lowContrast.length} thirdParty=${res.thirdParty.length}${trap ? ` TRAP at ${trap}` : ''}${tabs >= limit ? ' INCOMPLETE (Tab never came round)' : ''}`);
+  for (const text of lowContrast.slice(0, 5)) console.log(`  low contrast: ${text}`);
 }
 
 /** Light mode: the same screens, text contrast only. */

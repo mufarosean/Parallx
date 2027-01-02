@@ -5,7 +5,7 @@
 import { nameButton, withMenu } from './parts.js';
 
 /** `deps`: { store, settings (), set (key, value), edit (habit), remove (habit), failed (error) }. */
-export function createSettings(api, container, deps) {
+export function createSettings(api, container, _host, deps) {
   const { store, settings, set } = deps;
   const root = api.ui.createBlock(container, 'div', { className: 'hb-settings' });
   api.ui.createPageHeader(root, { title: 'Settings' });

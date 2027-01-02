@@ -54,7 +54,7 @@ describe('Habits: the store', () => {
   beforeEach(async () => {
     const { DatabaseSync } = createRequire(import.meta.url)('node:sqlite');
     const db = new DatabaseSync(':memory:');
-    db.exec('PRAGMA foreign_keys = ON;' + readFileSync(path.resolve(__dirname, '../../ext/habits/db/migrations/habits_001_initial.sql'), 'utf8'));
+    db.exec('PRAGMA foreign_keys = ON;' + ['001_initial', '002_goals'].map((f) => readFileSync(path.resolve(__dirname, `../../ext/habits/db/migrations/habits_${f}.sql`), 'utf8')).join('\n'));
     const safe = (work: () => any) => { try { return { error: null, ...work() }; } catch (e) { return { error: { code: 'X', message: String(e) } }; } };
     const bridge = {
       all: async (q: string, p: any[] = []) => safe(() => ({ rows: db.prepare(q).all(...p) })),

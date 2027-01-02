@@ -428,6 +428,21 @@ export async function seedAfterLaunch(page, pre) {
       await page.locator(`.hb-page .ui-segmented-control__segment[data-value="${view === 'form' ? 'day' : view}"]:visible`).click(); await page.waitForTimeout(500);
       if (view === 'form') { await page.locator('[data-px-id="habits.addHabit"]:visible').first().click(); await page.waitForTimeout(600); }
     }])),
+    // Goals: one with a number, added through its own form the first time and logged once.
+    ...Object.fromEntries(['goals', 'goal', 'goal-form', 'goal-new'].map((view) => [`seed:habits.${view}`, async () => {
+      await run(page, 'habits.goals'); await page.waitForTimeout(800);
+      const field = (id) => page.locator(`[data-px-id="${id}"] input:visible, input[data-px-id="${id}"]:visible`).first();
+      if (view !== 'goal-new' && !(await page.locator('.hb-goal:visible').count())) {
+        await page.locator('[data-px-id="habits.addGoal"]:visible').click(); await page.locator('[data-px-id="habits.new.form"]:visible').click(); await page.waitForTimeout(400);
+        for (const [id, value] of [['name', 'Lose 50 Pounds'], ['start', '230'], ['target', '180'], ['unit', 'pounds']]) await field(`habits.goal.${id}`).fill(value);
+        await run(page, 'habits.goalForm', 'save'); await page.waitForTimeout(700);
+      }
+      if (view === 'goal-new') { await page.locator('[data-px-id="habits.addGoal"]:visible').click(); await page.waitForTimeout(500); return; }
+      if (view === 'goals') return;
+      await page.locator('.hb-goal:visible').first().click(); await page.waitForTimeout(500);
+      if (!(await page.locator('.hb-entries li').count())) { await page.locator('[data-px-id="habits.goal.log"]:visible').click(); await field('habits.ask.number').fill('221'); await page.keyboard.press('Enter'); await page.waitForTimeout(1_500); }
+      if (view === 'goal-form') { await page.locator('[data-px-id="habits.goal.edit"]:visible').click(); await page.waitForTimeout(600); }
+    }])),
     // Study's Questions on the seeded subject, as they stand, with rows ticked, and New Quiz over them.
     'seed:study.questions': async () => { await run(page, 'study.openQuestions', {}); await page.waitForTimeout(1_200); },
     'seed:study.questions.ticked': async () => {

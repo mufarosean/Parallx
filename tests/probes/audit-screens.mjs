@@ -39,8 +39,8 @@ export const SCREENS = [
   ['seed:plans'], ['seed:plans.new'], ...['Compose', 'Photo', 'Values', 'Colour', 'Transfer', 'beforeAfter', 'notes', 'myPaints', 'presets', 'board'].map((t) => [`seed:plan.${t}`]),
   // Colour Study: its home, a sheet on the wheel, the mix bench, My Paints, and a sheet with a plan's picture.
   ['seed:colour'], ...['sheet', 'bench', 'paints', 'picture'].map((t) => [`seed:colour.${t}`]),
-  // Habits: its four views with habits in them, a habit's form, and its Settings.
-  ...['day', 'week', 'month', 'year', 'form'].map((v) => [`seed:habits.${v}`]), ['ext:habits.settings'],
+  // Habits: its four views with habits in them, a habit's form, its goals, one opened, a goal's form, a new one said, and its Settings.
+  ...['day', 'week', 'month', 'year', 'form', 'goals', 'goal', 'goal-form', 'goal-new'].map((v) => [`seed:habits.${v}`]), ['ext:habits.settings'],
   // Study's bar over a PDF (Start pressed on Home), last so its session runs under no other screen.
   ['seed:study.bar'],
 ];

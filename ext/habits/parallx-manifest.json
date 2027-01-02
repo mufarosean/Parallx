@@ -4,7 +4,7 @@
   "name": "Habits",
   "version": "0.1.0",
   "publisher": "parallx",
-  "description": "Tick your habits by day, week, month or year, and cash out the XP they earn.",
+  "description": "Tick your habits, reach the year's goals with them, and cash out the XP they earn.",
   "main": "main.js",
   "activationEvents": ["onStartupFinished"],
   "engines": { "parallx": "^0.1.0" },
@@ -12,6 +12,7 @@
     "commands": [
       { "id": "habits.open", "title": "Open Habits", "category": "Habits", "icon": "check-check" },
       { "id": "habits.addHabit", "title": "Add Habit…", "category": "Habits", "icon": "plus" },
+      { "id": "habits.goals", "title": "Open Goals", "category": "Habits", "icon": "target" },
       { "id": "habits.cashOut", "title": "Cash Out…", "category": "Habits", "icon": "coins" },
       { "id": "habits.settings", "title": "Habits Settings", "category": "Habits", "icon": "settings" }
     ],

@@ -5,10 +5,12 @@
 // The Day view is changed in place, so a tile's color floods it; the other
 // views are drawn again. The keys stay on the control they were on.
 
-import { VIEWS, dayOf, hasLater, isDay, isoOf, longDay, monthSpan, moveBy, partsOf, periodName, say, weekDays, weekOf, worth, yearSpan } from './model.js';
-import { burst, colorOf, flyTo, icon, nameButton, paint, tickButton, withMenu } from './parts.js';
+import { VIEWS, dayOf, hasLater, isDay, isoOf, longDay, monthSpan, moveBy, partsOf, periodName, say, weekDays, weekOf, yearSpan } from './model.js';
+import { burst, cheerGoal, colorOf, flyTo, icon, nameButton, paint, tickButton, topRow, withMenu } from './parts.js';
+import { askNumber } from './goal-form.js';
 
 let count = 0;
+export const pageNumber = () => ++count;
 /** The pages on screen by number: the header's buttons run `habits.page` with theirs. */
 export const pages = new Map();
 
@@ -16,9 +18,9 @@ export const pages = new Map();
 export function createPage(api, container, host, deps) {
   const { store, opener, settings } = deps;
   const make = (parent, tag, className, text) => api.ui.createBlock(parent, tag, { className, text });
-  const me = ++count;
+  const me = pageNumber();
   let view = 'day', chosen = null, built = '', off = null; // chosen: the day shown, null for today
-  let page, body, money, when, cash, next, now, views;
+  let page, body, top, when, next, now, views;
   // Today as the page shows it: it turns when the page is drawn for the new day, never under a press.
   let day = deps.today();
   const today = () => day;
@@ -27,13 +29,9 @@ export function createPage(api, container, host, deps) {
 
   // Another view of a period that holds today opens on today: Year, then Day, is today and not the day last looked at.
   function header() {
-    const bar = make(page, 'div', 'hb-bar'), top = make(bar, 'div', 'hb-row'), row = make(bar, 'div', 'hb-row hb-row-when');
-    money = make(top, 'div', 'hb-money');
-    money.setAttribute('role', 'status');
-    cash = api.ui.createButton(top, { id: 'habits.cashOut', label: 'Cash Out…', icon: 'coins', command: 'habits.cashOut' });
-    make(top, 'span', 'hb-space');
-    api.ui.createButton(top, { id: 'habits.addHabit', label: 'Add Habit…', icon: 'plus', command: 'habits.addHabit' });
-    api.ui.createIconButton(top, { id: 'habits.settings', icon: 'settings', title: 'Settings', command: 'habits.settings' });
+    const bar = make(page, 'div', 'hb-bar');
+    top = topRow(api, bar, host, 'habits', (host) => api.ui.createButton(host, { id: 'habits.addHabit', label: 'Add Habit…', icon: 'plus', command: 'habits.addHabit' }));
+    const row = make(bar, 'div', 'hb-row hb-row-when');
     api.ui.createIconButton(row, { id: 'habits.earlier', icon: 'chevron-left', title: 'Earlier', command: 'habits.page', args: [me, 'earlier'] });
     when = api.ui.createBlock(row, 'div', { className: 'hb-when px-page-header__title', attrs: { role: 'heading', 'aria-level': '1', tabindex: '-1' } });
     next = api.ui.createIconButton(row, { id: 'habits.later', icon: 'chevron-right', title: 'Later', command: 'habits.page', args: [me, 'later'] });
@@ -55,6 +53,9 @@ export function createPage(api, container, host, deps) {
     return btn;
   }
 
+  /** The goal a habit keeps up to date. */
+  const goalOf = (habit) => store.goals.find((g) => g.id === habit.goal?.id);
+
   const draws = {
     day() {
       const n = store.habits.length, across = n < 4 ? n : n === 4 ? 2 : n < 10 ? 3 : 4;
@@ -67,11 +68,13 @@ export function createPage(api, container, host, deps) {
         // The color floods from where it is pressed; from the middle by a key.
         btn.addEventListener('pointerdown', (e) => { const r = btn.getBoundingClientRect(); btn.style.setProperty('--hb-x', `${e.clientX - r.x}px`); btn.style.setProperty('--hb-y', `${e.clientY - r.y}px`); });
         btn.addEventListener('keydown', () => { btn.style.removeProperty('--hb-x'); btn.style.removeProperty('--hb-y'); });
-        const top = make(btn, 'span', 'hb-tile-top');
-        icon(api, top, habit.icon, 38);
-        make(top, 'span', 'hb-tile-xp', `+${habit.xp} XP`);
+        const head = make(btn, 'span', 'hb-tile-top');
+        icon(api, head, habit.icon, 38);
+        make(head, 'span', 'hb-tile-xp', `+${habit.xp} XP`);
         const foot = make(btn, 'span', 'hb-tile-foot');
         make(foot, 'span', 'hb-tile-name', habit.name);
+        const goal = goalOf(habit);
+        if (goal) { const line = make(foot, 'span', 'hb-tile-goal'); icon(api, line, 'target', 14); make(line, 'span', '', goal.name); }
         const week = make(foot, 'span', 'hb-tile-week');
         for (let k = 0; k < 7; k++) make(week, 'span');
       }
@@ -122,9 +125,7 @@ export function createPage(api, container, host, deps) {
   /** Words and marks that change without a drawing: the balance, the period, and the Day view's tiles. */
   function sync() {
     const { rate, start } = settings(), n = at(), later = hasLater(view, n, today(), start);
-    money.textContent = worth(store.balance, rate);
-    cash.hidden = !(rate > 0);
-    cash.disabled = store.balance <= 0;
+    top.sync(store.balance, rate);
     when.textContent = periodName(view, n, start);
     next.disabled = !later; now.disabled = !later;
     views.value = view;
@@ -139,7 +140,7 @@ export function createPage(api, container, host, deps) {
 
   function draw() {
     if (!store.ready) return;
-    const shape = JSON.stringify([view, store.habits.map((h) => [h.id, h.name, h.icon, h.color, h.xp])]);
+    const shape = JSON.stringify([view, store.habits.map((h) => [h.id, h.name, h.icon, h.color, h.xp, goalOf(h)?.name])]);
     if (view === 'day' && built === shape) return sync();
     const held = container.contains(document.activeElement) ? document.activeElement.getAttribute('data-px-id') : null, sameView = built.startsWith(`["${view}"`), scroll = sameView && body ? body.scrollTop : 0;
     built = shape;
@@ -163,19 +164,23 @@ export function createPage(api, container, host, deps) {
       if (!habit) return;
       const on = !habit.days.has(n);
       if (on && opener.ticksItself(habit)) return void await opener.open(habit, n);
-      const { bonus } = await store.setTick(habit.id, n, on);
+      const goal = goalOf(habit);
+      let value;
+      if (on && goal && habit.goal.each === 'ask') { value = await askNumber(api, goal, habit.name); if (value === null) return; }
+      const { bonus, goal: moved } = await store.setTick(habit.id, n, on, value);
       if (on && habit.opens) void opener.open(habit, n).catch(deps.failed);
-      if (on) cheer(id, habit, bonus);
+      if (on) cheer(id, habit, bonus, goal, moved);
     } catch (err) { deps.failed(err); }
   }
 
-  function cheer(id, habit, bonus) {
+  function cheer(id, habit, bonus, goal = null, moved = null) {
     const btn = page.querySelector(`[data-px-id="${CSS.escape(id)}"]`);
     if (!btn) return;
     const color = `rgb(${colorOf(habit)})`;
     burst(api, page, btn, color, bonus > 0 ? 90 : 16);
-    flyTo(api, page, btn, money, `+${habit.xp} XP`);
-    if (bonus > 0) flyTo(api, page, btn, money, `Full day +${bonus} XP`, 600);
+    flyTo(api, page, btn, top.money, `+${habit.xp} XP`);
+    if (goal && moved) cheerGoal(api, page, btn, top.money, goal, moved, 600);
+    if (bonus > 0) flyTo(api, page, btn, top.money, `Full day +${bonus} XP`, moved?.xp > 0 ? 1200 : 600);
     btn.classList.remove('is-done-now'); void btn.offsetWidth; btn.classList.add('is-done-now');
   }
 
@@ -196,9 +201,9 @@ export function createPage(api, container, host, deps) {
   // A journal that ticked itself meanwhile is cheered once he is back.
   const back = () => {
     if (!waiting) return;
-    const { habit, n, bonus } = waiting;
+    const { habit, n, bonus, goal } = waiting;
     waiting = null;
-    cheer(view === 'day' && n === at() ? `habits.tile.${habit.id}` : `habits.square.${habit.id}.${isoOf(n)}`, habit, bonus);
+    cheer(view === 'day' && n === at() ? `habits.tile.${habit.id}` : `habits.square.${habit.id}.${isoOf(n)}`, habit, bonus, goalOf(habit), goal);
   };
   const heard = [[container, 'pointerenter', back], [container, 'focusin', back], [container, 'pointermove', turn], [window, 'focus', turn]];
   for (const [on, type, run] of heard) on.addEventListener(type, run);

@@ -5,9 +5,23 @@ Like a user should be able to set like 2027 goals and track them. This is
 something I used to do in Notion. For example, if the goal is to lose 50
 pounds, how do we show it, and progress, keep it updated?"
 
-**Where it stands.** Thought through and drawn, working:
-`docs/mockups/habits/goals.html`. Nothing is built; his go is asked on the
-work board (`goals-build`).
+**Where it stands.** Built (2027-01-02, his word: "Build Goals this way"), in
+Habits (`ext/habits/`: `goals.js`, `goals-page.js`, `goal-new.js`,
+`goal-form.js`, `goal-reader.js`). Drawn first: `docs/mockups/habits/goals.html`
+and `goal-demo.html`.
+
+**Owed:** the reading has not been tried on his own model, which runs on his
+computer: `node tests/probes/goal-reader-model-eval.mjs` there, with his OK.
+Here it was tried on Gemma 4 E4B, a small one of the same family: 14 sentences,
+all read as the right kind, with the right numbers and the one question that
+was missing. Found and put right from that run: a habit he has was offered
+where it did nothing for the goal; Run added one in place of asking for miles;
+a season was taken as the year's end (the words were changed, not run again);
+Journal was made to count dollars saved.
+
+**How it was checked:** `tests/unit/habitsGoals.test.ts`,
+`tests/probes/habits-goals-probe.mjs` (the whole way through in the real app,
+hidden), one review of the change: six defects, all put right.
 
 ## The idea
 
@@ -54,7 +68,5 @@ the goal; they sit in Day; the goal moves; the year.
 - The smart part is his local model over `api.lm`, one call with a set answer
   form: the kind, the numbers, the date, two or three habits. He confirms or
   changes them. With no model running, the form is the way in.
-- Not yet tried: what his model answers. That is the first thing to test when
-  this is built, before the page around it.
 
 **Unknown:** whether his own goals all fit the three kinds (asked).

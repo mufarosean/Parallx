@@ -1,7 +1,7 @@
 // form.js — the one form that adds a habit and edits it: name, icon, color,
 // how often, XP, and what it opens.
 
-import { COLORS, icon, paint } from './parts.js';
+import { COLORS, focusAfter, icon, paint } from './parts.js';
 import { JOURNAL_TITLE, makeJournal } from './opens.js';
 
 /** Offered before anything is searched for; the search looks through every icon the app has. */
@@ -12,8 +12,8 @@ const NEW_JOURNAL = 'journal';
 
 let open = null;
 
-function iconGrid(api, host, value, onChange) {
-  const search = api.ui.createInput(host, { id: 'habits.editor.iconSearch', label: 'Search icons', placeholder: 'Search icons' });
+function iconGrid(api, host, id, value, onChange) {
+  const search = api.ui.createInput(host, { id: `${id}.iconSearch`, label: 'Search icons', placeholder: 'Search icons' });
   const grid = api.ui.createBlock(host, 'div', { className: 'hb-icons', attrs: { role: 'radiogroup', 'aria-label': 'Icon' } });
   const every = api.icons.getAllIconIds();
   let tiles = [];
@@ -49,8 +49,33 @@ function iconGrid(api, host, value, onChange) {
   draw();
 }
 
+export function fieldIn(api, host, label) {
+  const f = api.ui.createBlock(host, 'div', { className: 'hb-field' });
+  api.ui.createBlock(f, 'span', { className: 'hb-field-label', text: label });
+  return f;
+}
+
+/** A form's first fields, a habit's and a goal's: the name by its face, what is wrong, the icon and the color. Writes the icon and the color into `said`. */
+export function lookFields(api, body, said, { id, placeholder }) {
+  const head = api.ui.createBlock(body, 'div', { className: 'hb-editor-head' });
+  const face = api.ui.createBlock(head, 'div', { className: 'hb-face' });
+  const showFace = () => { face.replaceChildren(); icon(api, face, said.icon, 26); };
+  showFace();
+  const name = api.ui.createInput(fieldIn(api, head, 'Name'), { id: `${id}.name`, label: 'Name', placeholder, value: said.name });
+  const wrong = api.ui.createBlock(body, 'p', { className: 'hb-field-wrong', attrs: { role: 'alert' } });
+  iconGrid(api, fieldIn(api, body, 'Icon'), id, said.icon, (to) => { said.icon = to; showFace(); });
+  const tokens = getComputedStyle(document.documentElement);
+  api.ui.createChoiceGrid(fieldIn(api, body, 'Color'), {
+    id: `${id}.color`, label: 'Color', variant: 'swatch', value: said.color,
+    items: COLORS.map(({ value, label }) => ({ value, label, rgb: tokens.getPropertyValue(`--px-habits-${value}`).split(',').map((c) => Number(c) / 255) })),
+    onChange: (color) => { said.color = color; paint(body, said); },
+  });
+  return { name, wrong };
+}
+
 /** `deps`: { store, remove (habit), failed (error) }. `habit`: the one to edit, or none to add. */
 export async function openHabitForm(api, deps, habit = null) {
+  const refocus = focusAfter();
   const said = { name: '', icon: 'star', color: 'teal', perWeek: 7, xp: 10, opens: null, ...habit };
   // The canvas may be off: a habit is then added with nothing to open, or a web address.
   const [databases, tree] = await Promise.all([api.canvas.databases.list().catch(() => null), api.workspace.getCanvasPageTree().catch(() => [])]);
@@ -63,24 +88,8 @@ export async function openHabitForm(api, deps, habit = null) {
     primary: { label: habit ? 'Save' : 'Add Habit', icon: 'check', command: 'habits.addHabit', args: ['save'] },
   });
   const body = paint(api.ui.createBlock(dialog.body, 'div', { className: 'hb-editor' }), said);
-  const field = (label, host = body) => { const f = api.ui.createBlock(host, 'div', { className: 'hb-field' }); api.ui.createBlock(f, 'span', { className: 'hb-field-label', text: label }); return f; };
-
-  const head = api.ui.createBlock(body, 'div', { className: 'hb-editor-head' });
-  const face = api.ui.createBlock(head, 'div', { className: 'hb-face' });
-  const showFace = () => { face.replaceChildren(); icon(api, face, said.icon, 26); };
-  showFace();
-  const nameField = field('Name', head);
-  const name = api.ui.createInput(nameField, { id: 'habits.editor.name', label: 'Name', placeholder: 'Drink water', value: said.name });
-  const wrong = api.ui.createBlock(body, 'p', { className: 'hb-field-wrong', attrs: { role: 'alert' } });
-
-  iconGrid(api, field('Icon'), said.icon, (id) => { said.icon = id; showFace(); });
-
-  const tokens = getComputedStyle(document.documentElement);
-  api.ui.createChoiceGrid(field('Color'), {
-    id: 'habits.editor.color', label: 'Color', variant: 'swatch', value: said.color,
-    items: COLORS.map(({ value, label }) => ({ value, label, rgb: tokens.getPropertyValue(`--px-habits-${value}`).split(',').map((c) => Number(c) / 255) })),
-    onChange: (color) => { said.color = color; paint(body, said); },
-  });
+  const field = (label, host = body) => fieldIn(api, host, label);
+  const { name, wrong } = lookFields(api, body, said, { id: 'habits.editor', placeholder: 'Drink water' });
 
   const row = api.ui.createBlock(body, 'div', { className: 'hb-fields' });
   api.ui.createSelect(field('How often', row), { id: 'habits.editor.often', label: 'How often', items: OFTEN, value: String(said.perWeek), onChange: (v) => { said.perWeek = Number(v); } });
@@ -134,6 +143,7 @@ export async function openHabitForm(api, deps, habit = null) {
         said.opens = kind ? { kind, what } : null;
         await (habit ? deps.store.update(habit.id, said) : deps.store.add(said));
         dialog.close();
+        refocus();
       } catch (err) { no(`It could not be saved: ${err instanceof Error ? err.message : String(err)}`); } finally { saving = false; }
     },
   };

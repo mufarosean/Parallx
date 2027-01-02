@@ -24,7 +24,7 @@ export async function makeJournal(api, made) {
   return made.id;
 }
 
-/** `ticked` ({ habit, n, bonus }) is told when an entry ticked its habit. */
+/** `ticked` ({ habit, n, bonus, goal }) is told when an entry ticked its habit. */
 export function createOpener(api, store, ticked = () => {}) {
   const words = async (pageId) => wordsWritten((await api.commands.executeCommand('canvas.getPageMarkdown', pageId))?.markdown);
   const openPage = async (pageId) => { if (!(await api.commands.executeCommand('canvas.openPage', pageId))) throw new Error('The page could not be opened.'); };
@@ -66,8 +66,8 @@ export function createOpener(api, store, ticked = () => {}) {
       if (now <= entry.words || habit?.opens?.kind !== 'database' || !(await api.canvas.databases.getRow(habit.opens.what, pageId).catch(() => null))) continue;
       await store.entryWritten(habit.id, entry.day);
       if (habit.days.has(entry.day)) continue;
-      const { bonus } = await store.setTick(habit.id, entry.day, true);
-      ticked({ habit, n: entry.day, bonus });
+      const { bonus, goal } = await store.setTick(habit.id, entry.day, true);
+      ticked({ habit, n: entry.day, bonus, goal });
     }
   }
 

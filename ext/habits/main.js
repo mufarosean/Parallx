@@ -1,12 +1,16 @@
 // main.js — Habits: tick them by day, week, month or year, and cash out the
 // XP they earn. What each file holds: model.js (days, weeks, a full day),
 // store.js (the database), page.js (the four views), form.js (add and edit),
-// settings.js, opens.js (a habit's journal, page or web address).
+// settings.js, opens.js (a habit's journal, page or web address). Goals:
+// goals.js (their numbers), goals-page.js, goal-new.js (said in a sentence),
+// goal-reader.js (the model that reads it), goal-form.js.
 
 import { centsOf, dayOf, worth } from './model.js';
 import { createStore } from './store.js';
 import { createOpener } from './opens.js';
 import { createPage, pages } from './page.js';
+import { createGoalsPage } from './goals-page.js';
+import { answerGoalForm, openGoalForm } from './goal-form.js';
 import { createSettings } from './settings.js';
 import { answerForm, openHabitForm } from './form.js';
 import { nameButton, withMenu } from './parts.js';
@@ -24,7 +28,7 @@ export async function activate(api, context) {
   const failed = (err) => { console.warn('[Habits]', err); void api.window.showErrorMessage(`Habits: ${err instanceof Error ? err.message : String(err)}`); };
 
   const store = createStore(api.database, { settings, today });
-  const opener = createOpener(api, store, (ticked) => { for (const p of pages.values()) p.tickedItself(ticked); });
+  const opener = createOpener(api, store, (ticked) => { for (const p of pages.values()) p.tickedItself?.(ticked); });
   const latest = (id) => store.habits.find((h) => h.id === id);
   const deps = {
     store, opener, settings, today, failed,
@@ -40,6 +44,18 @@ export async function activate(api, context) {
     },
   };
 
+  Object.assign(deps, {
+    editGoal({ id }) {
+      const goal = store.goals.find((g) => g.id === id);
+      if (goal) openGoalForm(api, { title: 'Edit Goal', action: 'Save', goal, habits: store.habits, save: (made, carrier) => store.updateGoal(id, made, carrier), remove: () => deps.removeGoal(goal) });
+    },
+    async removeGoal({ id }) {
+      const goal = store.goals.find((g) => g.id === id);
+      const ok = goal && await api.window.showConfirmModal({ message: `Delete ${goal.name}?`, detail: 'Its habits stay, and so does the XP it earned.', confirmLabel: 'Delete', danger: true });
+      if (ok) await store.removeGoal(id).catch(failed);
+    },
+  });
+
   async function openDatabase() {
     const opened = await api.database.open();
     if (opened.error) throw new Error(opened.error.message);
@@ -50,15 +66,22 @@ export async function activate(api, context) {
   }
 
   own(addStyles());
+  const places = { habits: createPage, goals: createGoalsPage, settings: createSettings };
+  const goals = { label: 'Goals', location: { place: 'goals' } };
   own(api.places.register({
     id: TOOL, title: 'Habits', icon: 'check-check',
-    places: [{ id: 'habits', title: 'Habits' }, { id: 'settings', title: 'Settings' }],
-    trailOf: (loc) => (loc.place === 'settings' ? [{ label: 'Settings', location: { place: 'settings' } }] : []),
+    places: [{ id: 'habits', title: 'Habits' }, { id: 'goals', title: 'Goals' }, { id: 'settings', title: 'Settings' }],
+    trailOf(loc) {
+      if (loc.place === 'settings') return [{ label: 'Settings', location: { place: 'settings' } }];
+      if (loc.place !== 'goals') return [];
+      const goal = store.goals.find((g) => String(g.id) === loc.params?.goal);
+      return goal ? [goals, { label: goal.name, location: loc }] : [goals];
+    },
     createView(container, host) {
       let shown = null, place = null;
       return {
         show(loc) {
-          if (place !== loc.place) { shown?.dispose(); shown = (loc.place === 'settings' ? createSettings : createPage)(api, container, ...(loc.place === 'settings' ? [deps] : [host, deps])); place = loc.place; }
+          if (place !== loc.place) { shown?.dispose(); shown = (places[loc.place] ?? createPage)(api, container, host, deps); place = loc.place; }
           shown.show?.(loc);
         },
         dispose() { shown?.dispose(); },
@@ -71,7 +94,9 @@ export async function activate(api, context) {
   command('habits.open', () => api.places.open({ tool: TOOL, place: 'habits' }));
   command('habits.settings', () => api.places.open({ tool: TOOL, place: 'settings' }));
   command('habits.addHabit', (answer) => (typeof answer === 'string' ? answerForm(answer) : openHabitForm(api, deps)));
-  command('habits.page', (page, what) => pages.get(page)?.[what]?.());
+  command('habits.goals', () => api.places.open({ tool: TOOL, place: 'goals' }));
+  command('habits.goalForm', (what, ...rest) => answerGoalForm(what, ...rest));
+  command('habits.page', (page, what, ...rest) => pages.get(page)?.[what]?.(...rest));
   command('habits.cashOut', async () => {
     const xp = store.balance, { rate } = settings();
     if (!(rate > 0)) return void api.window.showInformationMessage('XP is worth no money yet. Set the dollars per 100 XP in Habits Settings.');

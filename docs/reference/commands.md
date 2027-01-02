@@ -303,6 +303,7 @@ Every command the app and its tools register, with the tool that owns it (`core`
 | `flashcards.studyTag` | Study One Tag | flashcards | Flashcards |  |  |
 | `habits.addHabit` | Add Habit… | habits | Habits |  |  |
 | `habits.cashOut` | Cash Out… | habits | Habits |  |  |
+| `habits.goals` | Open Goals | habits | Habits |  |  |
 | `habits.open` | Open Habits | habits | Habits |  |  |
 | `habits.settings` | Habits Settings | habits | Habits |  |  |
 | `home.ask` | Home: Send to Chat | home |  |  |  |
