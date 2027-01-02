@@ -227,7 +227,9 @@ Draw".
   held the ffmpeg chains of the looks, which are gone (they now hold that the
   two editors' looks are the same ones, and that a table does what it says);
   `atelier-clip-probe` has Start Over in ⋯ and Preview under Export.
-- **Next: the new flow is drawn.** One speed control (any value, the length it
+- **Drawn 2027-01-02, his word owed:** https://claude.ai/artifact/JCqAWs7qZkK8aN3xymNz97 .
+  One Export panel instead of a button and an arrow (judgment, no product read for
+  it), size in pixels. One speed control (any value, the length it
   gives, for segments too); the image editor's light and colour in the clip
   editor, saved as a preset there; speed that eases in and out. Offered, not
   agreed: cutting by words (the Voice tool listens on this machine), and
