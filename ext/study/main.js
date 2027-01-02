@@ -25130,7 +25130,7 @@ async function stNewPlanAsk(subject, filled = null, plan = null) {
     const o = { running: ask.running, skips: ask.skips }; const v = stNewPlanPreview(f, ask.material, today, o);
     previewWords.textContent = v.words;
     ask.phases.forEach((p, i) => {
-      const r = ask.phaseRows.get(p.n); const x = v.fit.get(i); if (!r || !x) return;
+      const r = ask.phaseRows.get(p.n); const x = v.fit.get(i); if (!r || !x || (p.end && p.end < today)) return; // a phase gone by has no hours to weigh
       const h = (m) => stPlanH(Math.round(m / 60)); r.fit.textContent = x.need ? `${h(x.need)} of ${h(x.have)} h` : `${h(x.have)} h`;
       r.fit.classList.toggle('st-form__fit--over', x.need > x.have * ST_PHASE_PACE); r.fit.setAttribute('aria-label', x.need ? `Its work needs ${h(x.need)} hours of the ${h(x.have)} its days have` : `Its days have ${h(x.have)} hours`);
     });
