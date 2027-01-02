@@ -268,6 +268,7 @@ function stPlanReplanWords(p, scope, n) {
     return n ? `Study would move ${some}, of ${from} and after, to days of the plan that have room, in plan order. Tasks before that day stay. ${yours} Replan.`
       : `Nothing to move. Every task Study placed on ${from} or after is on a day with room for it; what you placed stays yours.`;
   }
+  if (!n && p.plan && stPlanToday() >= p.plan.exam) return `The exam was on ${stHomeDate(p.plan.exam)}, so there is no day left to plan. Change its date in Plan Settings to go on.`;
   return n ? `Study would move ${some} to days of the plan that have room, in plan order. ${yours} Replan.`
     : 'Nothing to move. Every task Study placed is on a day with room for it; what you placed stays yours.';
 }

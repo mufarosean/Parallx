@@ -183,6 +183,12 @@ async function stRecPlanSet(planId, change = {}) {
   if ('timeoffSource' in change) { set.push('timeoff_source = ?'); params.push(String(change.timeoffSource || '')); }
   if ('name' in change && String(change.name || '').trim()) { set.push('name = ?'); params.push(String(change.name).replace(/\s+/g, ' ').trim()); }
   if (!set.length) return '';
+  if ('studyDays' in change) {
+    // The days gone by had the hours they had: the new week is for the days to come.
+    const today = stPlanToday(); const old = [];
+    for (let d = plan.start; d < today && d < plan.exam; d = stPlanAddDays(d, 1)) if (!plan.days.has(d)) old.push({ sql: 'INSERT OR IGNORE INTO st_plan_days (plan_id, date, hours, off, paper_id, pinned) VALUES (?, ?, ?, 0, 0, 0)', params: [plan.id, d, stDayEffective(plan, d).hours] });
+    if (old.length) await db.runAll(old);
+  }
   await db.run(`UPDATE st_plans SET ${set.join(', ')} WHERE id = ?`, [...params, plan.id]);
   await stRecKeptRead();
   stRecordChanged('plan');

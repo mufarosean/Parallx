@@ -9917,6 +9917,12 @@ async function stRecPlanSet(planId, change = {}) {
   if ('timeoffSource' in change) { set.push('timeoff_source = ?'); params.push(String(change.timeoffSource || '')); }
   if ('name' in change && String(change.name || '').trim()) { set.push('name = ?'); params.push(String(change.name).replace(/\s+/g, ' ').trim()); }
   if (!set.length) return '';
+  if ('studyDays' in change) {
+    // The days gone by had the hours they had: the new week is for the days to come.
+    const today = stPlanToday(); const old = [];
+    for (let d = plan.start; d < today && d < plan.exam; d = stPlanAddDays(d, 1)) if (!plan.days.has(d)) old.push({ sql: 'INSERT OR IGNORE INTO st_plan_days (plan_id, date, hours, off, paper_id, pinned) VALUES (?, ?, ?, 0, 0, 0)', params: [plan.id, d, stDayEffective(plan, d).hours] });
+    if (old.length) await db.runAll(old);
+  }
   await db.run(`UPDATE st_plans SET ${set.join(', ')} WHERE id = ?`, [...params, plan.id]);
   await stRecKeptRead();
   stRecordChanged('plan');
@@ -21632,6 +21638,8 @@ async function stHomeOpenTask(taskId, how = 'start') {
   const task = await stRecTask(taskId);
   if (!task) return false;
   const opened = await (how === 'open' ? stHomeOpenTaskNow(task) : stBarSession(task.id)).catch(() => false);
+  const gone = !opened && _stFileGone && Date.now() - _stFileGone.at < 5000 ? _stFileGone.name : '';
+  if (gone) { _stFileGone = null; await _api.window.showInformationMessage(`${gone} is not where it was. Put it back, or give the paper another file in Papers.`); return false; }
   if (!opened) await _api.window.showInformationMessage(`Nothing to open for "${task.title}": its file, page or problems are not in the subject (a guide in the paper's files, its page in Notes, the exam among the files, or problems and quizzes in a tool that is on).`);
   return opened;
 }
@@ -22249,10 +22257,16 @@ async function stPaperCardData(paperId, all = false) {
   return { paper, files, doors: stPaperDoors(paper, files, await stPaperProvidersFor(paper), all, await stBankRows(paper.subjectId)) };
 }
 
+/** The file that was not where it was placed when it was last asked for: { name, at }. */
+let _stFileGone = null;
+
 /** Open a file of a paper, at a page when one is given. */
 async function stPaperOpenFile(file, page = 0) {
   const path = file && file.path ? stSubjectFolderPath(file.path) : '';
   if (!path) return false;
+  // A file moved or deleted since it was placed: said in words, never opened as an error with the clock over it.
+  const fs = _api.workspace && _api.workspace.fs;
+  if (fs && typeof fs.exists === 'function' && (await fs.exists(stUriOf(path)).catch(() => true)) === false) { _stFileGone = { name: path.split(/[\\/]/).pop(), at: Date.now() }; return false; }
   await _api.editors.openFileEditor(stUriOf(path), page > 0 ? { reveal: { page } } : {});
   return true;
 }
@@ -26037,6 +26051,7 @@ function stPlanReplanWords(p, scope, n) {
     return n ? `Study would move ${some}, of ${from} and after, to days of the plan that have room, in plan order. Tasks before that day stay. ${yours} Replan.`
       : `Nothing to move. Every task Study placed on ${from} or after is on a day with room for it; what you placed stays yours.`;
   }
+  if (!n && p.plan && stPlanToday() >= p.plan.exam) return `The exam was on ${stHomeDate(p.plan.exam)}, so there is no day left to plan. Change its date in Plan Settings to go on.`;
   return n ? `Study would move ${some} to days of the plan that have room, in plan order. ${yours} Replan.`
     : 'Nothing to move. Every task Study placed is on a day with room for it; what you placed stays yours.';
 }

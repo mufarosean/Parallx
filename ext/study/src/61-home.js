@@ -152,6 +152,8 @@ async function stHomeOpenTask(taskId, how = 'start') {
   const task = await stRecTask(taskId);
   if (!task) return false;
   const opened = await (how === 'open' ? stHomeOpenTaskNow(task) : stBarSession(task.id)).catch(() => false);
+  const gone = !opened && _stFileGone && Date.now() - _stFileGone.at < 5000 ? _stFileGone.name : '';
+  if (gone) { _stFileGone = null; await _api.window.showInformationMessage(`${gone} is not where it was. Put it back, or give the paper another file in Papers.`); return false; }
   if (!opened) await _api.window.showInformationMessage(`Nothing to open for "${task.title}": its file, page or problems are not in the subject (a guide in the paper's files, its page in Notes, the exam among the files, or problems and quizzes in a tool that is on).`);
   return opened;
 }

@@ -4,7 +4,7 @@
  * or repeated by what comes after it: a file read again, an old quiz looked
  * at, Replan and its Undo, a campaign, a new plan. Over the real record.
  */
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import { studyHarness } from './fixtures/studyDoor';
 
 type Any = any;
@@ -246,4 +246,16 @@ it('as the next task begins, the tabs of finished quizzes go; one being worked, 
   X.__setApi({ ...h.api, editors: { openEditors: made.map((id, i) => tab(id, i === 3)), closeEditor: async (id: string) => { closed.push(id); return true; } } });
   await X.stCloseDoneQuizzes();
   expect(closed).toEqual([`x:study:session-${made[0]}`]);
+});
+
+it('other hours are for the days to come: the weeks gone by keep the hours they had', async () => {
+  const { X, id } = await planned();
+  vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2027-01-20T12:00:00'));
+  try {
+    const at = async (d: string) => X.stDayEffective(await X.stRecPlan(id), d).hours;
+    expect(await at('2027-01-05')).toBe(2);
+    expect(await X.stRecPlanSet(id, { studyDays: { Mon: 1, Tue: 1 } })).toBe('');
+    expect([await at('2027-01-05'), await at('2027-01-09'), await at('2027-01-08')]).toEqual([2, 4, 0]);
+    expect([await at('2027-01-26'), await at('2027-01-30')]).toEqual([1, 0]);
+  } finally { vi.useRealTimers(); }
 });

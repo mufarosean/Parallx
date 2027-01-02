@@ -146,10 +146,16 @@ async function stPaperCardData(paperId, all = false) {
   return { paper, files, doors: stPaperDoors(paper, files, await stPaperProvidersFor(paper), all, await stBankRows(paper.subjectId)) };
 }
 
+/** The file that was not where it was placed when it was last asked for: { name, at }. */
+let _stFileGone = null;
+
 /** Open a file of a paper, at a page when one is given. */
 async function stPaperOpenFile(file, page = 0) {
   const path = file && file.path ? stSubjectFolderPath(file.path) : '';
   if (!path) return false;
+  // A file moved or deleted since it was placed: said in words, never opened as an error with the clock over it.
+  const fs = _api.workspace && _api.workspace.fs;
+  if (fs && typeof fs.exists === 'function' && (await fs.exists(stUriOf(path)).catch(() => true)) === false) { _stFileGone = { name: path.split(/[\\/]/).pop(), at: Date.now() }; return false; }
   await _api.editors.openFileEditor(stUriOf(path), page > 0 ? { reveal: { page } } : {});
   return true;
 }
