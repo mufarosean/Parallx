@@ -244,11 +244,14 @@ async function stRecPlan(planId) {
     db.all('SELECT * FROM st_plan_breaks WHERE plan_id = ? ORDER BY start_date, id', [id]),
     db.all('SELECT * FROM st_plan_days WHERE plan_id = ?', [id]),
   ]);
+  const phase = (p) => ({ id: p.id, name: p.name, work: p.work || '', start: p.start_date, end: p.end_date, items: stRecNum(p.items), ord: stRecNum(p.ord), pick: p.pick_json ? stParseJson(p.pick_json, null) : null, perDay: stRecNum(p.per_day) });
   return {
     id: r.id, subjectId: r.subject_id, name: r.name, start: r.start_date || '', exam: r.exam_date || '', hoursWeek: stRecNum(r.hours_week),
     studyDays: stParseJson(r.study_days_json, {}) || {}, paperOrder: stParseJson(r.paper_order_json, []) || [], timeoffSource: r.timeoff_source || '',
     importedAt: stRecNum(r.imported_at), createdAt: stRecNum(r.created_at),
-    phases: phases.map((p) => ({ id: p.id, name: p.name, work: p.work || '', start: p.start_date, end: p.end_date, items: stRecNum(p.items), ord: stRecNum(p.ord), pick: p.pick_json ? stParseJson(p.pick_json, null) : null, perDay: stRecNum(p.per_day) })),
+    phases: phases.filter((p) => p.start_date).map(phase),
+    // Kinds of work there was no time for: back on the plan when there is (19-tight-model.js).
+    parked: phases.filter((p) => !p.start_date).map(phase),
     // His breaks, then the all-day events of the calendar he chose, as last read (71-calendar.js): never written to the record.
     breaks: [...breaks.map((b) => ({ id: b.id, name: b.name || '', start: b.start_date, end: b.end_date, source: b.source || 'user', sourceRef: b.source_ref || '' })),
       ...stCalBreaksOf(r.timeoff_source || '', r.start_date || '', r.exam_date || '')],
@@ -372,12 +375,17 @@ async function stRecTasksBetween(planId, from = '', to = '') {
   return (await db.all('SELECT * FROM st_tasks WHERE plan_id = ? AND date >= ? AND date <= ? ORDER BY date, ord, id', [Number(planId) || 0, from || '0000-00-00', to || '9999-99-99'])).map(stRecTaskOf);
 }
 
+/** The tasks there was no time for before the exam: they have no day (19-tight-model.js). */
+async function stRecWaiting(planId) {
+  return (await db.all("SELECT * FROM st_tasks WHERE plan_id = ? AND date = '' AND done_at = 0 ORDER BY ord, id", [Number(planId) || 0])).map(stRecTaskOf);
+}
+
 /** The tasks left undone from the days before `today`: not dropped, not moved, oldest first. */
 async function stRecCarried(planId, today) {
   // Once the exam's day has come nothing is left to finish.
   const plan = await db.get('SELECT exam_date FROM st_plans WHERE id = ?', [Number(planId) || 0]);
   if (plan && plan.exam_date && String(today) >= plan.exam_date) return [];
-  const rows = await db.all('SELECT * FROM st_tasks WHERE plan_id = ? AND date < ? AND done_at = 0 ORDER BY date, ord, id', [Number(planId) || 0, String(today)]);
+  const rows = await db.all('SELECT * FROM st_tasks WHERE plan_id = ? AND date < ? AND date > \'\' AND done_at = 0 ORDER BY date, ord, id', [Number(planId) || 0, String(today)]);
   return stDayCarried(rows.map(stRecTaskOf), today);
 }
 

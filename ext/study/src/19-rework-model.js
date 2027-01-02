@@ -25,7 +25,7 @@ function stRelayJoin(tasks) {
     const had = out.find((x) => x.kind === t.kind && x.paperId === t.paperId && (t.kind === 'read' ? x.from && x.to + 1 === t.from : ['questions', 'problems'].includes(t.kind)));
     if (!had) { out.push({ ...t }); continue; }
     had.minutes += t.minutes;
-    const name = had.title.replace(/^Read /, '').replace(/, p(ages)?\.? .*$/, '').replace(/^\d+ (question|problem)s? on /, '');
+    const name = stLayNameOf(had);
     if (t.kind === 'read') { had.to = t.to; had.title = stPlanTaskWords('Read', name, had, false); } else { had.count += t.count; had.title = `${stLayN(had.count, t.kind.slice(0, -1))} on ${name}`; }
   }
   return out;
@@ -92,7 +92,10 @@ function stReworkSwap(plan, tasks, task, to, today) {
 /** The plan round a task moved from `task.date` to `to`: what stRelay returns, with `until` the last day that changes ('' the whole plan is laid again). */
 function stRework(plan, tasks, task, to, today, material) {
   const now = today < plan.start ? plan.start : today;
-  const moved = tasks.map((t) => (t.id === task.id ? { ...t, date: to, placedBy: 'user', pinned: true } : t));
+  const his = { date: to, placedBy: 'user', pinned: true };
+  // One that had no day (Did Not Fit) takes time on the day he gives it: the rest is laid again round it.
+  if (!task.date) return { ...stRelay(plan, [...tasks, { ...task, ...his }], now, { ...material, waiting: (material.waiting || []).filter((t) => t.id !== task.id) }), until: '' };
+  const moved = tasks.map((t) => (t.id === task.id ? { ...t, ...his } : t));
   const small = (ST_LEARN_KINDS.includes(task.kind) && stReworkLearn(plan, moved, task, to, now, material)) || stReworkSwap(plan, moved, task, to, now);
   return small || { ...stRelay(plan, moved, now, material), until: '' };
 }

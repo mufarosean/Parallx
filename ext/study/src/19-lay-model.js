@@ -47,7 +47,7 @@ function stLayCounts({ units = [], exams = [], loose = 0 } = {}) {
   const problems = sum('problems') + extra;
   const mine = stLayLearnUnits(units); const of = (k) => mine.reduce((a, u) => a + Math.max(0, Math.floor(Number(u[k]) || 0)), 0);
   const learn = { pages: of('pages'), questions: of('questions'), problems: of('problems') + extra, cards: mine.filter((u) => u.cards > 0).length };
-  return { learn, cards: units.some((u) => Number(u.cards) > 0), pages: sum('pages'), questions: sum('questions'), problems, hard: problems ? Math.max(sum('hard'), Math.ceil(problems / 4)) : 0, exams: exams.length, bare: mine.filter((u) => u.whole !== false && !(u.pages || u.questions || u.problems)).length };
+  return { learn, cards: units.some((u) => Number(u.cards) > 0), pages: sum('pages'), questions: sum('questions'), problems, hard: problems ? Math.max(sum('hard'), Math.ceil(problems / 4)) : 0, exams: exams.length, bare: mine.filter((u) => u.whole !== false && !u.pages).length };
 }
 
 /** The papers there is still something of to learn, each with what is left of it (`left`, stLayLeft) in place of the whole. */
@@ -223,7 +223,7 @@ function stBankFill(ids, rows, minutes) {
 }
 
 /** The minutes a paper takes to learn; an hour stands for one with nothing to count. */
-const stLayNeed = (u) => Math.max(1, ((u.pages || 0) * ST_LAY_MIN.page + (u.questions || 0) * ST_LAY_MIN.question + (u.problems || 0) * ST_LAY_MIN.problem + (u.cards > 0 ? ST_LAY_CARDS : 0)) || 60);
+const stLayNeed = (u) => Math.max(1, (u.pages ? u.pages * ST_LAY_MIN.page : u.whole === false ? 0 : 60) + (u.questions || 0) * ST_LAY_MIN.question + (u.problems || 0) * ST_LAY_MIN.problem + (u.cards > 0 ? ST_LAY_CARDS : 0));
 
 /** How much of a day a paper may leave over at its edge before the next one begins in it. */
 const ST_LAY_EDGE = 0.25;
@@ -249,11 +249,74 @@ function stLayLearn(units, days) {
     // A paper is never left without time.
     meet.push(i === units.length - 1 ? hours : snapped > from + 1e-9 ? snapped : at > from ? at : from);
   });
-  return units.flatMap((u, i) => {
+  return stLayLevel(units.flatMap((u, i) => {
     const from = i ? meet[i - 1] : 0; const to = meet[i];
     const mine = days.map((d, k) => ({ date: d.date, hours: Math.min(to, edges[k + 1]) - Math.max(from, edges[k]) })).filter((d) => d.hours > 1e-6);
     return stLayPaper(u, mine.length ? mine : [days[Math.min(days.length - 1, Math.max(0, edges.findIndex((e) => e >= to) - 1))]]);
-  });
+  }), days);
+}
+
+/** How much more than its part of the work a day may hold before some of it goes to the day beside it. */
+const ST_LAY_LEVEL = 1.1;
+
+/** A task in two: the first `n` of its pages, questions or problems, and the rest. */
+function stLaySplit(t, n) {
+  const name = stLayNameOf(t);
+  if (t.kind === 'read') {
+    const a = { ...t, to: t.from + n - 1 }; const b = { ...t, from: t.from + n };
+    return [a, b].map((x) => ({ ...x, title: stPlanTaskWords('Read', name, x, false), minutes: (x.to - x.from + 1) * ST_LAY_MIN.page }));
+  }
+  const one = t.kind.slice(0, -1);
+  return [n, t.count - n].map((c) => ({ ...t, count: c, title: `${stLayN(c, one)} on ${name}`, minutes: c * ST_LAY_MIN[one] }));
+}
+/** The paper in a learning task's words. */
+const stLayNameOf = (t) => String(t.title).replace(/^Read /, '').replace(/, p(ages)?\.? [\d to]+$/, '').replace(/^\d+ (question|problem)s? on /, '');
+
+/**
+ * The learning made level: a day with much more than its part gives the end
+ * of it (problems, questions, then pages) to the next day, and what is still
+ * too much at the end goes back to the days before. Nothing on a paper comes
+ * before its first reading.
+ */
+function stLayLevel(tasks, days) {
+  const all = tasks.reduce((a, t) => a + t.minutes, 0); const have = days.reduce((a, d) => a + d.hours * 60, 0);
+  const by = new Map(days.map((d) => [d.date, []])); for (const t of tasks) if (by.has(t.date)) by.get(t.date).push(t);
+  const list = days.map((d) => by.get(d.date));
+  const load = (i) => list[i].reduce((a, t) => a + t.minutes, 0);
+  const cap = days.map((d) => Math.max(20, d.hours * 60 * Math.max(1, all / Math.max(1, have)) * ST_LAY_LEVEL));
+  const firstRead = (paperId) => list.findIndex((l) => l.some((t) => t.kind === 'read' && t.paperId === paperId));
+  let free = false; // the last pass back: a full day takes it too, and hands its own on to the day before
+  const give = (i, to) => { for (let n = 0; n < 12 && load(i) > cap[i]; n++) { const was = load(i); giveOnce(i, to); if (load(i) === was) return; } };
+  const giveOnce = (i, to) => {
+    const back = to < i;
+    for (const kind of back ? ['questions', 'problems', 'read'] : ['problems', 'questions', 'read']) {
+      const over = load(i) - cap[i]; const spare = cap[to] - load(to);
+      if (over <= 0) return;
+      const mine = list[i].filter((t) => t.kind === kind && (kind !== 'read' || t.from) && (!back || kind === 'read' || (firstRead(t.paperId) >= 0 && firstRead(t.paperId) <= to)));
+      const t = back ? mine[0] : mine[mine.length - 1];
+      if (!t) continue;
+      // Pages go on with the paper's practice behind them: never past it, never before the pages ahead of them.
+      if (kind === 'read' && (back ? list[i].some((x) => x !== t && x.kind === 'read' && list[i].indexOf(x) < list[i].indexOf(t)) : list[i].some((x) => list[i].indexOf(x) > list[i].indexOf(t) && x.kind === 'read'))) continue;
+      const size = kind === 'read' ? t.to - t.from + 1 : t.count; const each = t.minutes / size;
+      const n = Math.min(size, Math.max(1, Math.round((back ? free ? over : Math.min(over, Math.max(0, spare)) : over) / each)));
+      if (back && !free && spare < each) continue;
+      const at = list[i].indexOf(t);
+      const [a, b] = n === size ? [back ? t : null, back ? null : t] : stLaySplit(t, back ? n : size - n);
+      const stays = back ? b : a; const goes = back ? a : b;
+      list[i].splice(at, 1, ...(stays ? [stays] : []));
+      if (back) list[to].push({ ...goes, date: days[to].date }); else list[to].unshift({ ...goes, date: days[to].date });
+    }
+  };
+  for (let round = 0; round < 12 && days.some((_, i) => load(i) > cap[i] + 1); round++) {
+    for (let i = 0; i < days.length - 1; i++) give(i, i + 1);
+    for (let i = days.length - 1; i > 0; i--) give(i, i - 1);
+  }
+  free = true;
+  for (let i = days.length - 1; i > 0; i--) give(i, i - 1);
+  // In a day: paper by paper, its reading first.
+  const order = new Map(); for (const t of tasks) if (!order.has(t.paperId)) order.set(t.paperId, order.size);
+  const rank = { read: 0, questions: 1, problems: 2, cards: 3 };
+  return list.flatMap((l, i) => stRelayJoin([...l].sort((a, b) => order.get(a.paperId) - order.get(b.paperId) || rank[a.kind] - rank[b.kind] || (a.from || 0) - (b.from || 0))).map((t) => ({ ...t, date: days[i].date })));
 }
 
 /** One phase's tasks over its days, each with the minutes it takes by itself (stLayFit fits a day's to its hours). */

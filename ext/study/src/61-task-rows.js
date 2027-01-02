@@ -92,6 +92,9 @@ function stHeadRedraw(head, draw) {
   if (t) { t.tabIndex = -1; t.focus({ preventScroll: true }); }
 }
 
+/** How many of the tasks left from the days before are listed until he asks for all. */
+const ST_CARRIED_FEW = 4;
+
 /**
  * The rows of one day. `o`: { pane (the page's root), card (the region the
  * rows are in: the focus is kept inside it), list, formHost, drops (where the
@@ -100,7 +103,8 @@ function stHeadRedraw(head, draw) {
  * (words for a screen reader), redraw (ask the page to draw again), later
  * (ms: ask it again after a while), carryList (where the tasks left from
  * the days before are listed, when the page has them; then `state` gives them
- * as `carried`) }.
+ * as `carried`), carriedWords ((task, state) => what stands at the end of such
+ * a row; the day it was left on when not given) }.
  */
 function stTaskRows(ctx, o) {
   const ui = _api.ui;
@@ -116,6 +120,8 @@ function stTaskRows(ctx, o) {
   let editing = null;
   /** A pointer is down on the card: its rows are not drawn over until it is let go, so the press lands on what it began on. */
   let held = false;
+  /** All of the tasks left from the days before are listed, not the first few. */
+  let allCarried = false;
 
   const reorder = ui.makeReorderable(list, {
     rows: rowsOf,
@@ -232,7 +238,12 @@ function stTaskRows(ctx, o) {
     const heldKey = carryList.contains(document.activeElement) ? focusKey() : '';
     const at = heldKey ? [...carryList.children].findIndex((n) => n.contains(document.activeElement)) : -1;
     carryList.replaceChildren();
-    for (const r of stHomeRows(st.carried)) drawRow(carryList, r, st, stHomeDayName(r.task.date, st.today));
+    const left = stHomeRows(st.carried); const few = allCarried || left.length <= ST_CARRIED_FEW + 2 ? left : left.slice(0, ST_CARRIED_FEW);
+    for (const r of few) drawRow(carryList, r, st, o.carriedWords ? o.carriedWords(r.task, st) : stHomeDayName(r.task.date, st.today));
+    if (few.length < left.length) {
+      const row = block(carryList, 'st-home__carriedall', { attrs: { role: 'listitem' } });
+      ui.createButton(row, { id: `study.home.left.all.${key}`, label: `Show All ${left.length}`, icon: 'chevron-down', kind: 'ghost', size: 'sm', command: 'study.home.showLeft', args: [key] }).setAttribute('data-st-key', 'leftall');
+    }
     if (!heldKey || focusOn(heldKey)) return;
     const next = carryList.children[Math.min(at, carryList.children.length - 1)];
     const to = next ? next.querySelector('.st-home__tick') : null;
@@ -434,6 +445,7 @@ function stTaskRows(ctx, o) {
     planId: () => { const st = o.state(); return st ? st.plan.id : 0; },
     shown: () => { const st = o.state(); return st ? st.shown : ''; },
     ready: () => !!o.state(),
+    showLeft: () => { allCarried = true; keys.delete('carried'); draw(); const t = carryList && carryList.children[ST_CARRIED_FEW] ? carryList.children[ST_CARRIED_FEW].querySelector('.st-home__tick') : null; if (t) t.focus(); return !!t; },
     dispose: () => {
       const at = _stTaskViews.indexOf(view);
       if (at >= 0) _stTaskViews.splice(at, 1);

@@ -616,6 +616,10 @@ function injectStyles() {
 .st-home__formwhy:empty { display: none; }
 .st-home__carried { display: grid; gap: var(--px-space-1); margin-top: var(--px-space-2); }
 .st-home__carried[hidden] { display: none; }
+.st-home__carriedline { display: flex; align-items: center; justify-content: space-between; gap: var(--px-space-3); }
+.st-plan__waiting { display: grid; gap: var(--px-space-1); margin-top: var(--px-space-5); }
+.st-plan__waiting[hidden] { display: none; }
+.st-plan__waitingname { font-size: var(--px-text-md); font-weight: 600; }
 .st-home__carriedh { font-size: var(--px-text-sm); font-weight: 600; }
 .st-home__from { flex: none; padding: 0 var(--px-space-2); font-size: var(--px-text-sm); color: var(--px-text-muted); }
 .st-home__sofar { display: grid; gap: var(--px-space-3); align-content: start; padding: var(--px-space-4); border: 1px solid var(--px-border); border-radius: var(--px-radius-xl); min-width: 0; }

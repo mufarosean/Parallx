@@ -211,8 +211,25 @@ async function stPlanReplan(arg) {
   return true;
 }
 
-/** That the work left is more than the hours, in words; '' when they hold it. */
-const stRelayOverWords = (r) => (r.over >= 60 ? `The work is about ${Math.round(r.over / 60)} h more than the hours left.` : '');
+/** That the work left is more than the hours, in words: what waits, or that the days go a little faster; '' when they hold it. */
+const stRelayOverWords = (r) => (r.waiting && r.waiting.length ? stTightWords(r.waiting) : r.over >= 60 ? `The work is about ${Math.round(r.over / 60)} h more than the hours left, so each day goes a little faster.` : '');
+
+/** The repeats there is no time for now, in words: "No time is left for the coverage quizzes."; '' when none went. */
+function stRelayGaveWords(p) {
+  const away = new Set(p.relay.phases.filter((x) => x.id && x.start === '').map((x) => x.id)); const drop = new Set(p.relay.drop);
+  const names = p.plan.phases.filter((x) => away.has(x.id) && ['Mixed', 'Quizzes'].includes(x.work) && p.tasks.some((t) => t.phaseId === x.id && drop.has(t.id))).map((x) => (x.work === 'Mixed' ? 'going through everything again' : `the ${x.name.toLowerCase()}`));
+  return names.length ? `No time is left for ${names.join(' and ')}.` : '';
+}
+
+/** When work waits while his campaigns hold days: how much of them, in words. */
+function stRelayHeldWords(p, today) {
+  if (!p.relay.waiting || !p.relay.waiting.length) return '';
+  const more = new Map(p.relay.campaigns.map((c) => [c.id, c.minutes])); const drop = new Set(p.relay.drop);
+  return p.plan.phases.filter((x) => x.pick).map((x) => {
+    const hours = Math.round(p.tasks.filter((t) => t.phaseId === x.id && t.date >= today && !stDayTaskDone(t) && !drop.has(t.id)).reduce((a, t) => a + (more.get(t.id) ?? (Number(t.minutesPlanned) || 0)), 0) / 60);
+    return hours ? `${x.name} keeps ${hours} h of the days left.` : '';
+  }).filter(Boolean).join(' ');
+}
 
 /** Replan…'s preview of a plan laid again: what came back, whether the hours hold it, and the weeks as they would be. */
 function stPlanRelayAsk(p, arg) {
@@ -220,14 +237,14 @@ function stPlanRelayAsk(p, arg) {
   const r = p.relay; const today = stPlanToday();
   stPlanAskClose();
   const ask = { kind: 'replan', relay: true, planId: p.plan.id, scope: null, dialog: null, busy: false, why: null };
-  const words = [r.none ? 'No study day is left to lay it on: the work stays where it is.' : r.missed ? `${stLayN(r.missed, 'task')} you missed ${r.missed === 1 ? 'is' : 'are'} back on the days ahead.` : 'What is left is laid again on the days ahead.',
-    stRelayOverWords(r)].filter(Boolean).join(' ');
+  const words = [r.none ? 'No day before the exam has study hours left.' : r.missed ? `${stLayN(r.missed, 'task')} you missed ${r.missed === 1 ? 'is' : 'are'} back on the days ahead.` : 'What is left is laid again on the days ahead.',
+    stRelayGaveWords(p), stRelayOverWords(r), stRelayHeldWords(p, today)].filter(Boolean).join(' ');
   ask.dialog = ui.showDialog({ id: 'study.plan.replan', title: 'Replan', wide: true, description: words, primary: { label: 'Replan', icon: 'refresh-cw', command: 'study.plan.replan', args: ['confirm'] }, onClose: () => { if (_stPlanAsk === ask) _stPlanAsk = null; } });
   _stPlanAsk = ask;
   const change = new Map(r.phases.map((x) => [x.id, x])); const drop = new Set(r.drop); const more = new Map(r.campaigns.map((c) => [c.id, c.minutes]));
-  const next = { ...p.plan, phases: p.plan.phases.filter((x) => !(change.get(x.id) || {}).gone).map((x) => ({ ...x, ...(change.get(x.id) || {}) })) };
+  const next = { ...p.plan, phases: [...p.plan.phases, ...(p.plan.parked || [])].map((x) => ({ ...x, ...(change.get(x.id) || {}) })).concat(r.phases.filter((x) => x.key).map((x) => ({ ...x, id: 0, ord: 1e6 }))).filter((x) => x.start && !x.gone) };
   const to = new Map(r.moved.map((m) => [m.id, m.to]));
-  const tasks = [...p.tasks.filter((t) => !drop.has(t.id)).map((t) => ({ ...t, date: to.get(t.id) || t.date, minutesPlanned: more.get(t.id) ?? t.minutesPlanned })), ...r.tasks.map((t, i) => ({ ...t, id: -1 - i, minutesPlanned: t.minutes, status: 'todo', placedBy: 'study' }))];
+  const tasks = [...p.tasks.filter((t) => t.date && !drop.has(t.id)).map((t) => ({ ...t, date: to.get(t.id) || t.date, minutesPlanned: more.get(t.id) ?? t.minutesPlanned })), ...r.tasks.filter((t) => t.date).map((t, i) => ({ ...t, id: -1 - i, minutesPlanned: t.minutes, status: 'todo', placedBy: 'study' }))];
   const block = (parent, className, m = {}) => ui.createBlock(parent, m.tag || 'div', { className, ...(m.text !== undefined ? { text: m.text } : {}), ...(m.attrs ? { attrs: m.attrs } : {}) });
   const host = block(ask.dialog.body, 'st-ask__previewweeks', { attrs: { role: 'region', 'aria-label': 'The plan as it would be', tabindex: '0' } });
   stPlanWeekRows(host, { ui, block }, stPlanWeeks(next, tasks, today).filter((w) => w.sunday >= today), { fill: true });

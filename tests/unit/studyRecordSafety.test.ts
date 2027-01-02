@@ -121,7 +121,7 @@ describe('Replan', () => {
     expect(h.all('SELECT id FROM st_tasks ORDER BY id')).toEqual(now);
   });
 
-  it('with no study day left before the exams it takes nothing away, and with one the quizzes stay', async () => {
+  it('with hardly a study day left before the exams no paper loses anything and no day is asked more than it has; the repeats give way, and come back with time', async () => {
     for (const back of [0, 1, 2]) {
       const { h, X, id } = await planned(2);
       const exams = h.one("SELECT start_date AS d FROM st_plan_phases WHERE work = 'Practice Exams'").d;
@@ -131,7 +131,13 @@ describe('Replan', () => {
       const count = () => ({ quiz: h.all("SELECT target_from AS k, target_to AS n FROM st_tasks WHERE kind = 'quiz' ORDER BY target_from").every((q: Any, i: number, l: Any[]) => q.k === i + 1 && q.n === l.length) && h.one("SELECT COUNT(*) AS n FROM st_tasks WHERE kind = 'quiz'").n > 0, problems: h.one("SELECT SUM(target_count) AS n FROM st_tasks WHERE kind = 'problems'").n, read: h.one("SELECT SUM(target_to - target_from + 1) AS n FROM st_tasks WHERE kind = 'read'").n });
       const before = count(); expect(before.quiz).toBe(true);
       await X.stRecReplanApply(id, day);
-      expect(count(), String(back)).toEqual(before);
+      expect({ ...count(), quiz: true }, String(back)).toEqual(before);
+      const plan = await X.stRecPlan(id);
+      for (const r of h.all("SELECT date, SUM(minutes_planned) AS m FROM st_tasks WHERE done_at = 0 AND date > '' GROUP BY date HAVING SUM(kind = 'exam') = 0")) expect(r.m, `${back}: ${r.date}`).toBeLessThanOrEqual(X.stDayEffective(plan, r.date).hours * 60 + 5);
+      await X.stRecPlanSet(id, { exam: '2027-05-10' }); await X.stRecReplanApply(id, day);
+      expect(count()).toEqual(before);
+      expect(h.one("SELECT COUNT(*) AS n FROM st_tasks WHERE date = ''").n).toBe(0);
+      expect(h.one("SELECT COUNT(*) AS n FROM st_tasks WHERE kind = 'exam' AND date >= ?", day).n).toBe(2);
     }
   });
 

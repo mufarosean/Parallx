@@ -193,9 +193,9 @@ function stNewPlanPapers(ask, units) {
   ask.paperBox.hidden = units.length < 2;
 }
 
-/** The tasks ticked in a subject's plans still running: what of its papers is learned. */
+/** What of a subject's papers a new plan does not lay: what is ticked in its plans still running, and what he put on a day himself, which comes along (stRecPlanCarry). */
 async function stLearnedTasks(subjectId, today = stPlanToday()) {
-  const rows = await db.all("SELECT t.* FROM st_tasks t JOIN st_plans p ON p.id = t.plan_id WHERE p.subject_id = ? AND p.exam_date >= ? AND t.done_at > 0 AND t.kind IN ('read', 'questions', 'problems', 'cards')", [Number(subjectId) || 0, today]);
+  const rows = await db.all("SELECT t.* FROM st_tasks t JOIN st_plans p ON p.id = t.plan_id WHERE p.subject_id = ? AND p.exam_date >= ? AND (t.done_at > 0 OR t.placed_by = 'user') AND t.kind IN ('read', 'questions', 'problems', 'cards')", [Number(subjectId) || 0, today]);
   return rows.map(stRecTaskOf);
 }
 
@@ -292,19 +292,41 @@ function stNewPlanPreview(form, material, today = stPlanToday()) {
   const ordered = stNewPlanOrdered(material, form.paperOrder);
   const plan = { subjectId: Number(form.subjectId) || 0, name: String(form.name || '').trim(), start: stPlanDateOf(form.start), exam: stPlanDateOf(form.exam), studyDays: stNewPlanWeek(form.studyDays), breaks: stNewPlanTimeOff(form.timeOff), days: form.days || new Map() };
   const counts = stLayCounts(ordered);
-  const phases = stLayPhases(plan, counts);
-  const { tasks, need } = stLayTasks(plan, phases, ordered);
-  const named = { ...plan, phases: phases.map((p, i) => ({ ...p, id: i + 1 })) };
-  const laid = tasks.map((t, i) => ({ id: i + 1, date: t.date, ord: t.ord, paperId: t.paperId, minutesPlanned: t.minutes, status: 'todo', placedBy: 'study' }));
+  const short = stNewPlanShort(plan, counts, ordered);
+  const phases = short ? short.phases : stLayPhases(plan, counts);
+  const { tasks, need } = short || stLayTasks(plan, phases, ordered);
+  const named = { ...plan, phases: phases.map((p, i) => ({ ...p, id: i + 1 })).filter((p) => p.start) };
+  const laid = tasks.filter((t) => t.date).map((t, i) => ({ id: i + 1, date: t.date, ord: t.ord, paperId: t.paperId, minutesPlanned: t.minutes, status: 'todo', placedBy: 'study' }));
   const spare = stPlanSpare(named, laid, plan.start > today ? plan.start : today);
   const dropped = stNewPlanDropped(counts, phases);
   const hours = stHoursFigure((Number(spare.hours) || 0) * 60);
   // What the work takes by itself, against the hours there are: a day's tasks are fitted to its hours, so the plan itself never says it.
   const over = need - (Number(spare.hours) || 0) * 60;
   const by = stSpareMinutes(spare);
-  const spareWords = over >= 60 ? `${hours} to study. At a first guess the work is ${stHoursFigure(over)} more, so each day goes a little faster.`
+  const spareWords = short ? `${hours} to study. ${stTightWords(short.waiting)}` : over >= 60 ? `${hours} to study. At a first guess the work is ${stHoursFigure(over)} more, so each day goes a little faster.`
     : Math.abs(by) < ST_PLAN_SLACK_MIN ? `${hours} to study, and the work fills them.` : `${hours} to study, ${stHoursFigure(by)} of them to spare.`;
   return { plan: named, phases, tasks, weeks: stPlanWeeks(named, laid, today), spare, dropped, words: [spareWords, stNewPlanDroppedWords(dropped)].filter(Boolean).join(' ') };
+}
+
+/**
+ * The plan when its papers need more time than it has (19-tight-model.js):
+ * { phases, tasks (those with no day at the end), need, waiting }, or null
+ * when they fit. The repeats there is no time for are phases put away, so a
+ * Replan with more time brings them.
+ */
+function stNewPlanShort(plan, counts, material) {
+  const days = stNewPlanStudyDays(plan);
+  const units = stLayLearnUnits(material.units || []).map((u) => ({ whole: !u.pages, ...u }));
+  const need = units.reduce((a, u) => a + stLayNeed(u), 0);
+  if (!days.length || !need) return null;
+  const usual = stLayPhases(plan, counts); const learn = usual.find((p) => p.work === 'Learn');
+  const room = learn ? stTightMinutes(days.filter((d) => d.date >= learn.start && d.date <= learn.end)) : 0;
+  if (need <= room * ST_TIGHT_PACE) return null;
+  const r = stTightLay(days, units, material.exams || [], { units: material.units, loose: material.loose });
+  const name = (work) => ST_LAY_WORKS.find((w) => w.work === work).name;
+  const phases = r.runs.map((x, i) => ({ name: name(x.work), work: x.work, items: 0, start: i ? x.start : plan.start, end: r.runs[i + 1] ? stPlanAddDays(r.runs[i + 1].start, -1) : stPlanAddDays(plan.exam, -1) }));
+  for (const w of ST_LAY_WORKS) if (w.work !== 'Hard Ones' && !phases.some((p) => p.work === w.work) && (w.work === 'Learn' || (w.work === 'Practice Exams' ? (material.exams || []).length : w.need(counts) > 0))) phases.push({ name: w.name, work: w.work, items: 0, start: '', end: '' });
+  return { phases, tasks: [...r.runs.flatMap((x, i) => x.tasks.map((t) => ({ ...t, phase: i }))), ...r.waiting.map((t) => ({ ...t, phase: -1 }))], need, waiting: r.waiting };
 }
 
 /** The subject's material with its papers in the order he chose (any he did not place keep theirs, after). */

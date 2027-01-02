@@ -73,12 +73,12 @@ async function stPlanLoad(today, wantPlanId = 0) {
     return { state: !(subjects && subjects.n) ? 'noSubject' : made && made.n ? 'waiting' : 'noPlan' };
   }
   const subject = (await db.get('SELECT id, name FROM st_subjects WHERE id = ?', [Number(plan.subjectId) || 0])) || { id: plan.subjectId, name: '' };
-  const tasks = await stRecTasksBetween(plan.id);
+  const tasks = await stRecTasksBetween(plan.id); const waiting = await stRecWaiting(plan.id);
   plan.studied = await stRecStudied(plan);
   const tasksByDate = new Map();
   for (const t of tasks) { if (!tasksByDate.has(t.date)) tasksByDate.set(t.date, []); tasksByDate.get(t.date).push(t); }
   return {
-    state: 'plan', plan, subject, tasks, tasksByDate,
+    state: 'plan', plan, subject, tasks, tasksByDate, waiting,
     papers: await stRecPapers(plan.subjectId, { removed: true }),
     files: await stRecFilesOfSubject(plan.subjectId),
     bank: await stBankRows(plan.subjectId),
@@ -150,6 +150,11 @@ async function renderPlan(host, route, ctx) {
   const empty = block(inner, 'st-home__empty');
   const main = block(inner, 'st-home__main');
   const weeksHost = block(main, 'st-plan__list');
+  // What there is no time for before the exam: the tasks with no day (19-tight-model.js).
+  const waitHost = block(main, 'st-plan__waiting', { attrs: { role: 'region', 'aria-label': 'Did Not Fit' } });
+  block(waitHost, 'st-plan__waitingname', { text: 'Did Not Fit', attrs: { role: 'heading', 'aria-level': '2' } });
+  const waitList = block(waitHost, 'st-home__tasks', { attrs: { role: 'list', 'aria-label': 'Tasks with no day' } });
+  waitHost.hidden = true;
   // The day shown: one card, moved under the week it is in.
   const card = block(null, 'st-plan__day', { attrs: { role: 'region' } });
   const dayline = block(card, 'st-home__dayline');
@@ -170,8 +175,8 @@ async function renderPlan(host, route, ctx) {
 
   let schedule = () => {};
   const rows = stTaskRows(ctx, {
-    pane: page, card, list, formHost, drops: weeksHost,
-    state: () => (data && data.state === 'plan' && shown ? { plan: data.plan, papers: data.papers, today, shown, tasks: data.tasksByDate.get(shown) || [], has: (task) => stHomeHas(data, task) } : null),
+    pane: page, card, list, formHost, drops: weeksHost, carryList: waitList, carriedWords: (t) => stHomeMinutesWords(t.minutesPlanned).text,
+    state: () => (data && data.state === 'plan' && shown ? { plan: data.plan, papers: data.papers, today, shown, tasks: data.tasksByDate.get(shown) || [], carried: data.waiting, has: (task) => stHomeHas(data, task) } : null),
     say, redraw: () => draw(), later: (ms) => schedule(ms),
   });
   const toggleWeek = (n) => {
@@ -377,6 +382,7 @@ async function renderPlan(host, route, ctx) {
     part('weeks', [plan.id, weeks.map((w) => [w.n, w.monday])], () => { for (const k of [...keys.keys()]) if (/^(week|strip):/.test(k) || k === 'day' || k === 'breaks') keys.delete(k); buildWeeks(weeks); });
     for (const w of weeks) drawWeek(w);
     part('breaks', [plan.breaks, plan.breaks.map((b) => breakItems(b).length)], () => drawBreaks(weeks));
+    waitHost.hidden = !data.waiting.length;
     drawDay();
     rows.draw();
   };

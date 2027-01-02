@@ -182,7 +182,7 @@ async function stHomeMoveHow(task, date, today) {
   const day = stHomeDate(date, { weekday: true });
   const pick = await _api.window.showQuickPick([
     { id: 'only', label: 'Only This Task', description: held > hours * 60 + 5 ? `${day} then holds ${Math.round(held / 6) / 10} h of its ${stHomeHours(hours)}` : 'Nothing else changes' },
-    { id: 'rework', label: 'Rework the Plan', description: [`${stLayN(r.moves, 'task')} change`, r.until ? `none after ${stHomeDate(r.until)}` : r.learned ? `papers learned by ${stHomeDate(r.learned)}` : '', r.over >= 60 ? `${Math.round(r.over / 60)} h more than the hours left` : ''].filter(Boolean).join(', ') },
+    { id: 'rework', label: 'Rework the Plan', description: [`${stLayN(r.moves, 'task')} change`, r.until ? `none after ${stHomeDate(r.until)}` : r.learned ? `papers learned by ${stHomeDate(r.learned)}` : '', r.waiting ? `${stLayN(r.waiting, 'task')} no longer ${r.waiting === 1 ? 'fits' : 'fit'}` : r.over >= 60 ? `${Math.round(r.over / 60)} h more than the hours left` : ''].filter(Boolean).join(', ') },
   ], { placeholder: `Move "${task.title}" to ${day}` });
   return pick && !Array.isArray(pick) ? pick.id : '';
 }
@@ -285,6 +285,7 @@ function registerHome(context, token = stActivation()) {
     ['study.home.start', (planId) => stHomeStart(id(planId))],
     ['study.home.addTask', (arg, key) => stHomeAddTask(arg, key)],
     ['study.home.reorderTask', (taskId, how) => (!id(taskId) ? undefined : how && typeof how === 'object' ? stRecTaskReorder(id(taskId), Number(how.to) || 0) : stRecTaskMoveBy(id(taskId), Number(how) < 0 ? -1 : 1))],
+    ['study.home.showLeft', (key) => { const v = stTaskView(key); return v ? v.showLeft() : false; }],
     ['study.home.taskMenu', (taskId, key) => (id(taskId) && stTaskView(key, id(taskId)) ? stTaskView(key, id(taskId)).menu(id(taskId)) : undefined)],
     ['study.record.importAgain', () => { stRecordImportSoon(token, 0); return true; }],
   ]) context.subscriptions.push(_api.commands.registerCommand(name, handler));
@@ -363,7 +364,8 @@ async function renderHome(host, route, ctx) {
   const none = block(card, 'st-home__none');
   const formHost = block(card, 'st-home__formhost');
   const carryHost = block(card, 'st-home__carried');
-  block(carryHost, 'st-home__carriedh', { text: 'Not Finished', attrs: { role: 'heading', 'aria-level': '3' } });
+  const carryHead = block(carryHost, 'st-home__carriedline');
+  block(carryHead, 'st-home__carriedh', { text: 'Not Finished', attrs: { role: 'heading', 'aria-level': '3' } });
   const carryList = block(carryHost, 'st-home__tasks', { attrs: { role: 'list', 'aria-label': 'Not finished on the days before' } });
   const sofar = block(cols, 'st-home__sofar', { attrs: { role: 'region', 'aria-label': 'So Far' } });
   for (const n of [note, empty, main, none, formHost, carryHost]) n.hidden = true;
@@ -483,6 +485,10 @@ async function renderHome(host, route, ctx) {
     const noneWords = stHomeNoneWords(eff, tasks, plan);
     part('none', noneWords, () => { none.textContent = noneWords; none.hidden = !noneWords; });
     carryHost.hidden = !isToday || !data.carried.length;
+    part('carryline', [plan.id, data.carried.length > 0], () => {
+      const was = carryHead.querySelector('button'); if (was) was.remove();
+      if (data.carried.length) ui.createButton(carryHead, { id: 'study.home.replan', label: 'Replan', icon: 'refresh-cw', size: 'sm', title: 'Put what is not finished on the days ahead, with the rest of the plan round it. You see it first.', command: 'study.plan.replan', args: [{ planId: plan.id, from: 'home' }] });
+    });
     const far = stHomeSoFar(data.soFar, stHomeTools(data.papers, data.bank), data.hoursWeek);
     part('sofar', far, () => drawSoFar(far));
   };
