@@ -51,6 +51,8 @@ export interface IRecordQuery {
 /** When an expectation falls due. A time for now; events join it later. */
 export interface IExpectationCondition {
   readonly schedule?: AutomationScheduleSpec;
+  /** Other times it falls due as well: the period is from the latest of them all. */
+  readonly also?: readonly AutomationScheduleSpec[];
 }
 
 /** How the app can tell the expectation came true, by reading itself. */
@@ -127,6 +129,18 @@ export type ExpectationCheck = (
   spec: IExpectationCheckSpec,
   period: { readonly start: number; readonly end: number | null },
 ) => Promise<ICheckOutcome>;
+
+/** How a check is offered where a routine says when it is done. */
+export interface ICheckOffer {
+  /** What it looks at, in a word or two: "Page", "Row". */
+  readonly label: string;
+  /** What it looks for, in a sentence: "Morning Report was written". */
+  words(spec: IExpectationCheckSpec): string;
+  /** The things it can look at, each with what the check needs. */
+  choices?(): Promise<ReadonlyArray<{ readonly label: string; readonly spec: IExpectationCheckSpec }>>;
+  /** It looks for something by its name: what the field is called, and the check made from it. */
+  readonly named?: { readonly field: string; nameOf(spec: IExpectationCheckSpec): string; make(name: string): IExpectationCheckSpec };
+}
 
 /** A background run, as the Record knows it. */
 export interface IRunBinding {

@@ -66,43 +66,44 @@
 .agents-status--paused .agents-status__dot { background: var(--px-text-faint); }
 .agents-status:focus-visible { outline: var(--px-focus-width) solid var(--px-accent); outline-offset: 1px; }
 
-/* ── Run tab (agentsRun.ts) ── */
-.agents-run {
-  height: 100%;
-  overflow-y: auto;
-  box-sizing: border-box;
-  padding: var(--px-space-6) var(--px-space-5);
-  background: var(--px-bg);
-  color: var(--px-text);
-  font-size: var(--px-text-sm);
-}
-.agents-run > * { max-width: 680px; margin-left: auto; margin-right: auto; }
-/* The spine between step markers. */
-.agents-routine__input {
-  width: 100%;
-  box-sizing: border-box;
-  padding: var(--px-space-2);
-  border: 1px solid var(--px-border-strong);
-  border-radius: var(--px-radius-md);
-  background: var(--px-bg-inset);
-  color: var(--px-text);
-  font: inherit;
-  font-size: var(--px-text-base); /* the same size as every other field in the app */
-  resize: none;
-  field-sizing: content;
-}
-.agents-routine__input:focus { outline: var(--px-focus-width) solid var(--px-accent); outline-offset: 0; border-color: transparent; }
-
-/* ── A routine's form (agentsRoutine.ts) ── */
-.agents-routine { display: flex; flex-direction: column; gap: var(--px-space-3); animation: agents-in var(--px-dur-base) var(--px-ease-out); }
+/* ── A routine on its page (agentsRecipe.ts) ── */
+.agents-recipe { container: agents-recipe / inline-size; display: flex; flex-direction: column; gap: var(--px-space-4); animation: agents-in var(--px-dur-base) var(--px-ease-out); }
+.agents-recipe__head { display: flex; align-items: center; gap: var(--px-space-2); }
+.agents-recipe__name { flex: 1; min-width: 0; }
+.agents-recipe__name .ui-input-box-input { padding: 0; border: 0; border-radius: var(--px-radius-sm); background: transparent; color: var(--px-text); font-size: var(--px-text-lg); font-weight: 600; }
+.agents-recipe__name .ui-input-box-input:focus { outline: var(--px-focus-width) solid var(--px-accent); outline-offset: 3px; box-shadow: none; }
+.agents-recipe__title { font-size: var(--px-text-lg); font-weight: 600; }
+/* A line: what kind it is, and what it does. Open, its fields are under it. */
+.agents-recipe__list { display: flex; flex-direction: column; margin: 0 calc(-1 * var(--px-space-2)); }
+.agents-recipe__line { position: relative; border-radius: var(--px-radius-md); }
+.agents-recipe__line--open, .agents-recipe__line:has(> .agents-recipe__words[role="button"]:hover) { background: var(--px-surface-hover); }
+.agents-recipe__words { display: grid; grid-template-columns: 74px minmax(0, 1fr); column-gap: 10px; align-items: baseline; padding: 7px var(--px-space-2); border-radius: var(--px-radius-md); font-size: var(--px-text-base); line-height: 1.45; }
+.agents-recipe__words[role="button"] { cursor: pointer; }
+.agents-recipe__words:focus-visible { outline: var(--px-focus-width) solid var(--px-accent); outline-offset: -2px; }
+.agents-recipe__line--open .agents-recipe__words { padding-right: 38px; }
+.agents-recipe__line--open > .px-btn--icon { position: absolute; top: var(--px-space-1); right: var(--px-space-1); }
+.agents-recipe__kind { position: relative; color: var(--px-text-muted); font-size: var(--px-text-sm); white-space: nowrap; }
+.agents-recipe__mark { position: absolute; top: 3px; right: 0; }
+.agents-recipe__mark--ok { color: var(--px-success); }
+.agents-recipe__mark--bad { color: var(--px-danger); }
+.agents-recipe__mark--running { color: var(--px-accent); }
+.agents-recipe__text { min-width: 0; overflow-wrap: anywhere; }
+.agents-recipe__what { white-space: pre-line; }
+.agents-recipe__what[hidden] { display: none; }
+.agents-recipe__result { display: block; margin-top: 2px; color: var(--px-text-muted); font-size: var(--px-text-sm); }
+.agents-recipe__made { display: block; margin-top: 2px; color: var(--px-accent); font-size: var(--px-text-sm); cursor: pointer; }
+.agents-recipe__open { display: flex; flex-direction: column; gap: var(--px-space-2); padding: 0 var(--px-space-2) var(--px-space-2); }
+.agents-recipe__open:empty { display: none; }
+.agents-recipe__read { display: flex; align-items: center; justify-content: space-between; min-height: 30px; font-size: var(--px-text-base); }
+.agents-recipe .agents-recipe__add { align-self: flex-start; margin: 2px calc(-1 * var(--px-space-2)) 0; color: var(--px-text-muted); font-weight: 400; }
+.agents-recipe__said { color: var(--px-text-secondary); font-size: var(--px-text-sm); line-height: 1.4; }
+.agents-recipe__said[hidden] { display: none; }
+@container agents-recipe (max-width: 340px) { .agents-recipe__words { grid-template-columns: 62px minmax(0, 1fr); column-gap: var(--px-space-2); } }
 .agents-routine__field { display: flex; flex-direction: column; gap: var(--px-space-1); }
 .agents-routine__label { font-weight: 600; font-size: var(--px-text-xs); color: var(--px-text-secondary); }
-.agents-routine__what { min-height: 64px; field-sizing: content; }
 .agents-routine__days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--px-space-1); }
 .agents-routine__two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--px-space-3); align-items: start; }
-.agents-routine__two .agents-routine__input { min-height: 30px; padding-block: 0; }
-.agents-routine__title { font-size: var(--px-text-md); font-weight: 600; }
-.agents-routine__day {
+.agents-routine__days .agents-routine__day {
   height: 30px;
   min-width: 0;
   padding: 0;
@@ -115,16 +116,14 @@
   cursor: pointer;
   transition: background-color var(--px-dur-fast) var(--px-ease), color var(--px-dur-fast) var(--px-ease), border-color var(--px-dur-fast) var(--px-ease);
 }
-.agents-routine__day:hover { background: var(--px-surface-hover); }
-.agents-routine__day[aria-pressed="true"] { background: var(--px-accent-soft); border-color: transparent; color: var(--px-accent-text); }
+.agents-routine__days .agents-routine__day:hover { background: var(--px-surface-hover); }
+.agents-routine__days .agents-routine__day[aria-pressed="true"] { background: var(--px-accent-soft); border-color: transparent; color: var(--px-accent-text); }
 .agents-routine__day:focus-visible { outline: var(--px-focus-width) solid var(--px-accent); outline-offset: 1px; }
-.agents-routine__error { color: var(--px-danger); font-size: var(--px-text-xs); }
-.agents-routine__error:empty { display: none; }
 
 
 @keyframes agents-spin { to { transform: rotate(360deg); } }
 @media (prefers-reduced-motion: reduce) {
-  .agents-status--working .agents-status__dot, .agents-routine { animation: none; }
+  .agents-status--working .agents-status__dot, .agents-recipe { animation: none; }
 }
 
 /* ── Tabs: Companion · Routines · Learned ── */

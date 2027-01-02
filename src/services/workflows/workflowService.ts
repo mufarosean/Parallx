@@ -30,11 +30,13 @@ import {
 import { describeTriggerNode, validateWorkflow } from './workflowGraph.js';
 import {
   executeWorkflowRun,
+  type IWorkflowRunOptions,
   type CooldownLedger,
   type WorkflowCompanionContext,
   type WorkflowExecutionDeps,
 } from './workflowRunner.js';
-import { WORKFLOW_TEMPLATES, cronJobToWorkflow, instantiateTemplate } from './workflowLibrary.js';
+import { splitByStart } from './workflowRecipe.js';
+import { cronJobToWorkflow } from './workflowLibrary.js';
 
 export const WORKFLOW_CHECK_INTERVAL_MS = 60_000;
 /** Event-triggered firings per workflow are rate-limited to one a minute —
@@ -159,6 +161,11 @@ export class WorkflowService implements IDisposable {
         if (m) maxId = Math.max(maxId, parseInt(m[1], 10));
       }
       this._nextId = maxId + 1;
+      // One whose starts lead to different steps is more than one routine: a list holds one.
+      for (const doc of [...this._docs.values()]) {
+        const parts = splitByStart(doc, () => `wf-${this._nextId++}`);
+        if (parts.length > 1) for (const part of parts) this._docs.set(part.id, part);
+      }
       this._runs.length = 0;
       for (const r of Array.isArray(snap.runs) ? snap.runs : []) this._runs.push(r);
       this._ledger.clear();
@@ -248,18 +255,6 @@ export class WorkflowService implements IDisposable {
     return this.updateWorkflow(id, { enabled });
   }
 
-  installTemplate(key: string): WorkflowDoc {
-    const t = WORKFLOW_TEMPLATES.find((x) => x.key === key);
-    if (!t) throw new Error(`Unknown workflow template: ${key}`);
-    const doc = instantiateTemplate(t, `wf-${this._nextId++}`);
-    this._assertValid(doc);
-    this._docs.set(doc.id, doc);
-    this._syncScheduleStates();
-    void this._save();
-    this._onDidChangeWorkflows.fire({ kind: 'added', workflowId: doc.id });
-    return doc;
-  }
-
   /** The two-node cron migration. The original job is left in place —
    *  the caller decides when to retire it. */
   migrateCronJob(job: ICronJob): WorkflowDoc {
@@ -288,46 +283,6 @@ export class WorkflowService implements IDisposable {
     return this._runs.filter((r) => r.workflowId === workflowId);
   }
 
-  /**
-   * The mission's compiled prompt, resolved LIVE (the editor's preview):
-   * upstream context blocks in walk order, then the mission text with a
-   * sample trigger context.
-   */
-  async compileMissionPreview(workflowId: string, nodeId: string): Promise<string> {
-    const doc = this._docs.get(workflowId);
-    const node = doc?.nodes.find((n) => n.id === nodeId);
-    if (!doc || !node || node.kind !== 'action.agentTurn') {
-      throw new Error('Pick an Agent Turn node to preview.');
-    }
-    const inbound = new Map<string, string[]>();
-    for (const e of doc.edges) {
-      const arr = inbound.get(e.to) ?? [];
-      arr.push(e.from);
-      inbound.set(e.to, arr);
-    }
-    const blocks: string[] = [];
-    const seen = new Set<string>();
-    const walk = async (id: string): Promise<void> => {
-      for (const from of inbound.get(id) ?? []) {
-        if (seen.has(from)) continue;
-        seen.add(from);
-        await walk(from);
-        const ctx = doc.nodes.find((n) => n.id === from);
-        if (!ctx) continue;
-        if (ctx.kind === 'context.facts') {
-          const text = await this._deps?.gatherFacts?.(ctx.include ?? {});
-          if (text?.trim()) blocks.push(text.trim());
-        } else if (ctx.kind === 'context.exemplar' && ctx.ref?.id) {
-          const md = await this._deps?.getExemplar?.(ctx.ref);
-          if (md?.trim()) blocks.push(`FORMAT EXEMPLAR (follow this structure for any page or report you produce):\n${md.trim()}`);
-        }
-      }
-    };
-    await walk(nodeId);
-    const mission = node.prompt;
-    return blocks.length > 0 ? `${blocks.join('\n\n')}\n\nTask: ${mission}` : mission;
-  }
-
   /** Next scheduled firing for a workflow, or null. */
   nextRunAt(workflowId: string): number | null {
     let best: number | null = null;
@@ -350,7 +305,9 @@ export class WorkflowService implements IDisposable {
     // this run counts for its period and is checked like any other.
     if (this._scheduleOwner?.owns(doc)) return this._scheduleOwner.runNow(doc);
     const triggers = doc.nodes.filter(isTriggerNode);
-    const trigger = triggers.find((t) => t.kind === 'trigger.manual') ?? triggers[0];
+    // One that leads to nothing starts nothing.
+    const leads = triggers.filter((t) => doc.edges.some((e) => e.from === t.id));
+    const trigger = leads.find((t) => t.kind === 'trigger.manual') ?? leads[0] ?? triggers[0];
     if (!trigger) throw new Error(`"${doc.name}" is a draft. It has no trigger to fire.`);
     return this._fire(doc, trigger, {
       kind: trigger.kind,
@@ -382,12 +339,27 @@ export class WorkflowService implements IDisposable {
     settle: (run: WorkflowRun) => Promise<WorkflowRun>,
     summary = 'due',
     automatic = true,
+    done?: IWorkflowRunOptions['done'],
   ): Promise<WorkflowRun> {
     const doc = this._docs.get(id);
     if (!doc) throw new Error(`Workflow not found: ${id}`);
     const trigger = doc.nodes.find((n) => n.kind === 'trigger.schedule') ?? doc.nodes.find(isTriggerNode);
     if (!trigger) throw new Error(`"${doc.name}" is a draft. It has no trigger to fire.`);
-    return this._fire(doc, trigger, { kind: trigger.kind, summary }, { automatic, companion, settle });
+    return this._fire(doc, trigger, { kind: trigger.kind, summary }, { automatic, companion, settle, ...(done ? { done } : {}) });
+  }
+
+  /**
+   * Try a routine as it is now on its page, saved or not: its steps really
+   * run, and nothing is sent to him, no wait is used up and no run is kept
+   * here. What it did is in the Record under `companion.attemptId`, which is
+   * how it is taken back.
+   */
+  tryOut(doc: WorkflowDoc, opts: { companion?: WorkflowCompanionContext; done?: IWorkflowRunOptions['done']; onStep?: IWorkflowRunOptions['onStep']; signal?: AbortSignal } = {}): Promise<WorkflowRun> {
+    if (!this._deps) return Promise.reject(new Error('Routines cannot run yet.'));
+    this._assertValid(doc);
+    const trigger = doc.nodes.find(isTriggerNode);
+    if (!trigger) return Promise.reject(new Error('Nothing starts it yet.'));
+    return executeWorkflowRun(doc, trigger, { kind: trigger.kind, summary: 'tried by hand' }, this._deps, { sinceStamp: () => null, stamp: () => undefined }, { automatic: false, trying: true, ...opts });
   }
 
   // ── Scheduling ────────────────────────────────────────────────────────────
@@ -525,6 +497,7 @@ export class WorkflowService implements IDisposable {
         if (node.actor !== undefined && node.actor !== e.actor) continue;
         if (node.verb !== undefined && node.verb !== e.verb) continue;
         if (node.source !== undefined && node.source !== e.source) continue;
+        if (node.object !== undefined && node.object !== e.object) continue;
         // Never react to the app's own workflow activity — echo guard.
         if (typeof e.detail === 'string' && e.detail.startsWith('workflow:')) continue;
         const gapKey = `${doc.id}:${node.id}`;
@@ -545,7 +518,7 @@ export class WorkflowService implements IDisposable {
     doc: WorkflowDoc,
     trigger: WorkflowNode,
     ctx: WorkflowTriggerContext,
-    opts: { automatic: boolean; companion?: WorkflowCompanionContext; settle?: (run: WorkflowRun) => Promise<WorkflowRun> },
+    opts: { automatic: boolean; companion?: WorkflowCompanionContext; settle?: (run: WorkflowRun) => Promise<WorkflowRun>; done?: IWorkflowRunOptions['done'] },
   ): Promise<WorkflowRun> {
     if (!this._deps) throw new Error('Workflow execution is not attached yet.');
 
@@ -582,6 +555,7 @@ export class WorkflowService implements IDisposable {
       run = await executeWorkflowRun(doc, trigger, ctx, this._deps, ledger, {
         automatic: opts.automatic,
         ...(opts.companion ? { companion: opts.companion } : {}),
+        ...(opts.done ? { done: opts.done } : {}),
       });
     } finally {
       if (group) this._busyGroups.delete(group);

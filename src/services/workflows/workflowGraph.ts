@@ -90,6 +90,8 @@ function validateNode(n: WorkflowNode): string | null {
     case 'control.cooldown':
       // ≤0 hours runs as an OPEN gate (the runner's contract) — warn only.
       return Number.isFinite(n.hours) && n.hours > 0 ? null : 'cooldown has no duration, so the gate is always open.';
+    case 'control.onlyIf':
+      return n.condition.trim() ? null : 'the condition is empty.';
     case 'action.agentTurn':
       return n.prompt.trim() ? null : 'agent turn has an empty prompt.';
     case 'action.command':

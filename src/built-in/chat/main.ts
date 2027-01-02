@@ -60,6 +60,7 @@ import type {
   IChatResponseChunk,
 } from '../../services/chatTypes.js';
 import { IWorkspaceService, IDatabaseService, IFileService, ITextFileModelManager, IRetrievalService, IIndexingPipelineService, IMemoryService, ISessionManager, IUnifiedAIConfigService, IVectorStoreService, IWorkspaceMemoryService, ICanonicalMemorySearchService, IDiagnosticsService, IDocumentExtractionService, IObservabilityService, IRuntimeHookRegistry, ILayoutService, IEmbeddingService, IWorkspaceStorageService, ISurfaceRouterService, IAutonomyLogService, IAutonomyEventLog, ISettingsRegistryService, IAutonomyTaskRailService, IAutonomyFeatureFlagsService, ISemanticGraphService, IMindMapRefreshOrchestrator, ICanvasPageQueryService } from '../../services/serviceTypes.js';
+import { ICompanionService, type CompanionService } from '../../services/companion/companionService.js';
 import { getScheduleSources, listScheduleOpenTasks, listScheduleTaskFacts, getScheduleToday, getScheduleSyncHealth, captureScheduleFollowUp } from '../../services/scheduleSources.js';
 import { normalizeFactsInclude, type FactsInclude } from '../../services/workflows/workflowTypes.js';
 import { IActivityJournalService } from '../../services/activityJournalService.js';
@@ -1505,6 +1506,10 @@ export async function activate(api: ParallxApi, context: ToolContext): Promise<v
         ? api.services.get<WorkflowService>(IWorkflowService)
         : undefined;
       if (workflowService) {
+        const stoppedBy = (signal: AbortSignal): ICancellationToken => ({
+          get isCancellationRequested() { return signal.aborted; },
+          onCancellationRequested: (listener) => { const on = (): void => listener(); signal.addEventListener('abort', on, { once: true }); return { dispose: () => signal.removeEventListener('abort', on) }; },
+        });
         const NEVER_CANCELLED: ICancellationToken = {
           isCancellationRequested: false,
           onCancellationRequested: () => ({ dispose: () => { /* noop */ } }),
@@ -1610,17 +1615,23 @@ export async function activate(api: ParallxApi, context: ToolContext): Promise<v
             if (cmd) return cmd.executeCommandFrom('ai', commandId, ...args);
             return api.commands.executeCommand(commandId, ...args);
           },
-          runTool: async (toolName, args, origin) => {
+          runTool: async (toolName, args, origin, run) => {
             // A tool that declares it needs a chat turn holds state keyed to
             // the request and released when the request completes, which a
             // tool step never does. It belongs in an Agent Turn step.
             if (languageModelToolsService?.getTool(toolName)?.needsChatTurn) return { content: TOOL_NEEDS_A_CHAT_TURN, isError: true };
             const sessionId = `${origin}:${Date.now()}`;
             _permissionService?.markHeartbeatSession(sessionId); // a routine's own step: nobody to ask
+            // In the Record like any step: of the run the loop holds, or as a run of its own.
+            const recording = api.services.has(ICompanionService) ? api.services.get<CompanionService>(ICompanionService).beginRun(sessionId, {
+              origin: run.companion ? 'companion' : 'workflow', label: run.name,
+              ...(run.companion ? { expectationId: run.companion.expectationId, attemptId: run.companion.attemptId } : {}),
+            }) : undefined;
             try {
-              const result = await invokeRuntimeToolWithSkillSupport(toolName, { ...args }, NEVER_CANCELLED, undefined, sessionId);
+              const result = await invokeRuntimeToolWithSkillSupport(toolName, { ...args }, run.signal ? stoppedBy(run.signal) : NEVER_CANCELLED, undefined, sessionId);
               return { content: result.content, isError: result.isError };
             } finally {
+              recording?.dispose();
               _permissionService?.unmarkHeartbeatSession(sessionId);
             }
           },

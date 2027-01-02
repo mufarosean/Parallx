@@ -1,6 +1,6 @@
 // companion-routines-probe.mjs — Routines in Agents: a line each, in columns
 // (his word of 2027-01-02: "the name, cadence, each should seem almost like
-// columns"), opened in the short form it was made with.
+// columns"), each opened on its page (companion-recipe-probe has the page).
 //
 // Real app, hidden, on routines written to the workspace before it starts.
 //   npm run probes -- companion-routines
@@ -40,7 +40,7 @@ const menu = () => page.evaluate(() => Array.from(document.querySelectorAll('[ro
 const pick = (label) => page.evaluate((l) => { const e = Array.from(document.querySelectorAll('[role="menu"] [role^="menuitem"]')).find((r) => r.querySelector('.context-menu-item-label').textContent === l); e?.click(); return !!e; }, label);
 const press = async (px, i = 0) => { const b = await page.evaluate(([px, i]) => { const e = Array.from(document.querySelectorAll(`[data-px-id="${px}"]`)).filter((x) => x.getClientRects().length)[i]; if (!e) return null; e.scrollIntoView({ block: 'nearest' }); const r = e.getBoundingClientRect(); return { x: r.x + r.width / 2, y: r.y + r.height / 2 }; }, [px, i]); if (b) { await page.mouse.click(b.x, b.y); await wait(450); } return !!b; };
 const byKeys = async (label) => { await page.evaluate(() => document.querySelector('[data-px-id="agents.tab"] button').focus()); for (let i = 0; i < 60; i++) { await page.keyboard.press('Tab'); if (await page.evaluate((l) => (document.activeElement?.getAttribute('aria-label') ?? '').startsWith(l), label)) { await page.keyboard.press('Enter'); await wait(500); return true; } } return false; };
-const form = () => page.evaluate(() => { const f = document.querySelector('.agents-routine'); if (!f) return null; const v = (id) => { const e = f.querySelector(`[data-px-id="agents.routineForm.${id}"]`); return (e.matches('input,textarea') ? e : e.querySelector('input,button'))?.value || e.textContent; }; return { title: f.querySelector('.agents-routine__title').textContent, name: v('name'), what: v('what'), page: v('page'), time: v('time'), days: Array.from(f.querySelectorAll('.agents-routine__day[aria-pressed="true"]')).map((d) => d.textContent) }; });
+const form = () => page.evaluate(() => { const f = document.querySelector('.agents-recipe'); if (!f) return null; return { name: f.querySelector('.agents-recipe__name input')?.value ?? '', lines: Array.from(f.querySelectorAll('.agents-recipe__line')).map((l) => [l.querySelector('.agents-recipe__kind').textContent, l.querySelector('.agents-recipe__what').textContent]) }; });
 const doc = (id) => page.evaluate((id) => JSON.parse(JSON.stringify(window.__parallx_workbench__._services.get({ id: 'IWorkflowService' }).getWorkflow(id) ?? null)), id);
 const one = (a) => new Set(a).size === 1;
 
@@ -60,7 +60,7 @@ try {
   await shot('pointed');
 
   await page.mouse.click(b.name.left + 30, b.name.top + 8, { button: 'right' }); await wait(400);
-  check('a right-click gives its menu', JSON.stringify((await menu())[0]) === JSON.stringify(['Edit…', 'Steps…', 'Tell Me', 'Last Run', 'Delete…']), await menu());
+  check('a right-click gives its menu', JSON.stringify((await menu())[0]) === JSON.stringify(['Edit…', 'Tell Me', 'Last Run', 'Delete…']), await menu());
   await pick('Tell Me'); await wait(300); await pick('Never'); await wait(500);
   await page.mouse.click(b.name.left + 30, b.name.top + 8, { button: 'right' }); await wait(400); await pick('Tell Me'); await wait(300);
   check('Tell Me keeps what was picked, and its menu says so when opened again', (await doc('wf-1')).tell === 'never' && await page.evaluate(() => Array.from(document.querySelectorAll('[role="menuitemcheckbox"],[role="menuitemradio"]')).filter((e) => e.getAttribute('aria-checked') === 'true').map((e) => e.textContent.trim()).join()) === 'Never', await page.evaluate(() => Array.from(document.querySelectorAll('[role^="menuitem"]')).map((e) => [e.getAttribute('role'), e.getAttribute('aria-checked'), e.textContent])));
@@ -69,29 +69,29 @@ try {
   // The form, by a press and by keys.
   await page.mouse.click(b.name.left + 30, b.name.top + 8); await wait(700);
   const f = await form();
-  check('a press opens it in the short form, filled in, the page it writes to in its own field', f && f.title === 'Edit Routine' && f.name === 'Daily Quote' && f.what === 'Find a quote I do not have yet.' && f.page === 'Quotes' && f.days.join() === 'Mon,Tue,Wed,Thu,Fri' && /5:00 AM|05:00/.test(f.time), f);
+  check('a press opens it on its page: when, and what it does', f && f.name === 'Daily Quote' && JSON.stringify(f.lines[0]) === JSON.stringify(['Time', 'Weekdays, 5:00 AM']) && f.lines[1][0] === 'Ask AI' && f.lines[1][1].startsWith('Find a quote I do not have yet.') && f.lines.length === 2, f);
   await shot('form');
-  await page.evaluate(() => { const n = document.querySelector('[data-px-id="agents.routineForm.name"]'); n.focus(); n.select(); }); await page.keyboard.type('Quote Of The Day');
-  await press('agents.routineForm.day.sat'); await press('agents.routineForm.day.sun'); await press('agents.routineForm.save');
+  await page.evaluate(() => { const n = document.querySelector('.agents-recipe__name input'); n.focus(); n.select(); }); await page.keyboard.type('Quote Of The Day');
+  await press('agents.recipe.line.when'); await press('agents.recipe.day.sat'); await press('agents.recipe.day.sun'); await press('agents.recipe.save');
   const saved = await doc('wf-1');
   check('Save changes that routine and nothing else of it: its name and days, its words and page as they were', saved.name === 'Quote Of The Day' && saved.nodes[0].spec.expr === '0 5 * * *' && saved.nodes[1].prompt === docs[0].nodes[1].prompt && saved.enabled === false && (await row('Quote Of The Day'))?.days.text === 'Every day', { saved, row: await row('Quote Of The Day') });
-  check('it opens from the keyboard too, and Cancel leaves it as it was', await byKeys('Quote Of The Day') && (await form())?.name === 'Quote Of The Day' && await press('agents.routineForm.cancel') && (await form()) === null, await form());
-  check('a routine with more than the form holds opens in the step editor', await byKeys('Tidy Inbox Pages') && await page.evaluate(() => Array.from(document.querySelectorAll('.wfe')).some((e) => e.getClientRects().length)) && (await form()) === null, await page.evaluate(() => document.querySelector('[class^="wfe"]')?.className ?? 'no step editor'));
+  check('it opens from the keyboard too, and Cancel leaves it as it was', await byKeys('Quote Of The Day') && (await form())?.name === 'Quote Of The Day' && await press('agents.recipe.cancel') && (await form()) === null, await form());
+  check('one with more steps opens on the same page', await byKeys('Tidy Inbox Pages') && JSON.stringify((await form())?.lines.map((l) => l[0])) === JSON.stringify(['Time', 'Ask AI', 'Tell Me']) && await press('agents.recipe.cancel'), await form());
 
   // New, and a suggestion.
   await press('agents.routines.new');
-  check('New is one menu: blank, by steps, and the ready-made ones', JSON.stringify((await menu())[0]) === JSON.stringify(['Blank Routine…', 'Blank Steps…', 'Morning Report', 'Weekly Review Nudge', 'Tidy Memory']), await menu());
+  check('New is one menu: in words, blank, and the ready-made ones', JSON.stringify((await menu())[0]) === JSON.stringify(['Describe It…', 'Blank Routine…', 'Morning Report…', 'Weekly Review Nudge…', 'Tidy Memory…']), await menu());
   await shot('new');
   await pick('Blank Routine…'); await wait(600);
   const blank = await form();
-  check('Blank Routine opens the form empty', blank?.title === 'New Routine' && blank.name === '' && blank.what === '', blank);
-  await press('agents.routineForm.save');
-  check('saved with nothing said, it asks for what it does and keeps the form', await page.evaluate(() => document.querySelector('.agents-routine__error')?.textContent) === 'Say what it does.', await form());
-  await press('agents.routineForm.cancel');
-  await press('agents.routines.new'); await pick('Tidy Memory'); await wait(600);
+  check('Blank Routine opens the page with a time and one step to say', blank?.name === '' && JSON.stringify(blank.lines) === JSON.stringify([['Time', 'Weekdays, 7:45 AM'], ['Ask AI', 'Say what it should do']]), blank);
+  await press('agents.recipe.save');
+  check('saved with nothing said, it asks for what it does and keeps the page', await page.evaluate(() => document.querySelector('.agents-recipe__said')?.textContent) === 'Say what it should do.', await form());
+  await press('agents.recipe.cancel');
+  await press('agents.routines.new'); await pick('Tidy Memory…'); await wait(600);
   const ready = await form();
-  check('a ready-made one is filled in, and is not in the list until it is saved', ready?.title === 'New Routine' && ready.name === 'Tidy Memory' && await page.evaluate(() => !window.__parallx_workbench__._services.get({ id: 'IWorkflowService' }).workflows.some((w) => w.name === 'Tidy Memory')), ready);
-  await press('agents.routineForm.save');
+  check('a ready-made one is filled in, and is not in the list until it is saved', ready?.name === 'Tidy Memory' && ready.lines.length === 2 && await page.evaluate(() => !window.__parallx_workbench__._services.get({ id: 'IWorkflowService' }).workflows.some((w) => w.name === 'Tidy Memory')), ready);
+  await press('agents.recipe.save');
   check('saved, it is a routine that is on', (await row('Tidy Memory'))?.on === true, await rows());
   await page.evaluate(() => { const s = window.__parallx_workbench__._services.get({ id: 'IWorkflowService' }); s.removeWorkflow(s.workflows.find((w) => w.name === 'Tidy Memory').id); }); await wait(500);
   await press('agents.suggestion.add');

@@ -174,7 +174,7 @@ going to be used."
   service or a command nobody asks for). Left on its list: five names in Atelier, its own
   session's; and functions only tests use.
 
-## A routine, rebuilt (drawn 2027-01-02; his word owed)
+## A routine, rebuilt (built 2027-01-02: "Build it")
 
 His words, of the step editor: "oh yeah this eeds a full revamp honestly. how do we make
 it more useful, robust?"
@@ -197,6 +197,15 @@ Mock-up: https://claude.ai/artifact/JjR1nTS3UWcUS8Xmjfgvch
 - **Goes:** the diagram and its panels, Class (Ask First stays), Priority, Group, Context
   Window, Context Messages, Ledger Key; Cooldown becomes an Only If. Two starts that lead
   to different steps become two routines.
+- **Built as drawn.** `agentsRecipe.ts` is the page, `workflowRecipe.ts` reads a saved
+  routine as a list, `routineWriter.ts` writes one from words. Steps that have nothing to
+  do with each other were one diagram and are routines of their own now, split when the
+  workspace opens. `companion-recipe-probe` holds the page.
+- **Found on the way and fixed:** a routine with two times ran at the first only; one set
+  to run once was never run by the loop. What a step gives is handed on as data, never as
+  instructions.
+- **Not built:** nothing is checked against his own model yet; the writer and the
+  conditions were seen with a made-up one.
 - **Rests on** search extracts of Zapier (describe it, test each step, what went in and out
   of each), n8n (a step's output beside it), Apple Shortcuts (a start, then a list) and
   Notion's agents (made from a description); the pages were not opened.

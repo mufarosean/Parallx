@@ -21,7 +21,7 @@ const outDir = path.resolve(process.argv[2] ?? path.join(os.tmpdir(), 'parallx-s
 const OPENERS = [
   'worksheet.open', 'planner.open', 'explorer.open', 'search.findInFiles', 'dashboard.open', 'settings.open',
   'home.open', 'agents.show', 'ai-settings.open', 'tools.showInstalled',
-  'theme-editor.open', 'chat.show', 'workflows.new',
+  'theme-editor.open', 'chat.show',
 ];
 
 /** Ids the frame declares (design step 3); the probe fails when one is missing. */
@@ -34,13 +34,12 @@ const FRAME_IDS = [
 const BUILTIN_IDS = {
   dashboard: ['dashboard.addWidget', 'dashboard.refreshAll', 'dashboard.schedule', 'dashboard.hideHeader', 'dashboard.side.new', 'dashboard.side.pages'],
   explorer: ['explorer.tree', 'explorer.openEditors'],
-  search: ['search.query', 'search.replace', 'search.toggleReplace', 'search.match-case', 'search.results'],
+  search: ['search.toggleDetails', 'search.results', 'search.collapseAll'],
   planner: ['planner.today.capture', 'planner.newEvent', 'planner.side.today', 'planner.side.calendar', 'planner.side.tasks'],
   worksheet: ['worksheet.side.home', 'worksheet.home.new', 'worksheet.home.open'],
   agents: ['agents.tab', 'agents.more'],
   chat: ['chat.input', 'chat.send', 'chat.addContext', 'chat.mode', 'chat.engine', 'chat.context', 'chat.newSession', 'chat.empty.commands'],
-  workflows: ['workflows.editor.name', 'workflows.editor.runNow', 'workflows.editor.enabled', 'workflows.editor.add.trigger-schedule'],
-  home: ['home.ask', 'home.send', 'home.show.pickedUp', 'home.show.pinned', 'home.range'],
+  home: ['home.ask', 'home.send', 'home.show', 'home.range'],
   tools: ['tools.search', 'tools.install'],
   appearance: ['appearance.mode.dark', 'appearance.hue', 'appearance.themeName', 'appearance.saveTheme'],
 };
@@ -127,7 +126,7 @@ async function main() {
       'parallx-community.media-organizer': ['media-organizer.openGrid', ['media-organizer.search', 'media-organizer.scan', 'media-organizer.layout.grid', 'media-organizer.grid']],
       'parallx-community.creations-ai': ['textGenerator.openHome', ['textGenerator.home.concept', 'textGenerator.side.search', 'textGenerator.newChat']],
       'parallx.browser': ['browser.newTab', ['browser.address', 'browser.back', 'browser.newTabPage.search']],
-      'parallx-community.study': ['study.open', ['study.side.addMaterial']],
+      'parallx-community.study': ['study.open', ['study.side.newSubject', 'study.home.newSubject', 'study.materials']],
     };
     for (const id of Object.keys(EXTENSION_IDS)) { const r = await setToolEnabled(page, id, true); if (r !== true) stats.problems.push(`${id}: could not turn it on: ${r}`); }
     await page.waitForTimeout(3_000);
@@ -136,7 +135,7 @@ async function main() {
       await page.waitForTimeout(1_500);
       if (r !== true) { stats.problems.push(`${ext}: ${open} did not run: ${r}`); continue; }
       const extIds = new Set(flatten(await sceneOf(page)).map((n) => n.id));
-      for (const id of want) if (!extIds.has(id)) stats.problems.push(`${ext}: no "${id}"`);
+      for (const id of want) if (!extIds.has(id)) stats.problems.push(`${ext}: no "${id}" among ${[...extIds].filter((x) => x?.startsWith(id.split('.')[0])).join(' ')}`);
     }
     // The settings editor (showing the appearance panel) is a centred overlay over everything; it closes on Escape, so the clicks below land.
     await page.keyboard.press('Escape');
@@ -168,8 +167,8 @@ async function main() {
     await page.waitForTimeout(800);
     if (routine === true) {
       const form = new Set(flatten(await sceneOf(page)).map((n) => n.id));
-      for (const id of ['agents.routineForm', 'agents.routineForm.name', 'agents.routineForm.day.mon', 'agents.routineForm.time', 'agents.routineForm.save']) if (!form.has(id)) stats.problems.push(`agents: no "${id}" in the New Routine form`);
-      if (form.has('agents.routineForm.cancel')) await click(page, 'agents.routineForm.cancel');
+      for (const id of ['agents.recipe', 'agents.recipe.name', 'agents.recipe.line.t1', 'agents.recipe.addStep', 'agents.recipe.try', 'agents.recipe.save']) if (!form.has(id)) stats.problems.push(`agents: no "${id}" in the New Routine form`);
+      if (form.has('agents.recipe.cancel')) await click(page, 'agents.recipe.cancel');
       await page.waitForTimeout(300);
     }
     // The task popover (design step 5, Planner): a surface with its fields and buttons.

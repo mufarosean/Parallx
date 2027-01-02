@@ -4,8 +4,7 @@
 // columns. The heartbeat is the first of them; then your routines (each a
 // workflow) and the jobs an extension or Chat scheduled. Run and ⋯ show on
 // the line in use; a right-click opens the same menu. A press opens the
-// routine in its short form, or in the step editor when it has more than the
-// form holds. How a run went is on Companion. Under the list, what the AI
+// routine on its page (agentsRecipe.ts). How a run went is on Companion. Under the list, what the AI
 // suggests: nothing of it runs until it is added.
 
 import { createBlock, createButton, createIconButton, createSectionLabel, createSurface, createToggle, declareOpener } from '../../ui/kit.js';
@@ -13,7 +12,6 @@ import type { ICronJob } from '../../openclaw/openclawCronService.js';
 import { FLAG_CRON_ENABLED } from '../../services/autonomyFeatureFlags.js';
 import type { WorkflowDoc } from '../../services/workflows/workflowTypes.js';
 import { WORKFLOW_TEMPLATES } from '../../services/workflows/workflowLibrary.js';
-import { formOf } from './agentsRoutine.js';
 import { showChoices, type IMenuChoice } from './agentsRunLine.js';
 import { everyWords, routineWhen, specWords, type IScheduleWords } from './agentsSchedule.js';
 import type { ISkillDraft } from './agentsSkillDrafts.js';
@@ -74,20 +72,13 @@ function head(host: HTMLElement, label: string): HTMLElement {
   return sec;
 }
 
-/** What New offers: a blank one, by the form or by its steps, and the ready-made ones. */
+/** What New offers: one in words, a blank one, and the ready-made ones. Each opens on its page, and Save adds it. */
 function newChoices(api: ParallxApi): IMenuChoice[] {
   const run = (id: string, ...args: unknown[]): void => { void api.commands.executeCommand(id, ...args).catch(() => undefined); };
   return [
+    { id: 'describe', label: 'Describe It…', group: '1_blank', run: () => run('agents.describeRoutine') },
     { id: 'blank', label: 'Blank Routine…', group: '1_blank', run: () => run('agents.newRoutine') },
-    { id: 'steps', label: 'Blank Steps…', group: '1_blank', run: () => run('workflows.new') },
-    ...WORKFLOW_TEMPLATES.map((t): IMenuChoice => ({
-      id: `template-${t.key}`, label: t.name, group: '2_ready',
-      run: () => {
-        // One the form holds is filled in there and added by Save; the others are added, off, and opened by their steps.
-        if (formOf({ ...t, edges: [...t.edges], nodes: [...t.nodes] })) { run('agents.newRoutine', t.key); return; }
-        try { run('agents.openRoutine', svc.workflows!.installTemplate(t.key).id); } catch (err) { void api.window.showErrorMessage(`Could not add "${t.name}": ${errorText(err)}`); }
-      },
-    })),
+    ...WORKFLOW_TEMPLATES.map((t): IMenuChoice => ({ id: `template-${t.key}`, label: `${t.name}…`, group: '2_ready', run: () => run('agents.newRoutine', t.key) })),
   ];
 }
 
@@ -126,8 +117,7 @@ export function renderRoutines(host: HTMLElement, api: ParallxApi, repaint: () =
       set: (on) => { try { service!.setEnabled(wf.id, on); } catch (err) { void api.window.showErrorMessage(`Could not turn "${wf.name}" ${on ? 'on' : 'off'}: ${errorText(err)}`); repaint(); } },
       run: () => { void service!.runNow(wf.id).catch((err) => console.warn('[Agents] workflow run failed:', err)).finally(repaint); },
       menu: () => [
-        ...(formOf(wf) ? [{ id: 'edit', label: 'Edit…', icon: 'pencil', group: '1_open', run: () => run('agents.openRoutine', wf.id) }] : []),
-        { id: 'steps', label: 'Steps…', icon: 'workflow', group: '1_open', run: () => run('workflows.openEditor', wf.id) },
+        { id: 'edit', label: 'Edit…', icon: 'pencil', group: '1_open', run: () => run('agents.openRoutine', wf.id) },
         { id: 'tell', label: 'Tell Me', icon: 'bell', group: '1_open', submenu: [told('finished', 'When It Finishes'), told('failed', 'Only If It Fails'), told('never', 'Never')] },
         lastRun(wf.id, wf.name),
         remove(wf.name, ' Its run history goes with it.', () => service!.removeWorkflow(wf.id)),
@@ -163,7 +153,7 @@ export function renderRoutines(host: HTMLElement, api: ParallxApi, repaint: () =
     const keep = (): void => { try { service!.updateWorkflow(wf.id, { source: 'user', enabled: true }); } catch (err) { void api.window.showErrorMessage(`Could not add "${wf.name}": ${errorText(err)}`); } };
     createButton(pair, { id: 'agents.suggestion.add', label: 'Add', kind: 'secondary', size: 'sm', title: 'Keep it and turn it on', onClick: keep }).setAttribute('aria-label', `Add ${wf.name}`);
     createButton(pair, { id: 'agents.suggestion.dismiss', label: 'Dismiss', kind: 'secondary', size: 'sm', title: 'It is not suggested again', onClick: dismiss }).setAttribute('aria-label', `Dismiss ${wf.name}`);
-    const more = createIconButton(row, { id: 'agents.suggestion.more', icon: 'ellipsis', title: `More for ${wf.name}`, size: 'sm', onClick: () => showChoices(more, [{ id: 'review', label: 'Review Steps…', icon: 'workflow', run: () => run('workflows.openEditor', wf.id) }]) });
+    const more = createIconButton(row, { id: 'agents.suggestion.more', icon: 'ellipsis', title: `More for ${wf.name}`, size: 'sm', onClick: () => showChoices(more, [{ id: 'review', label: 'Review…', icon: 'pencil', run: () => run('agents.openRoutine', wf.id) }]) });
   }
   for (const d of drafts) {
     const name = d.name.split(/[-_\s]+/).map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' '); // "weekly-review" is its file's name

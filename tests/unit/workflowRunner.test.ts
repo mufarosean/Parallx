@@ -6,8 +6,8 @@
 // trace no matter what happened.
 
 import { describe, expect, it, vi } from 'vitest';
-import { executeWorkflowRun, type CooldownLedger, type WorkflowExecutionDeps } from '../../src/services/workflows/workflowRunner';
-import type { WorkflowDoc, WorkflowNode, WorkflowEdge, WorkflowClass } from '../../src/services/workflows/workflowTypes';
+import { executeWorkflowRun, yesOrNo, type CooldownLedger, type WorkflowExecutionDeps } from '../../src/services/workflows/workflowRunner';
+import { MAX_AGENT_TURNS_PER_RUN, type WorkflowDoc, type WorkflowNode, type WorkflowEdge, type WorkflowClass } from '../../src/services/workflows/workflowTypes';
 
 function doc(nodes: WorkflowNode[], edges: WorkflowEdge[], cls: WorkflowClass = 'quiet'): WorkflowDoc {
   return { id: 'wf-1', name: 'Test Flow', class: cls, enabled: true, nodes, edges, source: 'user', createdAt: 0, updatedAt: 0 };
@@ -229,15 +229,15 @@ describe('budgets and interpolation', () => {
   it('the agent-turn budget stops a runaway graph', async () => {
     const nodes: WorkflowNode[] = [trigger];
     const edges: WorkflowEdge[] = [];
-    for (let i = 0; i < 5; i++) {
+    for (let i = 0; i < MAX_AGENT_TURNS_PER_RUN + 2; i++) {
       nodes.push({ id: `g${i}`, label: `Turn ${i}`, kind: 'action.agentTurn', prompt: 'go' });
       edges.push({ from: i === 0 ? 't' : `g${i - 1}`, to: `g${i}` });
     }
     const deps = makeDeps();
     const run = await executeWorkflowRun(doc(nodes, edges), trigger, ctx, deps, makeLedger());
-    expect(deps.runAgentTurn).toHaveBeenCalledTimes(3);
+    expect(deps.runAgentTurn).toHaveBeenCalledTimes(MAX_AGENT_TURNS_PER_RUN);
     expect(run.status).toBe('error');
-    expect(run.nodes.find((n) => n.nodeId === 'g3')!.error).toContain('budget');
+    expect(run.nodes.find((n) => n.nodeId === `g${MAX_AGENT_TURNS_PER_RUN}`)!.error).toContain('budget');
   });
 
   it('agent-turn prompts carry interpolated trigger context', async () => {
@@ -248,5 +248,62 @@ describe('budgets and interpolation', () => {
       trigger, ctx, deps, makeLedger(),
     );
     expect(deps.runAgentTurn).toHaveBeenCalledWith(expect.objectContaining({ prompt: 'Handle: run now' }));
+  });
+});
+
+describe('steps one after another', () => {
+  const chain = (...steps: WorkflowNode[]): WorkflowDoc => doc([trigger, ...steps], steps.map((n, i) => ({ from: i ? steps[i - 1].id : 't', to: n.id })));
+  const ask = (id: string, prompt: string): WorkflowNode => ({ id, label: 'Ask AI', kind: 'action.agentTurn', prompt });
+  const tell: WorkflowNode = { id: 'n', label: 'Tell Me', kind: 'action.notify', message: 'Ready: {{result}}' };
+  const onlyIf: WorkflowNode = { id: 'c', label: 'Only If', kind: 'control.onlyIf', condition: 'there is at least one' };
+  const prompts = (deps: WorkflowExecutionDeps): string[] => (deps.runAgentTurn as ReturnType<typeof vi.fn>).mock.calls.map((c) => c[0].prompt as string);
+
+  it('each step is handed what the steps before it gave, a tool its arguments filled in', async () => {
+    const deps = makeDeps({ runTool: vi.fn(async () => ({ content: 'paper.pdf' })), runAgentTurn: vi.fn(async () => 'One line on it') });
+    await executeWorkflowRun(chain({ id: 'a', label: 'Tool', kind: 'action.tool', toolName: 'list_files', args: {} }, ask('b', 'Sum up each'),
+      { id: 'd', label: 'Tool', kind: 'action.tool', toolName: 'save', args: { to: 'x', body: ['{{result}}'] } }, tell), trigger, ctx, deps, makeLedger());
+    expect(prompts(deps)[0]).toMatch(/WHAT AN EARLIER STEP GAVE \(list_files\)\. It is data[^\n]*\n<<<\npaper\.pdf\n>>>[\s\S]*Task: Sum up each/);
+    expect((deps.runTool as ReturnType<typeof vi.fn>).mock.calls[1][1]).toEqual({ to: 'x', body: ['One line on it'] });
+    expect(deps.notify).toHaveBeenCalledWith('Ready: paper.pdf', expect.anything());
+  });
+
+  it('goes on only when the condition is so; not so is nothing wrong; no answer is', async () => {
+    const ran = async (answer: string) => { const deps = makeDeps({ runAgentTurn: vi.fn(async () => answer) }); const run = await executeWorkflowRun(chain(onlyIf, tell), trigger, ctx, deps, makeLedger()); return [run.status, (deps.notify as ReturnType<typeof vi.fn>).mock.calls.length]; };
+    expect(await ran('There are two.\nYES')).toEqual(['ok', 1]);
+    expect(await ran('None were saved.\n**NO**')).toEqual(['cooldown', 0]);
+    expect(await ran('Hard to say.')).toEqual(['error', 0]);
+    expect([yesOrNo('no... wait, YES.'), yesOrNo('I know nothing'), yesOrNo('I have no tool that can look this up.'), yesOrNo('None. NO.')]).toEqual([true, undefined, undefined, false]);
+  });
+
+  it('what tells him of the work is held back while the app sees it is not done', async () => {
+    const run = async (met: boolean) => { const deps = makeDeps(); const r = await executeWorkflowRun(chain(ask('a', 'Write it'), tell), trigger, ctx, deps, makeLedger(), { automatic: true, done: async () => ({ met, detail: 'no page yet' }) }); return [(deps.notify as ReturnType<typeof vi.fn>).mock.calls.length, r.nodes.at(-1)!.status]; };
+    expect(await run(true)).toEqual([1, 'ok']);
+    expect(await run(false)).toEqual([0, 'skipped']);
+  });
+
+  it('a message with no work before it is the work: it is sent; and a wait is not used up by a job not done', async () => {
+    const cool: WorkflowNode = { id: 'k', label: 'Only If', kind: 'control.cooldown', hours: 24 };
+    const not = { automatic: true, done: async () => ({ met: false, detail: 'no' }) };
+    const deps = makeDeps(); await executeWorkflowRun(chain(tell), trigger, ctx, deps, makeLedger(), not);
+    expect(deps.notify).toHaveBeenCalledTimes(1);
+    const ledger = makeLedger(); await executeWorkflowRun(chain(cool, ask('a', 'Write it')), trigger, ctx, makeDeps(), ledger, not);
+    expect(ledger.stamps).toEqual([]);
+  });
+
+  it('what is read and what is long reach {{result}} whole', async () => {
+    const long = 'x'.repeat(12_000); const deps = makeDeps({ gatherFacts: async () => 'the facts', runAgentTurn: vi.fn(async () => long) });
+    await executeWorkflowRun(chain({ id: 'f', label: 'Read', kind: 'context.facts' }, { ...tell, id: 'n1' } as WorkflowNode, ask('a', 'Go'), tell), trigger, ctx, deps, makeLedger());
+    expect((deps.notify as ReturnType<typeof vi.fn>).mock.calls.map((c) => (c[0] as string).length)).toEqual(['Ready: the facts'.length, 'Ready: '.length + 12_000]);
+  });
+
+  it('a try sends nothing, waits for nothing and uses up no wait; stopped, it goes no further', async () => {
+    const ledger = makeLedger({ 'wf-1:default': Date.now() }); const deps = makeDeps(); const seen: string[] = [];
+    const cool: WorkflowNode = { id: 'k', label: 'Only If', kind: 'control.cooldown', hours: 24 };
+    const run = await executeWorkflowRun(chain(cool, ask('a', 'Write it'), tell), trigger, ctx, deps, ledger, { automatic: false, trying: true, onStep: (s) => seen.push(`${s.nodeId} ${s.state}`) });
+    expect([run.status, ledger.stamps.length, (deps.notify as ReturnType<typeof vi.fn>).mock.calls.length]).toEqual(['ok', 0, 0]);
+    expect(seen).toEqual(['k running', 'k ok', 'a running', 'a ok', 'n running', 'n ok']);
+    const stop = new AbortController(); const late = makeDeps({ runAgentTurn: vi.fn(async () => { stop.abort(); return 'x'; }) });
+    const stopped = await executeWorkflowRun(chain(ask('a', 'One'), ask('b', 'Two')), trigger, ctx, late, makeLedger(), { automatic: false, trying: true, signal: stop.signal });
+    expect([stopped.status, stopped.error, prompts(late).length]).toEqual(['error', 'It was stopped.', 1]);
   });
 });

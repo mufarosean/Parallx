@@ -393,6 +393,49 @@ describe('companion: what the review found', () => {
     r.companion.dispose();
   });
 
+  it('a routine with two times is due at each of them', async () => {
+    const r = rig();
+    r.onTurn = async () => { r.rows.n = 1; };
+    const doc = r.workflows.workflows[0];
+    const second = { id: 't2', label: 'T2', kind: 'trigger.schedule' as const, spec: { kind: 'once' as const, at: new Date(T0 + 90 * MIN).toISOString() } };
+    r.workflows.updateWorkflow(doc.id, { nodes: [...doc.nodes, second], edges: [...doc.edges, { from: 't2', to: doc.edges[0].to }] });
+    r.companion.start();
+    await r.companion.idle();
+    vi.setSystemTime(T0 + 61 * MIN); await r.companion.wake();
+    r.rows.n = 0;
+    vi.setSystemTime(T0 + 91 * MIN); await r.companion.wake();
+    expect(r.turns).toHaveLength(2);
+    r.companion.dispose();
+  });
+
+  it('a condition that is not so, before anything was done, is a run that went as it should; after work, the check still says', async () => {
+    const outcome = async (before: boolean) => {
+      const r = rig();
+      const doc = r.workflows.workflows[0];
+      const turn = doc.nodes.find((n) => n.kind === 'action.agentTurn')!;
+      const only = { id: 'o', label: 'Only If', kind: 'control.onlyIf' as const, condition: 'there is anything' };
+      r.workflows.attachExecution({ runAgentTurn: async ({ prompt }) => (/Decide one thing/.test(prompt) ? 'Nothing is there.\nNO' : 'Done!'), runCommand: async () => undefined, runTool: async () => ({ content: 'ok' }), notify: () => undefined });
+      r.workflows.updateWorkflow(doc.id, { nodes: [...doc.nodes, only], edges: before ? [{ from: doc.edges[0].from, to: 'o' }, { from: 'o', to: turn.id }] : [...doc.edges, { from: turn.id, to: 'o' }] });
+      r.companion.start();
+      await r.companion.idle();
+      vi.setSystemTime(T0 + 61 * MIN); await r.companion.wake();
+      const state = (await r.companion.listExpectations())[0].state;
+      r.companion.dispose(); vi.setSystemTime(T0);
+      return state;
+    };
+    expect([await outcome(true), await outcome(false)]).toEqual(['met', 'due']);
+  });
+
+  it('one that only tells him something is not held: it is sent when it is due', async () => {
+    const r = rig({ expect: null });
+    const doc = quoteFlow({ kind: 'test.rowAdded' });
+    r.workflows.addWorkflow({ ...doc, doneWhen: { kind: 'test.rowAdded' }, nodes: doc.nodes.map((n) => (n.kind === 'action.agentTurn' ? { id: n.id, label: 'Tell Me', kind: 'action.notify' as const, message: 'Write your journal' } : n)) });
+    r.companion.start();
+    await r.companion.idle();
+    expect(await r.companion.listExpectations()).toEqual([]);
+    r.companion.dispose();
+  });
+
   it('runs Run Now as his own, not as an automatic firing', async () => {
     const r = rig();
     r.onTurn = async (act) => { await act('add_row', { content: 'Added row.' }); r.rows.n = 1; };

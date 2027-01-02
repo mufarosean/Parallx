@@ -55,8 +55,8 @@ that day; what was not read is said).**
   read.
 - *In the app already:* `src/ui/nodeCanvas.ts`, one pan and zoom surface
   with draggable nodes, labelled edges, selection and the keyboard's way
-  to all of it, whose nodes are drawn by whoever uses it. The workflow
-  editor is its only user today.
+  to all of it, whose nodes are drawn by whoever uses it. Taken out on
+  2027-01-02 with the step editor, its only user; git has it at `6e363870d`.
 
 **Proposed bar (2026-11-12). Claude's proposal, shown to him; he said
 "document to master list", which records it and agrees nothing.**

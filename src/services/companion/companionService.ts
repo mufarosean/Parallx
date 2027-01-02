@@ -12,19 +12,19 @@
 import { Disposable, toDisposable, type IDisposable } from '../../platform/lifecycle.js';
 import { Emitter, type Event } from '../../platform/events.js';
 import { createServiceIdentifier } from '../../platform/types.js';
-import type { WorkflowDoc, WorkflowRun } from '../workflows/workflowTypes.js';
-import type { IWorkflowScheduleOwner } from '../workflows/workflowService.js';
-import type { WorkflowCompanionContext } from '../workflows/workflowRunner.js';
+import { doneWhenOf, type WorkflowDoc, type WorkflowRun } from '../workflows/workflowTypes.js';
+import { ACTS, agentTurnOf, beginTry, holdable, latestPeriod, scheduleNodeOf, type ICompanionChat, type ICompanionRoutines, type IRoutineTry } from './companionRoutine.js';
 import { CompanionStore, type ICompanionDatabase } from './companionStore.js';
 import { CompanionRunTap } from './companionRunTap.js';
 import { CompanionNoticing, heldReasons, type IDuty, type INotice, type INoticeReason, type NoticeVerdict } from './companionNoticing.js';
 import { CompanionUndo } from './companionUndo.js';
 import { CompanionToolRegistry, beginToolRun, type IToolRun, type IFoundRecord, type IRecordSearchOptions, type IToolExpectationProvider, type IToolRecordSource } from './companionTools.js';
-import { currentPeriod, type IPeriod } from './companionSchedule.js';
+import type { IPeriod } from './companionSchedule.js';
 import { describeProgress, lastFailure } from './companionProgress.js';
 import type {
   ExpectationCheck,
   IAttempt,
+  ICheckOffer,
   ICheckOutcome,
   IExpectation,
   IExpectationCheckSpec,
@@ -34,29 +34,7 @@ import type {
   IRunBinding,
 } from './companionTypes.js';
 
-/** The part of the routine service the loop uses. */
-export interface ICompanionRoutines {
-  readonly workflows: readonly WorkflowDoc[];
-  readonly onDidChangeWorkflows: Event<unknown>;
-  readonly paused: boolean;
-  readonly executionAttached: boolean;
-  setScheduleOwner(owner: IWorkflowScheduleOwner | undefined): void;
-  fireForCompanion(
-    id: string,
-    companion: WorkflowCompanionContext,
-    settle: (run: WorkflowRun) => Promise<WorkflowRun>,
-    summary?: string,
-    automatic?: boolean,
-  ): Promise<WorkflowRun>;
-  /** When the routine service itself would next fire it, or null. */
-  nextRunAt(id: string): number | null;
-}
-
-/** What chat lends the companion: a way to put a turn in front of the owner. */
-export interface ICompanionChat {
-  /** Send `text` as a turn in the chat panel; gives the session it runs in. */
-  submit(text: string): Promise<string | undefined>;
-}
+export type { ICompanionChat, ICompanionRoutines };
 
 export interface ICompanionOptions {
   readonly now?: () => number;
@@ -72,16 +50,6 @@ const DEFAULT_TICK_MS = 30_000;
 const CHAT_CONTINUE_MS = 30 * 60_000;
 
 const ROUTINE_PREFIX = 'routine:';
-
-function scheduleNodeOf(doc: WorkflowDoc) {
-  const node = doc.nodes.find((n) => n.kind === 'trigger.schedule');
-  return node && node.kind === 'trigger.schedule' ? node : undefined;
-}
-
-function agentTurnOf(doc: WorkflowDoc) {
-  const node = doc.nodes.find((n) => n.kind === 'action.agentTurn');
-  return node && node.kind === 'action.agentTurn' ? node : undefined;
-}
 
 function sameJson(a: unknown, b: unknown): boolean {
   return JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
@@ -103,6 +71,7 @@ export class CompanionService extends Disposable {
   private _chat: ICompanionChat | undefined;
   private _routineSub: IDisposable | undefined;
   private readonly _checks = new Map<string, ExpectationCheck>();
+  private readonly _offers = new Map<string, ICheckOffer>();
   private readonly _expectations = new Map<string, IExpectation>();
   private readonly _running = new Set<string>();
   private _overdueAtAttach = new Set<string>();
@@ -202,12 +171,26 @@ export class CompanionService extends Disposable {
    * A part of the app says how one kind of outcome is checked, by reading
    * its own state. Gone when that part is turned off.
    */
-  registerCheck(kind: string, check: ExpectationCheck): IDisposable {
+  registerCheck(kind: string, check: ExpectationCheck, offer?: ICheckOffer): IDisposable {
     this._checks.set(kind, check);
+    if (offer) this._offers.set(kind, offer);
     return toDisposable(() => {
-      if (this._checks.get(kind) === check) this._checks.delete(kind);
+      if (this._checks.get(kind) === check) { this._checks.delete(kind); this._offers.delete(kind); }
     });
   }
+
+  /** The ways a routine can say it is done, from the parts that are on: each with its kind. */
+  listChecks(): Array<{ readonly kind: string; readonly offer: ICheckOffer }> {
+    return [...this._offers].map(([kind, offer]) => ({ kind, offer })).sort((a, b) => a.offer.label.localeCompare(b.offer.label));
+  }
+
+  /** Is this so, looking from `since` on? */
+  checkNow(spec: IExpectationCheckSpec, since: number): Promise<ICheckOutcome> {
+    return this._runCheck(spec, { start: since, end: null, key: 'now' });
+  }
+
+  /** A try of a routine from its page: an attempt of its own in the Record, so what it does can be taken back. */
+  beginTry(name: string): Promise<IRoutineTry> { return beginTry((d) => this._append(d), name, this._now()); }
 
   /** Begin looking at what is due. Called once execution can run a turn. */
   start(): void {
@@ -386,7 +369,7 @@ export class CompanionService extends Disposable {
 
   /** A routine the loop fires: one with a schedule and a turn for the model. */
   private _owns(doc: WorkflowDoc): boolean {
-    return this._started && this._db?.isOpen === true && !!scheduleNodeOf(doc) && !!agentTurnOf(doc);
+    return this._started && this._db?.isOpen === true && holdable(doc);
   }
 
   /** Hold each such routine as an expectation, and let go of those removed. */
@@ -398,13 +381,13 @@ export class CompanionService extends Disposable {
     let changed = false;
     for (const doc of routines.workflows) {
       const trigger = scheduleNodeOf(doc);
-      const turn = agentTurnOf(doc);
-      if (!trigger || !turn) continue;
+      if (!trigger || !holdable(doc)) continue;
       const id = `${ROUTINE_PREFIX}${doc.id}`;
       seen.add(id);
       const had = this._expectations.get(id);
-      const check = turn.expect && typeof turn.expect.kind === 'string' ? turn.expect as IExpectationCheckSpec : undefined;
-      const condition = { schedule: trigger.spec };
+      const check = doneWhenOf(doc) as IExpectationCheckSpec | undefined;
+      const also = doc.nodes.flatMap((n) => (n.kind === 'trigger.schedule' && n.id !== trigger.id ? [n.spec] : []));
+      const condition = { schedule: trigger.spec, ...(also.length ? { also } : {}) };
       // Only slots from `since` on are owed. A routine first held here owes
       // the slot it missed while the app was closed and nothing older; one
       // turned back on, or given a new time, owes from now.
@@ -417,7 +400,7 @@ export class CompanionService extends Disposable {
         objective: doc.name,
         owner: 'companion',
         condition,
-        recurrence: trigger.spec.kind === 'once' ? 'once' : 'each',
+        recurrence: [trigger.spec, ...also].every((x) => x.kind === 'once') ? 'once' : 'each',
         ...(check ? { check } : {}),
         evidence: { from: 'routine', routineId: doc.id, since },
         sourceRoutineId: doc.id,
@@ -446,7 +429,7 @@ export class CompanionService extends Disposable {
   private _period(e: IExpectation): IPeriod | null {
     const spec = e.condition.schedule;
     if (!spec) return null;
-    const period = currentPeriod(spec, this._now(), e.createdAt);
+    const period = latestPeriod([spec, ...(e.condition.also ?? [])], this._now(), e.createdAt);
     // A slot from before it was expected (made, turned back on, retimed) is not owed.
     const since = typeof e.evidence['since'] === 'number' ? e.evidence['since'] as number : 0;
     if (!period || period.start < e.createdAt || (since > 0 && period.start <= since)) return null;
@@ -667,8 +650,15 @@ export class CompanionService extends Disposable {
     let settled = false;
     const settle = async (run: WorkflowRun): Promise<WorkflowRun> => {
       settled = true;
+      // A condition said there was nothing to do, before anything was done: that is a run that went as it should.
+      if (run.status === 'cooldown' && !run.nodes.some((n) => n.status === 'ok' && ACTS.has(n.kind))) {
+        const why = [...run.nodes].reverse().find((n) => n.status === 'gated')?.summary ?? 'it was not time yet';
+        await this._append({ kind: 'check', actor: 'app', ...ids, text: `Done: there was nothing to do. ${why}`, data: { met: true, nothing: true } });
+        verdict = await this._finish(attempt, 'met', undefined);
+        return run;
+      }
       const during = await store.readRecord({ attemptId: attempt.id, sinceId: mark });
-      const runError = run.status === 'ok' ? undefined
+      const runError = run.status === 'ok' || run.status === 'cooldown' ? undefined
         : run.status === 'gated' ? 'This routine is set to ask first, and nobody approved it.'
         : (run.error || `the run ended ${run.status}`);
       verdict = await this._conclude(e, period, attempt, runError, lastFailure(during));
@@ -679,7 +669,8 @@ export class CompanionService extends Disposable {
     };
 
     try {
-      const run = await routines.fireForCompanion(e.sourceRoutineId, { ...ids, preface }, settle, reason, !asked);
+      const check = e.check;
+      const run = await routines.fireForCompanion(e.sourceRoutineId, { ...ids, preface }, settle, reason, !asked, check ? () => this._runCheck(check, period) : undefined);
       // Held back before it could start (another run holds its group, or the
       // day's interruptions are spent): nothing was tried, so it is tried later.
       if (!settled) verdict = await this._heldBack(e, attempt, run.error || `the run was ${run.status}`);

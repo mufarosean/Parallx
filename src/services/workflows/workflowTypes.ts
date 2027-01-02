@@ -13,15 +13,16 @@
 //   trigger  — schedule (the shared AutomationScheduleSpec), manual,
 //              event (a filtered activity-journal subscription)
 //   control  — cooldown (the heartbeat ledger semantics, generalised:
-//              stamp on downstream SUCCESS so a failure retries)
+//              stamp on downstream SUCCESS so a failure retries), and
+//              only-if (a condition in words, looked up by the model)
 //   action   — agent-turn (the cron-parity ephemeral model turn),
 //              command (origin-stamped command bus), tool (registered
 //              tool via consent), notify (an attention entry in the
 //              autonomy log)
 //
-// Deferred WITH INTENT (do not add fields for them until they run):
-// judgment nodes with typed answers, read nodes, branch/mutex/priority,
-// the attention budget. See the brief's D-numbers.
+// A routine is made and changed as a list (workflowRecipe.ts): what starts
+// it, its steps in order, and how the app tells it is done. Each step gets
+// what the steps before it found.
 
 import type { AutomationScheduleSpec } from '../../openclaw/cronScheduleSpec.js';
 
@@ -52,6 +53,8 @@ export interface EventTriggerNode extends WorkflowNodeBase {
   readonly actor?: string;
   readonly verb?: string;
   readonly source?: string;
+  /** Only this very thing, as the journal names it ('page "Papers"'). */
+  readonly object?: string;
 }
 
 /**
@@ -99,6 +102,13 @@ export interface CooldownControlNode extends WorkflowNodeBase {
   readonly hours: number;
 }
 
+/** The run goes on only when this is so. In words: the model looks it up, from
+ *  what the steps before found or with its tools, and answers yes or no. */
+export interface OnlyIfControlNode extends WorkflowNodeBase {
+  readonly kind: 'control.onlyIf';
+  readonly condition: string;
+}
+
 export interface AgentTurnActionNode extends WorkflowNodeBase {
   readonly kind: 'action.agentTurn';
   /** The MISSION, in language. May name tools by their exact registered
@@ -106,9 +116,7 @@ export interface AgentTurnActionNode extends WorkflowNodeBase {
   readonly prompt: string;
   /** Recent chat messages injected as context (0-10, cron parity). */
   readonly contextMessages?: number;
-  /** How the app can tell this turn did its job, by reading itself: a check
-   *  kind some part of the app registered, with what that check needs. With
-   *  none, a run is recorded as run and never as met. */
+  /** @deprecated Saved by older versions; read as the routine's `doneWhen`. */
   readonly expect?: { readonly kind: string; readonly [key: string]: unknown };
 }
 
@@ -133,7 +141,8 @@ export interface NotifyActionNode extends WorkflowNodeBase {
 export type WorkflowTriggerNode = ScheduleTriggerNode | ManualTriggerNode | EventTriggerNode;
 export type WorkflowContextNode = FactsContextNode | ExemplarContextNode;
 export type WorkflowActionNode = AgentTurnActionNode | CommandActionNode | ToolActionNode | NotifyActionNode;
-export type WorkflowNode = WorkflowTriggerNode | WorkflowContextNode | CooldownControlNode | WorkflowActionNode;
+export type WorkflowControlNode = CooldownControlNode | OnlyIfControlNode;
+export type WorkflowNode = WorkflowTriggerNode | WorkflowContextNode | WorkflowControlNode | WorkflowActionNode;
 
 export function isTriggerNode(n: WorkflowNode): n is WorkflowTriggerNode {
   return n.kind.startsWith('trigger.');
@@ -186,6 +195,10 @@ export interface WorkflowDoc {
   /** num_ctx for this workflow's agent turns (undefined/0 = model default).
    *  A per-task VRAM budget: a 5am report does not need 160k context. */
   readonly contextWindow?: number;
+  /** How the app can tell the routine did its job, by reading itself: a check
+   *  kind some part of the app registered, with what that check needs. With
+   *  none, a run is recorded as run and never as met. */
+  readonly doneWhen?: { readonly kind: string; readonly [key: string]: unknown };
   /** When the bell tells him how a run went: when it finishes (the default), only if it fails, or never. */
   readonly tell?: 'finished' | 'failed' | 'never';
 }
@@ -239,4 +252,11 @@ export interface WorkflowTriggerContext {
 export const MAX_WORKFLOWS = 100;
 export const MAX_NODES_PER_WORKFLOW = 40;
 export const MAX_RUNS_RETAINED = 300;
-export const MAX_AGENT_TURNS_PER_RUN = 3;
+export const MAX_AGENT_TURNS_PER_RUN = 12;
+
+/** How the app tells this routine did its job, wherever the saved document has it. */
+export function doneWhenOf(doc: Pick<WorkflowDoc, 'doneWhen' | 'nodes'>): WorkflowDoc['doneWhen'] {
+  if (doc.doneWhen && typeof doc.doneWhen.kind === 'string') return doc.doneWhen;
+  for (const n of doc.nodes) if (n.kind === 'action.agentTurn' && n.expect && typeof n.expect.kind === 'string') return n.expect;
+  return undefined;
+}

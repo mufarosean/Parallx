@@ -68,10 +68,7 @@ app, and that work the AI does on its own is visible and steerable.
   paused) and a dot on the Agents icon while something runs.
 - Delegated tasks (a plan, approvals, a run tab) were removed on 2027-01-02:
   nothing had made one since the old chat runtime went (M46).
-- `agentsRoutine.ts`: New Routine (+ in Agents, or Agents: New Routine…): name,
-  what to do, days and time, the page it writes into, the next three runs, Try It
-  Once Now. Saved as a cron job. The mockup's "ask me first" choice is not built:
-  scheduled jobs have no per-job approval policy to back it.
+- A routine is made and changed on its page (`agentsRecipe.ts`, below).
 
 ## One home for autonomy (Autonomy Log folded into Agents)
 
@@ -83,9 +80,8 @@ it is gone: everything autonomous lives in Agents, in four tabs.
   heartbeat), done today.
 - **Routines** (`agentsRoutines.ts`): one list, a line each in columns (name,
   days, time, switch), the heartbeat first; Run and ⋯ on the line in use (Edit…,
-  Steps…, Tell Me, Last Run, Delete…); a press opens the short form, or the step
-  editor for one with more than the form holds. New is a menu: blank, blank
-  steps, the templates. Under it, what the AI suggests (Add / Dismiss).
+  Tell Me, Last Run, Delete…); a press opens the routine on its page. New is a
+  menu: in words, blank, the templates. Under it, what the AI suggests (Add / Dismiss).
 - **History** (`agentsHistory.ts`): every background run in one stream (the
   old Live and History modes), filtered by All / Heartbeat / Routines /
   Helpers; unread marks, failures, the model, View Full Run, Mark All Read,
@@ -97,8 +93,16 @@ it is gone: everything autonomous lives in Agents, in four tabs.
   on the line in use: Forget, and a note's Open File and Archive. Forget All is
   in the view's menu.
 
-The workflow editor moved with it (`agents/workflowEditorPane.ts`). Command
-ids are kept: `workflows.showPanel` opens Routines, `autonomyLog.markAllRead`
+- **A routine on its page** (`agentsRecipe.ts`, its fields and words beside it):
+  When, Do, Done when, each line opened in place. The saved document is still a
+  graph; `workflowRecipe.ts` reads it as a list and keeps it as a chain. Each step
+  gets what the ones before it found (`workflowRunner.ts`). Try runs the steps
+  unsaved (`WorkflowService.tryOut`) under an attempt of their own, so Undo takes
+  back what they did. Done when is a check a part of the app registers
+  (`companion.registerCheck` with an offer). In words: `routineWriter.ts`.
+  This took the place of the step editor and the short form (2027-01-02).
+
+Command ids are kept: `workflows.showPanel` opens Routines, `autonomyLog.markAllRead`
 and `autonomyLog.clear` act on History; `agents.showRoutines` and
 `agents.showHistory` are new.
 

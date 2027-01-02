@@ -201,7 +201,7 @@ export interface IBackgroundPromptRequest {
    */
   readonly initiator?: 'user' | 'autonomous' | 'companion';
   /** Set by the companion's loop: the expectation and attempt this run is for. */
-  readonly companion?: { readonly expectationId: string; readonly attemptId: string };
+  readonly companion?: { readonly expectationId?: string; readonly attemptId: string };
   /**
    * Hard turn timeout (ms). The runner cancels the request and reports a
    * real failure instead of leaving an orphaned turn running behind a

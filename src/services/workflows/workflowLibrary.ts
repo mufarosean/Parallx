@@ -17,6 +17,7 @@ export interface WorkflowTemplate {
   readonly class: WorkflowClass;
   readonly nodes: readonly WorkflowNode[];
   readonly edges: readonly WorkflowEdge[];
+  readonly doneWhen?: WorkflowDoc['doneWhen'];
 }
 
 /** The template gallery shown in the panel's empty state. */
@@ -37,6 +38,7 @@ export const WORKFLOW_TEMPLATES: readonly WorkflowTemplate[] = [
       },
     ],
     edges: [{ from: 't', to: 'c' }, { from: 'c', to: 'g' }],
+    doneWhen: { kind: 'canvas.pageWritten', title: 'Morning Report' },
   },
   {
     key: 'weekly-review-nudge',
@@ -87,6 +89,7 @@ export function instantiateTemplate(
     enabled: false,
     nodes: template.nodes.map((n) => ({ ...n })),
     edges: template.edges.map((e) => ({ ...e })),
+    ...(template.doneWhen ? { doneWhen: template.doneWhen } : {}),
     source: 'stock',
     createdAt: now,
     updatedAt: now,

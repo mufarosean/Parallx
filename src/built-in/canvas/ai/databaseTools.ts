@@ -409,8 +409,39 @@ export function registerRowAddedCheck(companion: CompanionService, db: IDatabase
       return { met: true, detail: n === 1 && row?.title ? `${what}: "${row.title}"` : `${what}.` };
     }
     return { met: false, detail: `No row has been added to ${name} since ${when}.` };
+  }, {
+    label: 'Row',
+    words: (spec) => `A row was added to ${typeof spec['name'] === 'string' && spec['name'] ? spec['name'] : 'the database'}`,
+    choices: async () => (await db.all<{ id: string; title: string | null }>(
+      'SELECT d.id AS id, p.title AS title FROM databases d JOIN pages p ON p.id = d.id WHERE p.is_archived = 0 ORDER BY p.title',
+    )).map((d) => { const name = d.title?.trim() || 'Untitled'; return { label: name, spec: { kind: ROW_ADDED_CHECK, databaseId: d.id, name } }; }),
   });
-  return { dispose: () => { check.dispose(); settle?.dispose(); pages?.dispose(); } };
+  const page = registerPageWrittenCheck(companion, db, pages);
+  return { dispose: () => { check.dispose(); page.dispose(); settle?.dispose(); pages?.dispose(); } };
+}
+
+// ── How the app tells that a page was written ───────────────────────────────
+
+export const PAGE_WRITTEN_CHECK = 'canvas.pageWritten';
+
+/** Met when the page of that name was made or changed since the period began; with no name, when any page was made. */
+function registerPageWrittenCheck(companion: CompanionService, db: IDatabaseService, pages: { settle(): Promise<void> } | undefined): IDisposable {
+  const nameOf = (spec: { readonly [key: string]: unknown }): string => (typeof spec['title'] === 'string' ? spec['title'].trim() : '');
+  return companion.registerCheck(PAGE_WRITTEN_CHECK, async (spec, period) => {
+    await pages?.settle(); // a page just written is saved a moment later
+    const title = nameOf(spec);
+    const since = Math.floor(period.start / 1000);
+    const when = new Date(period.start).toLocaleString();
+    const page = title
+      ? await db.get<{ title: string }>("SELECT title FROM pages WHERE is_archived = 0 AND lower(trim(title)) = lower(?) AND CAST(strftime('%s', updated_at) AS INTEGER) >= ? LIMIT 1", [title, since])
+      : await db.get<{ title: string }>("SELECT title FROM pages WHERE is_archived = 0 AND CAST(strftime('%s', created_at) AS INTEGER) >= ? ORDER BY created_at DESC LIMIT 1", [since]);
+    if (page) return { met: true, detail: `The page "${page.title}" was written since ${when}.` };
+    return { met: false, detail: title ? `The page "${title}" has not been written since ${when}.` : `No page has been made since ${when}.` };
+  }, {
+    label: 'Page',
+    words: (spec) => `${nameOf(spec) || 'A new page'} was written`,
+    named: { field: 'Page name', nameOf, make: (name) => ({ kind: PAGE_WRITTEN_CHECK, title: name.trim() }) },
+  });
 }
 
 // ── A page's save, finished before a call's changes are counted ──────────────

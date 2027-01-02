@@ -674,7 +674,7 @@ const DIALOGS = [
   { name: 'command palette', opener: ['activitybar.explorer-container'], open: { key: 'Control+Shift+P' }, root: '[data-px-surface="quickAccess"]', modal: true },
   { name: 'quick open', opener: ['activitybar.explorer-container'], open: { key: 'Control+P' }, root: '[data-px-surface="quickAccess"]', modal: true },
   { name: 'notifications panel (bell)', opener: ['activitybar.notifications'], open: { key: 'Enter' }, root: '[data-px-surface="notificationCenter"]', modal: false },
-  { name: 'dropdown', setup: ['workflows.new'], opener: ['workflows.editor.class', 'button'], open: { key: 'Enter' }, root: '.ui-dropdown__list', modal: false },
+  { name: 'dropdown', setup: ['flashcards.customStudy'], opener: ['flashcards.custom.deck', 'button'], open: { key: 'Enter' }, root: '.ui-dropdown__list', modal: false },
   { name: 'settings', opener: ['activitybar.explorer-container'], open: { cmd: ['settings.open'] }, root: '[data-px-surface="settings"]', modal: true },
   { name: 'model calls', opener: ['activitybar.explorer-container'], open: { cmd: ['chat.showModelCalls'] }, root: '.px-model-calls', modal: true },
   { name: 'confirm', opener: ['activitybar.explorer-container'], open: { cmd: ['workspace.resetConfig'] }, root: '[data-px-surface="confirm"]', modal: true },

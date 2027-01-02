@@ -20,10 +20,10 @@ import { DisposableStore, type IDisposable } from '../../platform/lifecycle.js';
 import { $ } from '../../ui/dom.js';
 import { createButton, createIconButton, createSegmented } from '../../ui/kit.js';
 import { WORKFLOW_TEMPLATES, instantiateTemplate } from '../../services/workflows/workflowLibrary.js';
-import type { WorkflowDoc } from '../../services/workflows/workflowTypes.js';
 import type { IAgentsSnapshot } from './agentsModel.js';
 import { agentsViewInFront, startAgentsPresence } from './agentsPresence.js';
-import { formOf, renderRoutineForm } from './agentsRoutine.js';
+import { showConfirmModal } from '../../api/notificationService.js';
+import { mountRecipe, type IRecipeOpen, type IRecipePage } from './agentsRecipe.js';
 import { convertScheduledJobs, isPaused, onAnyChange, readSnapshot, resolveServices, setPaused, svc, type ParallxApi } from './agentsServices.js';
 import { answerFinding, openFindings } from './agentsFindings.js';
 import { renderRoutines } from './agentsRoutines.js';
@@ -32,10 +32,8 @@ import { showChoices } from './agentsRunLine.js';
 import { ILinkResolverService } from '../../links/linkResolverService.js';
 import { learnedMenu, mountLearned, type ILearnedPage } from './agentsLearned.js';
 import { readSkillDrafts, registerSkillDraftCommands, type ISkillDraft } from './agentsSkillDrafts.js';
-import { WorkflowEditorPane } from './workflowEditorPane.js';
 import { AGENTS_SETTINGS_GROUP, registerAgentsSettings } from './agentsSettings.js';
-import { ISettingsRegistryService, ICanvasPageQueryService } from '../../services/serviceTypes.js';
-import { ILanguageModelToolsService, ILanguageModelsService } from '../../services/chatTypes.js';
+import { ISettingsRegistryService } from '../../services/serviceTypes.js';
 
 type AgentsTab = 'companion' | 'routines' | 'learned';
 let currentTab: AgentsTab = 'companion';
@@ -70,18 +68,22 @@ export function activate(api: ParallxApi, context: ToolContext): void {
   context.subscriptions.push(api.commands.registerCommand('agents.newRoutine', async (template?: unknown) => {
     await reveal();
     const t = WORKFLOW_TEMPLATES.find((x) => x.key === template);
-    _openRoutine?.(undefined, t && instantiateTemplate(t, ''));
+    await _openRoutine?.({ from: t && instantiateTemplate(t, '') });
   }));
-  // A routine, where it is changed: the short form, or its steps when it has more than the form holds.
+  // A new one from what he says should happen: his model writes the steps.
+  context.subscriptions.push(api.commands.registerCommand('agents.describeRoutine', async () => {
+    await reveal();
+    await _openRoutine?.({ describe: true });
+  }));
   context.subscriptions.push(api.commands.registerCommand('agents.openRoutine', async (id?: unknown) => {
     resolveServices(api);
     const wf = typeof id === 'string' ? svc.workflows?.getWorkflow(id) : undefined;
     if (!wf) return false;
-    if (!formOf(wf)) return api.commands.executeCommand('workflows.openEditor', wf.id);
     await reveal();
-    _openRoutine?.(wf);
+    await _openRoutine?.({ editing: wf });
     return true;
   }));
+  context.subscriptions.push(api.commands.registerCommand('agents.recipe.act', (id?: unknown) => _recipe?.act(String(id ?? ''))));
   context.subscriptions.push(api.commands.registerCommand('agents.resume', () => { resolveServices(api); return setPaused(false); }));
   context.subscriptions.push(startAgentsPresence(api));
 
@@ -112,8 +114,6 @@ export function activate(api: ParallxApi, context: ToolContext): void {
   context.subscriptions.push(api.commands.registerCommand('autonomyLog.markAllRead', () => { resolveServices(api); svc.log?.markRead(); }));
   context.subscriptions.push(api.commands.registerCommand('autonomyLog.clear', () => { resolveServices(api); svc.log?.clear(); }));
 
-  registerWorkflows(api, context);
-
   // One model for routines: convert the scheduled jobs the user made into
   // routines once the services are up (they register after this built-in
   // when the workspace loads), and again shortly after for late arrivals.
@@ -131,85 +131,12 @@ export function activate(api: ParallxApi, context: ToolContext): void {
   context.subscriptions.push({ dispose: () => clearTimeout(late) });
 }
 
-/** The workflow editor (a document tab) and its commands. */
-function registerWorkflows(api: ParallxApi, context: ToolContext): void {
-  context.subscriptions.push(api.editors.registerEditorProvider('workflow', {
-    createEditorPane(container: HTMLElement, input?: unknown): IDisposable {
-      const obj = input as { instanceId?: string; id?: string } | undefined;
-      const workflowId = obj?.instanceId ?? obj?.id ?? '';
-      resolveServices(api);
-      if (!svc.workflows) {
-        const msg = document.createElement('div');
-        msg.className = 'wfe__gone';
-        msg.textContent = 'Workflows are not available in this workspace.';
-        container.appendChild(msg);
-        return { dispose: () => msg.remove() };
-      }
-      return new WorkflowEditorPane(container, workflowId, {
-        service: svc.workflows,
-        listTemplates: async () => {
-          const res = await api.commands.executeCommand<{ id: string; name: string; description: string }[]>('canvas.listTemplates');
-          return Array.isArray(res) ? res : [];
-        },
-        listModels: async () => {
-          try {
-            if (!api.services.has(ILanguageModelsService)) return [];
-            const lm = api.services.get<import('../../services/chatTypes.js').ILanguageModelsService>(ILanguageModelsService);
-            return (await lm.getModels()).map((m) => ({ id: m.id, displayName: m.displayName }));
-          } catch { return []; }
-        },
-        listPages: async () => {
-          try {
-            if (!api.services.has(ICanvasPageQueryService)) return [];
-            const canvas = api.services.get<import('../../services/serviceTypes.js').ICanvasPageQueryService>(ICanvasPageQueryService);
-            return (await canvas.getRootPages()).filter((p) => !p.isArchived).map((p) => ({ id: p.id, title: p.title }));
-          } catch { return []; }
-        },
-        listTools: () => {
-          try {
-            if (!api.services.has(ILanguageModelToolsService)) return [];
-            const tools = api.services.get<import('../../services/chatTypes.js').ILanguageModelToolsService>(ILanguageModelToolsService);
-            // A tool that needs a chat turn is refused by a Tool step: not offered.
-            return tools.getToolDefinitions()
-              .filter((t) => !tools.getTool(t.name)?.needsChatTurn)
-              .map((t) => ({ name: t.name, description: t.description }));
-          } catch { return []; }
-        },
-      });
-    },
-  }));
-
-  context.subscriptions.push(api.commands.registerCommand('workflows.openEditor', async (...args: unknown[]) => {
-    const id = typeof args[0] === 'string' ? args[0] : '';
-    resolveServices(api);
-    const wf = svc.workflows?.getWorkflow(id);
-    if (!wf) return false;
-    await api.editors.openEditor({ typeId: 'workflow', title: wf.name, icon: 'git-branch', instanceId: wf.id });
-    return true;
-  }));
-
-  context.subscriptions.push(api.commands.registerCommand('workflows.new', async () => {
-    resolveServices(api);
-    if (!svc.workflows) return null;
-    const wf = svc.workflows.addWorkflow({
-      name: 'Untitled Routine',
-      class: 'quiet',
-      enabled: false,
-      source: 'user',
-      nodes: [{ id: 'n1', label: 'Manual', kind: 'trigger.manual', x: 60, y: 120 }],
-      edges: [],
-    });
-    await api.editors.openEditor({ typeId: 'workflow', title: wf.name, icon: 'git-branch', instanceId: wf.id });
-    return wf.id;
-  }));
-
-}
-
 /** The mounted view's menu, for the command. */
 let _openMore: (() => void) | undefined;
 
-/** The mounted view's "open the New Routine form", for the command. */
-let _openRoutine: ((editing?: WorkflowDoc, from?: WorkflowDoc) => void) | undefined;
+/** The mounted view's way to open a routine on its page, and the page while it is open. */
+let _openRoutine: ((what: IRecipeOpen) => Promise<void>) | undefined;
+let _recipe: IRecipePage | undefined;
 
 export function deactivate(): void { /* the view disposes itself */ }
 
@@ -231,7 +158,7 @@ function renderAgentsView(container: HTMLElement, api: ParallxApi): IDisposable 
       { value: 'routines', label: 'Routines' },
       { value: 'learned', label: 'Learned' },
     ],
-    onChange: (v) => { currentTab = v as AgentsTab; body.scrollTop = 0; repaint(); },
+    onChange: (v) => { void leaveRoutine().then((left) => { if (left) { currentTab = v as AgentsTab; body.scrollTop = 0; repaint(); } else tabSwitch.value = currentTab; }); },
   });
   const moreButton = createIconButton(tabs, { id: 'agents.more', command: 'agents.more', icon: 'ellipsis', title: 'More', size: 'sm' });
   root.appendChild(tabs);
@@ -242,9 +169,21 @@ function renderAgentsView(container: HTMLElement, api: ParallxApi): IDisposable 
   let disposed = false;
   let pending = false;
   // While the New Routine form is open the body is the form; repaints wait.
-  let closeRoutine: (() => void) | null = null;
-  const openRoutine = (editing?: WorkflowDoc, from?: WorkflowDoc): void => {
-    if (closeRoutine) return;
+  let closeRoutine: (() => void) | null = null as (() => void) | null;
+  /** What a run made, opened where it lives. */
+  const openMade = (made: { readonly uri?: string; readonly command?: string; readonly commandArgs?: readonly unknown[] }): void => {
+    if (made.command) { void api.commands.executeCommand(made.command, ...(made.commandArgs ?? [])).catch(() => api.window.showWarningMessage('The tool that made this is turned off, so it cannot be opened.')); return; }
+    if (made.uri && api.services.has(ILinkResolverService)) void api.services.get<ILinkResolverService>(ILinkResolverService).open(made.uri);
+  };
+  /** Away from a routine's page: changes not saved are asked about first. */
+  const leaveRoutine = async (): Promise<boolean> => {
+    if (!closeRoutine) return true;
+    if (_recipe?.changed() && !await showConfirmModal(document.body, { message: 'Leave without saving?', detail: 'What you changed in this routine is lost.', confirmLabel: 'Leave', danger: true })) return false;
+    closeRoutine?.();
+    return true;
+  };
+  const openRoutine = async (what: IRecipeOpen): Promise<void> => {
+    if (!await leaveRoutine()) return;
     resolveServices(api);
     // The form belongs to Routines: the tab row says so while it is open.
     tabSwitch.value = 'routines';
@@ -253,12 +192,14 @@ function renderAgentsView(container: HTMLElement, api: ParallxApi): IDisposable 
     closeLearned();
     body.replaceChildren();
     root.classList.add('agents-view--form');
-    closeRoutine = renderRoutineForm(body, () => {
-      closeRoutine?.();
+    const recipe = mountRecipe(body, api, what, { close: () => { closeRoutine?.(); repaint(); }, leave: leaveRoutine, openMade });
+    _recipe = recipe;
+    closeRoutine = () => {
       closeRoutine = null;
+      if (_recipe === recipe) _recipe = undefined;
+      recipe.dispose();
       root.classList.remove('agents-view--form');
-      repaint();
-    }, editing, from);
+    };
   };
   _openRoutine = openRoutine;
   const openMore = (): void => showChoices(moreButton, [
@@ -334,10 +275,7 @@ function renderAgentsView(container: HTMLElement, api: ParallxApi): IDisposable 
             stopSession: (sessionId) => { resolveServices(api); svc.chat?.cancelRequest(sessionId); },
             runRoutine: (routineId) => { resolveServices(api); void svc.workflows?.runNow(routineId).catch((err) => console.warn('[Agents] the retried run failed:', err)); },
             isSilent: (routineId) => svc.workflows?.workflows.find((w) => w.id === routineId)?.tell === 'never',
-            openMade: (made) => {
-              if (made.command) { void api.commands.executeCommand(made.command, ...(made.commandArgs ?? [])).catch(() => api.window.showWarningMessage('The tool that made this is turned off, so it cannot be opened.')); return; }
-              if (made.uri && api.services.has(ILinkResolverService)) void api.services.get<ILinkResolverService>(ILinkResolverService).open(made.uri);
-            },
+            openMade,
             transcript: (sessionId, title) => { void api.commands.executeCommand('chat.openArchivedRun', { sessionId, title }).catch(() => undefined); },
           });
         }
@@ -393,6 +331,7 @@ function renderAgentsView(container: HTMLElement, api: ParallxApi): IDisposable 
       if (_openMore === openMore) _openMore = undefined;
       tabSwitch.dispose();
       page?.dispose();
+      closeRoutine?.();
       closeLearned();
       clearTimeout(heal);
       clearInterval(tick);

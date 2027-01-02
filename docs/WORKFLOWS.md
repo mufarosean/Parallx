@@ -9,8 +9,9 @@ below is built from shipped features: the bundled extensions
 
 > **Scheduled jobs are routines now (2026-10-02).** Where a recipe says
 > "Manage cron jobs…", "Autonomy → Cron" or gives a cron line, use
-> **Agents › Routines › New › Blank Routine…** (what it does, days and time,
-> the page it writes to) or **New › Blank Steps…** for anything the form can't say.
+> **Agents › Routines › New › Describe It…** and say what should happen, or
+> **New › Blank Routine…** and add the steps yourself. **Try** runs it once and
+> shows what each step gave; **Done when** has the app see for itself that it is done.
 > Whether anything runs on its own is **Settings › Agents › Run In The
 > Background**.
 

@@ -1,0 +1,15 @@
+/* A field for more than one line (textArea.ts). */
+.px-textarea {
+  width: 100%;
+  box-sizing: border-box;
+  padding: var(--px-space-2);
+  border: 1px solid var(--px-border-strong);
+  border-radius: var(--px-radius-md);
+  background: var(--px-bg-inset);
+  color: var(--px-text);
+  font: inherit;
+  font-size: var(--px-text-base); /* the same size as every other field in the app */
+  resize: none;
+  field-sizing: content;
+}
+.px-textarea:focus { outline: var(--px-focus-width) solid var(--px-accent); outline-offset: 0; border-color: transparent; }

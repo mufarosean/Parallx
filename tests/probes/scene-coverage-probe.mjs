@@ -15,7 +15,7 @@ import { PROJECT_ROOT, launchApp, cmd, setToolEnabled, openFile, tinyPdf } from 
 
 const SCREENS = [
   ['boot'], ['home.open'], ['explorer.open'], ['search.findInFiles'], ['worksheet.open'], ['planner.open'],
-  ['dashboard.open'], ['agents.show'], ['agents.showRoutines'], ['tools.showInstalled'], ['chat.show'], ['workflows.new'],
+  ['dashboard.open'], ['agents.show'], ['agents.showRoutines'], ['tools.showInstalled'], ['chat.show'], ['agents.newRoutine'],
   ['settings.open'], ['settings.open', 'ai'], ['theme-editor.open'], ['canvas.newPage'], ['planner.newTask'],
   ['workbench.view.show', 'view.terminal'], ['workbench.view.show', 'view.activityLog'], ['workbench.view.show', 'view.output'],
   ['pdf'], ['worksheet.openScratch'], ['workbench.action.quickOpen'],

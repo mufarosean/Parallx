@@ -7,6 +7,7 @@ Every command the app and its tools register, with the tool that owns it (`core`
 | Id | Title | Owner | Category | Keybinding | When |
 |---|---|---|---|---|---|
 | `activityLog.copyRecent` | Activity: Copy Timeline to Clipboard | activity-log |  |  |  |
+| `agents.describeRoutine` | Agents: Describe a Routine… | agents |  |  |  |
 | `agents.more` | Agents: More | agents |  |  |  |
 | `agents.newRoutine` | Agents: New Routine… | agents |  |  |  |
 | `agents.openRoutine` | Agents: Open Routine | agents |  |  |  |
@@ -17,8 +18,6 @@ Every command the app and its tools register, with the tool that owns it (`core`
 | `agents.showRoutines` | Agents: Show Routines | agents |  |  |  |
 | `autonomyLog.clear` | Agents: Clear History | agents |  |  |  |
 | `autonomyLog.markAllRead` | Agents: Mark History Read | agents |  |  |  |
-| `workflows.new` | Workflows: New Workflow | agents |  |  |  |
-| `workflows.openEditor` | Workflows: Open Editor | agents |  |  |  |
 | `ai-settings.open` | Parallx: Open AI Settings | ai-settings |  |  |  |
 | `memory.openDurable` | Parallx: Open Durable Memory | ai-settings |  |  |  |
 | `memory.openTodayLog` | Parallx: Open Today's Memory Log | ai-settings |  |  |  |

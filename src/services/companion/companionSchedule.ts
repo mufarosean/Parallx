@@ -27,8 +27,9 @@ const MAX_STEPS = 5_000;
  * where an "every N" schedule counts from (when the expectation was made).
  */
 export function currentPeriod(spec: AutomationScheduleSpec, now: number, anchorMs: number): IPeriod | null {
+  // One time, read as it is: building a schedule from it refuses a time that has come, which is when it is due.
   let schedule;
-  try { schedule = buildCronSchedule(spec); } catch { return null; }
+  try { schedule = spec.kind === 'once' ? { at: spec.at } : buildCronSchedule(spec); } catch { return null; }
 
   if (schedule.at) {
     const at = parseAtTimestamp(schedule.at);
