@@ -747,7 +747,10 @@ async function main() {
   {
     const mover = recTasks(workspace).find((t) => t.date === D.tom && t.placed_by === 'study' && t.kind === 'notes');
     const author = PAPERS.find((p) => mover?.title.includes(p.name))?.author || '';
-    const r = mover ? await S.cmd('study.home.moveTask', mover.id, D.to) : { ok: false, e: 'no task to move' };
+    // A move that changes the plan asks first: Only This Task, the first answer.
+    const moving = mover ? S.cmd('study.home.moveTask', mover.id, D.to) : { ok: false, e: 'no task to move' };
+    if (mover && await until(() => S.page.evaluate(() => /Only This Task/.test(document.body.innerText)), 4000, 150)) await S.page.keyboard.press('Enter');
+    const r = await moving;
     const follows = await until(async () => {
       const by = perDay(studyEvents(await plEvents(S, RANGE[0], RANGE[1])));
       const to = by[D.to]?.[0]?.title || ''; const from = by[D.tom]?.[0]?.title || '';
@@ -810,7 +813,9 @@ async function main() {
     record('P10.2', 'Planner off: no calendar choice, where there was one with Planner on', calFound && opened && !ctl, { foundWithPlanner: calFound, settingsOpened: opened, now: ctl });
     const mover = recTasks(workspace).find((t) => t.date === addDays(T, 8) && t.placed_by === 'study' && t.kind === 'read');
     const target = addDays(T, 9);
-    const r = mover ? await S.cmd('study.home.moveTask', mover.id, target) : { ok: false, e: 'no task' };
+    const moving = mover ? S.cmd('study.home.moveTask', mover.id, target) : { ok: false, e: 'no task' };
+    if (mover && await until(() => S.page.evaluate(() => /Only This Task/.test(document.body.innerText)), 4000, 150)) await S.page.keyboard.press('Enter');
+    const r = await moving;
     await sleep(1500);
     record('P10.3', 'Planner off: a task moved moves, with no page error', !!mover && taskDates(workspace)[mover.id] === target && pageErrors.length === errs, { moved: r, errors: pageErrors.slice(errs) });
     await S.setTool(PLANNER, true);
