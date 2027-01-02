@@ -71,17 +71,6 @@ export const WORKFLOW_TEMPLATES: readonly WorkflowTemplate[] = [
     ],
     edges: [{ from: 't', to: 'g' }],
   },
-  {
-    key: 'scheduled-agent-task',
-    name: 'Scheduled Agent Task',
-    description: 'The blank scheduled turn: pick a time, write the task, the agent runs it.',
-    class: 'quiet',
-    nodes: [
-      { id: 't', label: 'On Schedule', kind: 'trigger.schedule', spec: { kind: 'daily', time: '09:00' }, x: 40, y: 80 },
-      { id: 'g', label: 'Run Task', kind: 'action.agentTurn', prompt: 'Describe the task here.', x: 280, y: 80 },
-    ],
-    edges: [{ from: 't', to: 'g' }],
-  },
 ];
 
 /** Instantiate a template as a (disabled) document the user then enables. */

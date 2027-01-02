@@ -9,9 +9,12 @@ Every command the app and its tools register, with the tool that owns it (`core`
 | `activityLog.copyRecent` | Activity: Copy Timeline to Clipboard | activity-log |  |  |  |
 | `agents.more` | Agents: More | agents |  |  |  |
 | `agents.newRoutine` | Agents: New Routine… | agents |  |  |  |
+| `agents.openRoutine` | Agents: Open Routine | agents |  |  |  |
 | `agents.openRun` | Agents: Watch Run | agents |  |  |  |
+| `agents.resume` | Agents: Resume | agents |  |  |  |
 | `agents.show` | Agents: Show | agents |  |  |  |
 | `agents.showHistory` | Agents: Show History | agents |  |  |  |
+| `agents.showLastRun` | Agents: Show Last Run | agents |  |  |  |
 | `agents.showRoutines` | Agents: Show Routines | agents |  |  |  |
 | `autonomyLog.clear` | Agents: Clear History | agents |  |  |  |
 | `autonomyLog.markAllRead` | Agents: Mark History Read | agents |  |  |  |

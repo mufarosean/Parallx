@@ -212,6 +212,12 @@ export class WorkflowService implements IDisposable {
     const updated: WorkflowDoc = { ...existing, ...patch, id, createdAt: existing.createdAt, updatedAt: Date.now() };
     this._assertValid(updated);
     this._docs.set(id, updated);
+    // A trigger given another schedule starts over on it; its old next slot is not one of the new.
+    for (const node of updated.nodes) {
+      if (node.kind !== 'trigger.schedule') continue;
+      const was = existing.nodes.find((n) => n.id === node.id);
+      if (was?.kind === 'trigger.schedule' && JSON.stringify(was.spec) !== JSON.stringify(node.spec)) this._schedules.delete(`${id}:${node.id}`);
+    }
     this._syncScheduleStates();
     // Turned back on: its schedule resumes from the next slot. Slots that
     // passed while it was off are not a missed run to catch up.

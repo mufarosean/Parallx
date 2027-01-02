@@ -4,7 +4,7 @@
 // waits on him is there however long ago it ran (found in review, 2027-01-02).
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { companionPageAct, mountCompanion, type ICompanionPage } from '../../src/built-in/agents/agentsCompanion';
+import { companionPageAct, mountCompanion, revealLastRun, type ICompanionPage } from '../../src/built-in/agents/agentsCompanion';
 import { untoldSteps } from '../../src/services/companion/companionRoutineRuns';
 import type { IExpectationView, IRecordEntry } from '../../src/services/companion/companionTypes';
 
@@ -70,7 +70,7 @@ describe('Companion while it changes', () => {
     const w = world([entry('wake', 'app', 'a', 'run:going'), entry('wake', 'app', 'b', 'run:old'), entry('said', 'companion', 'Done.', 'run:old')], { live: ['run:going'] });
     page = w.page; await settle();
     expect(names().sort()).toEqual(['run:going', 'run:old']);
-    page.choices().find((c) => c.id === 'clear')!.run(); await settle();
+    page.choices().find((c) => c.id === 'clear')!.run!(); await settle();
     w.live.clear(); w.add(entry('check', 'app', 'It could not finish: no model', 'run:going', { ok: false })); await settle();
     expect(names()).toEqual(['run:going']);
   });
@@ -84,10 +84,27 @@ describe('Companion while it changes', () => {
     expect(document.activeElement?.getAttribute('aria-expanded')).toBe('true');
   });
 
+  it('Last Run opens the newest run of that routine, whatever the page was showing, and says so when there is none', async () => {
+    const mine = (n: number) => [entry('wake', 'app', 'x', `run:q${n}`, { label: 'Daily Quote' }), entry('said', 'companion', `quote ${n}`, `run:q${n}`, { label: 'Daily Quote' })];
+    page = world([...mine(1), ...mine(2), entry('wake', 'app', 'x', 'run:z', { label: 'Other' })]).page; await settle();
+    page.choices().find((c) => c.id === 'helpers')!.run!(); await settle();
+    revealLastRun({ key: 'wf-1', name: 'Daily Quote' }); await settle();
+    expect(document.activeElement?.getAttribute('aria-label')).toMatch(/^Daily Quote/);
+    expect(document.activeElement?.getAttribute('aria-expanded')).toBe('true');
+    expect(document.body.textContent).toContain('quote 2');
+    // A run that names its routine is not another's of the same name.
+    page.dispose();
+    page = world([entry('wake', 'app', 'x', 'run:o', { label: 'Daily Quote' }, { attemptId: 'routine:wf-2@1' })]).page; await settle();
+    revealLastRun({ key: 'wf-1', name: 'Daily Quote' }); await settle();
+    expect(document.body.textContent).toContain('No run of Daily Quote is here.');
+    revealLastRun({ key: 'wf-9', name: 'Never Ran' }); await settle();
+    expect(document.body.textContent).toContain('No run of Never Ran is here.');
+  });
+
   it('a filter that finds nothing in what was read still offers what is further back', async () => {
     const many = Array.from({ length: 1_600 }, (_, i) => [entry('wake', 'app', 'x', `run:${i}`), entry('said', 'companion', 'NOOP', `run:${i}`)]).flat();
     page = world(many).page; await settle();
-    page.choices().find((c) => c.id === 'helpers')!.run(); await settle();
+    page.choices().find((c) => c.id === 'helpers')!.run!(); await settle();
     expect(document.body.textContent).toContain('None Here');
     expect(el('agents.companion.older')).not.toBeNull();
   });

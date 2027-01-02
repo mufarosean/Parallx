@@ -24,48 +24,16 @@
   display: flex;
   align-items: center;
   gap: var(--px-space-2);
-  padding: var(--px-space-2) var(--px-space-3);
-  border-radius: var(--px-radius-md);
-  background: var(--px-warning-soft);
   color: var(--px-text);
-  font-size: var(--px-text-xs);
+  font-size: var(--px-text-base);
   line-height: 1.5;
 }
 /* Paused: what would run dims, what needs you does not. */
-.agents-view--paused .agents-section:not(.agents-section--needs) { opacity: 0.6; transition: opacity var(--px-dur-base) var(--px-ease); }
 
 .agents-section { display: flex; flex-direction: column; gap: var(--px-space-2); }
 .agents-section > .px-section-label { margin: 0; }
-
-.agents-card {
-  display: flex;
-  flex-direction: column;
-  gap: var(--px-space-1);
-  padding: var(--px-space-2) var(--px-space-3);
-  border: 1px solid var(--px-border);
-  border-radius: var(--px-radius-md);
-  background: var(--px-bg-elevated);
-  animation: agents-in var(--px-dur-base) var(--px-ease-out);
-}
 /* Only the first paint fades in; a repaint that brings a card back must not. */
-.agents-view--settled .agents-card, .agents-view--settled .px-empty { animation: none; }
-.agents-card__name { font-weight: 600; }
-.agents-card__detail, .agents-card__step {
-  color: var(--px-text-muted);
-  font-size: var(--px-text-xs);
-  overflow-wrap: anywhere;
-}
-.agents-card__top { display: flex; align-items: center; gap: var(--px-space-2); }
-.agents-card__top .agents-card__name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.agents-card__actions { display: flex; flex-wrap: wrap; gap: var(--px-space-1); margin-top: var(--px-space-1); }
-
-.agents-dot {
-  flex: none;
-  width: 7px;
-  height: 7px;
-  border-radius: var(--px-radius-full);
-  background: var(--px-accent);
-}
+.agents-view--settled .px-empty { animation: none; }
 
 .agents-row {
   display: flex;
@@ -90,9 +58,6 @@
 @keyframes agents-breathe {
   0%, 100% { opacity: 0.35; transform: scale(0.8); }
   50%      { opacity: 1; transform: scale(1); }
-}
-@media (prefers-reduced-motion: reduce) {
-  .agents-card, .agents-card--working .agents-dot { animation: none; }
 }
 
 /* ── Status bar entry (agentsPresence.ts) ── */
@@ -191,19 +156,21 @@
 }
 .agents-run__note:focus, .agents-routine__input:focus { outline: var(--px-focus-width) solid var(--px-accent); outline-offset: 0; border-color: transparent; }
 .agents-run__steer-row { display: flex; align-items: center; gap: var(--px-space-2); }
-.agents-run__hint, .agents-routine__hint { flex: 1; color: var(--px-text-muted); font-size: var(--px-text-xs); }
+.agents-run__hint { flex: 1; color: var(--px-text-muted); font-size: var(--px-text-xs); }
 
-/* ── New Routine form (agentsRoutine.ts) ── */
+/* ── A routine's form (agentsRoutine.ts) ── */
 .agents-routine { display: flex; flex-direction: column; gap: var(--px-space-3); animation: agents-in var(--px-dur-base) var(--px-ease-out); }
 .agents-routine__field { display: flex; flex-direction: column; gap: var(--px-space-1); }
 .agents-routine__label { font-weight: 600; font-size: var(--px-text-xs); color: var(--px-text-secondary); }
 .agents-routine__what { min-height: 64px; field-sizing: content; }
-.agents-routine__when { display: flex; flex-wrap: wrap; align-items: center; gap: var(--px-space-2); }
-.agents-routine__days { display: flex; flex-wrap: wrap; gap: 2px; }
+.agents-routine__days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--px-space-1); }
+.agents-routine__two { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--px-space-3); align-items: start; }
+.agents-routine__two .agents-routine__input { min-height: 30px; padding-block: 0; }
+.agents-routine__title { font-size: var(--px-text-md); font-weight: 600; }
 .agents-routine__day {
-  height: 26px;
-  min-width: 38px;
-  padding: 0 var(--px-space-2);
+  height: 30px;
+  min-width: 0;
+  padding: 0;
   border: 1px solid var(--px-border-strong);
   border-radius: var(--px-radius-full);
   background: transparent;
@@ -216,8 +183,6 @@
 .agents-routine__day:hover { background: var(--px-surface-hover); }
 .agents-routine__day[aria-pressed="true"] { background: var(--px-accent-soft); border-color: transparent; color: var(--px-accent-text); }
 .agents-routine__day:focus-visible { outline: var(--px-focus-width) solid var(--px-accent); outline-offset: 1px; }
-.agents-routine__next { display: flex; flex-direction: column; gap: var(--px-space-1); }
-.agents-routine__run { color: var(--px-text-secondary); font-variant-numeric: tabular-nums; }
 .agents-routine__error { color: var(--px-danger); font-size: var(--px-text-xs); }
 .agents-routine__error:empty { display: none; }
 
@@ -236,71 +201,47 @@
 .agents-tabs { display: flex; align-items: center; gap: var(--px-space-1); }
 .agents-tabs > :first-child { flex: 1; min-width: 0; }
 .agents-tabs .ui-segmented-control__segment { padding-inline: var(--px-space-1); } /* five equal parts in a narrow panel: the longest word still fits */
-.agents-rt__switch { flex: none; display: inline-flex; margin-left: auto; }
-.agents-dot--off { background: var(--px-text-faint); }
 
 /* ── Routines (agentsRoutines.ts) ── */
-.agents-rt__status {
-  display: flex;
-  align-items: center;
-  gap: var(--px-space-2);
-  padding: var(--px-space-2) var(--px-space-3);
-  border: 1px solid var(--px-border);
-  border-radius: var(--px-radius-md);
-  background: var(--px-bg-elevated);
-}
-.agents-rt__status--off .agents-dot, .agents-rt__status--paused .agents-dot { background: var(--px-text-faint); }
-.agents-rt__status-text { flex: 1; min-width: 0; }
-.agents-rt__name { font-weight: 600; }
-.agents-rt__line { display: block; color: var(--px-text-muted); font-size: var(--px-text-xs); line-height: 1.45; }
-.agents-rt__line--failed { color: var(--px-danger); }
 .agents-rt__hint { color: var(--px-text-muted); font-size: var(--px-text-xs); line-height: 1.5; }
-.agents-rt__level { display: flex; align-items: center; justify-content: space-between; gap: var(--px-space-2); color: var(--px-text-muted); font-size: var(--px-text-xs); }
-.agents-rt__row--off .agents-card__name { color: var(--px-text-secondary); }
-.agents-rt__row--openable .agents-card__top { cursor: pointer; }
-.agents-rt__chev { flex: none; color: var(--px-text-faint); }
-.agents-rt__chip {
-  flex: none;
-  padding: 0 var(--px-space-1);
-  border-radius: var(--px-radius-sm);
-  background: var(--px-surface-hover);
-  color: var(--px-text-secondary);
-  font-size: var(--px-text-2xs);
-}
-.agents-rt__trace {
-  margin-top: var(--px-space-1);
-  padding: var(--px-space-1) var(--px-space-2);
-  border-left: 2px solid var(--px-border);
-  color: var(--px-text-secondary);
-  font-size: var(--px-text-xs);
-  line-height: 1.5;
-  overflow-wrap: anywhere;
-}
 .agents-rt__add { display: flex; flex-wrap: wrap; gap: var(--px-space-1); }
-.agents-rt__tpl {
-  display: flex;
+
+/* ── Routines (agentsRoutines.ts): a line each, in columns ── */
+.agents-rl__head { display: flex; align-items: center; justify-content: space-between; min-height: 28px; }
+.agents-rl__head .px-section-label { margin: 0; }
+.agents-rl__list { container: agents-routines / inline-size; display: flex; flex-direction: column; margin: 0 calc(-1 * var(--px-space-2)); }
+.agents-rl {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 78px 36px;
   align-items: center;
-  gap: var(--px-space-2);
-  width: 100%;
-  padding: var(--px-space-2);
-  border: 1px solid transparent;
+  column-gap: var(--px-space-2);
+  min-height: 38px;
+  padding: 0 var(--px-space-2);
   border-radius: var(--px-radius-md);
-  background: transparent;
-  color: var(--px-text);
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-  transition: background-color var(--px-dur-fast) var(--px-ease), border-color var(--px-dur-fast) var(--px-ease);
 }
-.agents-rt__tpl:hover { background: var(--px-surface-hover); border-color: var(--px-border); }
-.agents-rt__tpl:focus-visible { outline: var(--px-focus-width) solid var(--px-accent); outline-offset: 1px; }
-.agents-rt__tpl-icon {
-  flex: none;
-  align-self: flex-start;
-  margin-top: 2px;
-  color: var(--px-text-secondary);
+.agents-rl:hover, .agents-rl:focus-within { background: var(--px-surface-hover); }
+.agents-rl__words { display: grid; grid-template-columns: minmax(0, 1fr) 100px 62px; align-items: center; column-gap: var(--px-space-2); min-height: 30px; border-radius: var(--px-radius-sm); }
+.agents-rl__words[role="button"] { cursor: pointer; }
+.agents-rl__words:focus-visible { outline: var(--px-focus-width) solid var(--px-accent); outline-offset: 2px; }
+.agents-rl__name, .agents-rl__days { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agents-rl__name { font-size: var(--px-text-base); font-weight: 500; }
+.agents-rl--off .agents-rl__name { color: var(--px-text-muted); }
+.agents-rl__days, .agents-rl__time { color: var(--px-text-muted); font-size: var(--px-text-sm); }
+.agents-rl__time { text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+/* Run and the menu keep their place, so pointing at a line moves nothing. */
+.agents-rl__acts { display: flex; align-items: center; justify-content: flex-end; gap: var(--px-space-1); opacity: 0; }
+.agents-rl:hover .agents-rl__acts,
+.agents-rl:focus-within .agents-rl__acts,
+[data-input-modality="touch"] .agents-rl__acts { opacity: 1; }
+.agents-rl__switch { display: inline-flex; justify-self: end; }
+@container agents-routines (max-width: 400px) {
+  .agents-rl { min-height: 50px; }
+  .agents-rl__words { grid-template-columns: 86px minmax(0, 1fr); align-content: center; row-gap: 0; min-height: 42px; }
+  .agents-rl__name { grid-column: 1 / -1; }
+  .agents-rl__time { text-align: left; }
 }
-.agents-rt__tpl-text { min-width: 0; display: flex; flex-direction: column; }
+.agents-rl__when { color: var(--px-text-muted); font-size: var(--px-text-sm); }
+.agents-rl__why { color: var(--px-text-secondary); font-size: var(--px-text-sm); line-height: 1.4; overflow-wrap: anywhere; }
 
 /* ── Mind (agentsMind.ts) ── */
 .agents-hist__empty { color: var(--px-text-muted); font-size: var(--px-text-xs); padding: var(--px-space-2) 0; }

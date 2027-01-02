@@ -8,7 +8,7 @@
 // so what he is typing is never redrawn from under him.
 
 import { createBlock, createButton, createIconButton, createInput, createSurface, declareOpener } from '../../ui/kit.js';
-import { ContextMenu } from '../../ui/contextMenu.js';
+import { ContextMenu, type IContextMenuItem } from '../../ui/contextMenu.js';
 import { createIconElement } from '../../ui/iconRegistry.js';
 import { appTimeString } from '../../services/localTime.js';
 import type { CompanionService } from '../../services/companion/companionService.js';
@@ -18,19 +18,21 @@ import { buildStory, plainName, type IRunItem, type IRunMade, type IRunStage, ty
 /** Controls here run the page's one command with their own id: what they do is kept by that id. */
 export type Act = (id: string, run: () => void) => { command: string; args: readonly unknown[] };
 
-export interface IMenuChoice { readonly id: string; readonly label: string; readonly icon?: string; readonly checked?: boolean; readonly group?: string; readonly run: () => void }
+export interface IMenuChoice { readonly id: string; readonly label: string; readonly icon?: string; readonly checked?: boolean; readonly group?: string; readonly submenu?: readonly IMenuChoice[]; readonly run?: () => void }
 
 /** A menu under a button, or where he right-clicked. */
 export function showChoices(at: HTMLElement | { x: number; y: number }, choices: readonly IMenuChoice[]): void {
   const r = at instanceof HTMLElement ? at.getBoundingClientRect() : undefined;
+  const item = (c: IMenuChoice): IContextMenuItem => ({
+    id: c.id, label: c.label, ...(c.group ? { group: c.group } : {}), ...(c.checked !== undefined ? { checked: c.checked } : {}),
+    ...(c.icon ? { renderIcon: (el: HTMLElement) => { el.appendChild(createIconElement(c.icon!, 14)); } } : {}),
+    ...(c.submenu ? { submenu: c.submenu.map(item) } : {}),
+  });
   const menu = ContextMenu.show({
-    items: choices.map((c) => ({
-      id: c.id, label: c.label, ...(c.group ? { group: c.group } : {}), ...(c.checked !== undefined ? { checked: c.checked } : {}),
-      ...(c.icon ? { renderIcon: (el: HTMLElement) => { el.appendChild(createIconElement(c.icon!, 14)); } } : {}),
-    })),
+    items: choices.map(item),
     anchor: r ? { x: r.left, y: r.bottom + 2 } : at as { x: number; y: number },
   });
-  menu.onDidSelect(({ item }) => choices.find((c) => c.id === item.id)?.run());
+  menu.onDidSelect(({ item: picked }) => choices.flatMap((c) => [c, ...(c.submenu ?? [])]).find((c) => c.id === picked.id)?.run?.());
 }
 
 /** Something that is opened by a press, drawn as a line of text. */
@@ -80,6 +82,8 @@ export interface IRunLine { readonly el: HTMLElement; update(card: IRunCard, sta
 
 /** Which runs, steps and calls are open: kept while the app runs, so another tab and back shows the same. */
 const openRuns = new Set<string>();
+/** Have this run open when it is next drawn. */
+export function openRun(key: string): void { openRuns.add(key); }
 const stages = new Map<string, boolean>();
 const openItems = new Set<number>();
 

@@ -88,11 +88,11 @@ it is gone: everything autonomous lives in Agents, in four tabs.
 - **Now**: what needs you (approvals and heartbeat findings with Do It / Tell
   Me More / Dismiss), running now, coming up (routines, workflows, the
   heartbeat), done today.
-- **Routines** (`agentsRoutines.ts`): the heartbeat (Wake Now, Turn On) and the
-  scheduled-routines switch; routines the AI suggested (Add / Review / Dismiss);
-  your routines, workflows and scheduled jobs alike (Run Now, Edit, Turn Off,
-  Open As Workflow, Delete; click one for its last run); New Routine, a blank
-  workflow, or a template.
+- **Routines** (`agentsRoutines.ts`): one list, a line each in columns (name,
+  days, time, switch), the heartbeat first; Run and ⋯ on the line in use (Edit…,
+  Steps…, Tell Me, Last Run, Delete…); a press opens the short form, or the step
+  editor for one with more than the form holds. New is a menu: blank, blank
+  steps, the templates. Under it, what the AI suggests (Add / Dismiss).
 - **History** (`agentsHistory.ts`): every background run in one stream (the
   old Live and History modes), filtered by All / Heartbeat / Routines /
   Helpers; unread marks, failures, the model, View Full Run, Mark All Read,

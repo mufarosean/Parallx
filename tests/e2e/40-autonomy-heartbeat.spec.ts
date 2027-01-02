@@ -37,17 +37,17 @@ async function openAgents(page: Page, tab: 'Routines' | 'History' | 'Mind'): Pro
   return page.locator('.agents-view').isVisible().catch(() => false);
 }
 
-/** The Routines status card whose name matches `label` (e.g. "Heartbeat"). */
+/** The Routines line whose name matches `label` (e.g. "Heartbeat"). */
 function statusRow(page: Page, label: string) {
-  return page.locator('.agents-rt__status').filter({ hasText: label }).first();
+  return page.locator('.agents-rl').filter({ hasText: label }).first();
 }
-/** The card's state, read from its class: 'on' | 'off' | 'paused' | ''. */
+/** The line's state, read from its class: 'on' | 'off'. */
 async function rowState(page: Page, label: string): Promise<string> {
   const cls = (await statusRow(page, label).getAttribute('class').catch(() => '')) ?? '';
-  return /agents-rt__status--(on|off|paused)/.exec(cls)?.[1] ?? '';
+  return cls ? (/agents-rl--off/.test(cls) ? 'off' : 'on') : '';
 }
 async function rowDetail(page: Page, label: string): Promise<string> {
-  return (await statusRow(page, label).locator('.agents-rt__line').first().textContent().catch(() => '')) ?? '';
+  return (await statusRow(page, label).locator('.agents-rl__days').first().textContent().catch(() => '')) ?? '';
 }
 
 test.describe('Autonomy / Heartbeat (live)', () => {
@@ -90,7 +90,7 @@ test.describe('Autonomy / Heartbeat (live)', () => {
       await statusRow(window, 'Heartbeat').waitFor({ state: 'visible', timeout: 10_000 });
       const badgeBefore = await rowState(window, 'Heartbeat');
       if (badgeBefore === 'off') {
-        await statusRow(window, 'Heartbeat').locator('.px-btn', { hasText: 'Turn On' }).first().click();
+        await statusRow(window, 'Heartbeat').locator('.agents-rl__switch').first().click();
         await window.waitForTimeout(1500);
       }
       const badgeAfter = await rowState(window, 'Heartbeat');
@@ -100,7 +100,7 @@ test.describe('Autonomy / Heartbeat (live)', () => {
       await openAgents(window, 'History');
       const logCountBefore = await window.locator('.agents-hist__row').count().catch(() => 0);
       await openAgents(window, 'Routines');
-      const wakeBtn = statusRow(window, 'Heartbeat').locator('.px-btn', { hasText: 'Wake' }).first();
+      const wakeBtn = statusRow(window, 'Heartbeat').locator('.px-btn', { hasText: 'Run' }).first();
       let woke = false;
       if (await wakeBtn.isVisible().catch(() => false)) {
         await wakeBtn.click();

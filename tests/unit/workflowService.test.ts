@@ -10,6 +10,7 @@ import {
   type IWorkflowPersistedSnapshot,
 } from '../../src/services/workflows/workflowService';
 import type { WorkflowExecutionDeps } from '../../src/services/workflows/workflowRunner';
+import { appDateParts } from '../../src/services/localTime';
 import type { IActivityEvent } from '../../src/services/activityJournalService';
 
 function makeDeps(): WorkflowExecutionDeps & { notifications: string[] } {
@@ -343,6 +344,19 @@ describe('suggestions', () => {
     expect(() => service.addWorkflow(suggested)).toThrow(/dismissed/);
     // A user workflow with the same key is not a suggestion and is not refused.
     expect(() => service.addWorkflow({ ...suggested, source: 'user' })).not.toThrow();
+  });
+
+  it('a routine given another time runs next at that time, not at the old one', () => {
+    const { service } = makeService();
+    const at = (time: string) => [{ id: 't', label: 'T', kind: 'trigger.schedule' as const, spec: { kind: 'daily' as const, time }, x: 0, y: 0 }, { id: 'n', label: 'N', kind: 'action.notify' as const, message: 'x', x: 1, y: 0 }];
+    const wf = service.addWorkflow({ ...suggested, source: 'user', enabled: true, nodes: at('05:00'), edges: [{ from: 't', to: 'n' }] });
+    const next = () => service.nextRunAt(wf.id);
+    const was = next();
+    service.updateWorkflow(wf.id, { name: 'Renamed' });
+    expect(next()).toBe(was);
+    service.updateWorkflow(wf.id, { nodes: at('05:10') });
+    const { minute } = appDateParts(next()!);
+    expect(minute).toBe(10);
   });
 
   it('adding a suggestion (source becomes user) and later deleting it is not a dismissal', () => {

@@ -1,14 +1,15 @@
-// agentsRoutine.ts — the New Routine form, inside the Agents view.
+// agentsRoutine.ts — the short form of a routine, inside the Agents view: to
+// make one, and to change one it can hold.
 //
 // A routine is a workflow: a schedule step and an agent step (routineDoc).
-// The form asks what it should do, on which days, at what time, and
-// optionally the page it writes its result into. The next three runs are shown as you choose, and Try It
-// Once Now saves the routine and runs it straight away.
+// The form asks its name, what it does, on which days, at what time, and the
+// page it writes to. A routine with other steps, or another kind of schedule,
+// is changed in the step editor (formOf gives nothing for it).
 
-import { appDateParts, appDateString, appTime } from '../../services/localTime.js';
 import { $ } from '../../ui/dom.js';
-import { createButton, createSectionLabel, createSurface, createTimeField, declareControl, sceneSlug } from '../../ui/kit.js';
+import { createBlock, createButton, createSurface, createTimeField, declareControl, sceneSlug } from '../../ui/kit.js';
 import { svc } from './agentsServices.js';
+import { weeklyOf } from './agentsSchedule.js';
 import type { WorkflowDoc } from '../../services/workflows/workflowTypes.js';
 
 const DAYS: readonly { label: string; dow: number }[] = [
@@ -22,19 +23,6 @@ export function routineCron(days: ReadonlySet<number>, hour: number, minute: num
   return `${minute} ${hour} * * ${dow}`;
 }
 
-/** The next `count` run times after `now`. Test seam. */
-export function nextRoutineRuns(days: ReadonlySet<number>, hour: number, minute: number, now: number, count = 3): number[] {
-  const out: number[] = [];
-  if (days.size === 0) return out;
-  // The user's wall clock (the app's Time Zone), as the schedule runs on it.
-  const d = appDateParts(now);
-  for (let i = 0; i < 7 * count + 1 && out.length < count; i++) {
-    const c = appTime(d.year, d.month, d.day + i, hour, minute, 0, 0);
-    if (c > now && days.has(appDateParts(c).weekday)) out.push(c);
-  }
-  return out;
-}
-
 /** The agent's instruction: what to do, and where to put the result. Test seam. */
 export function routinePrompt(what: string, page: string): string {
   const task = what.trim();
@@ -42,19 +30,43 @@ export function routinePrompt(what: string, page: string): string {
   return where ? `${task}\n\nWrite the result into the canvas page "${where}" (create it if it does not exist).` : task;
 }
 
-function fmtRun(ms: number): string {
-  const d = appDateParts(ms);
-  const day = appDateString(ms, { weekday: 'long' });
-  return `${day} ${String(d.hour).padStart(2, '0')}:${String(d.minute).padStart(2, '0')}`;
+const PAGE = /\n\nWrite the result into the canvas page "([^\n]*)" \(create it if it does not exist\)\.$/;
+
+export interface IRoutineForm { readonly name: string; readonly task: string; readonly page: string; readonly days: ReadonlySet<number>; readonly hour: number; readonly minute: number }
+
+/** A routine as the form's fields, or undefined when it has more than the form holds. Test seam. */
+export function formOf(wf: Pick<WorkflowDoc, 'name' | 'nodes' | 'edges'>): IRoutineForm | undefined {
+  const [when, turn] = [wf.nodes.find((n) => n.kind === 'trigger.schedule'), wf.nodes.find((n) => n.kind === 'action.agentTurn')];
+  if (wf.nodes.length !== 2 || wf.edges.length !== 1 || when?.kind !== 'trigger.schedule' || turn?.kind !== 'action.agentTurn') return undefined;
+  const weekly = weeklyOf(when.spec);
+  if (!weekly) return undefined;
+  const page = PAGE.exec(turn.prompt)?.[1] ?? '';
+  return { name: wf.name, task: turn.prompt.replace(PAGE, ''), page, ...weekly };
 }
 
-export function renderRoutineForm(host: HTMLElement, onClose: (saved: boolean) => void): () => void {
+/** The routine with what the form says, and everything else about it as it was. Test seam. */
+export function withForm(wf: Pick<WorkflowDoc, 'nodes' | 'description'>, r: { name: string; task: string; page: string; cron: string }): Pick<WorkflowDoc, 'name' | 'description' | 'nodes'> {
+  const now = formOf({ name: r.name, nodes: wf.nodes, edges: [{ from: '', to: '' }] });
+  // What he left as it was stays as it was written: a schedule put in other words counts as a new one.
+  const sameWhen = !!now && routineCron(now.days, now.hour, now.minute) === r.cron;
+  const spec = { kind: 'cron' as const, expr: r.cron };
+  return {
+    name: r.name,
+    description: now?.task === r.task ? wf.description : routineDoc(r).description,
+    nodes: wf.nodes.map((n) => (n.kind === 'trigger.schedule' && !sameWhen ? { ...n, spec } : n.kind === 'action.agentTurn' ? { ...n, prompt: routinePrompt(r.task, r.page) } : n)),
+  };
+}
+
+export function renderRoutineForm(host: HTMLElement, onClose: (saved: boolean) => void, editing?: WorkflowDoc, from?: WorkflowDoc): () => void {
+  const start = editing ?? from;
+  const had = start ? formOf(start) : undefined;
   const form = document.createElement('form');
   form.className = 'agents-routine';
   form.noValidate = true;
-  createSurface(form, { id: 'agents.routineForm', owner: 'agents', label: 'New Routine' });
+  createSurface(form, { id: 'agents.routineForm', owner: 'agents', label: editing ? 'Edit Routine' : 'New Routine' });
+  createBlock(form, 'div', { className: 'agents-routine__title', text: editing ? 'Edit Routine' : 'New Routine', attrs: { role: 'heading', 'aria-level': '2' } });
 
-  const field = (label: string, control: HTMLElement, id: string, hint?: string): HTMLElement => {
+  const field = (label: string, control: HTMLElement, id: string): HTMLElement => {
     const wrap = $('div.agents-routine__field');
     const l = document.createElement('label');
     l.className = 'agents-routine__label';
@@ -62,7 +74,6 @@ export function renderRoutineForm(host: HTMLElement, onClose: (saved: boolean) =
     l.textContent = label;
     control.id = id;
     wrap.append(l, control);
-    if (hint) { const h = $('div.agents-routine__hint'); h.textContent = hint; wrap.appendChild(h); }
     return wrap;
   };
 
@@ -71,30 +82,33 @@ export function renderRoutineForm(host: HTMLElement, onClose: (saved: boolean) =
   name.className = 'agents-routine__input';
   name.placeholder = 'Morning Brief';
   name.maxLength = 60;
+  name.value = had?.name ?? '';
   declareControl(name, { id: 'agents.routineForm.name', label: 'Name', kind: 'input', state: () => ({ kind: 'value', value: name.value }) });
 
   const what = document.createElement('textarea');
   what.className = 'agents-routine__input agents-routine__what';
   what.rows = 3;
-  what.placeholder = 'Look over what changed since yesterday and sum it up in a few lines, with anything due today first.';
-  declareControl(what, { id: 'agents.routineForm.what', label: 'What should it do', kind: 'input', state: () => ({ kind: 'value', value: what.value }) });
+  what.placeholder = 'Sum up what changed since yesterday, with anything due today first.';
+  what.value = had?.task ?? '';
+  declareControl(what, { id: 'agents.routineForm.what', label: 'What it does', kind: 'input', state: () => ({ kind: 'value', value: what.value }) });
 
   const page = document.createElement('input');
   page.type = 'text';
   page.className = 'agents-routine__input';
-  page.placeholder = 'Daily Brief';
-  declareControl(page, { id: 'agents.routineForm.page', label: 'Where it writes', kind: 'input', state: () => ({ kind: 'value', value: page.value }) });
+  page.placeholder = 'None';
+  page.title = 'A canvas page for the result. Left empty, the result is on Companion.';
+  page.value = had?.page ?? '';
+  declareControl(page, { id: 'agents.routineForm.page', label: 'Writes to page', kind: 'input', state: () => ({ kind: 'value', value: page.value }) });
 
   form.appendChild(field('Name', name, 'agents-routine-name'));
-  form.appendChild(field('What should it do', what, 'agents-routine-what'));
+  form.appendChild(field('What it does', what, 'agents-routine-what'));
 
-  // When: day chips and a time.
   const when = $('div.agents-routine__field');
-  const whenLabel = $('div.agents-routine__label'); whenLabel.textContent = 'When';
+  const whenLabel = $('div.agents-routine__label'); whenLabel.textContent = 'Days';
   const chips = $('div.agents-routine__days');
   chips.setAttribute('role', 'group');
   chips.setAttribute('aria-label', 'Days');
-  const days = new Set<number>([1, 2, 3, 4, 5]);
+  const days = new Set<number>(had?.days ?? [1, 2, 3, 4, 5]);
   for (const d of DAYS) {
     const b = document.createElement('button');
     b.type = 'button';
@@ -105,33 +119,30 @@ export function renderRoutineForm(host: HTMLElement, onClose: (saved: boolean) =
     b.addEventListener('click', () => {
       if (days.has(d.dow)) days.delete(d.dow); else days.add(d.dow);
       b.setAttribute('aria-pressed', String(days.has(d.dow)));
-      update();
     });
     chips.appendChild(b);
   }
-  const whenRow = $('div.agents-routine__when');
-  whenRow.append(chips);
-  // The app's own time field (typed, or picked from a list), not the browser's.
-  const time = createTimeField(whenRow, { id: 'agents.routineForm.time', label: 'Time', value: '07:45', onChange: () => update() });
-  when.append(whenLabel, whenRow);
+  when.append(whenLabel, chips);
   form.appendChild(when);
 
-  form.appendChild(field('Where it writes', page, 'agents-routine-page', 'A canvas page for the result. Leave empty to keep it in Companion only.'));
-
-  const nextBox = $('div.agents-routine__next');
-  createSectionLabel(nextBox, 'Next runs');
-  const nextList = $('div.agents-routine__runs');
-  nextBox.appendChild(nextList);
-  form.appendChild(nextBox);
+  const two = $('div.agents-routine__two');
+  const timeBox = $('div.agents-routine__field');
+  const timeLabel = $('div.agents-routine__label'); timeLabel.textContent = 'Time';
+  timeBox.appendChild(timeLabel);
+  // The app's own time field (typed, or picked from a list), not the browser's.
+  const pad = (n: number): string => String(n).padStart(2, '0');
+  const time = createTimeField(timeBox, { id: 'agents.routineForm.time', label: 'Time', value: had ? `${pad(had.hour)}:${pad(had.minute)}` : '07:45', onChange: () => undefined });
+  two.append(timeBox, field('Writes to page', page, 'agents-routine-page'));
+  form.appendChild(two);
 
   const error = $('div.agents-routine__error');
   error.setAttribute('role', 'alert');
   form.appendChild(error);
 
   const bar = $('div.px-btn-row.px-btn-row--end');
-  createButton(bar, { id: 'agents.routineForm.cancel', label: 'Cancel', kind: 'ghost', size: 'sm', onClick: () => onClose(false) });
-  const tryNow = createButton(bar, { id: 'agents.routineForm.tryNow', label: 'Try It Once Now', icon: 'play', kind: 'secondary', size: 'sm', onClick: () => save(true) });
-  const saveBtn = createButton(bar, { id: 'agents.routineForm.save', label: 'Save Routine', kind: 'primary', size: 'sm', onClick: () => save(false) });
+  createButton(bar, { id: 'agents.routineForm.cancel', label: 'Cancel', kind: 'secondary', size: 'sm', onClick: () => onClose(false) });
+  createButton(bar, { id: 'agents.routineForm.tryNow', label: 'Run', kind: 'secondary', size: 'sm', title: 'Save it and run it once now', onClick: () => save(true) });
+  createButton(bar, { id: 'agents.routineForm.save', label: 'Save', kind: 'primary', size: 'sm', onClick: () => save(false) });
   form.appendChild(bar);
 
   const parseTime = (): [number, number] | null => {
@@ -141,48 +152,31 @@ export function renderRoutineForm(host: HTMLElement, onClose: (saved: boolean) =
     return h < 24 && mi < 60 ? [h, mi] : null;
   };
 
-  function update(): void {
-    const t = parseTime();
-    nextList.replaceChildren();
-    const runs = t ? nextRoutineRuns(days, t[0], t[1], Date.now()) : [];
-    if (!runs.length) {
-      const none = $('div.agents-routine__hint'); none.textContent = 'Pick at least one day and a time.';
-      nextList.appendChild(none);
-    }
-    for (const r of runs) { const row = $('div.agents-routine__run'); row.textContent = fmtRun(r); nextList.appendChild(row); }
-  }
-  update();
-
-  let savedId: string | null = null;
+  let savedId: string | null = editing?.id ?? null;
   function save(runNow: boolean): void {
     error.textContent = '';
     const t = parseTime();
     const task = what.value.trim();
-    if (!task) { error.textContent = 'Say what it should do.'; what.focus(); return; }
+    if (!task) { error.textContent = 'Say what it does.'; what.focus(); return; }
     if (!t || days.size === 0) { error.textContent = 'Pick at least one day and a time.'; return; }
     const wf = svc.workflows;
     if (!wf) { error.textContent = 'Routines are not available in this workspace.'; return; }
-    const doc = routineDoc({
+    const said = {
       name: name.value.trim() || task.split(/\n|[.!?]\s/)[0].slice(0, 48),
       task,
       page: page.value,
       cron: routineCron(days, t[0], t[1]),
-    });
+    };
     try {
-      if (savedId) wf.updateWorkflow(savedId, doc);
-      else savedId = wf.addWorkflow(doc).id;
+      const now = savedId ? wf.getWorkflow(savedId) : undefined;
+      if (now) wf.updateWorkflow(now.id, withForm(now, said));
+      else savedId = wf.addWorkflow(from ? { ...from, ...withForm(from, said), enabled: true } : routineDoc(said)).id;
     } catch (err) {
       error.textContent = err instanceof Error ? err.message : 'Could not save the routine.';
       return;
     }
-    if (runNow) {
-      tryNow.disabled = true;
-      saveBtn.disabled = true;
-      void wf.runNow(savedId)
-        .catch((err) => { error.textContent = err instanceof Error ? err.message : 'The test run failed.'; })
-        .finally(() => onClose(true));
-      return;
-    }
+    // How it goes is on Companion, as of any run.
+    if (runNow && savedId) void wf.runNow(savedId).catch((err) => console.warn('[Agents] the run failed:', err));
     onClose(true);
   }
 
@@ -194,7 +188,7 @@ export function renderRoutineForm(host: HTMLElement, onClose: (saved: boolean) =
 
 /**
  * The routine the form makes: one schedule step and one agent step, a
- * workflow like any other, so Edit Steps opens it in the step editor and
+ * workflow like any other, so Steps… opens it in the step editor and
  * it runs on the same engine as every routine. Test seam.
  */
 export function routineDoc(r: { name: string; task: string; page: string; cron: string }): Omit<WorkflowDoc, 'id' | 'createdAt' | 'updatedAt'> {
@@ -210,19 +204,4 @@ export function routineDoc(r: { name: string; task: string; page: string; cron: 
     ],
     edges: [{ from: 'when', to: 'do' }],
   };
-}
-
-/** A routine's schedule in words: "Weekdays at 07:45", "Mon, Thu at 18:00".
- *  Falls back to null for shapes this form does not make. Test seam. */
-export function describeRoutineCron(expr: string | undefined): string | null {
-  const m = /^(\d{1,2}) (\d{1,2}) \* \* ([\d,]+|\*)$/.exec((expr ?? '').trim());
-  if (!m) return null;
-  const time = `${m[2].padStart(2, '0')}:${m[1].padStart(2, '0')}`;
-  if (m[3] === '*') return `Every day at ${time}`;
-  const days = new Set(m[3].split(',').map(Number));
-  if (days.size === 7) return `Every day at ${time}`;
-  if (days.size === 5 && [1, 2, 3, 4, 5].every((d) => days.has(d))) return `Weekdays at ${time}`;
-  if (days.size === 2 && days.has(0) && days.has(6)) return `Weekends at ${time}`;
-  const names = DAYS.filter((d) => days.has(d.dow)).map((d) => d.label);
-  return `${names.join(', ')} at ${time}`;
 }

@@ -51,7 +51,7 @@ describe('suggested routine buttons', () => {
   it('Add that fails says why', () => {
     const api = fakeApi();
     const host = document.createElement('div');
-    renderRoutines(host, api, () => undefined, () => undefined);
+    renderRoutines(host, api, () => undefined);
     button(host, 'Add').click();
     expect(api.errors).toEqual(['Could not add "Morning review": disk full']);
   });
@@ -59,7 +59,7 @@ describe('suggested routine buttons', () => {
   it('Dismiss that fails says why', () => {
     const api = fakeApi();
     const host = document.createElement('div');
-    renderRoutines(host, api, () => undefined, () => undefined);
+    renderRoutines(host, api, () => undefined);
     button(host, 'Dismiss').click();
     expect(api.errors).toEqual(['Could not dismiss "Morning review": locked']);
   });

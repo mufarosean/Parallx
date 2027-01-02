@@ -21,16 +21,18 @@ import type { ToolContext } from '../../tools/toolModuleLoader.js';
 import { DisposableStore, type IDisposable } from '../../platform/lifecycle.js';
 import { $ } from '../../ui/dom.js';
 import { createButton, createIconButton, createSegmented } from '../../ui/kit.js';
+import { WORKFLOW_TEMPLATES, instantiateTemplate } from '../../services/workflows/workflowLibrary.js';
+import type { WorkflowDoc } from '../../services/workflows/workflowTypes.js';
 import type { AgentApprovalResolution } from '../../agent/agentTypes.js';
 import type { IAgentsSnapshot } from './agentsModel.js';
 import { agentsViewInFront, startAgentsPresence } from './agentsPresence.js';
 import { AGENT_RUN_EDITOR, renderAgentRun } from './agentsRun.js';
-import { renderRoutineForm } from './agentsRoutine.js';
-import { answerApproval, convertScheduledJobs, isPaused, onAnyChange, readSnapshot, resolveServices, svc, type ParallxApi } from './agentsServices.js';
+import { formOf, renderRoutineForm } from './agentsRoutine.js';
+import { answerApproval, convertScheduledJobs, isPaused, onAnyChange, readSnapshot, resolveServices, setPaused, svc, type ParallxApi } from './agentsServices.js';
 import { answerFinding, openFindings } from './agentsFindings.js';
 import { renderRoutines } from './agentsRoutines.js';
 import { renderMind } from './agentsMind.js';
-import { companionPageAct, mountCompanion, type ICompanionPage, type INeed, type ITaskLine } from './agentsCompanion.js';
+import { companionPageAct, mountCompanion, revealLastRun, type ICompanionPage, type INeed, type ITaskLine } from './agentsCompanion.js';
 import { showChoices, type IMenuChoice } from './agentsRunLine.js';
 import { ILinkResolverService } from '../../links/linkResolverService.js';
 import { mountLearned } from './agentsLearned.js';
@@ -70,10 +72,22 @@ export function activate(api: ParallxApi, context: ToolContext): void {
     if (agentsViewInFront()) return;
     await api.commands.executeCommand('workbench.view.show', 'view.agents').catch(() => undefined);
   };
-  context.subscriptions.push(api.commands.registerCommand('agents.newRoutine', async () => {
+  context.subscriptions.push(api.commands.registerCommand('agents.newRoutine', async (template?: unknown) => {
     await reveal();
-    _openRoutine?.();
+    const t = WORKFLOW_TEMPLATES.find((x) => x.key === template);
+    _openRoutine?.(undefined, t && instantiateTemplate(t, ''));
   }));
+  // A routine, where it is changed: the short form, or its steps when it has more than the form holds.
+  context.subscriptions.push(api.commands.registerCommand('agents.openRoutine', async (id?: unknown) => {
+    resolveServices(api);
+    const wf = typeof id === 'string' ? svc.workflows?.getWorkflow(id) : undefined;
+    if (!wf) return false;
+    if (!formOf(wf)) return api.commands.executeCommand('workflows.openEditor', wf.id);
+    await reveal();
+    _openRoutine?.(wf);
+    return true;
+  }));
+  context.subscriptions.push(api.commands.registerCommand('agents.resume', () => { resolveServices(api); return setPaused(false); }));
   // The run tab: one task's plan, live, with a note box to steer it.
   context.subscriptions.push(api.editors.registerEditorProvider(AGENT_RUN_EDITOR, {
     createEditorPane(container: HTMLElement, input?: unknown): IDisposable {
@@ -97,6 +111,11 @@ export function activate(api: ParallxApi, context: ToolContext): void {
     return true;
   };
   context.subscriptions.push(api.commands.registerCommand('agents.showRoutines', () => showTab('routines')));
+  // The latest run of a routine ('heartbeat', or a routine's id, and its name), opened on Companion.
+  context.subscriptions.push(api.commands.registerCommand('agents.showLastRun', (key?: unknown, name?: unknown) => {
+    revealLastRun({ key: String(key ?? ''), name: String(name ?? '') });
+    return showTab('companion');
+  }));
   context.subscriptions.push(api.commands.registerCommand('agents.showHistory', () => showTab('companion')));
   // Agents opens on Companion: what it noticed, what it is doing, what is next.
   context.subscriptions.push(api.commands.registerCommand('agents.show', () => showTab('companion')));
@@ -206,7 +225,7 @@ function registerWorkflows(api: ParallxApi, context: ToolContext): void {
 let _openMore: (() => void) | undefined;
 
 /** The mounted view's "open the New Routine form", for the command. */
-let _openRoutine: (() => void) | undefined;
+let _openRoutine: ((editing?: WorkflowDoc, from?: WorkflowDoc) => void) | undefined;
 
 export function deactivate(): void { /* the view disposes itself */ }
 
@@ -241,7 +260,7 @@ function renderAgentsView(container: HTMLElement, api: ParallxApi): IDisposable 
   let busy = new Set<string>();
   // While the New Routine form is open the body is the form; repaints wait.
   let closeRoutine: (() => void) | null = null;
-  const openRoutine = (): void => {
+  const openRoutine = (editing?: WorkflowDoc, from?: WorkflowDoc): void => {
     if (closeRoutine) return;
     resolveServices(api);
     // The form belongs to Routines: the tab row says so while it is open.
@@ -256,7 +275,7 @@ function renderAgentsView(container: HTMLElement, api: ParallxApi): IDisposable 
       closeRoutine = null;
       root.classList.remove('agents-view--form');
       repaint();
-    });
+    }, editing, from);
   };
   _openRoutine = openRoutine;
   const openMore = (): void => showChoices(moreButton, [
@@ -289,8 +308,13 @@ function renderAgentsView(container: HTMLElement, api: ParallxApi): IDisposable 
   function swap(next: HTMLElement, into: HTMLElement = body): void {
     if (next.innerHTML !== into.innerHTML) {
       const keep = body.scrollTop;
+      // The control he is on is drawn again: focus goes back to it, by its id and its place among those with it.
+      const px = into.contains(document.activeElement) ? document.activeElement!.closest('[data-px-id]')?.getAttribute('data-px-id') : undefined;
+      const same = (): HTMLElement[] => [...into.querySelectorAll<HTMLElement>('[data-px-id]')].filter((e) => e.getAttribute('data-px-id') === px);
+      const at = px ? same().findIndex((e) => e.contains(document.activeElement)) : -1;
       into.replaceChildren(...next.childNodes);
       body.scrollTop = keep;
+      if (at >= 0) { const el = same()[at]; (el?.matches('button, input, [tabindex]') ? el : el?.querySelector<HTMLElement>('button, input, [tabindex]'))?.focus({ preventScroll: true }); }
     }
     requestAnimationFrame(() => root.classList.add('agents-view--settled'));
   }
@@ -299,7 +323,7 @@ function renderAgentsView(container: HTMLElement, api: ParallxApi): IDisposable 
   function paint(s: IAgentsSnapshot): void {
     root.classList.toggle('agents-view--paused', s.paused);
     const note = body.querySelector('.agents-paused');
-    if (s.paused && !note) { const box = $('div'); pausedNotice(box, api); body.prepend(...box.childNodes); } else if (!s.paused) note?.remove();
+    if (s.paused && !note) { const box = $('div'); pausedNotice(box); body.prepend(...box.childNodes); } else if (!s.paused) note?.remove();
 
     const needs: INeed[] = openFindings().map((f) => ({
       id: `finding.${f.id}`, text: f.content,
@@ -385,8 +409,8 @@ function renderAgentsView(container: HTMLElement, api: ParallxApi): IDisposable 
       const paused = isPaused();
       root.classList.toggle('agents-view--paused', paused);
       const next = body.cloneNode(false) as HTMLElement;
-      if (paused) pausedNotice(next, api);
-      renderRoutines(next, api, openRoutine, repaint);
+      if (paused) pausedNotice(next);
+      renderRoutines(next, api, repaint);
       swap(next);
     }, 60);
   }
@@ -434,13 +458,13 @@ function renderAgentsView(container: HTMLElement, api: ParallxApi): IDisposable 
   };
 }
 
-/** Agents are paused: one quiet line, and the way to the setting. */
-function pausedNotice(host: HTMLElement, api: ParallxApi): void {
+/** Agents are paused: one quiet line, and the way out of it. */
+function pausedNotice(host: HTMLElement): void {
   const note = $('div.agents-paused');
   const text = $('span.agents-paused__text');
-  text.textContent = 'Agents are paused. Nothing runs on its own until Run In The Background is back on.';
+  text.textContent = 'Paused. Nothing runs on its own.';
   note.appendChild(text);
-  createButton(note, { id: 'agents.paused.openSettings', command: 'agents.openSettings', label: 'Open Settings', icon: 'settings', kind: 'ghost', size: 'sm', onClick: () => { void api.commands.executeCommand('agents.openSettings', 'schema:Agents'); } });
+  createButton(note, { id: 'agents.paused.resume', command: 'agents.resume', label: 'Resume', kind: 'secondary', size: 'sm' });
   host.appendChild(note);
 }
 

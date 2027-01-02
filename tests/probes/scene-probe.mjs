@@ -162,7 +162,7 @@ async function main() {
     await page.waitForTimeout(800);
     if (routines === true) {
       const rt = new Set(flatten(await sceneOf(page)).map((n) => n.id));
-      for (const id of ['agents.routines.new', 'workflows.new', 'agents.heartbeatSettings']) if (!rt.has(id)) stats.problems.push(`agents: no "${id}" on the Routines tab`);
+      for (const id of ['agents.routines.new', 'agents.routine', 'agents.routine.more', 'agents.routine.enabled']) if (!rt.has(id)) stats.problems.push(`agents: no "${id}" on the Routines tab`);
     }
     const routine = await cmd(page, 'agents.newRoutine');
     await page.waitForTimeout(800);

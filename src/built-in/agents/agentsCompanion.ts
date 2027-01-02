@@ -16,9 +16,9 @@ import { ICompanionService, type CompanionService } from '../../services/compani
 import type { INotice } from '../../services/companion/companionNoticing.js';
 import type { IExpectationView, IRecordEntry } from '../../services/companion/companionTypes.js';
 import { buildRuns, type IRunCard } from '../../services/companion/companionRuns.js';
-import { isQuiet, lookWords, startedBy, type IRunMade } from '../../services/companion/companionSteps.js';
+import { isQuiet, lookWords, plainName, startedBy, type IRunMade } from '../../services/companion/companionSteps.js';
 import type { IRunningItem } from './agentsModel.js';
-import { createRunLine, onEnter, place, pressable, showChoices, type Act, type IMenuChoice, type IRunLine, type IRunLineHost } from './agentsRunLine.js';
+import { createRunLine, onEnter, openRun, place, pressable, showChoices, type Act, type IMenuChoice, type IRunLine, type IRunLineHost } from './agentsRunLine.js';
 import type { ParallxApi } from './agentsServices.js';
 
 /** How much of the Record the page reads at first, and with each Show More. */
@@ -34,6 +34,12 @@ let filter: RunFilter = 'all';
 
 /** The mounted page's controls, for its command. */
 let _act: ((controlId: string) => void) | undefined;
+
+/** The run to go to once the page has read what ran. */
+let _reveal: { key: string; name: string } | undefined;
+let _revealNow: (() => void) | undefined;
+/** Go to the latest run of a routine: by its id, or the heartbeat, or by name for a job. */
+export function revealLastRun(of: { key: string; name: string }): void { _reveal = of; _revealNow?.(); }
 
 /** Run by the command every control of the page carries. */
 export function companionPageAct(controlId: unknown): void { if (typeof controlId === 'string') _act?.(controlId); }
@@ -334,6 +340,36 @@ export function mountCompanion(host: HTMLElement, api: ParallxApi, hooks: ICompa
     } else if (!nothing && empty) { empty.remove(); empty = undefined; }
   }
 
+  /** The run asked for is opened, with what hides it out of the way; when none is here, that is said. */
+  let revealed: string | undefined;
+  const reveal = (): void => {
+    const of = _reveal;
+    if (!of || disposed) return;
+    _reveal = undefined;
+    const runs = buildRuns([...entries.values()].sort((a, b) => a.id - b.id), views, companion.liveRuns());
+    const beat = of.key === 'heartbeat';
+    const here = runs.filter((r) => r.state === 'running' || r.entries[r.entries.length - 1].id > cleared);
+    // A run that says which routine it is of is only ever that one's; one that does not is known by its name.
+    const mine = (r: IRunCard): boolean => (beat ? startedBy(r) === 'heartbeat' : of.key && r.attemptId?.startsWith('routine:') ? r.attemptId.startsWith(`routine:${of.key}@`) : plainName(r.name) === of.name);
+    const run = here.find(mine);
+    if (!run && !whole) { _reveal = of; reach += READ; void read(); return; } // further back than was read
+    if (!run) { say(`No run of ${of.name} is here.`); return; }
+    filter = 'all';
+    while (shown < runs.indexOf(run) + 1) shown += SHOWN;
+    openRun(run.key);
+    if (beat) { openDays.add(appDayKey(run.startedAt)); if (isQuiet(run)) openQuiet.add(appDayKey(run.startedAt)); }
+    say('');
+    revealed = `agents.run.everyStep.${run.n}`;
+  };
+  const showRevealed = (): void => {
+    const el = revealed ? [...root.querySelectorAll<HTMLElement>('[data-px-id]')].find((e) => e.getAttribute('data-px-id') === revealed) : undefined;
+    revealed = undefined;
+    el?.scrollIntoView?.({ block: 'center' });
+    el?.focus({ preventScroll: true });
+  };
+  _revealNow = () => refresh();
+  const myReveal = _revealNow;
+
   let drawing = false;
   const redraw = (): void => {
     if (drawing || disposed) return;
@@ -358,7 +394,9 @@ export function mountCompanion(host: HTMLElement, api: ParallxApi, hooks: ICompa
         if (![...entries.values()].some((e) => e.attemptId === x.attemptId)) for (const e of await companion.getRecord({ attemptId: x.attemptId })) entries.set(e.id, e);
       }
       views = v; notices = n; away = put;
+      reveal();
       draw();
+      showRevealed();
     })().catch(() => { /* the page keeps what it shows */ }).finally(() => { reading = false; if (again) { again = false; refresh(); } });
   }
   async function read(): Promise<void> {
@@ -399,6 +437,7 @@ export function mountCompanion(host: HTMLElement, api: ParallxApi, hooks: ICompa
     dispose(): void {
       disposed = true;
       if (_act === myAct) _act = undefined;
+      if (_revealNow === myReveal) _revealNow = undefined;
       acts.clear();
       clearInterval(tick);
       for (const s of subs) s.dispose();

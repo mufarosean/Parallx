@@ -22,6 +22,9 @@ export const AGENTS_MANIFEST: IToolManifest = {
       // Not aiInvocable: making a routine is the user's call (the model has its own cron tools).
       { id: 'agents.newRoutine', title: 'Agents: New Routine…' },
       { id: 'agents.more', title: 'Agents: More' },
+      { id: 'agents.openRoutine', title: 'Agents: Open Routine' },
+      { id: 'agents.showLastRun', title: 'Agents: Show Last Run' },
+      { id: 'agents.resume', title: 'Agents: Resume' },
       { id: 'agents.openRun', title: 'Agents: Watch Run' },
       { id: 'agents.showRoutines', title: 'Agents: Show Routines',
         aiInvocable: true, aiDescription: 'Reveal the Agents view on its Routines tab: the heartbeat, scheduled routines and workflows.' },
