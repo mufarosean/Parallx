@@ -393,6 +393,16 @@ or 9, depending on what is offered in the spring. It will be a new one
 workspace completely." So the phases, week and slack above are his way of
 studying and carry over; the Exam 7 papers do not.
 
+**Corrected by him, 2027-01-02.** The sitting starts Monday 4 January
+(results were late): the December weeks are gone. "The recipes are
+problems. So phase three is capturing the cookbook problems", the model
+problems, a handful a chapter, "not the actually big workbook of practice
+problems", which is met first in phase 4. All study material is to be in
+Study before the plan is made, and the plan is not to be hardcoded: a file
+he can load. "User should be able to set their phases, is that not what we
+discussed?" It was (above, and piece 3 below); the rebuild of 31 December
+gave every plan Study's own five instead. Not built: under discussion.
+
 **The system, planned (2026-11-18).** His words on the drafts before it:
 "No, lets not use dashboard. We want it to live in study. We are
 essentially moving the tracking and planning to study extension." "Study
