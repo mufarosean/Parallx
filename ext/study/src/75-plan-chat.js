@@ -51,7 +51,7 @@ let _stChatOpening = false;
 /** A dialog of Plan's that is open and waiting for him (or being opened), in words; '' when none is. One change is shown at a time: a second would take the first off the screen unanswered. */
 function stChatWaiting() {
   if (_stChatOpening) return 'Another change to the plan is being opened in Study for him. One change at a time: wait for him to press its button or close it, then call this again.';
-  const open = _stNewPlanAsk ? 'New Plan' : _stPlanAsk ? ({ replan: 'Replan', break: 'Add Break', breakMoves: 'Move Its Tasks', settings: 'Plan Settings', change: 'Change the Plan' })[_stPlanAsk.kind] || 'a plan dialog' : '';
+  const open = _stNewPlanAsk ? 'New Plan' : _stPlanAsk ? ({ replan: 'Replan', break: 'Add Time Off', breakMoves: 'Move Its Tasks', settings: 'Plan Settings', change: 'Change the Plan' })[_stPlanAsk.kind] || 'a plan dialog' : '';
   return open ? `${open} is already open in Study and waiting for him. One change at a time: ask him to press its button or close it, then call this again.` : '';
 }
 
@@ -94,7 +94,7 @@ async function stChatPlanText(plan, args) {
     `It runs from ${stChatDate(plan.start)} to the exam on ${stChatDate(plan.exam)}${toGo >= 0 ? `, ${toGo} ${toGo === 1 ? 'day' : 'days'} from today` : ', which has gone by'}.`,
     `Hours by day of the week: ${stChatWeekWords(plan.studyDays)}.`,
     `Hours to spare: ${stPlanSpareWords(stPlanSpare(plan, tasks, today))}`,
-    `Time off: ${plan.breaks.length ? plan.breaks.map((b) => `${b.name || 'Break'}, ${stBreakSpanWords(b.start, b.end)}`).join('; ') : 'none'}.`,
+    `Time off: ${plan.breaks.length ? plan.breaks.map((b) => `${b.name || 'Time off'}, ${stBreakSpanWords(b.start, b.end)}`).join('; ') : 'none'}.`,
   ];
   const waits = tasks.filter((t) => !t.date && !stDayTaskDone(t));
   if (waits.length) out.push(`${stTightWords(waits)} They are: ${waits.slice(0, 20).map((t) => t.title).join('; ')}${waits.length > 20 ? `; and ${waits.length - 20} more` : ''}.`);
@@ -306,7 +306,7 @@ async function stChatPlanAsk(plan, a, action, today, day) {
     const relay = await stBreakRelay(plan, before, stBreakOf(draft), today);
     await stPlanAddBreak({ planId: plan.id, ask: true, from: 'chat', ...draft });
     const n = r.moves.length;
-    return { content: `Add Break is open in Study for him to check: ${stBreakOf(draft).name}, ${stBreakSpanWords(s.date, end)} (${s.date} to ${end}). Those days would have no hours${relay ? `, and the plan is laid again around them. ${stRelayOverWords(relay)}`.trimEnd() : n ? `, and ${n} of Study's own ${n === 1 ? 'task' : 'tasks'} on them would go to days with room` : '; no task of Study\'s is on them'}. ${stBreakStayWords(r.stay)} ${stChatShown('Add Break')}${n ? ` Undo takes the break away and puts them back.\n${stChatMoves(r.moves)}` : ''}`.replace(/\s+\n/g, '\n').replace(/ {2,}/g, ' ') };
+    return { content: `Add Time Off is open in Study for him to check: ${stBreakOf(draft).name}, ${stBreakSpanWords(s.date, end)} (${s.date} to ${end}). Those days would have no hours${relay ? `, and the plan is laid again around them${relay.waiting && relay.waiting.length || relay.over >= 60 ? `. ${stRelayOverWords(relay).replace(/\.$/, '')}` : ''}` : n ? `, and ${n} of Study's own ${n === 1 ? 'task' : 'tasks'} on them would go to days with room` : '; no task of Study\'s is on them'}. ${stBreakStayWords(r.stay)} ${stChatShown('Add')}${n ? ` Undo takes the time off away and puts them back.\n${stChatMoves(r.moves)}` : ''}`.replace(/\s+\n/g, '\n').replace(/ {2,}/g, ' ') };
   }
   if (action === 'day_hours' || action === 'weekday_hours' || action === 'exam_date') {
     let ask;

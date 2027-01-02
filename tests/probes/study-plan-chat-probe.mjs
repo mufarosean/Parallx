@@ -191,11 +191,11 @@ try {
 
   // 5. Time off.
   const off = await tool('study_plan_change', { action: 'time_off', date: D1, name: 'Dentist' });
-  const bd = must(await until(async () => { const d = await dialog(); return d && d.title === 'Add Break' ? d : null; }), 'the Add Break dialog');
-  await until(async () => /go(es)? to (an)?other day/.test((await dialog())?.text || ''), 4000);
+  const bd = must(await until(async () => { const d = await dialog(); return d && d.title === 'Add Time Off' ? d : null; }), 'the Add Break dialog');
+  await until(async () => /(go(es)? to (an)?other day|laid again around)/.test((await dialog())?.text || ''), 4000);
   await shot('5-time-off-preview');
-  check('5.1 time_off opens Add Break filled in (name, first and last day) with what it would move, and nothing is saved', !off.isError && /Nothing has changed yet/.test(off.content) && (await field('study.plan.break.name')) === 'Dentist' && !!(await field('study.plan.break.start')) && bd.buttons.includes('Add Break') && bd.focus === 'Cancel' && breaksOf(P).length === 1 && where(P) === before, { content: off.content, name: await field('study.plan.break.name'), breaks: breaksOf(P).length });
-  await press('Add Break');
+  check('5.1 time_off opens Add Break filled in (name, first and last day) with what it would move, and nothing is saved', !off.isError && /Nothing has changed yet/.test(off.content) && (await field('study.plan.break.name')) === 'Dentist' && !!(await field('study.plan.break.start')) && bd.buttons.includes('Add') && bd.focus === 'Cancel' && breaksOf(P).length === 1 && where(P) === before, { content: off.content, name: await field('study.plan.break.name'), breaks: breaksOf(P).length });
+  await press('Add');
   must(await until(() => breaksOf(P).length === 2, 8000), 'the break in the record');
   await sleep(500);
   check('5.2 his press adds the break and moves Study\'s tasks off its day', breaksOf(P).some((b) => b.name === 'Dentist' && b.start_date === D1 && b.end_date === D1) && onDay(P, D1).length === 0 && !!undoOf(P), { breaks: breaksOf(P), d1: onDay(P, D1) });

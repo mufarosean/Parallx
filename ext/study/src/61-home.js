@@ -277,7 +277,12 @@ async function stHomeAddTask(arg, key) {
 function registerHome(context, token = stActivation()) {
   const id = (v) => (v == null || v === '' ? 0 : Number(v) || 0);
   for (const [name, handler] of [
-    ['study.home.tickTask', async (taskId) => (id(taskId) ? !!(await stRecTaskToggle(id(taskId))) : undefined)],
+    ['study.home.tickTask', async (taskId) => {
+      if (!id(taskId)) return undefined;
+      const was = await stRecTask(id(taskId)); const t = await stRecTaskToggle(id(taskId));
+      if (t && stDayTaskDone(t)) _api.ui.showUndoToast({ message: `${t.title}: done, ${stHoursFigure(stDayMinutesOf(t))}.`, undo: async () => { await stRecTaskUntick(t.id); if (was && !was.date) await db.run("UPDATE st_tasks SET date = '' WHERE id = ?", [t.id]); stRecordChanged('tasks'); stSay(`${t.title} not done.`); } });
+      return !!t;
+    }],
     // With the minutes: they are set. Without: Home shows the field to type them in.
     ['study.home.taskMinutes', async (taskId, minutes, key) => (!id(taskId) ? undefined
       : minutes === undefined || minutes === null || minutes === '' ? (stTaskView(key, id(taskId)) ? stTaskView(key, id(taskId)).editMinutes(id(taskId)) : undefined)
@@ -394,6 +399,7 @@ async function renderHome(host, route, ctx) {
   const drawHead = () => {
     const more = [
       { label: 'Replan…', icon: 'refresh-cw', onSelect: () => run('study.plan.replan', { planId: data.plan.id, from: 'home' }) },
+      { label: 'Plan Settings…', icon: 'settings', onSelect: () => run('study.plan.settings', { planId: data.plan.id }) },
       { label: 'New Plan…', icon: 'calendar-plus', onSelect: () => run('study.newPlan', data.subject.id) },
       ...data.others.map((o) => ({ label: `Show ${o.name}`, icon: 'calendar', onSelect: () => { wantPlan = o.id; shown = today; keys.clear(); rows.reset(); schedule(); } })),
     ];

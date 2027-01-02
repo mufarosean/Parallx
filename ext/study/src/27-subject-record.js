@@ -146,6 +146,8 @@ async function stCreateSubjectRecord({ name, folder = '', syllabus = null, sylla
       for (const f of files) if (f.kind === 'guide' && stMaterialExt(f.label) === 'pdf') guides.push({ paperId: up.id, path: f.path });
     }
     const whole = placed ? ST_MATERIAL_WHOLE_KINDS.flatMap((k) => placed.whole[k].map((f) => ({ kind: ST_SUBJECT_WHOLE_KIND[k] || 'other', path: f.rel, label: f.name }))) : [];
+    // One he left without a paper is the whole exam's, not lost.
+    for (const f of (placed && placed.loose) || []) whole.push({ kind: 'other', path: f.rel, label: f.name });
     if (whole.length) await stRecPaperFilesSet(sid, 0, whole);
   } else if (folder) {
     const proposed = stSubjectUnitsFromFolder(await stSubjectFolderListing(folder), []);

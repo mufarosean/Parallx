@@ -17,7 +17,20 @@ function stQuizItemResult(item, q) {
   }
   if (item.status === 'answered') return { state: 'rest', word: 'Marking…' };
   if (item.status === 'right') return { state: 'good', word: 'Right' };
-  return item.status === 'wrong' ? { state: 'poor', word: 'Wrong' } : { state: 'rest', word: 'Not answered' };
+  return item.status === 'wrong' ? { state: stItemPartly(item, q) ? 'middling' : 'poor', word: stItemPartly(item, q) ? 'Partly' : 'Wrong' } : { state: 'rest', word: 'Not answered' };
+}
+
+/** Is an answer marked wrong one that had some of it: the same word as the quiz gave it. */
+function stItemPartly(item, q) {
+  const v = item.verdict; if (!v || v.contradiction) return false;
+  const s = stScoreVerdict(v, q.rubric);
+  return !!s && s.hits + s.partials > 0;
+}
+
+/** What the number of a quiz counts, when it has problems: they are rated, not marked. */
+function stScoreWord(items, questions) {
+  const sheets = items.filter((i) => (questions.get(i.questionId) || {}).format === 'sheet').length;
+  return !sheets ? '' : sheets === items.length ? ' easy' : ' easy or right';
 }
 
 /** The points an exam's problems came to: { got, of, marked }; null when none carries points. */
@@ -100,7 +113,7 @@ async function renderQuizResults(host, session, ctx) {
   // Problems worked under exam conditions are rated now: until they are, how many are rated is what stands here, and rating them is what comes next.
   const unrated = stUnratedItems(items, questions);
   const big = stBlock(left, 'div', 'st-res__big', String(unrated.length ? items.length - unrated.length : items.filter(stItemRight).length));
-  stBlock(big, 'small', '', unrated.length ? `of ${items.length} rated` : `of ${items.length}`);
+  stBlock(big, 'small', '', unrated.length ? `of ${items.length} rated` : `of ${items.length}${stScoreWord(items, questions)}`);
   const points = stExamPoints(problems, marks);
   if (points && points.marked) stBlock(left, 'div', 'st-res__under', `${points.got} of ${points.of} points`);
   const acts = stBlock(top, 'div', 'st-res__acts');
@@ -111,7 +124,7 @@ async function renderQuizResults(host, session, ctx) {
   // Of the questions answered in words: a card is made from an answer, and a problem has a sheet.
   const spoken = items.filter((i) => (questions.get(i.questionId) || {}).format !== 'sheet');
   if (pending.length || spoken.some((i) => i.status === 'wrong')) await stSendMissedButton(acts, session, spoken, { marking: pending.length > 0, disposed: ctx.disposed });
-  if (missed.length) _api.ui.createButton(acts, { id: 'study.results.quizMissed', label: 'Quiz Missed', icon: 'rotate-ccw', kind: next ? 'secondary' : 'primary', title: `A new quiz of the ${missed.length} you missed.`, command: 'study.quizMissed', args: [session.id] });
+  if (missed.length) _api.ui.createButton(acts, { id: 'study.results.quizMissed', label: 'Quiz Again', icon: 'rotate-ccw', kind: next ? 'secondary' : 'primary', title: `A new quiz of the ${missed.length} that were not easy or right.`, command: 'study.quizMissed', args: [session.id] });
   if (next) _api.ui.createButton(acts, { id: 'study.results.next', label: next.task ? 'Next Task' : 'Home', icon: next.task ? 'play' : 'house', kind: 'primary', title: next.task ? next.task.title : 'The day\'s tasks are done.', command: 'study.quizNext', args: [session.id] });
 
   const list = stBlock(res, 'ul', 'st-quizrows');
@@ -197,4 +210,22 @@ async function renderProblemReview(host, session, itemId, ctx) {
   ctx.root.addEventListener('keydown', onKey);
   ctx.add({ dispose: () => { ctx.root.removeEventListener('keydown', onKey); if (status) status.dispose(); if (clock) clock.dispose(); card.dispose(); } });
   ctx.root.focus();
+}
+
+/** The X of a quiz going on: leave it where it is, or end it. Resolves 'leave', 'end' or '' (neither). */
+let _stLeaveAsk = null;
+function stAskLeaveQuiz(answered, all) {
+  return new Promise((resolve) => {
+    if (_stLeaveAsk) _stLeaveAsk('');
+    let done = false;
+    const answer = (how) => { if (done) return; done = true; _stLeaveAsk = null; dialog.close(); resolve(how); };
+    const dialog = _api.ui.showDialog({
+      id: 'study.leaveQuiz', title: 'Leave the quiz?', description: `${answered} of ${all} answered. Stop for now and it waits where you are; end it and it is marked as it stands.`,
+      cancelLabel: 'Keep Going', primary: { label: 'Stop for Now', icon: 'pause', command: 'study.leaveQuiz', args: ['leave'] }, onClose: () => { if (!done) { done = true; _stLeaveAsk = null; resolve(''); } },
+    });
+    _stLeaveAsk = answer;
+    const keep = dialog.element && dialog.element.querySelector('[data-px-id="study.leaveQuiz.cancel"]');
+    const end = _api.ui.createButton(dialog.body, { id: 'study.leaveQuiz.end', label: 'End Quiz', icon: 'flag', kind: 'ghost', command: 'study.leaveQuiz', args: ['end'] });
+    if (keep && keep.parentElement) keep.parentElement.insertBefore(end, keep);
+  });
 }

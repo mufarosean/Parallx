@@ -121,12 +121,12 @@ describe('a replan', () => {
 describe('a break', () => {
   it('is refused in words when it ends before it starts, has no dates, or is outside the plan', () => {
     expect(stBreakOf({ name: '  Okapi   trip ', start: '2027-01-11', end: '2027-01-13' })).toEqual({ name: 'Okapi trip', start: '2027-01-11', end: '2027-01-13' });
-    expect(stBreakOf({ start: '2027-01-11', end: 'soon' })).toEqual({ name: 'Break', start: '2027-01-11', end: '' });
+    expect(stBreakOf({ start: '2027-01-11', end: 'soon' })).toEqual({ name: 'Time off', start: '2027-01-11', end: '' });
     expect(stBreakProblem({ start: '2027-01-11', end: '2027-01-13' }, plan())).toEqual({ words: '', field: '' });
-    expect(stBreakProblem({ start: '2027-01-13', end: '2027-01-11' }, plan())).toEqual({ words: 'The break ends before it starts. The last day must be on or after the first day.', field: 'end' });
+    expect(stBreakProblem({ start: '2027-01-13', end: '2027-01-11' }, plan())).toEqual({ words: 'The last day is before the first.', field: 'end' });
     expect(stBreakProblem({ start: '', end: '2027-01-11' }, plan()).field).toBe('start');
     expect(stBreakProblem({ start: '2027-01-11', end: '11 Jan' }, plan()).field).toBe('end');
-    expect(stBreakProblem({ start: '2027-03-01', end: '2027-03-02' }, plan()).words).toBe('The break is outside the plan, which runs 4 January 2027 to 31 January 2027.');
+    expect(stBreakProblem({ start: '2027-03-01', end: '2027-03-02' }, plan()).words).toBe('Those days are outside the plan, which runs 4 January 2027 to 31 January 2027.');
     // One day, and a break that runs past the plan's end, are good.
     expect(stBreakProblem({ start: '2027-01-30', end: '2027-02-03' }, plan()).words).toBe('');
   });

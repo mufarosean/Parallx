@@ -57,7 +57,7 @@ function stHoursFigure(minutes) {
   const m = Math.max(0, Math.round(Number(minutes) || 0));
   if (m < 60) return `${m} min`;
   const off = m % 60;
-  return off < ST_PLAN_SLACK_MIN || 60 - off < ST_PLAN_SLACK_MIN ? `${Math.round(m / 60)} h` : `${stPlanRound(m / 60)} h`;
+  return off < ST_PLAN_SLACK_MIN || 60 - off < ST_PLAN_SLACK_MIN ? `${Math.round(m / 60)} h` : `${Math.round(m / 6) / 10} h`;
 }
 
 /** The line in words: "5 h to spare", "1.5 h over", "45 min to spare"; within a few minutes of its hours, "0 h to spare". */
@@ -347,7 +347,7 @@ function stReplanLines(moves) {
 /** A break as it is kept: its name on one line ("Break" when none is given), its first and last day. */
 function stBreakOf(draft) {
   const d = draft || {};
-  return { name: String(d.name ?? '').replace(/\s+/g, ' ').trim().slice(0, 80) || 'Break', start: stPlanDateOf(String(d.start ?? '').trim()), end: stPlanDateOf(String(d.end ?? '').trim()) };
+  return { name: String(d.name ?? '').replace(/\s+/g, ' ').trim().slice(0, 80) || 'Time off', start: stPlanDateOf(String(d.start ?? '').trim()), end: stPlanDateOf(String(d.end ?? '').trim()) };
 }
 
 /** What is wrong with a break, in words; '' when nothing is. `field` names the field to mark ('start' or 'end'). */
@@ -355,8 +355,8 @@ function stBreakProblem(draft, plan) {
   const b = stBreakOf(draft);
   if (!b.start) return { words: 'Give the first day as a date, for example 2027-01-04.', field: 'start' };
   if (!b.end) return { words: 'Give the last day as a date, for example 2027-01-06.', field: 'end' };
-  if (b.end < b.start) return { words: 'The break ends before it starts. The last day must be on or after the first day.', field: 'end' };
-  if (plan && plan.start && plan.exam && (b.end < plan.start || b.start >= plan.exam)) return { words: `The break is outside the plan, which runs ${stHomeDate(plan.start, { year: true })} to ${stHomeDate(stPlanAddDays(plan.exam, -1), { year: true })}.`, field: 'start' };
+  if (b.end < b.start) return { words: 'The last day is before the first.', field: 'end' };
+  if (plan && plan.start && plan.exam && (b.end < plan.start || b.start >= plan.exam)) return { words: `Those days are outside the plan, which runs ${stHomeDate(plan.start, { year: true })} to ${stHomeDate(stPlanAddDays(plan.exam, -1), { year: true })}.`, field: 'start' };
   return { words: '', field: '' };
 }
 

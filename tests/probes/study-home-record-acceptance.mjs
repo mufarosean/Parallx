@@ -1516,9 +1516,10 @@ phase(1, 'Home on a study day: landing, the exam line, the weeks, the strip, the
     const rows = await listed();
     await S.shot('1-door-problems');
     await S.press('editor', /^New Quiz…$/, 'button');
-    const from = await until(() => S.page.evaluate(() => { const n = [...document.querySelectorAll('.st-quiz .st-quiz__cell')].find((x) => x.getClientRects().length); return n ? n.textContent.trim() : null; }), 5000, 150);
+    const from = await until(() => S.page.evaluate(() => { const n = [...document.querySelectorAll('.st-quiz .st-quiz__cell')].filter((x) => x.getClientRects().length); return n.length ? n.slice(0, 3).map((x) => x.textContent.trim()).join(' | ') : null; }), 5000, 150);
     await S.page.keyboard.press('Escape'); await sleep(400);
-    return [!!on && !!from && new RegExp(`^${V.problems}\\b`).test(from), { door: d.name, listed: rows, quizFrom: from || 'no New Quiz dialog', active: await hm(S, 'active') }];
+    // Since 2027-01-02 the dialog chooses the paper and the kind: they are as Questions was narrowed, then how many there are.
+    return [!!on && !!from && /^Mack \(1994\) \| Problems \| /.test(from) && from.includes(`| ${V.problems} `), { door: d.name, listed: rows, quizFrom: from || 'no New Quiz dialog', active: await hm(S, 'active') }];
   });
   await back();
   await check(c, 'D8', async () => {

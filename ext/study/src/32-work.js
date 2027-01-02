@@ -234,6 +234,9 @@ let _stReadingEditorId = '';
 let _stReadingClock = null;
 let _stReadingTargets = [];
 
+/** A page of a paper can be read for a long while without a key or a scroll: at least this long before the clock takes it for time away. */
+const stReadingIdle = () => Math.max(30, Number((stWorkApi() || {}).idleMinutes) || 0);
+
 /** The editors, or a paper's files, changed: the reading clock runs only while a paper's PDF is in front somewhere. */
 function stReadingLook(token = stActivation()) {
   const work = stWorkApi();
@@ -246,6 +249,7 @@ function stReadingLook(token = stActivation()) {
         if (on) _stReadingShownAt = Date.now();
         return on;
       },
+      idleMinutes: stReadingIdle,
       bucket: () => _stReadingTargets.join(';'),
       credit: (credits) => stWorkKeep(ST_WORK_READING, credits, token),
     });

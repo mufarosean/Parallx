@@ -27,6 +27,8 @@ export interface IKitReorderOptions {
   readonly nameOf: (row: HTMLElement) => string;
   /** Put the row at place `from` at place `to` (0 first). The caller changes its data and draws again. */
   readonly onMove: (from: number, to: number) => void;
+  /** Somewhere else a row can be let go (a day, a folder). Told while it is dragged (`drop` false, `e` null when the drag ends) and as it is let go; true: it went there, and its order stays. */
+  readonly elsewhere?: (row: HTMLElement, e: MouseEvent | null, drop: boolean) => boolean;
 }
 
 export interface IKitReorder {
@@ -97,17 +99,19 @@ export function makeReorderable(list: HTMLElement, options: IKitReorderOptions):
     if (down.button) return;
     const rows = options.rows();
     const from = rows.indexOf(row);
-    if (from < 0 || rows.length < 2) return;
+    if (from < 0 || (rows.length < 2 && !options.elsewhere)) return;
     down.preventDefault();
     let to = from;
     let moving = false;
+    const x0 = down.clientX;
     const y0 = down.clientY;
     const clear = (): void => { for (const r of rows) r.classList.remove('px-reorder__row--before', 'px-reorder__row--after'); };
     const onMoveEvent = (e: MouseEvent): void => {
-      if (!moving && Math.abs(e.clientY - y0) < 4) return;
+      if (!moving && Math.abs(e.clientY - y0) < 4 && (!options.elsewhere || Math.abs(e.clientX - x0) < 4)) return;
       moving = true;
       row.classList.add('px-reorder__row--dragging');
       list.classList.add('px-reorder--dragging');
+      if (options.elsewhere?.(row, e, false)) { to = from; clear(); return; }
       // The place the row would take: before the first row whose middle is under the pointer.
       let at = rows.length - 1;
       for (let i = 0; i < rows.length; i++) {
@@ -119,13 +123,15 @@ export function makeReorderable(list: HTMLElement, options: IKitReorderOptions):
       if (to < from) rows[to].classList.add('px-reorder__row--before');
       else if (to > from) rows[to].classList.add('px-reorder__row--after');
     };
-    const end = (): void => {
+    const end = (e?: MouseEvent): void => {
       document.removeEventListener('mousemove', onMoveEvent, true);
       document.removeEventListener('mouseup', end, true);
       clear();
       row.classList.remove('px-reorder__row--dragging');
       list.classList.remove('px-reorder--dragging');
-      if (moving) moveTo(from, to, false);
+      const gone = moving && !!e && !!options.elsewhere?.(row, e, true);
+      options.elsewhere?.(row, null, false);
+      if (moving && !gone) moveTo(from, to, false);
     };
     document.addEventListener('mousemove', onMoveEvent, true);
     document.addEventListener('mouseup', end, true);

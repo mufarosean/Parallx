@@ -97,6 +97,13 @@ function stHomeWeeks(plan, today) {
   return { label: `Weeks to the exam: ${where}${nowPhase ? `, ${nowPhase.name}` : ''}`, weeks, phases };
 }
 
+/** What a day of no one paper is for, in a word or two: its exam, its campaign, its quiz, its practice. */
+function stHomeDayWork(tasks) {
+  const has = (k) => tasks.find((t) => t.kind === k);
+  const camp = has('campaign');
+  return has('exam') ? 'Practice exam' : camp ? String(camp.title).replace(/^[^,]*, /, '') : has('quiz') ? 'Coverage quiz' : has('mixed') ? 'Everything, mixed' : has('hard') ? 'Hard problems' : has('due') ? 'Due again' : '';
+}
+
 /**
  * The week as the day strip takes it: seven days, Monday to Sunday, each {
  * value (its date), name ("Sat"), figure ("3 h" or "Off"), sub (its paper),
@@ -111,12 +118,14 @@ function stHomeStrip(plan, today, tasksByDate, paperName, { of = today, numbered
     const tasks = tasksByDate.get(eff.date) || [];
     const paper = paperName(stHomePaperOfDay(eff, tasks)) || '';
     const done = plan.studied ? plan.studied.get(eff.date) || 0 : tasks.filter(stDayTaskDone).reduce((a, t) => a + stDayMinutesOf(t), 0);
-    const figure = eff.off ? 'Off' : stHomeHours(eff.hours);
+    // More on a day than its hours is said where its hours are.
+    const planned = tasks.reduce((a, t) => a + stDayMinutesOf(t), 0);
+    const figure = eff.off ? 'Off' : eff.date >= today && planned > eff.hours * 60 + 10 ? `${Math.round(planned / 6) / 10} of ${stHomeHours(eff.hours)}` : stHomeHours(eff.hours);
     const isExam = eff.date === plan.exam;
-    const sub = isExam ? 'Exam' : eff.off ? (eff.breakName || (tasks.length ? paper : '')) : paper;
+    const sub = isExam ? 'Exam' : eff.off ? (eff.breakName || (tasks.length ? paper : '')) : paper || stHomeDayWork(tasks);
     const own = plan.days && typeof plan.days.get === 'function' ? plan.days.get(eff.date) : null;
     // What he set on the day, in words: its hours or its day off, and a paper he put on it.
-    const set = eff.inPlan && own ? [own.off ? 'off by you' : own.hours !== null && own.hours !== undefined ? 'hours set by you' : ''].filter(Boolean) : [];
+    const set = eff.inPlan && own ? [own.off ? 'off by you' : own.pinned && own.hours !== null && own.hours !== undefined ? 'hours set by you' : ''].filter(Boolean) : [];
     const paperWords = paper && eff.paperId && Number(eff.paperId) === stHomePaperOfDay(eff, tasks) ? `${paper}, put there by you` : paper;
     return {
       value: eff.date,
@@ -163,7 +172,7 @@ function stHomeSoFar(soFar, tools = [], week = null) {
     { label: 'Papers', figure: `${soFar.papersDone} of ${soFar.papers}`, part: part(soFar.papersDone, soFar.papers) },
     { label: 'Hours', figure: stHomeWeekHours({ done: soFar.hoursDone, planned: soFar.hours }), part: part(soFar.hoursDone, soFar.hours) },
     ...(week ? [{ label: 'Hours This Week', figure: stHomeWeekHours(week), part: part(week.done, week.planned) }] : []),
-    ...tools.filter((t) => t && t.tried > 0).map((t) => ({ label: `${t.name} right`, figure: `${t.good} of ${t.tried}`, part: part(t.good, t.tried) })),
+    ...tools.filter((t) => t && t.tried > 0).map((t) => ({ label: t.name === 'Problems' ? 'Problems easy' : `${t.name} right`, figure: `${t.good} of ${t.tried}`, part: part(t.good, t.tried) })),
     ...[stXpRow(soFar.xp)].filter(Boolean),
   ];
 }

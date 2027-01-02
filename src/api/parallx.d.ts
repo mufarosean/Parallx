@@ -1044,6 +1044,8 @@ export namespace ui {
     readonly nameOf: (row: HTMLElement) => string;
     /** Put the row at place `from` at place `to` (0 first): change the data, draw again, then call refresh(). */
     readonly onMove: (from: number, to: number) => void;
+    /** Somewhere else a row can be let go (a day, a folder). Told while it is dragged (`drop` false, `e` null when the drag ends) and as it is let go; true: it went there, and its order stays. */
+    readonly elsewhere?: (row: HTMLElement, e: MouseEvent | null, drop: boolean) => boolean;
   }
   export interface Reorder {
     /** "Move Up" and "Move Down" for the row's menu. */
@@ -2306,6 +2308,8 @@ export namespace work {
     credit?(credits: readonly ClockCredit[], final: boolean): void;
     /** The running total moved by this many whole seconds (for a clock on screen). */
     onCount?(seconds: number): void;
+    /** Another idle time than the app's, in minutes: for work with long stretches without a key, such as reading. Left out: the app's setting. */
+    idleMinutes?(): number;
   }
   export interface Clock extends IDisposable {
     /** The stretch since the last input was found idle and taken back; false again at the next input. */

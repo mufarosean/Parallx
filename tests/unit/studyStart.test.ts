@@ -181,10 +181,13 @@ describe('Start on a reading', () => {
     await h.S.stBarSession(h.read);
     await h.minutes(4);
     expect(h.barText()).toMatch(/(?<![\d:])4:00 of 90 min/);
-    // Fourteen minutes with no key: the stretch since the last is taken back, and the bar says the clock stopped.
+    // A page read for a quarter of an hour without a key is reading.
     await h.minutes(14, false);
+    expect(h.barText()).toMatch(/(?<![\d:])18:00 of 90 min/);
+    // Over half an hour with no key: the stretch since the last is taken back, and the bar says the clock stopped.
+    await h.minutes(20, false);
     expect(h.barText()).toMatch(/(?<![\d:])4:00 of 90 min/);
-    expect(h.barText()).toMatch(/no input for 10 minutes/);
+    expect(h.barText()).toMatch(/no input for 30 minutes/);
     key();
     await h.minutes(2);
     expect(h.barText()).toMatch(/(?<![\d:])6:00 of 90 min/);
@@ -211,17 +214,21 @@ describe('Start on a reading', () => {
     h.ed.at(h.pdfId, 9);
     expect(h.barText()).toContain('Page 9');
     expect(h.tick(h.read).done_at).toBe(0);
+    // Leafed to the end after five of its ninety minutes: that is a look, not the reading.
+    h.ed.at(h.pdfId, 17); await vi.advanceTimersByTimeAsync(10);
+    expect(h.tick(h.read).done_at).toBe(0);
+    h.ed.at(h.pdfId, 9); await h.minutes(35);
     h.ed.at(h.pdfId, 17);
     await vi.advanceTimersByTimeAsync(10);
     const t = h.tick(h.read);
     expect(t.done_at).toBeGreaterThan(0);
-    expect(t.minutes_done).toBeCloseTo(5, 1);
+    expect(t.minutes_done).toBeCloseTo(40, 1);
     // One row in the work log, of those minutes; the bar goes; the page reached is kept.
-    expect(h.all("SELECT minutes FROM st_work_log WHERE source = 'study:tasks'").map((r) => Number(r.minutes))).toEqual([5]);
+    expect(h.all("SELECT minutes FROM st_work_log WHERE source = 'study:tasks'").map((r) => Number(r.minutes))).toEqual([40]);
     expect(h.barText()).toBeNull();
     expect(h.reached()).toBe(17);
     expect(h.toasts).toHaveLength(1);
-    expect(h.toasts[0].message).toMatch(/done, 5 min/);
+    expect(h.toasts[0].message).toMatch(/done, 40 min/);
     await h.toasts[0].undo();
     expect(h.tick(h.read).done_at).toBe(0);
   });

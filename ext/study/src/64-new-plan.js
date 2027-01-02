@@ -305,9 +305,10 @@ function stNewPlanPreview(form, material, today = stPlanToday()) {
   // What the work takes by itself, against the hours there are: a day's tasks are fitted to its hours, so the plan itself never says it.
   const over = need - (Number(spare.hours) || 0) * 60;
   const by = stSpareMinutes(spare);
-  const spareWords = waiting.length ? `${hours} to study. ${stTightWords(waiting)}` : over >= 60 ? `${hours} to study. At a first guess the work is ${stHoursFigure(over)} more, so each day goes a little faster.`
+  const spareWords = short ? `${hours} to study. ${stTightWords(waiting)}` : over >= 60 ? `${hours} to study. At a first guess the work is ${stHoursFigure(over)} more, so each day goes a little faster.`
     : Math.abs(by) < ST_PLAN_SLACK_MIN ? `${hours} to study, and the work fills them.` : `${hours} to study, ${stHoursFigure(by)} of them to spare.`;
-  return { plan: named, phases, tasks, weeks: stPlanWeeks(named, laid, today), spare, dropped, words: [spareWords, stNewPlanDroppedWords(dropped)].filter(Boolean).join(' ') };
+  const exams = short ? '' : stTightWords(waiting);
+  return { plan: named, phases, tasks, weeks: stPlanWeeks(named, laid, today), spare, dropped, words: [spareWords, exams, stNewPlanDroppedWords(dropped)].filter(Boolean).join(' ') };
 }
 
 /** A plan's phases and tasks with no day of learning asked too much (the learning runs on, the work behind it gives a day at a time), and an exam there is no day for waiting: { phases, tasks, need }. */

@@ -184,6 +184,7 @@ async function stPlanReplan(arg) {
   const planId = await stPlanIdFor(arg);
   const scope = stPlanScopeOf(arg);
   const p = planId ? await stRecReplanPreview(planId, stPlanToday(), scope) : null;
+  if (p) p.plan.studied = await stRecStudied(p.plan);
   if (!p) return false;
   if (p.relay) return stPlanRelayAsk(p, arg);
   const ui = _api.ui;
@@ -356,12 +357,12 @@ async function stPlanAddBreak(arg) {
     let id = 0;
     try { id = await stRecBreakAdd(ask.planId, draft, { moves: true }); } catch (err) {
       ask.busy = false;
-      if (_stPlanAsk === ask) ask.why.textContent = `The break could not be saved: ${stSentence(stErrText(err))} Nothing changed.`;
+      if (_stPlanAsk === ask) ask.why.textContent = `The time off could not be saved: ${stSentence(stErrText(err))} Nothing changed.`;
       return 0;
     }
-    if (!id) { ask.busy = false; ask.why.textContent = 'The break could not be saved. Nothing changed.'; return 0; }
+    if (!id) { ask.busy = false; ask.why.textContent = 'The time off could not be saved. Nothing changed.'; return 0; }
     stPlanAskClose();
-    const words = `The break ${stBreakOf(draft).name} is on the plan${ask.relay ? '' : ask.moving ? `; ${ask.moving} ${ask.moving === 1 ? 'task' : 'tasks'} moved` : ''}.`;
+    const words = `${stBreakOf(draft).name}: ${stBreakSpanWords(stBreakOf(draft).start, stBreakOf(draft).end)} off${ask.relay ? ', and the plan laid again around it' : ask.moving ? `; ${ask.moving} ${ask.moving === 1 ? 'task' : 'tasks'} moved` : ''}.`;
     stSay(words);
     if (ask.moving) _api.ui.showUndoToast({ message: words, undo: async () => { await stPlanUndo({ planId: ask.planId }); } });
     return id;
@@ -382,9 +383,9 @@ async function stPlanAddBreak(arg) {
   stPlanAskClose();
   const ask = { kind: 'break', planId: plan.id, dialog: null, busy: false, fields: {}, inputs: {}, why: null, moving: 0, tasks: await stRecTasksBetween(plan.id), papers: await stRecPapers(plan.subjectId, { removed: true }) };
   ask.dialog = ui.showDialog({
-    id: 'study.plan.break', title: 'Add Break', form: true,
+    id: 'study.plan.break', title: 'Add Time Off', form: true,
     description: 'Days you will not study: a trip, a holiday.',
-    primary: { label: 'Add Break', icon: 'plus', command: 'study.plan.addBreak', args: ['confirm'] },
+    primary: { label: 'Add', icon: 'plus', command: 'study.plan.addBreak', args: ['confirm'] },
     onClose: () => { if (_stPlanAsk === ask) _stPlanAsk = null; clearTimeout(ask.timer); },
   });
   _stPlanAsk = ask;
@@ -395,7 +396,7 @@ async function stPlanAddBreak(arg) {
   const update = () => { clearTimeout(ask.timer); ask.timer = setTimeout(() => stPlanBreakPreview(ask, plan, today), 80); };
   name.input.addEventListener('input', update);
   for (const [key, label] of [['start', 'First day'], ['end', 'Last day']]) {
-    ask.fields[key] = stAskDate(body, { id: `study.plan.break.${key}`, label, value: key === 'end' ? last : first, prefill: first, onChange: update });
+    ask.fields[key] = stAskDate(body, { id: `study.plan.break.${key}`, label, value: key === 'end' ? last : first, prefill: first, onChange: () => { if (key === 'start') stDatesFollow(ask.fields); ask.why.textContent = ''; update(); } });
     ask.inputs[key] = ask.fields[key].element;
   }
   ask.why = ui.createBlock(body, 'div', { className: 'st-ask__why', attrs: { role: 'alert' } });
@@ -404,6 +405,12 @@ async function stPlanAddBreak(arg) {
   stPlanBreakPreview(ask, plan, today);
   if (!(arg && typeof arg === 'object' && arg.from === 'chat' && stAskKeysOnCancel(ask.dialog, 'study.plan.break'))) ask.inputs.name.focus();
   return true;
+}
+
+/** A first day put after the last takes the last with it: one day until he says more. */
+function stDatesFollow(fields) {
+  const a = fields.start && fields.start.value; const b = fields.end && fields.end.value;
+  if (a && b && b < a) fields.end.value = a;
 }
 
 const stPlanBreakDraft = (ask) => ({ name: ask.fields.name.value, start: ask.fields.start.value, end: ask.fields.end.value });
@@ -415,7 +422,7 @@ async function stPlanBreakPreview(ask, plan, today) {
   ask.preview.replaceChildren();
   const draft = stPlanBreakDraft(ask);
   const problem = stBreakProblem(draft, plan);
-  if (problem.words) { ask.moving = 0; ui.createBlock(ask.preview, 'div', { className: 'st-ask__previewwords', text: 'Choose its first and last day to see what it would move.' }); return; }
+  if (problem.words) { ask.moving = 0; ui.createBlock(ask.preview, 'div', { className: 'st-ask__previewwords', text: problem.field === 'end' || problem.field === 'start' ? problem.words : 'Choose the first and last day off.' }); return; }
   const r = stBreakMoves(plan, ask.tasks, draft, today);
   const turn = (ask.turn = (ask.turn || 0) + 1);
   const relay = await stBreakRelay(plan, ask.tasks, stBreakOf(draft), today);
@@ -424,7 +431,7 @@ async function stPlanBreakPreview(ask, plan, today) {
   ask.moving = r.moves.length;
   ask.relay = !!relay;
   if (relay) {
-    ui.createBlock(ask.preview, 'div', { className: 'st-ask__previewwords', text: ['The plan is laid again around those days.', stRelayOverWords(relay), stBreakStayWords(r.stay)].filter(Boolean).join(' '), attrs: { role: 'status' } });
+    ui.createBlock(ask.preview, 'div', { className: 'st-ask__previewwords', text: ['The plan is laid again around those days.', stRelayOverWords(relay), stBreakStayWords(r.stay.filter((t) => t.kind !== 'campaign'))].filter(Boolean).join(' '), attrs: { role: 'status' } });
     return;
   }
   const words = [r.moves.length ? (r.moves.length === 1 ? 'One of Study\'s tasks goes to another day:' : `${r.moves.length} of Study's tasks go to other days:`) : 'No task of Study\'s is on those days; nothing moves.', stBreakStayWords(r.stay), r.noHours ? stReplanLeftWords(r) : ''].filter(Boolean).join(' ');
@@ -470,7 +477,7 @@ async function stPlanMoveBreakTasks(arg) {
   const off = `${b.name || 'Time off'} (${stBreakSpanWords(b.start, b.end)}) is time off in ${b.calendar || 'your calendar'}.`;
   ask.dialog = ui.showDialog({
     id: 'study.plan.breakMoves', title: 'Move Its Tasks',
-    description: relay ? [off, 'The plan is laid again around those days when you press Move Tasks.', stRelayOverWords(relay), stBreakStayWords(r.stay)].filter(Boolean).join(' ') : n
+    description: relay ? [off, 'The plan is laid again around those days when you press Move Tasks.', stRelayOverWords(relay), stBreakStayWords(r.stay.filter((t) => t.kind !== 'campaign'))].filter(Boolean).join(' ') : n
       ? `${off} Study would move ${n === 1 ? 'one of its own tasks' : `${n} of its own tasks`} on those days to days of the plan that have room, as shown. Nothing changes until you press Move Tasks. ${stBreakStayWords(r.stay)}${r.noHours ? ` ${stReplanLeftWords(r)}` : ''}`.trim()
       : `${off} No task of Study's on those days can move. ${stBreakStayWords(r.stay)}`.trim(),
     ...(n ? { primary: { label: 'Move Tasks', icon: 'calendar-check', command: 'study.plan.moveBreakTasks', args: ['confirm'] } } : {}),
@@ -487,9 +494,9 @@ async function stPlanRemoveBreak(id) {
   const kept = await stRecBreakKeep(id);
   if (!kept) return false;
   if (!(await stRecBreakRemove(kept.id))) return false;
-  const name = kept.name || 'Break';
-  stSay(`The break ${name} removed. Its days have their hours again.`);
-  _api.ui.showUndoToast({ message: `The break ${name} removed`, undo: async () => { if (await stRecBreakRestore(kept)) stSay(`The break ${name} is back.`); } });
+  const name = kept.name || 'Time off';
+  stSay(`${name} removed. Its days have their hours again.`);
+  _api.ui.showUndoToast({ message: `${name} removed`, undo: async () => { if (await stRecBreakRestore(kept)) stSay(`${name} is back.`); } });
   return true;
 }
 
@@ -511,7 +518,7 @@ async function stPlanSettings(arg) {
   const ask = { kind: 'settings', planId: plan.id, dialog: null, busy: false, why: null };
   ask.dialog = ui.showDialog({
     id: 'study.plan.settingsDialog', title: 'Plan Settings', form: true,
-    description: 'Each change is saved as you make it. No task moves: the hours to spare follow, and Replan… moves Study\'s own tasks when you ask.',
+    description: 'Each change is saved as you make it. Replan then puts the work on the days again.',
     cancelLabel: 'Close',
     onClose: () => { if (_stPlanAsk === ask) _stPlanAsk = null; for (const d of owned) d.dispose(); },
   });
@@ -597,7 +604,7 @@ async function stPlanSettings(arg) {
     if (!now.breaks.length) block(ul, 'st-plan__line st-plan__line--none', { text: 'None.', attrs: { role: 'listitem' } });
     for (const b of now.breaks) {
       const li = block(ul, b.source === 'calendar' ? 'st-plan__line st-plan__line--from' : 'st-plan__line', { attrs: { role: 'listitem' } });
-      block(li, 'st-plan__linename', { tag: 'span', text: b.name || 'Break' });
+      block(li, 'st-plan__linename', { tag: 'span', text: b.name || 'Time off' });
       block(li, 'st-plan__linewords', { tag: 'span', text: stBreakSpanWords(b.start, b.end) });
       if (b.source === 'calendar') block(li, 'st-plan__linefrom', { tag: 'span', text: stCalBreakWords(b) });
     }
@@ -615,6 +622,7 @@ function registerPlan(context) {
   const cmds = [
     ['study.openPlan', (arg) => stCmdOpenPlan(arg)],
     ['study.plan.showWeek', (n, key) => { const pane = stPlanPane(key); return pane ? pane.toggleWeek(Number(n) || 0) : undefined; }],
+    ['study.plan.showPast', (key) => { const pane = stPlanPane(key); return pane ? pane.togglePast() : undefined; }],
     ['study.plan.replan', (arg) => stPlanReplan(arg)],
     ['study.plan.undo', (arg) => stPlanUndo(arg)],
     ['study.plan.setDay', (arg) => stPlanSetDay(arg)],

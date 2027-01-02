@@ -45,7 +45,9 @@ async function stTaskAfter(session) {
   const task = m ? await stRecTask(Number(m[1])) : null;
   if (!task) return null;
   const next = stHomeRows((await stRecTasks(task.planId, stPlanToday())).filter((t) => t.id !== task.id)).find((r) => !r.done);
-  return { planId: task.planId, task: next ? next.task : null };
+  // Pages of its paper left from a day before come before what goes on from them.
+  const before = next ? stReadBefore(next.task, await stRecCarried(task.planId, stPlanToday())) : null;
+  return { planId: task.planId, task: before || (next ? next.task : null) };
 }
 
 function registerTaskQuizzes(context) {

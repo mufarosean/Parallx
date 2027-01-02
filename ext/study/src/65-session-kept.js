@@ -61,6 +61,7 @@ function registerSessionCommands(context) {
     ['study.problemNote', (id) => stSessionAction('note', id)],
     ['study.problemActions', (id) => stSessionAction('menu', id)],
     ['study.quizMissed', (id) => stQuizMissed(id)],
+    ['study.leaveQuiz', (how) => (_stLeaveAsk ? (_stLeaveAsk(how === 'end' ? 'end' : 'leave'), true) : false)],
     ['study.folders', (arg) => stCmdFolders(arg)],
     ['study.rateQuiz', (id) => stCmdRateQuiz(id)],
     ['study.quizNext', (id) => stCmdQuizNext(id)],

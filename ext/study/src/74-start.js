@@ -143,6 +143,9 @@ function stBarDraw(s) {
   if (hadFocus) (s.paused ? s.els.resume : s.els.pause).focus();
 }
 
+/** The part of a reading's time that must have gone by before its last page finishes it. */
+const ST_BAR_READ_LEAST = 0.4;
+
 /** The closing of the tab Done leaves behind, while it goes on. */
 let _stBarClosing = null;
 
@@ -223,6 +226,7 @@ function stBarBegin(task, editor, { file = null, units = [], subjectId = 0, own 
     onCount: (seconds) => { s.seconds = Math.max(0, s.seconds + seconds); stBarDraw(s); },
     // Stop keeps the time too: the bar's seconds are the paper's work of the task's kind when nothing else measures it.
     bucket: () => (keep && !stBarReadByClock(s) ? keep : ''),
+    ...(task.kind === 'read' ? { idleMinutes: stReadingIdle } : {}),
     credit: (credits) => { if (keep && stIsCurrent(token)) stWorkKeep(ST_REC_KIND_WORDS[task.kind] || 'Tasks', credits, token); },
   });
   if (typeof _api.work.createClockStatus === 'function') s.status = _api.work.createClockStatus(s.els.idle, s.clock);
@@ -268,7 +272,8 @@ function stBarHearEditor(s) {
   if (!page || page === s.page) return;
   s.page = page;
   stBarDraw(s);
-  if (stBarReached(s.task, s.seenBefore, page)) { void stBarEnd('done', s, { byItself: true }); return; }
+  // Leafing to the end to see how long it is reads nothing: the time of it must be there too.
+  if (stBarReached(s.task, s.seenBefore, page) && s.seconds >= (Number(s.task.minutesPlanned) || 0) * 60 * ST_BAR_READ_LEAST) { void stBarEnd('done', s, { byItself: true }); return; }
   if (stBarSeenBefore(s.task, page)) s.seenBefore = true;
   // The page reached is kept as he goes, a few seconds after he stops turning.
   clearTimeout(s.keepTimer);
@@ -363,7 +368,12 @@ function registerStart(context, token = stActivation()) {
   for (const [name, handler] of [
     ['study.start.pause', () => stBarPause(true)],
     ['study.start.resume', () => stBarPause(false)],
-    ['study.start.stop', async () => !!(await stBarEnd('stop'))],
+    ['study.start.stop', async () => {
+      const s = _stBar; const at = s ? { page: s.page, minutes: s.seconds / 60 } : null;
+      const ok = !!(await stBarEnd('stop'));
+      if (ok && at) void _api.window.showInformationMessage(`Stopped${at.page ? ` at page ${at.page}` : ''}. ${stHoursFigure(at.minutes)} kept; Start goes on from here.`);
+      return ok;
+    }],
     // Done brings him back to the day's list, where the next task is.
     ['study.start.done', async () => {
       const s = _stBar;

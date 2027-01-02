@@ -711,15 +711,18 @@ async function main() {
       tB = timerOf(await bar(S, W.mack));
       return [tB !== null && tB - tA >= 200 && tB - tA <= 330, { before: tA, after: tB }];
     });
-    await check('S2.2', 'fourteen minutes with no input add at most a minute, and the bar says the clock stopped', async () => {
+    await check('S2.2', 'a quarter of an hour on a page without a key is reading and counts; past half an hour the stretch is taken back, and the bar says the clock stopped', async () => {
       must(tB !== null, 'the timer of S2.1');
+      // The idle time of a reading is thirty minutes (2027-01-02): a page of a paper is read without touching anything.
       await minutes(S, 14, false);
+      const reading = timerOf(await bar(S, W.mack));
+      await minutes(S, 20, false);
       const b = await bar(S, W.mack);
       tC = timerOf(b);
       const said = `${b ? b.text : ''} ${await S.sb('said')}`;
       const stopped = /no input|idle|not counted|stopped|paused/i.test(said);
       await S.shot('bar-idle');
-      return [tC !== null && tC - tB <= 60 && stopped, { before: tB, after: tC, stoppedLine: stopped, said: said.slice(0, 200) }];
+      return [tC !== null && tC - tB <= 60 && stopped && reading - tB >= 780, { before: tB, reading, after: tC, stoppedLine: stopped, said: said.slice(0, 200) }];
     });
     await check('S2.3', 'keys again: two minutes with a key each add at least 1:30', async () => {
       must(tC !== null, 'the timer of S2.2');
@@ -790,6 +793,11 @@ async function main() {
     let selfTicked = false;
     await check('S4.1', 'page 17 typed into Page number: the task ticks with an Undo on screen, or a new line offers finishing', async () => {
       const before = `${(await bar(S, W.mack))?.text || ''} ${await S.sb('said')}`;
+      timerBeforeDone.s = timerOf(await bar(S, W.mack));
+      // Reached with most of its time still to go, the end ticks nothing (2027-01-02): it is leafed to. With the time it takes, it does.
+      must(await typePage(S, TASK.mack.to), 'the PDF at page 17'); await sleep(600);
+      if (recTask(ws, seed.tid.mack)?.done_at) return [false, 'ticked by leafing to the end'];
+      must(await typePage(S, TASK.mack.to - 2), 'the PDF at page 15'); await minutes(S, 30);
       timerBeforeDone.s = timerOf(await bar(S, W.mack));
       must(await typePage(S, TASK.mack.to), 'the PDF at page 17');
       const OFFER = /last page|finish|end of the reading|reached the end|mark (it )?done|all \d+ pages|done\?/i;

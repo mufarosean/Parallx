@@ -80,18 +80,18 @@ async function stNewQuizAsk(arg) {
   if (!subject) return false;
   const today = stPlanToday();
   const [all, papers, plan, held] = await Promise.all([stBankRows(subject.id), stRecPapers(subject.id), stRecPlanOfSubject(subject.id, today), stHeldByQuizzes()]);
-  const filter = a.filter || {};
+  const filter = { ...(a.filter || {}) };
   const only = Array.isArray(a.ids) ? new Map(all.map((r) => [r.id, r])) : null;
   const kept = only ? a.ids.map((id) => only.get(Number(id))).filter(Boolean) : stBankFilter(all, filter, stNow());
   const exam = !only && filter.exam ? String(filter.exam) : '';
-  const rows = exam ? stBankExamOrder(kept) : kept;
+  let rows = exam ? stBankExamOrder(kept) : kept;
   if (!rows.length) { await _api.window.showInformationMessage(all.length ? 'No question matches.' : 'No questions yet. Import Workbook… on Questions brings them in.'); return false; }
   stQuizAskClose();
   const ui = _api.ui;
   const names = new Map(papers.map((x) => [x.id, x.name]));
   const { days, choices } = stQuizDays(plan, today);
   const ask = { subjectId: subject.id, planId: plan ? plan.id : 0, today, days, names, dialog: null, why: null, busy: false, form: null };
-  const owned = [];
+  const owned = []; let hisCount = false;
   ask.dialog = ui.showDialog({
     id: 'study.newQuiz', title: 'New Quiz', form: true, primary: { label: 'Start', icon: 'play', command: 'study.newQuiz', args: ['confirm'] },
     onClose: () => { if (_stQuizAsk === ask) _stQuizAsk = null; for (const d of owned) d.dispose(); },
@@ -107,8 +107,22 @@ async function stNewQuizAsk(arg) {
   };
   const own = (x) => { owned.push(x); return x; };
   const source = filter.source ? (all.find((r) => r.source === filter.source) || {}).sourceLabel : '';
+  const wordsOf = () => `${rows.length} ${only ? 'ticked' : stBankFilterWords(filter, { paperName: names.get(Number(filter.paperId)) || '', sourceLabel: source }) || (rows.length === 1 ? 'question' : 'questions')}`;
+  // What it is made of: the paper and the kind are chosen here; what else the list was narrowed by stands beside them.
+  if (!only && !exam) {
+    const pick = (label, id, items, selected, set) => own(ui.createDropdown(row(label).cell, { id: `study.newQuiz.${id}`, ariaLabel: label, items, selected: items.some((x) => x.value === selected) ? selected : items[0].value, onChange: (v) => { set(v); again(); } }));
+    pick('Paper', 'paper', [{ value: '0', label: 'All papers' }, ...papers.map((x) => ({ value: String(x.id), label: x.name }))], String(Number(filter.paperId) || 0), (v) => { filter.paperId = Number(v) || 0; delete filter.paperIds; });
+    pick('Of', 'kind', [{ value: '', label: 'Problems and questions' }, { value: 'problem', label: 'Problems' }, { value: 'question', label: 'Questions' }], filter.kind || '', (v) => { filter.kind = v; });
+  }
   const from = row('From');
-  ui.createBlock(from.cell, 'span', { text: `${rows.length} ${only ? 'ticked' : stBankFilterWords(filter, { paperName: names.get(Number(filter.paperId)) || '', sourceLabel: source }) || (rows.length === 1 ? 'question' : 'questions')}` });
+  const fromWords = ui.createBlock(from.cell, 'span', { text: wordsOf(), attrs: { role: 'status' } });
+  function again() {
+    rows = stBankFilter(all, filter, stNow());
+    fromWords.textContent = rows.length ? wordsOf() : 'None of these yet.';
+    count.input.max = String(Math.max(1, rows.length));
+    if (!hisCount) count.value = Math.min(10, Math.max(1, rows.length));
+    ask.why.textContent = '';
+  }
   const start = exam || only ? rows.length : Math.min(10, rows.length);
   const count = own(ui.createNumberField(row('How many').cell, { id: 'study.newQuiz.count', label: 'How many questions', value: start, min: 1, max: rows.length, step: 1, onSubmit: () => void stQuizMake(ask) }));
   const series = days.length > 1 && !exam && rows.length > 1 ? own(ui.createNumberField(row('Quizzes').cell, { id: 'study.newQuiz.quizzes', label: 'How many quizzes, one a study day', value: 1, min: 1, max: Math.min(60, days.length), step: 1, onChange: () => onSeries(), onSubmit: () => void stQuizMake(ask) })) : null;
@@ -124,7 +138,6 @@ async function stNewQuizAsk(arg) {
   const typed = (field) => { const t = field.input.value.trim(); return t === '' ? 0 : Math.floor(Number(t)) || 0; };
   const quizzes = () => (series ? Math.max(1, typed(series)) : 1);
   // Several quizzes: as many questions in each as covers them all, until he says another number.
-  let hisCount = false;
   count.input.addEventListener('input', () => { hisCount = true; });
   const onSeries = () => { orderRow.box.hidden = quizzes() > 1; if (!hisCount) count.value = quizzes() > 1 ? Math.ceil(rows.length / quizzes()) : start; };
   if (series) series.input.addEventListener('input', onSeries);

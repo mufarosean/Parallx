@@ -116,7 +116,7 @@ describe('so far', () => {
     expect(rows).toEqual([
       { label: 'Papers', figure: '1 of 5', part: 0.2 },
       { label: 'Hours', figure: '0.5 of 75 h', part: 0.5 / 75 },
-      { label: 'Problems right', figure: '14 of 22', part: 14 / 22 },
+      { label: 'Problems easy', figure: '14 of 22', part: 14 / 22 },
     ]);
     // The hours of this week, when the plan has them.
     expect(T.stHomeSoFar({ papers: 5, papersDone: 1, hours: 75, hoursDone: 0.5 }, [], { done: 0.33, planned: 18 }).map((x: any) => [x.label, x.figure])).toEqual([['Papers', '1 of 5'], ['Hours', '0.5 of 75 h'], ['Hours This Week', '0.3 of 18 h']]);

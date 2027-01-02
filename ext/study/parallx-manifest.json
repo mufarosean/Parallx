@@ -44,7 +44,9 @@
       { "id": "study.home.addTask", "title": "Add Task", "category": "Study" },
       { "id": "study.home.reorderTask", "title": "Move a Task Up or Down in Its Day", "category": "Study" },
       { "id": "study.home.taskMenu", "title": "Show a Task's Actions", "category": "Study" },
+      { "id": "study.plan.showPast", "title": "Show or Hide the Weeks Gone By", "category": "Study" },
       { "id": "study.home.showLeft", "title": "Show All Tasks Not Finished", "category": "Study" },
+      { "id": "study.leaveQuiz", "title": "Leave or End the Quiz", "category": "Study" },
       { "id": "study.paper.open", "title": "Open a Paper's Guide, Source, Notes or Work", "category": "Study" },
       { "id": "study.record.importAgain", "title": "Read the Plans and Papers Again", "category": "Study" },
       { "id": "study.subject.fileAction", "title": "Bring a Subject's File into a Tool…", "category": "Study" },
@@ -136,6 +138,8 @@
         { "command": "study.home.reorderTask", "when": "false" },
         { "command": "study.home.taskMenu", "when": "false" },
         { "command": "study.home.showLeft", "when": "false" },
+        { "command": "study.plan.showPast", "when": "false" },
+        { "command": "study.leaveQuiz", "when": "false" },
         { "command": "study.paper.open", "when": "false" },
         { "command": "study.home.start", "when": "false" },
         { "command": "study.subject.readSyllabusAgain", "when": "false" }

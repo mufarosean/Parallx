@@ -50,7 +50,7 @@ async function stCmdCampaign(arg) {
   const name = ui.createInput(row('Name'), { id: 'study.plan.campaign.name', label: 'Name', placeholder: 'Cookbook Campaign', value: was ? was.name : String(a.name || '') });
   const nameInput = name.element.querySelector('input') || name.element;
   const dates = row('Dates');
-  const first = ui.createDateField(dates, { id: 'study.plan.campaign.start', label: 'First day', value: start, prefill: start, onChange: () => paint(true) });
+  const first = ui.createDateField(dates, { id: 'study.plan.campaign.start', label: 'First day', value: start, prefill: start, onChange: () => { stDatesFollow({ start: first, end: final }); paint(true); } });
   ui.createBlock(dates, 'span', { className: 'st-ask__to', text: 'to', attrs: { 'aria-hidden': 'true' } });
   const final = ui.createDateField(dates, { id: 'study.plan.campaign.end', label: 'Last day', value: end, prefill: end, onChange: () => paint(true) });
   const drop = (label, id, items, value, set) => { const d = ui.createDropdown(row(label), { id: `study.plan.campaign.${id}`, ariaLabel: label, items, selected: items.some((i) => i.value === value) ? value : items[0].value, onChange: (v) => { set(v); paint(true); } }); fields.push(d); return d; };

@@ -36,7 +36,7 @@
 //      moves.
 //   D  A day's hours are set; a day is marked Day Off and brought back; the
 //      day and the week's line follow; no task moves by itself.
-//   E  Add Break… over a range of days (Planner off): the days are off, the
+//   E  Add Time Off… over a range of days (Planner off): the days are off, the
 //      break is named, the week's line follows; Study's tasks on its days go
 //      where the dialog said they would, his stay, one Undo puts all back
 //      (ruled 2026-12-06, see E5 below); a
@@ -50,7 +50,7 @@
 //      back exactly, also after the app was closed and opened.
 //   K  Every control on Plan has a name; the weeks and days are reached and
 //      pressed by the keys with the focus shown; the preview keeps Tab
-//      inside; the actions are named "Replan…", "Add Task", "Add Break…",
+//      inside; the actions are named "Replan…", "Add Task", "Add Time Off…",
 //      "New Plan…"; no uppercase label.
 //   R  All of it is as he left it after the app is closed and opened, and
 //      after Study is turned off (its command gone) and on.
@@ -80,7 +80,7 @@
 //      outside the form loses nothing (N14); a plan with no day with hours in
 //      its dates refused in words (N15); problem phases laid when a tool
 //      holds problems, New Plan run from the palette right after launch (N16).
-//   E  Add Break… (more): its dates in the kit's date field (E4); it shows
+//   E  Add Time Off… (more): its dates in the kit's date field (E4); it shows
 //      where its tasks would go before Add (E5); a removed break can be
 //      undone (E6) and is announced (S4).
 //   V  Home and Plan share one header with the views as one set (tabs or a
@@ -218,7 +218,7 @@
 // checks of a week ahead (A6, B2, D1 to D3, E1, E3) read the same either way.
 //
 // Fixed words (the builder keeps them): "Plan" (the control on Home that
-// opens it), "Replan…", "Undo", "Add Task", "Add Break…", "New Plan…",
+// opens it), "Replan…", "Undo", "Add Task", "Add Time Off…", "New Plan…",
 // "Day off" (sentence case, from the second round), "Week N" (each week of the list), "spare" and "over" (the week's
 // line: "5 h to spare", "2 h over"), "Move to…" (a task's menu). The "…" is
 // the one character U+2026.
@@ -275,7 +275,7 @@
 //     Choose, Change or Add and holding "Paper" ("Pin Paper…"), found the
 //     same three ways; it gives a list in which each paper is an item named
 //     for it
-//   - "Add Break…" gives fields for a name (optional), a start (label holds
+//   - "Add Time Off…" gives fields for a name (optional), a start (label holds
 //     start, from or first) and an end (end, until, last or to), in a dialog
 //     or on Plan, and a button Add, Add Break, Save, Done or Create. The
 //     break's name is then on Plan, with a button beginning Remove or Delete
@@ -322,7 +322,7 @@
 //   - E5 and E1 (ruled 2026-12-06, after the build: the reading first
 //     settled here, that Add Break moves nothing and Replan… moves the
 //     tasks, contradicted the owner's agreed text, docs/MASTER_LIST.md
-//     "adding one shows where its tasks would go first"): Add Break…, its
+//     "adding one shows where its tasks would go first"): Add Time Off…, its
 //     days set and before Add, names in its dialog each of Study's tasks on
 //     the break's days with a day it would go to, and nothing has moved
 //     (E5); on Add exactly those tasks go to days with hours the dialog
@@ -1724,10 +1724,10 @@ async function pressDayAction(S, P, date, re) {
   if ((await S.find('body', /./, '[role="menuitem"]')).length) { await S.page.keyboard.press('Escape'); await sleep(120); }
   return { ok: true, how: `"${a.hit.name}" ${a.how}` };
 }
-/** Add Break…: its form filled and its button pressed. `press` false leaves the form open. */
+/** Add Time Off…: its form filled and its button pressed. `press` false leaves the form open. */
 async function addBreak(S, { name, start, end }, beforeAdd = null) {
-  const btn = await pageItem(S, /^add (a )?break\b/i);
-  if (!btn) return { ok: false, why: `no "Add Break…" control on Plan (buttons: ${(await hm(S, 'buttons', '.', '')).map((b) => b.name.slice(0, 20)).slice(0, 16).join(' / ')})` };
+  const btn = await pageItem(S, /^add time off\b/i);
+  if (!btn) return { ok: false, why: `no "Add Time Off…" control on Plan (buttons: ${(await hm(S, 'buttons', '.', '')).map((b) => b.name.slice(0, 20)).slice(0, 16).join(' / ')})` };
   await S.page.mouse.click(btn.x, btn.y);
   await S.loose(true);
   const START = /\b(start|from|first)\b/i; const END = /\b(end|until|last|to)\b/i;
@@ -1822,10 +1822,10 @@ phase(1, 'Plan on a plan in the record: the weeks, the days, adding, moving, hou
   D2: 'next week\'s Saturday marked Day Off: the record has it off and pinned; the day says off; its task stays on it; the week\'s hours follow',
   D3: 'Day Off used again: the day has its 3 h back; the week\'s hours follow',
   D4: 'none of that moved a task by itself',
-  E1: 'Add Break… "Okapi trip", next week\'s Monday to Wednesday, with Planner off: the record has the break; the three days say off and the break is named on Plan; Study\'s tasks on those days (Venter\'s and Goldfarb\'s readings) went, each to a day with hours that the dialog had named, still Study\'s; none of his and nothing else moved; none of Study\'s is left on the break; one Undo puts the break and the tasks back (the break is then added again); the week\'s line follows',
+  E1: 'Add Time Off… "Okapi trip", next week\'s Monday to Wednesday, with Planner off: the record has the break; the three days say off and the break is named on Plan; Study\'s tasks on those days (Venter\'s and Goldfarb\'s readings) went, each to a day with hours that the dialog had named, still Study\'s; none of his and nothing else moved; none of Study\'s is left on the break; one Undo puts the break and the tasks back (the break is then added again); the week\'s line follows',
   E2: 'a break that ends before it starts is refused in words and nothing is added',
   F1: 'a paper put on a day (Goldfarb (2010) on the Thursday of week 4): the record has the paper on the day, pinned, and a task of that paper on it, his and pinned; the day names the paper',
-  K1: 'every control on Plan has a name a screen reader reads; no label is in capitals; "Add Task" is on the day, and "Replan…", "Add Break…" and "Plan Settings…" in More Actions',
+  K1: 'every control on Plan has a name a screen reader reads; no label is in capitals; "Add Task" is on the day, and "Replan…", "Add Time Off…" and "Plan Settings…" in More Actions',
   K2: 'by the keys alone: Tab reaches the weeks and the days of Plan, the arrows (or Tab) go from day to day, Enter shows the day the focus is on; the focus is shown at each stop',
   G1: 'Replan… opens a preview that names each task that would move with the day it is on; nothing has changed while it is open; cancelled, nothing changed and nothing is kept for Undo',
   K3: 'the preview keeps Tab inside it and Escape closes it',
@@ -1850,8 +1850,8 @@ phase(1, 'Plan on a plan in the record: the weeks, the days, adding, moving, hou
   M1: 'on Plan a task he moved is a row like Study\'s: neither its look nor its name says whose it is',
   M3: 'on Plan a day whose hours he set and a day he put a paper on are told apart by sight and in their spoken names; a day of Study\'s is not',
   K4: 'the day\'s menu has "Change Hours…", "Choose Paper…" and "Day Off", in title case, and none of them is written on Plan',
-  E4: 'Add Break… takes its first and last day in the kit\'s date field, set by its own route (the month, the date typed there): each then says its date',
-  E5: 'Add Break…, its days set and before Add, names in its dialog each of Study\'s tasks on the break\'s days (Venter\'s and Goldfarb\'s readings) with a day with hours it would go to, and nothing has moved yet',
+  E4: 'Add Time Off… takes its first and last day in the kit\'s date field, set by its own route (the month, the date typed there): each then says its date',
+  E5: 'Add Time Off…, its days set and before Add, names in its dialog each of Study\'s tasks on the break\'s days (Venter\'s and Goldfarb\'s readings) with a day with hours it would go to, and nothing has moved yet',
   S2: 'a replan is said in words in a live region that was there before',
   S3: 'an Undo of the replan is said in words in a live region that was there before',
   S4: 'the break removed is said in words in a live region that was there before',
@@ -2293,7 +2293,7 @@ phase(1, 'Plan on a plan in the record: the weeks, the days, adding, moving, hou
     const caps = await hm(S, 'uppercase');
     const names = (await hm(S, 'buttons', '.', '')).map((b) => b.name);
     names.push(...(await homeMore(S)));
-    const fixed = ['Add Task', 'Replan…', 'Add Break…', 'Plan Settings…'];
+    const fixed = ['Add Task', 'Replan…', 'Add Time Off…', 'Plan Settings…'];
     const missing = fixed.filter((f) => !names.includes(f));
     return [un.length === 0 && caps.length === 0 && missing.length === 0, { unnamed: un, inCapitals: caps, actionsNotNamedSo: missing, near: names.filter((n) => /replan|add (a )?(task|break)/i.test(n)).slice(0, 6) }];
   });
@@ -2722,7 +2722,8 @@ phase(2, 'New Plan… on the record: no plan, the form, a wrong date refused, Cr
     const all = tasks();
     const pl = recPlans(ws).find((p) => Number(p.id) === P.planId);
     const notStudys = all.filter((t) => t.placed_by !== 'study' || t.pinned !== 0).map((t) => t.title);
-    const badDay = all.filter((t) => !(t.date >= B && t.date < exam && hoursOn(ws, pl, t.date) > 0)).map((t) => `${t.title} on ${t.date}`);
+    // A practice exam with no day long enough for it has none (2027-01-02): it waits under Did Not Fit.
+    const badDay = all.filter((t) => !(t.kind === 'exam' && !t.date) && !(t.date >= B && t.date < exam && hoursOn(ws, pl, t.date) > 0)).map((t) => `${t.title} on ${t.date}`);
     const mack = recPapers(ws).find((p) => p.name === PAPERS[0].name);
     const reads = all.filter((t) => t.kind === 'read' && t.paper_id === Number(mack.id)).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.ord - b.ord));
     let next = 1; let once = reads.length > 0;

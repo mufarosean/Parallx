@@ -477,6 +477,8 @@ function injectStyles() {
 .st-plan__linefrom { color: var(--px-text-muted); min-width: 0; }
 .st-plan__weeks { border-bottom: 1px solid var(--px-divider); }
 .st-plan__week { min-width: 0; }
+.st-plan__week[hidden] { display: none; }
+.st-plan__past { padding: var(--px-space-2) 0; }
 .st-plan__week + .st-plan__week { border-top: 1px solid var(--px-divider); }
 /* One row a week and a break: name, dates, phases, hours, each under the one above. */
 .st-plan__weekhead { display: grid; grid-template-columns: 7rem 12.5rem minmax(0, 1fr) auto; align-items: center; column-gap: var(--px-space-3); min-height: 44px; padding-inline-end: var(--px-space-3); }

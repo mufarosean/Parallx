@@ -382,6 +382,7 @@ Every command the app and its tools register, with the tool that owns it (`core`
 | `study.importQuestions` | Import Questions… | study | Study |  |  |
 | `study.importReport` | Import Examiner's Report… | study | Study |  |  |
 | `study.importWorkbook` | Import Workbook of Problems… | study | Study |  |  |
+| `study.leaveQuiz` | Leave or End the Quiz | study | Study |  |  |
 | `study.makeAgain` | Make Questions Again | study | Study |  |  |
 | `study.markAnswerRight` | Mark Answer as Right | study | Study |  |  |
 | `study.markAnswerWrong` | Mark Answer as Wrong | study | Study |  |  |
@@ -421,6 +422,7 @@ Every command the app and its tools register, with the tool that owns it (`core`
 | `study.plan.setTimeOff` | Read Time Off from a Calendar | study | Study |  |  |
 | `study.plan.settings` | Plan Settings… | study | Study |  |  |
 | `study.plan.setWeekday` | Set the Hours of a Day of the Week | study | Study |  |  |
+| `study.plan.showPast` | Show or Hide the Weeks Gone By | study | Study |  |  |
 | `study.plan.showWeek` | Show or Hide a Week of the Plan | study | Study |  |  |
 | `study.plan.undo` | Undo the Last Replan | study | Study |  |  |
 | `study.previousQuestion` | Previous Question | study | Study |  |  |

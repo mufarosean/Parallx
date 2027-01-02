@@ -231,7 +231,7 @@ async function renderPlan(host, route, ctx) {
     if (on.dataset.breakId ? breakMenu(on.dataset.breakId, at) : dayMenu(at, on.dataset.value)) e.preventDefault();
   };
   weeksHost.addEventListener('contextmenu', onDayMenu);
-  _stPlanPanes.set(rows.key, { pane: page, planId: () => (data && data.state === 'plan' ? data.plan.id : 0), toggleWeek, showDay, dayMenu, breakMenu });
+  _stPlanPanes.set(rows.key, { pane: page, planId: () => (data && data.state === 'plan' ? data.plan.id : 0), toggleWeek, togglePast: () => togglePast(), showDay, dayMenu, breakMenu });
   const disposeStrips = () => { for (const s of secs.values()) if (s.strip) s.strip.dispose(); };
   ctx.add({ dispose: () => { _stPlanPanes.delete(rows.key); disposeStrips(); weeksHost.removeEventListener('contextmenu', onDayMenu); } });
 
@@ -244,7 +244,7 @@ async function renderPlan(host, route, ctx) {
         { label: 'Replan…', icon: 'refresh-cw', tooltip: 'See where Study would move its own tasks, then decide. Nothing you placed is moved.', onSelect: () => run('study.plan.replan', about) },
         ...(data.undo ? [{ label: /^Replan/.test(data.undo.label) ? 'Undo Last Replan' : 'Undo Last Move of Tasks', icon: 'undo-2', tooltip: `${data.undo.label} moved ${data.undo.tasks} ${data.undo.tasks === 1 ? 'task' : 'tasks'}.`, onSelect: () => run('study.plan.undo', about) }] : []),
         { label: 'Add Campaign…', icon: 'flag', onSelect: () => run('study.plan.campaign', { ...about, date: shown }) },
-        { label: 'Add Break…', icon: 'calendar-off', onSelect: () => run('study.plan.addBreak', { ...about, date: shown }) },
+        { label: 'Add Time Off…', icon: 'calendar-off', onSelect: () => run('study.plan.addBreak', { ...about, date: shown }) },
         { label: 'Plan Settings…', icon: 'settings', onSelect: () => run('study.plan.settings', about) },
         { separator: true },
         { label: 'New Plan…', icon: 'calendar-plus', onSelect: () => run('study.newPlan', data.subject.id) },
@@ -266,7 +266,7 @@ async function renderPlan(host, route, ctx) {
     for (const b of [...data.plan.breaks].sort((x, y) => (x.start < y.start ? 1 : -1))) {
       const w = [...weeks].reverse().find((x) => x.monday <= b.start) || weeks[0];
       if (!w) continue;
-      const name = b.name || 'Break';
+      const name = b.name || 'Time off';
       const row = block(null, 'st-plan__week st-plan__break', { attrs: { role: 'listitem', 'data-break-id': String(b.id) } });
       const hd = block(row, 'st-plan__weekhead');
       const words = block(hd, 'st-plan__breakname', { tag: 'span' });
@@ -316,6 +316,26 @@ async function renderPlan(host, route, ctx) {
       s.strip = null;
     }
   };
+
+  /** The weeks gone by fold into one row while there are several: he looks at this week, not through twelve done ones. */
+  let pastShown = false; let pastRow = null;
+  const drawPast = (weeks) => {
+    const gone = weeks.filter((w) => w.past); const fold = gone.length > 2;
+    for (const w of gone) { const el = secs.get(w.n).section; el.hidden = fold && !pastShown && !open.has(w.n); }
+    for (const [id, el] of breakRows) { const b = data.plan.breaks.find((x) => String(x.id) === id); const w = b && ([...weeks].reverse().find((x) => x.monday <= b.start) || weeks[0]); el.hidden = !!w && secs.get(w.n).section.hidden; }
+    if (!fold) { if (pastRow) pastRow.remove(); pastRow = null; return; }
+    const ul = secs.get(weeks[0].n).section.parentElement;
+    if (!pastRow || !ul.contains(pastRow)) {
+      pastRow = block(null, 'st-plan__week st-plan__past', { attrs: { role: 'listitem' } });
+      const b = ui.createButton(pastRow, { id: 'study.plan.past', label: 'Earlier', icon: 'chevron-right', kind: 'ghost', size: 'sm', title: 'Show or hide the weeks gone by.', command: 'study.plan.showPast', args: [rows.key] });
+      b.classList.add('st-plan__weekbtn');
+      ul.prepend(pastRow);
+    }
+    const b = pastRow.querySelector('button');
+    b.setAttribute('aria-expanded', pastShown ? 'true' : 'false');
+    const words = b.querySelector('.px-btn__label'); if (words) words.textContent = `Weeks ${gone[0].n} to ${gone[gone.length - 1].n}`;
+  };
+  const togglePast = () => { pastShown = !pastShown; draw(); return true; };
 
   const drawWeek = (w) => {
     const s = secs.get(w.n);
@@ -382,6 +402,7 @@ async function renderPlan(host, route, ctx) {
     part('weeks', [plan.id, weeks.map((w) => [w.n, w.monday])], () => { for (const k of [...keys.keys()]) if (/^(week|strip):/.test(k) || k === 'day' || k === 'breaks') keys.delete(k); buildWeeks(weeks); });
     for (const w of weeks) drawWeek(w);
     part('breaks', [plan.breaks, plan.breaks.map((b) => breakItems(b).length)], () => drawBreaks(weeks));
+    drawPast(weeks);
     waitHost.hidden = !data.waiting.length;
     drawDay();
     rows.draw();

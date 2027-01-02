@@ -69,7 +69,7 @@ async function stRecBreakAdd(planId, draft, { moves = false, today = stPlanToday
   const res = await db.run("INSERT INTO st_plan_breaks (plan_id, name, start_date, end_date, source, source_ref) VALUES (?, ?, ?, ?, 'user', '')", [id, b.name, b.start, b.end]);
   const breakId = Number(res.lastInsertRowid);
   if (relay) {
-    try { await stRecRelayApply(plan, relay, today, { label: `The break ${b.name}`, breakId }); } catch (err) {
+    try { await stRecRelayApply(plan, relay, today, { label: b.name, breakId }); } catch (err) {
       await db.run('DELETE FROM st_plan_breaks WHERE id = ?', [breakId]).catch(() => {});
       throw err;
     }
@@ -77,7 +77,7 @@ async function stRecBreakAdd(planId, draft, { moves = false, today = stPlanToday
     const at = stNow() || 1;
     try {
       await db.runAll([
-        { sql: 'INSERT OR REPLACE INTO st_plan_undo (plan_id, label, snapshot_json, at) VALUES (?, ?, ?, ?)', params: [id, `The break ${b.name}`, JSON.stringify({ ...stReplanSnapshot(tasks, r.moves, today), breakId }), at] },
+        { sql: 'INSERT OR REPLACE INTO st_plan_undo (plan_id, label, snapshot_json, at) VALUES (?, ?, ?, ?)', params: [id, b.name, JSON.stringify({ ...stReplanSnapshot(tasks, r.moves, today), breakId }), at] },
         ...r.moves.map((m) => ({ sql: 'UPDATE st_tasks SET date = ?, ord = ?, updated_at = ? WHERE id = ?', params: [m.to, m.ord, at, m.id] })),
       ]);
     } catch (err) {
@@ -92,7 +92,9 @@ async function stRecBreakAdd(planId, draft, { moves = false, today = stPlanToday
 
 /** The plan laid again around a break (`b`: one to add, or one it has), when it can be and Study has work on those days; null else, and its tasks are moved (stBreakMoves). */
 async function stBreakRelay(plan, tasks, b, today) {
-  if (!stCanRelay(plan, today) || !stBreakMoves(plan, tasks, b, today).moves.length) return null;
+  // Study's own work on those days, or a campaign's.
+  const on = tasks.some((t) => t.kind === 'campaign' && !stDayTaskDone(t) && t.date >= b.start && t.date <= b.end && t.date >= today);
+  if (!stCanRelay(plan, today) || (!on && !stBreakMoves(plan, tasks, b, today).moves.length)) return null;
   const at = plan.breaks.some((x) => String(x.id) === String(b.id)) ? plan : { ...plan, breaks: [...plan.breaks, b] };
   return stRelay(at, tasks, today, await stRelayMaterial(plan));
 }
@@ -368,7 +370,7 @@ async function stRecMovePreview(task, date, today = stPlanToday()) {
   for (const t of [...now, ...(await stRecWaiting(plan.id))]) if (r.drop.includes(t.id)) was.set(key(t), (was.get(key(t)) || 0) + 1);
   let moves = r.moved.length;
   for (const t of r.tasks) { const n = was.get(key(t)) || 0; if (n) was.set(key(t), n - 1); else moves += 1; }
-  const learn = r.tasks.filter((t) => ['read', 'questions', 'problems', 'cards'].includes(t.kind)).map((t) => t.date).sort().pop() || '';
+  const learn = r.tasks.filter((t) => t.date && Number(t.paperId) > 0 && ['read', 'questions', 'problems', 'cards'].includes(t.kind)).map((t) => t.date).sort().pop() || '';
   return moves ? { plan, moves, until: r.until, learned: r.until ? '' : learn, over: r.over, waiting: (r.waiting || []).length } : null;
 }
 

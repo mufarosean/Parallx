@@ -92,6 +92,18 @@ function stHeadRedraw(head, draw) {
   if (t) { t.tabIndex = -1; t.focus({ preventScroll: true }); }
 }
 
+/** The reading left from a day before that today's first reading goes on from: it comes first. Null when there is none. */
+function stHomeBefore(st) {
+  const next = stHomeRows(st.tasks || []).find((r) => !r.done);
+  return next && st.shown === st.today ? stReadBefore(next.task, st.carried || []) : null;
+}
+/** The reading of a task's paper, of `tasks` not ticked and of days before, with pages ahead of its own. */
+function stReadBefore(task, tasks) {
+  if (!task || !Number(task.paperId)) return null;
+  return tasks.filter((t) => t.kind === 'read' && t.date && t.date < task.date && !stDayTaskDone(t) && Number(t.paperId) === Number(task.paperId) && (task.kind !== 'read' || Number(t.from) < Number(task.from)))
+    .sort((a, b) => a.from - b.from)[0] || null;
+}
+
 /** How many of the tasks left from the days before are listed until he asks for all. */
 const ST_CARRIED_FEW = 4;
 
@@ -128,6 +140,8 @@ function stTaskRows(ctx, o) {
     handle: (row) => row.querySelector('.st-home__grip'),
     nameOf: (row) => row.getAttribute('data-name') || 'Task',
     onMove: (from, to) => { const row = rowsOf()[from]; if (row) run('study.home.reorderTask', Number(row.getAttribute('data-task-id')), { to }); },
+    // By its grip a row goes to a day as well as up and down its list.
+    elsewhere: (row, e, drop) => { const d = e ? dayAt(e.clientX, e.clientY) : null; markDay(drop ? null : d); if (d && drop) dropOn(row, d); return !!d; },
   });
 
   const focusKey = () => { const a = document.activeElement; const k = a && card.contains(a) ? a.closest('[data-st-key]') : null; return k ? k.getAttribute('data-st-key') : ''; };
@@ -207,7 +221,8 @@ function stTaskRows(ctx, o) {
     const t = r.task;
     // A task that goes from one list to the other is in both for a moment, and no two controls may share an id.
     const ids = from ? 'study.home.left' : 'study.home';
-    const startKind = from ? '' : stHomeStartKind(r, stHomeCanOpen(t, st.has(t)));
+    // One left from before has its Start too; it is the main one when today's reading goes on from it.
+    const startKind = from ? (r.done || !stHomeCanOpen(t, st.has(t)) ? '' : stHomeBefore(st) === t ? 'primary' : 'secondary') : stHomeStartKind(stHomeBefore(st) ? { ...r, next: false } : r, stHomeCanOpen(t, st.has(t)));
     const row = block(host, `st-home__task${r.done ? ' st-home__task--done' : ''}`, { attrs: { role: 'listitem', 'data-task-id': String(t.id), 'data-name': t.title } });
     block(row, 'st-home__grip', { tag: 'span', attrs: { 'aria-hidden': 'true' } });
     const tick = ui.createIconButton(row, { id: `${ids}.tick.${t.id}`, icon: r.done ? 'circle-check' : 'circle', title: t.title, size: 'sm', command: 'study.home.tickTask', args: [t.id] });
@@ -224,7 +239,7 @@ function stTaskRows(ctx, o) {
       sayMinutes(mins, r.minutes);
     }
     if (startKind) {
-      const go = ui.createButton(row, { id: `study.home.start.${t.id}`, label: 'Start', icon: 'play', kind: startKind, size: 'sm', title: `Start a session on "${t.title}": its material opens with the timer over it.`, command: 'study.home.openTask', args: [t.id] });
+      const go = ui.createButton(row, { id: `${ids}.start.${t.id}`, label: 'Start', icon: 'play', kind: startKind, size: 'sm', title: `Start a session on "${t.title}": its material opens with the timer over it.`, command: 'study.home.openTask', args: [t.id] });
       go.setAttribute('aria-label', `Start: ${t.title}`);
       go.setAttribute('data-st-key', `start:${t.id}`);
     }
@@ -283,9 +298,9 @@ function stTaskRows(ctx, o) {
     const typing = !!editing && document.activeElement === editing.field.input && editing.field.input.value.trim() !== String(editing.was);
     if (typing) { o.later(600); return; }
     if (held) return;
-    part('list', [st.shown, rows.map((r) => [r.task.id, r.task.title, r.done, stHomeStartKind(r, stHomeCanOpen(r.task, st.has(r.task)))])], () => { keys.delete('mins'); drawList(st, rows); });
+    part('list', [st.shown, rows.map((r) => [r.task.id, r.task.title, r.done, stHomeStartKind(r, stHomeCanOpen(r.task, st.has(r.task)))]), (stHomeBefore(st) || {}).id], () => { keys.delete('mins'); drawList(st, rows); });
     part('mins', rows.map((r) => [r.task.id, r.minutes]), () => drawMinutes(rows));
-    if (carryList) part('carried', [st.today, st.carried.map((t) => [t.id, t.title, t.date])], () => drawCarried(st));
+    if (carryList) part('carried', [st.today, st.carried.map((t) => [t.id, t.title, t.date, stHomeCanOpen(t, st.has(t))]), (stHomeBefore(st) || {}).id], () => drawCarried(st));
   };
 
   // ── The form of Add Task ──
@@ -366,14 +381,13 @@ function stTaskRows(ctx, o) {
     if (!row || !task) return false;
     const tomorrow = stPlanAddDays(st.today, 1);
     const items = [
-      // A row of today has its Start on it; one left from another day has it here.
-      ...(left && stHomeStartKind({ task, done: false }, stHomeCanOpen(task, st.has(task))) ? [{ label: 'Start', icon: 'play', onSelect: () => run('study.home.openTask', task.id) }] : []),
       ...(stHomeCanOpen(task, st.has(task)) ? [{ label: 'Open', icon: 'arrow-up-right', onSelect: () => run('study.home.openTask', task.id, 'open') }] : []),
       // One left from another day is not in this day's order, nor are its minutes shown. The minutes wait until the menu has closed and given the keys back.
       ...(left ? [] : [{ label: 'Change Minutes', icon: 'clock', onSelect: () => { setTimeout(() => { if (!ctx.disposed()) run('study.home.taskMinutes', task.id, null, key); }, 60); } }, { separator: true }, ...reorder.menuItems(row), { separator: true }]),
       ...(task.date !== st.today ? [{ label: 'Move to Today', icon: 'calendar-check', onSelect: () => run('study.home.moveTask', task.id, 'today') }] : []),
       ...(task.date !== tomorrow && tomorrow < st.plan.exam ? [{ label: 'Move to Tomorrow', icon: 'arrow-right', onSelect: () => run('study.home.moveTask', task.id, 'tomorrow') }] : []),
       { label: 'Move to…', icon: 'calendar', onSelect: () => run('study.home.moveTask', task.id) },
+      ...(task.kind === 'campaign' && task.phaseId ? [{ label: 'Change Campaign…', icon: 'flag', onSelect: () => run('study.plan.campaign', { planId: st.plan.id, phaseId: task.phaseId }) }] : []),
       { separator: true },
       { label: 'Remove', icon: 'trash-2', danger: true, onSelect: () => void stHomeRemoveTask(task.id) },
       ...(task.series ? [{ label: 'Remove This and Later Ones', icon: 'trash-2', danger: true, onSelect: () => void stHomeRemoveSeries(task.id) }] : []),
@@ -387,35 +401,36 @@ function stTaskRows(ctx, o) {
   // under the pointer is marked, and letting go there puts the task on it. By the keys and by touch: Move to… in the menu
   // (a finger holds a moment first, so the list still scrolls).
   const dayAt = (x, y) => { const n = document.elementFromPoint(x, y); const d = n && n.closest ? n.closest('.px-day-strip__day') : null; return d && o.drops.contains(d) ? d : null; };
+  let dayMarked = null;
+  const markDay = (d) => { if (dayMarked === d) return; if (dayMarked) dayMarked.classList.remove('st-drop'); dayMarked = d; if (d) d.classList.add('st-drop'); };
+  /** A row let go on a day. A day that cannot take work (gone by, before the plan, the exam's day or after) is refused in words where he is. */
+  const dropOn = (row, d) => {
+    const date = d.getAttribute('data-value'); const st = o.state();
+    const refused = st ? stDayRefusal(st.plan, date, st.today) : '';
+    if (refused) { o.say(refused); void _api.window.showInformationMessage(refused); return; }
+    run('study.home.moveTask', Number(row.getAttribute('data-task-id')), date);
+  };
   const dragFrom = (host) => ui.onDragPress(host, (down) => {
     if (down.button) return;
     const row = down.target && down.target.closest ? down.target.closest('.st-home__task') : null;
     // The grip of a row left from another day moves it too: that list has no order of its own.
     if (!row || !host.contains(row) || down.target.closest(host === list ? 'button, input, .st-home__grip, .px-number-field' : 'button, input')) return;
-    const taskId = Number(row.getAttribute('data-task-id'));
     const x0 = down.clientX; const y0 = down.clientY;
-    let moving = false; let over = null;
-    const mark = (d) => { if (over === d) return; if (over) over.classList.remove('st-drop'); over = d; if (over) over.classList.add('st-drop'); };
+    let moving = false;
     const onMove = (e) => {
       if (!moving && Math.hypot(e.clientX - x0, e.clientY - y0) < 5) return;
       if (!moving) { moving = true; row.classList.add('st-home__task--lifted'); o.pane.classList.add('st-dragging'); const sel = window.getSelection && window.getSelection(); if (sel) sel.removeAllRanges(); }
       e.preventDefault();
-      mark(dayAt(e.clientX, e.clientY));
+      markDay(dayAt(e.clientX, e.clientY));
     };
     const end = (e) => {
       document.removeEventListener('mousemove', onMove, true);
       document.removeEventListener('mouseup', end, true);
       const to = moving && e ? dayAt(e.clientX, e.clientY) : null;
-      mark(null);
+      markDay(null);
       row.classList.remove('st-home__task--lifted');
       o.pane.classList.remove('st-dragging');
-      const date = to ? to.getAttribute('data-value') : '';
-      if (!date) return;
-      // A day that cannot take work (gone by, before the plan, the exam's day or after) is refused in words where he is.
-      const st = o.state();
-      const refused = st ? stDayRefusal(st.plan, date, st.today) : '';
-      if (refused) { o.say(refused); void _api.window.showInformationMessage(refused); return; }
-      run('study.home.moveTask', taskId, date);
+      if (to) dropOn(row, to);
     };
     document.addEventListener('mousemove', onMove, true);
     document.addEventListener('mouseup', end, true);

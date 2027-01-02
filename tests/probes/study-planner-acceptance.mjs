@@ -134,7 +134,7 @@
 // asserts that Study writes nothing into Planner or reads nothing from it.
 // Study's Planner day badges (70-integration.js registerPlannerDayLoads) are
 // another seam and stay; study-plan-record-acceptance.mjs runs with Planner
-// off ("Add Break… over a range of days (Planner off)") and is not changed
+// off ("Add Time Off… over a range of days (Planner off)") and is not changed
 // by a Planner-on feature.
 //
 // On the app as it was: run 2026-12-07 UTC (America/Chicago Sunday

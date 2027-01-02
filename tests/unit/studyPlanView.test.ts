@@ -173,7 +173,7 @@ describe('Plan', () => {
     expect(button(host, 'Add Task')).not.toBeNull();
     pageMore(host)!.click();
     await waitFor(() => menuItems().length, 'the menu');
-    expect(menuItems().map(text)).toEqual(['Replan…', 'Add Campaign…', 'Add Break…', 'Plan Settings…', 'New Plan…']);
+    expect(menuItems().map(text)).toEqual(['Replan…', 'Add Campaign…', 'Add Time Off…', 'Plan Settings…', 'New Plan…']);
   });
 
   it('shows one day at a time under its week: today to begin with, another when it is pressed, in a region named for it', async () => {
@@ -284,16 +284,16 @@ describe('Plan', () => {
   it('Add Break… refuses a break that ends before it starts, in words, and adds a good one; Remove takes it off', async () => {
     const s = await study();
     const host = await s.mount('plan', 1);
-    await choose(pageMore(host), 'Add Break…');
+    await choose(pageMore(host), 'Add Time Off…');
     const d = await waitFor(dialog, 'the dialog');
     expect(d.getAttribute('aria-modal')).toBe('true');
     typeIn(field(d, 'Name')!, 'Okapi trip');
     // Round two: the days are the kit's date fields, typed into as well as picked.
     typeDate(dateField(d, 'First day')!, '2027-01-13');
     typeDate(dateField(d, 'Last day')!, '2027-01-11');
-    button(d, 'Add Break')!.click();
+    button(d, 'Add')!.click();
     await waitFor(() => text(d.querySelector('[role="alert"]')), 'the refusal');
-    expect(text(d.querySelector('[role="alert"]'))).toBe('The break ends before it starts. The last day must be on or after the first day.');
+    expect(text(d.querySelector('[role="alert"]'))).toBe('The last day is before the first.');
     expect(dateField(d, 'Last day')!.getAttribute('aria-invalid')).toBe('true');
     expect(s.all('SELECT id FROM st_plan_breaks')).toEqual([]);
     expect(dialog()).toBe(d);
@@ -304,7 +304,7 @@ describe('Plan', () => {
     expect(text(d.querySelector('[aria-label="Tasks the break would move"]'))).not.toContain('Mack');
     expect(text(d.querySelector('.st-ask__previewwords'))).toMatch(/^One of Study's tasks goes to another day:/);
     expect(s.all('SELECT id FROM st_plan_breaks')).toEqual([]);
-    button(d, 'Add Break')!.click();
+    button(d, 'Add')!.click();
     await waitFor(() => s.all('SELECT name, start_date, end_date, source FROM st_plan_breaks').length === 1, 'the break');
     expect(s.all('SELECT name, start_date, end_date, source FROM st_plan_breaks')).toEqual([{ name: 'Okapi trip', start_date: '2027-01-11', end_date: '2027-01-13', source: 'user' }]);
     expect(dialog()).toBeNull();
@@ -318,7 +318,7 @@ describe('Plan', () => {
     const moved = s.one('SELECT date, placed_by FROM st_tasks WHERE id = ?', s.ids.tue);
     expect(moved.placed_by).toBe('study');
     expect(moved.date < '2027-01-11' || moved.date > '2027-01-13').toBe(true);
-    expect(s.toasts.map((x) => x.message)).toEqual(['The break Okapi trip is on the plan; 1 task moved.']);
+    expect(s.toasts.map((x) => x.message)).toEqual(['Okapi trip: 11 to 13 January off; 1 task moved.']);
     await choose(row.querySelector('button'), 'Remove');
     await waitFor(() => s.all('SELECT id FROM st_plan_breaks').length === 0, 'the break removed');
     await waitFor(() => parts(host.querySelectorAll('.st-plan__weekhead')[1]).endsWith(' 12 h'), 'the week with its hours back');
@@ -742,13 +742,13 @@ describe('Round two: one header, his own told apart, refusals and moves said', (
   it('Add Break… pressed twice adds one break', async () => {
     const s = await study();
     const host = await s.mount('plan', 1);
-    await choose(pageMore(host), 'Add Break…');
+    await choose(pageMore(host), 'Add Time Off…');
     const d = await waitFor(dialog, 'the dialog');
     typeIn(field(d, 'Name')!, 'Okapi trip');
     typeDate(dateField(d, 'First day')!, '2027-01-18');
     typeDate(dateField(d, 'Last day')!, '2027-01-19');
-    button(d, 'Add Break')!.click();
-    button(d, 'Add Break')!.click();
+    button(d, 'Add')!.click();
+    button(d, 'Add')!.click();
     await waitFor(() => dialog() === null, 'the dialog closed');
     await tick(20);
     expect(s.all('SELECT name FROM st_plan_breaks')).toEqual([{ name: 'Okapi trip' }]);
@@ -762,7 +762,7 @@ describe('Round two: one header, his own told apart, refusals and moves said', (
     await choose(row.querySelector('button'), 'Remove');
     await waitFor(() => s.toasts.length === 1, 'Undo offered');
     expect(s.all('SELECT id FROM st_plan_breaks')).toEqual([]);
-    await waitFor(() => said(host).startsWith('The break Okapi trip removed'), 'the removal said');
+    await waitFor(() => said(host).startsWith('Okapi trip removed'), 'the removal said');
     await waitFor(() => !breakRow(host, 'Okapi trip'), 'the break gone');
     await s.toasts[0].undo();
     expect(s.all('SELECT id, name, start_date, end_date FROM st_plan_breaks')).toEqual([{ id: 5, name: 'Okapi trip', start_date: '2027-01-18', end_date: '2027-01-19' }]);
