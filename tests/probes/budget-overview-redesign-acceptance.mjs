@@ -403,7 +403,8 @@ try {
   const second = await barAt(10); await page.mouse.move(second.x - 6, second.y); await page.mouse.move(second.x, second.y); await wait(400);
   const tip = await page.evaluate(() => { const t = document.querySelector('.editor-pane-container .budget-ch-tip:not([hidden])'); if (!t) return null; const r = t.getBoundingClientRect(); return { text: t.textContent, x: r.x + r.width / 2, bottom: r.bottom, marked: [...document.querySelectorAll('[data-px-id="budget.overview.chart"] [aria-checked="true"]')].map((b) => b.textContent).join(), bright: document.querySelectorAll('.budget-ch-bar.is-now, .budget-ch-bar.is-at').length }; });
   await screenshot(app, page, path.join(shots, 'overview-chart-hover.png'));
-  check('C4 pointed at, a bar says its amount right above itself, and it alone is lit', !!tip && /^\$[\d,]+$/.test(tip.text) && Math.abs(tip.x - second.x) < 3 && tip.bottom <= second.top && second.top - tip.bottom < 14 && tip.bright === 1 && tip.marked === 'Spending', { tip, second });
+  // Its month comes first when the axis has no room to name every month.
+  check('C4 pointed at, a bar says its amount right above itself, and it alone is lit', !!tip && /^[A-Z][a-z]{2} \d{4}: \$[\d,]+$|^\$[\d,]+$/.test(tip.text) && Math.abs(tip.x - second.x) < 3 && tip.bottom <= second.top && second.top - tip.bottom < 14 && tip.bright === 1 && tip.marked === 'Spending', { tip, second });
   const inTx = () => page.evaluate(() => ({ title: document.querySelector('.editor-pane-container .px-page-header__title')?.textContent, month: document.querySelector('.editor-pane-container .budget-ov-month-label')?.textContent, filter: document.querySelector('[data-px-id="budget.tx.filter"]')?.getAttribute('aria-label'), chips: [...document.querySelectorAll('.budget-tx-narrow button')].map((b) => b.innerText.trim()) }));
   await page.mouse.click(second.x, second.y); await wait(1_800);
   const lastMonth = `${LONG[mon(-1).m0]} ${mon(-1).y}`;

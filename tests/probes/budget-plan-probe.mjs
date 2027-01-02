@@ -83,7 +83,9 @@ check('an account with nothing to show says so', (await rows()).length === 0 && 
 await run('budget.openDashboard'); await wait(1500);
 check('the Overview has the new budgets', /Dining\s+\$120\s+of \$350/.test(await page.evaluate(() => document.querySelector('.budget-editor')?.innerText ?? '')), await page$('Dining[^]{0,40}'));
 await run('budget.openCategories'); await wait(1500);
-check('and so has Categories', await page.evaluate(() => [...document.querySelectorAll('.budget-cat-limit')].some((i) => i.value === '350.00')), null);
+// Budgets are set in Plan only (2026-12-31): Categories has names, colors and kinds.
+const cats = await page.evaluate(() => [...document.querySelectorAll('.budget-cat-row')].map((n) => n.innerText.replace(/\s+/g, ' ').trim()));
+check('Categories names Dining and holds no budget of its own', cats.some((c) => /^Dining\b/.test(c)) && !cats.some((c) => c.includes('$')), cats);
 check('no errors', errors.length === 0, errors);
 await app.close();
 console.log(problems.length ? `${problems.length} FAILED` : `all ok (${ok})`); process.exit(problems.length ? 1 : 0);
