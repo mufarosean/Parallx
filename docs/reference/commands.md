@@ -373,6 +373,7 @@ Every command the app and its tools register, with the tool that owns it (`core`
 | `study.home.moveTask` | Move a Task to Another Day… | study | Study |  |  |
 | `study.home.openTask` | Open What a Task Works On | study | Study |  |  |
 | `study.home.reorderTask` | Move a Task Up or Down in Its Day | study | Study |  |  |
+| `study.home.showLeft` | Show All Tasks Not Finished | study | Study |  |  |
 | `study.home.start` | Start the Next Task of Today | study | Study |  |  |
 | `study.home.taskMenu` | Show a Task's Actions | study | Study |  |  |
 | `study.home.taskMinutes` | Change the Minutes of a Task | study | Study |  |  |

@@ -22784,7 +22784,7 @@ function stTaskRows(ctx, o) {
     for (const r of few) drawRow(carryList, r, st, o.carriedWords ? o.carriedWords(r.task, st) : stHomeDayName(r.task.date, st.today));
     if (few.length < left.length) {
       const row = block(carryList, 'st-home__carriedall', { attrs: { role: 'listitem' } });
-      ui.createButton(row, { id: `study.home.left.all.${key}`, label: `Show All ${left.length}`, icon: 'chevron-down', kind: 'ghost', size: 'sm', command: 'study.home.showLeft', args: [key] }).setAttribute('data-st-key', 'leftall');
+      ui.createButton(row, { id: `study.home.left.all.${key}`, label: `All ${left.length}`, title: 'Show all of them.', icon: 'chevron-down', kind: 'ghost', size: 'sm', command: 'study.home.showLeft', args: [key] }).setAttribute('data-st-key', 'leftall');
     }
     if (!heldKey || focusOn(heldKey)) return;
     const next = carryList.children[Math.min(at, carryList.children.length - 1)];
