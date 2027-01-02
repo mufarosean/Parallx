@@ -51,7 +51,7 @@ Not seen: the page of a full run, the dashboard part, light as it is today.
   run went on.
 - **Checks:** `companion-runs-probe` (new, 20), `companionSteps.test.ts` and
   `companionPage.test.ts` (new). In the
-  real app, hidden: that probe; the companion's own (core 92, noticing 93, undo 79,
+  real app, hidden: that probe; the companion's own (core 92, noticing 94, undo 79,
   learning 36, the bell 24); the keyboard audit on Agents, by keys, touch and in light
   (all 0). Nothing here is dragged, so the touch-drag probe was not run.
 - **Checks changed with the page** (none removed to pass): the five companion probes read
@@ -59,7 +59,9 @@ Not seen: the page of a full run, the dashboard part, light as it is today.
   ⋯, three tabs, Needs you for Noticed. Coming Up's check now holds that it is not on
   the page. Two held what ended on 9 December, when notices moved to the bell ("1 to
   read" in the status bar; a routine out of tries read again by the model) and hold the
-  bell now. The undo probe's page edit says what it removes, as the tool has asked since
+  bell now. Pressing Enter on the running entry in the status bar had gone with them and
+  was put back. Two lists of which file may use which got the two new word files. The
+  undo probe's page edit says what it removes, as the tool has asked since
   29 December.
 - **Not from this, and left:** `companion-tools-acceptance` fails 13 checks on Budget's
   reading of its sample emails (0 of 6 recorded), the same on the version before.

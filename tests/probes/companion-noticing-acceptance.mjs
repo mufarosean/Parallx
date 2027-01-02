@@ -1010,6 +1010,10 @@ try {
     check('F. the run that is going is a card under Now: the routine\'s name, "Running", and on it the field to speak to it ("agents.run.say.<n>") and Send ("agents.run.send.<n>")', !!sim.held && !!card && stateIs(card, 'Running') && card.controls.includes(`agents.run.say.${card.n}`) && card.controls.includes(`agents.run.send.${card.n}`), card ?? { cards: p?.cards.map((c) => [c.id, c.section, c.text.slice(0, 80)]) ?? 'no agents.companion on screen' });
     check('G. while it runs the status bar entry says the routine\'s name, and a click on it opens Companion (from the Routines tab)', !!sim.held && statusSays(s, ROUTINE_NAME) && (await clickTab('Routines')) && (await page.mouse.click(s.x, s.y), await wait(900), true) && (await companion()) !== null, { status: s, page: (await companion()) === null ? 'no agents.companion on screen' : 'shown' });
     await shot('Q-run-card-running.png');
+    const fromRoutines = await clickTab('Routines');
+    const onEntry = await page.evaluate(() => { const el = Array.from(document.querySelectorAll('.agents-status')).find((e) => e.getClientRects().length); el?.focus(); return !!el && document.activeElement === el; });
+    await page.keyboard.press('Enter'); await wait(900);
+    check('G. and so does Enter on it, from the Routines tab', !!sim.held && fromRoutines && onEntry && (await companion()) !== null && (await chosenTab()) === 'Companion', { fromRoutines, onEntry, chosen: await chosenTab() });
     await openCompanion();
     card = (await companion())?.cards.find((c) => has(c.text, ROUTINE_NAME) && inSection(c, 'Now')) ?? null;
     const sayId = `agents.run.say.${card?.n}`; const sendRunId = `agents.run.send.${card?.n}`;
