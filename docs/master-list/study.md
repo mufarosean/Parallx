@@ -386,6 +386,13 @@ running totals). What he settled in the discussion:
   hours, and a summary of hours per day by number of days. Weeks alone
   hide too much.
 
+**What it is for now (his words, 2026-12-16, found again 2027-01-02).** He
+passed Exam 7. "I played around with an exam 7 plan because I only had
+those files and info at the time. I have to sort out how to plan for exam 8
+or 9, depending on what is offered in the spring. It will be a new one
+workspace completely." So the phases, week and slack above are his way of
+studying and carry over; the Exam 7 papers do not.
+
 **The system, planned (2026-11-18).** His words on the drafts before it:
 "No, lets not use dashboard. We want it to live in study. We are
 essentially moving the tracking and planning to study extension." "Study
