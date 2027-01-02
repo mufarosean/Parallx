@@ -177,6 +177,9 @@ describe('a new plan', () => {
     const quizzes = r.tasks.filter((t: Any) => t.kind === 'quiz');
     expect(quizzes.length).toBeGreaterThan(2);
     expect(quizzes.length).toBe(quizzes[0].to);
+    // A day with an hour, too short for a quiz, is not left empty.
+    const hour = T.stRelay({ ...p0, studyDays: { ...p0.studyDays, Fri: 1 }, phases: [...laidOut.map((x: Any) => (['Learn', 'Mixed', 'Hard Ones'].includes(x.work) ? { ...x, end: '2027-03-01' } : x)), camp] }, [...tasks.map((t: Any) => (t.kind === 'quiz' || t.date >= '2027-04-05' ? t : { ...t, doneAt: 1 })), ...own], '2027-03-02', { units: m.units, loose: 0, questions: 120, problems: 260, exams: m.exams });
+    expect(hour.tasks.filter((t: Any) => t.date === '2027-03-05').map((t: Any) => [t.kind, t.minutes])).toEqual([['due', 60]]);
     for (const t of quizzes) {
       const taken = sum(own.filter((x: Any) => x.date === t.date), (x) => x.minutesPlanned);
       const hours = T.stNewPlanStudyDays(p0).find((d: Any) => d.date === t.date).hours;
