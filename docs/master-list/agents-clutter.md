@@ -173,3 +173,30 @@ going to be used."
 - **`npm run sweep`** lists such code in ten seconds (it took minutes, and could not see a
   service or a command nobody asks for). Left on its list: five names in Atelier, its own
   session's; and functions only tests use.
+
+## A routine, rebuilt (drawn 2027-01-02; his word owed)
+
+His words, of the step editor: "oh yeah this eeds a full revamp honestly. how do we make
+it more useful, robust?"
+
+Mock-up: https://claude.ai/artifact/JjR1nTS3UWcUS8Xmjfgvch
+
+- **Found in the code:** a step's result is only a line in the trace; no later step can
+  read it (`workflowRunner.ts`). `expect`, the check that a run did its job, is read by
+  the companion and set by no screen. The palette lacks the command and tool steps the
+  engine has. An event is three typed words. The boxes already run one after another.
+- **One page in place of the step editor and the short form:** When, Do, Done when, in the
+  columns of Routines; a line opens in place. A simple routine is the same page with one
+  step.
+- **Useful:** each step gets what the ones before it found; Try shows what came out under
+  each step, and Undo takes back what it did; New in words (his model writes the steps, he
+  checks them); Only If; a tool step with no AI.
+- **Robust:** Done When, looked up by the app and tried again when it is not so (a new row
+  is there today, a written page is to build); a failed step says why on its line; an
+  event is picked from a list.
+- **Goes:** the diagram and its panels, Class (Ask First stays), Priority, Group, Context
+  Window, Context Messages, Ledger Key; Cooldown becomes an Only If. Two starts that lead
+  to different steps become two routines.
+- **Rests on** search extracts of Zapier (describe it, test each step, what went in and out
+  of each), n8n (a step's output beside it), Apple Shortcuts (a start, then a list) and
+  Notion's agents (made from a description); the pages were not opened.

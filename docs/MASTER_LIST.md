@@ -33,7 +33,7 @@ Changes to what is already there: a tool, a pane, a prompt, a pipeline.
 - [Atelier, page by page (asked 2026-12-31; second round on the clip editor since 2027-01-02: faults fixed, its flow and timeline rebuilt; done: Tag Review, the image editor, the clip editor, Duplicates and Painting Plans built, Practice and Colour Study left as they are at his word)](master-list/atelier-page-by-page.md)
 - [Autopilot: Parallx runs itself by point and click (his go for all of it 2026-12-26, dictation included; being built)](master-list/autopilot.md)
 - [The AI's tools: no room for silent damage (asked and built 2026-12-29; his model's verdict owed)](master-list/ai-tools-robust.md)
-- [Agents, view by view (asked 2027-01-02; Companion, Routines and Learned built; the task page and other code nothing uses removed; the step editor next, then Settings)](master-list/agents-clutter.md)
+- [Agents, view by view (asked 2027-01-02; Companion, Routines and Learned built; the task page and other code nothing uses removed; the routine rebuilt in place of the step editor is drawn, his word owed; then Settings)](master-list/agents-clutter.md)
 - [The companion: the core of autonomy](master-list/the-companion.md)
 - [The companion talks through the bell (agreed 2026-12-09; steps 1 and 2 shipped, 3 and 4 next)](master-list/the-companion-talks-through-the-bell.md)
 - [AI chat: message times, model speed, dates on old chats](master-list/ai-chat.md)
