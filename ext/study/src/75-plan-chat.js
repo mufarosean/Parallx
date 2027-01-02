@@ -85,7 +85,7 @@ async function stChatPlanText(plan, args) {
   let to = stPlanDayOfWords(a.to, today) || stPlanAddDays(from, 13);
   if (to < from) to = from;
   if (stPlanDaysBetween(from, to) > 41) to = stPlanAddDays(from, 41);
-  const [tasks, papers, undo, all] = await Promise.all([stRecTasksBetween(plan.id), stRecPapers(plan.subjectId, { removed: true }), stRecUndoOf(plan.id), stRecPlans()]);
+  const [tasks, papers, undo, all] = await Promise.all([stRecAllTasks(plan.id), stRecPapers(plan.subjectId, { removed: true }), stRecUndoOf(plan.id), stRecPlans()]);
   const paperName = new Map(papers.map((p) => [Number(p.id), p.name]));
   const subject = stSubjectsShown().find((s) => Number(s.id) === Number(plan.subjectId));
   const toGo = stPlanDaysBetween(today, plan.exam);
@@ -96,6 +96,8 @@ async function stChatPlanText(plan, args) {
     `Hours to spare: ${stPlanSpareWords(stPlanSpare(plan, tasks, today))}`,
     `Time off: ${plan.breaks.length ? plan.breaks.map((b) => `${b.name || 'Break'}, ${stBreakSpanWords(b.start, b.end)}`).join('; ') : 'none'}.`,
   ];
+  const waits = tasks.filter((t) => !t.date && !stDayTaskDone(t));
+  if (waits.length) out.push(`${stTightWords(waits)} They are: ${waits.slice(0, 20).map((t) => t.title).join('; ')}${waits.length > 20 ? `; and ${waits.length - 20} more` : ''}.`);
   if (undo) out.push(`Undo can still put back: ${undo.label} (${undo.tasks} ${undo.tasks === 1 ? 'task' : 'tasks'}).`);
   if (all.length > 1) out.push(`Other plans: ${all.filter((p) => p.id !== plan.id).map((p) => p.name).join(', ')}.`);
   out.push(`Days ${from} to ${to} (a task is Study's, which Replan may move, or his, which nothing moves):`);
@@ -216,7 +218,7 @@ async function stPlanChange(arg) {
   if (!plan) return { problem: 'There is no plan.' };
   const weekday = a.kind === 'weekday' ? ST_PLAN_WEEKDAYS.find((d) => d.toLowerCase() === String(a.day || '').trim().slice(0, 3).toLowerCase()) || '' : '';
   const change = a.kind === 'exam' ? { kind: 'exam', exam: stPlanDateOf(a.exam) } : a.kind === 'weekday' ? { kind: 'weekday', day: weekday, hours: a.hours } : { kind: 'day', date: stPlanDateOf(a.date), hours: a.hours };
-  const v = stPlanChangeOf(plan, await stRecTasksBetween(plan.id), change, stPlanToday());
+  const v = stPlanChangeOf(plan, await stRecAllTasks(plan.id), change, stPlanToday());
   if (v.problem) return { problem: v.problem };
   if (v.same) return { same: true, words: v.words };
   stPlanAskClose();
@@ -352,7 +354,7 @@ async function stChatPlanNewAsk(a, s) {
   const has = (await stRecPlans()).filter((p) => Number(p.subjectId) === Number(s.id) && p.exam >= today);
   return { content: [
     `New Plan is open in Study for ${s.name}, filled in for him to check: "${form.name}", from ${stChatDate(form.start)} to the exam on ${stChatDate(form.exam)}; hours ${stChatWeekWords(form.studyDays)}; time off ${v.plan.breaks.length ? v.plan.breaks.map((b) => stBreakSpanWords(b.start, b.end)).join('; ') : 'none'}.`,
-    `As it would be made: ${weeks} ${weeks === 1 ? 'week' : 'weeks'}${v.phases.length ? `, in phases ${v.phases.map((p) => `${p.name} (to ${stHomeDate(p.end)})`).join(', ')}` : ''}. ${v.words}`,
+    `As it would be made: ${weeks} ${weeks === 1 ? 'week' : 'weeks'}${v.phases.length ? `, in phases ${v.phases.filter((p) => p.end).map((p) => `${p.name} (to ${stHomeDate(p.end)})`).join(', ')}` : ''}. ${v.words}`,
     has.length ? `${s.name} already has a plan (${has.map((p) => p.name).join(', ')}); this would be another.` : '',
     'Nothing is made yet: he can change any field, set the order of the papers, and it is made only when he presses Create in the dialog. Tell him to check it.',
   ].filter(Boolean).join('\n') };

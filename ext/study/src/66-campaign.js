@@ -29,6 +29,7 @@ async function stCmdCampaign(arg) {
   const end = was ? was.end : [last, stPlanDateOf(a.end) || stPlanAddDays(start, 27)].sort()[0];
   const pick = { kind: 'problem', from: '', paperId: 0, ...((was && was.pick) || a.pick || {}) };
   const rows = await stBankRows(plan.subjectId);
+  const gone = was ? (await stRecTasksBetween(plan.id)).filter((t) => t.phaseId === was.id && t.kind === 'campaign' && stDayTaskDone(t)).reduce((a, t) => a + t.count, 0) : 0;
   const papers = await stRecPapers(plan.subjectId);
   stPlanAskClose();
   const ui = _api.ui;
@@ -69,7 +70,7 @@ async function stCmdCampaign(arg) {
     const d = ask.form();
     ask.why.textContent = '';
     if (!stPlanDateOf(d.start) || !stPlanDateOf(d.end) || d.end < d.start) { cover.textContent = ''; return; }
-    const total = stCampaignLeft(stBankFilter(rows, stCampaignFilter(d.pick), stNow()), d.pick, ask.phaseId ? 'left' : '');
+    const total = stCampaignLeft(stBankFilter(rows, stCampaignFilter(d.pick), stNow()), d.pick, gone);
     const from = today > d.start ? today : d.start;
     if (refit && !touched) { per.setValue ? per.setValue(stCampaignPerDay(plan, d, total, from)) : (per.input.value = String(stCampaignPerDay(plan, d, total, from))); d.perDay = ask.form().perDay; }
     cover.textContent = stCampaignCover(plan, d, total, from);

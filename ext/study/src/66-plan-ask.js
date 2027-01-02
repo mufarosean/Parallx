@@ -577,7 +577,7 @@ async function stPlanSettings(arg) {
     if (_stPlanAsk !== ask) return;
     const now = await stRecPlan(plan.id);
     if (!now || _stPlanAsk !== ask) return;
-    const spare = stPlanSpare(now, await stRecTasksBetween(now.id), stPlanToday());
+    const spare = stPlanSpare(now, await stRecAllTasks(now.id), stPlanToday());
     if (_stPlanAsk !== ask) return;
     for (const d of ST_PLAN_WEEKDAYS) if (days[d].input !== document.activeElement) days[d].value = stPlanHours((now.studyDays || {})[d]);
     if (exam.element !== document.activeElement) exam.value = now.exam;

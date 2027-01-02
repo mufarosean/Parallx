@@ -70,7 +70,8 @@ async function stRecCampaignSave(planId, d, today = stPlanToday()) {
   const kept = await stCampaignKeep(plan.id);
   const from = today > d.start ? today : d.start;
   const rows = stBankFilter(await stBankRows(plan.subjectId), stCampaignFilter(d.pick), stNow());
-  const total = stCampaignLeft(rows, d.pick, d.id || d.left ? 'left' : '');
+  const gone = d.id ? stRecNum((await db.get("SELECT SUM(target_count) AS n FROM st_tasks WHERE phase_id = ? AND kind = 'campaign' AND done_at > 0", [d.id])).n) : Number(d.gone) || 0;
+  const total = stCampaignLeft(rows, d.pick, gone);
   const begun = new Set(await stBegunTasks());
   const at = stNow();
   const pick = stJsonCol({ kind: d.pick.kind || '', from: d.pick.from || '', paperId: Number(d.pick.paperId) || 0 }, '{}');
@@ -135,10 +136,9 @@ async function stRecCampaignSave(planId, d, today = stPlanToday()) {
   return { id, tasks: tasks.length, moved: moves.length, undo: () => stCampaignPutBack(kept) };
 }
 
-/** How many of a pool a campaign still has to go through: all of it when it begins, what he has not tried when it is laid again. */
-function stCampaignLeft(rows, pick, when = '') {
-  if (when !== 'left' || stCampaignRefills(pick)) return rows.length;
-  return rows.filter((r) => r.state === 'rest').length || rows.length;
+/** How much of a pool a campaign still has to go through: all of it, less what its ticked days went through (`gone`). One that fills again (what is hard, what is due) is always whole. */
+function stCampaignLeft(rows, pick, gone = 0) {
+  return stCampaignRefills(pick) ? rows.length : Math.max(0, rows.length - gone);
 }
 
 /** Remove a phase: its tasks not ticked go with it. Returns { name, undo }, or null when it is gone. */

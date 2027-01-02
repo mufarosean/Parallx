@@ -319,8 +319,11 @@ function stLayLevel(tasks, days) {
   return list.flatMap((l, i) => stRelayJoin([...l].sort((a, b) => order.get(a.paperId) - order.get(b.paperId) || rank[a.kind] - rank[b.kind] || (a.from || 0) - (b.from || 0))).map((t) => ({ ...t, date: days[i].date })));
 }
 
+/** The hours of a plan's longest day of the week: what a practice exam gets when no day has the time for a whole one. */
+const stLayLongest = (plan) => Math.max(0, ...Object.values(plan.studyDays || {}).map(Number).filter(Number.isFinite));
+
 /** One phase's tasks over its days, each with the minutes it takes by itself (stLayFit fits a day's to its hours). */
-function stLayPhaseTasks(phase, days, { units = [], exams = [], loose = 0 } = {}) {
+function stLayPhaseTasks(phase, days, { units = [], exams = [], loose = 0, longest = 0 } = {}) {
   if (!days.length) return [];
   const weights = days.map((d) => d.hours);
   const task = (d, t) => ({ date: d.date, paperId: 0, from: 0, to: 0, count: 0, ...t });
@@ -349,12 +352,13 @@ function stLayPhaseTasks(phase, days, { units = [], exams = [], loose = 0 } = {}
   }
   if (phase.work === 'Practice Exams') {
     // One a week, on its longest day (never the last two before the exam while there is another), the hard ones and what is due again on the days between.
-    const n = exams.length; const sat = new Map();
+    // It is sat whole: only on a day with the hours for it, or as long as any day of the plan (`longest`, when he has no such day at all).
+    const n = exams.length; const sat = new Map(); const fits = days.filter((d) => d.hours * 60 >= Math.min(ST_LAY_MIN.exam, (longest || 0) * 60 || ST_LAY_MIN.exam) - 5);
     const end = days[days.length - 1].date; const first = days[0].date;
     const span = stPlanDaysBetween(first, end) + 1;
     exams.forEach((name, j) => {
       const from = stPlanAddDays(first, Math.floor((j * span) / n)); const to = stPlanAddDays(first, Math.floor(((j + 1) * span) / n) - 1);
-      const free = days.filter((d) => !sat.has(d.date));
+      const free = fits.filter((d) => !sat.has(d.date));
       const near = free.filter((d) => d.date >= from && d.date <= to); const early = near.filter((d) => d.date < stPlanAddDays(end, -1));
       const pick = (early.length ? early : near.length ? near : free).reduce((a, d) => (!a || d.hours > a.hours ? d : a), null);
       if (pick) sat.set(pick.date, name);
@@ -400,7 +404,7 @@ function stLayTasks(plan, phases, material = {}) {
   const hours = new Map(stNewPlanStudyDays(plan).map((d) => [d.date, d.hours]));
   (phases || []).forEach((phase, at) => {
     const byDay = new Map();
-    for (const t of stLayPhaseTasks(phase, stLayDaysOf(plan, phase), material)) { need += t.minutes; if (!byDay.has(t.date)) byDay.set(t.date, []); byDay.get(t.date).push(t); }
+    for (const t of stLayPhaseTasks(phase, stLayDaysOf(plan, phase), { longest: stLayLongest(plan), ...material })) { need += t.minutes; if (!byDay.has(t.date)) byDay.set(t.date, []); byDay.get(t.date).push(t); }
     for (const [date, list] of [...byDay].sort((a, b) => (a[0] < b[0] ? -1 : 1))) stLayFit(list, hours.get(date) || 0).forEach((t, i) => out.push({ ...t, ord: i + 1, phase: at }));
   });
   return { tasks: out, need };

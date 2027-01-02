@@ -348,7 +348,7 @@ function createSidebarView(container) {
     for (const s of subjects) {
       const papers = await stRecPapers(s.id);
       const plan = await stRecPlanOfSubject(s.id, today);
-      const tasks = plan ? await stRecTasksBetween(plan.id) : [];
+      const tasks = plan ? await stRecAllTasks(plan.id) : [];
       counts.set(s.id, { n: papers.length, done: papers.filter((x) => stPaperStanding(x.id, tasks).state === 'done').length });
     }
     if (state.disposed) return;

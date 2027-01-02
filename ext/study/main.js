@@ -3823,7 +3823,8 @@ function stPinPaperPicks(plan, tasks, date, paper, today) {
   out.pin = open.filter((t) => t.date === date).map((t) => t.id);
   if (out.pin.length) return out;
   const room = stDayEffective(plan, date).hours * 60;
-  const next = open.filter((t) => stReplanMovable(t, today)).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (Number(a.ord) - Number(b.ord)) || (Number(a.id) - Number(b.id))));
+  // Then what has no day yet (Did Not Fit).
+  const next = [...open.filter((t) => t.date && stReplanMovable(t, today)), ...open.filter((t) => !t.date)].sort((a, b) => (!a.date !== !b.date ? (a.date ? -1 : 1) : a.date < b.date ? -1 : a.date > b.date ? 1 : (Number(a.ord) - Number(b.ord)) || (Number(a.id) - Number(b.id))));
   let sum = 0;
   for (const t of next) {
     const m = Math.max(0, Number(t.minutesPlanned) || 0);
@@ -6769,8 +6770,11 @@ function stLayLevel(tasks, days) {
   return list.flatMap((l, i) => stRelayJoin([...l].sort((a, b) => order.get(a.paperId) - order.get(b.paperId) || rank[a.kind] - rank[b.kind] || (a.from || 0) - (b.from || 0))).map((t) => ({ ...t, date: days[i].date })));
 }
 
+/** The hours of a plan's longest day of the week: what a practice exam gets when no day has the time for a whole one. */
+const stLayLongest = (plan) => Math.max(0, ...Object.values(plan.studyDays || {}).map(Number).filter(Number.isFinite));
+
 /** One phase's tasks over its days, each with the minutes it takes by itself (stLayFit fits a day's to its hours). */
-function stLayPhaseTasks(phase, days, { units = [], exams = [], loose = 0 } = {}) {
+function stLayPhaseTasks(phase, days, { units = [], exams = [], loose = 0, longest = 0 } = {}) {
   if (!days.length) return [];
   const weights = days.map((d) => d.hours);
   const task = (d, t) => ({ date: d.date, paperId: 0, from: 0, to: 0, count: 0, ...t });
@@ -6799,12 +6803,13 @@ function stLayPhaseTasks(phase, days, { units = [], exams = [], loose = 0 } = {}
   }
   if (phase.work === 'Practice Exams') {
     // One a week, on its longest day (never the last two before the exam while there is another), the hard ones and what is due again on the days between.
-    const n = exams.length; const sat = new Map();
+    // It is sat whole: only on a day with the hours for it, or as long as any day of the plan (`longest`, when he has no such day at all).
+    const n = exams.length; const sat = new Map(); const fits = days.filter((d) => d.hours * 60 >= Math.min(ST_LAY_MIN.exam, (longest || 0) * 60 || ST_LAY_MIN.exam) - 5);
     const end = days[days.length - 1].date; const first = days[0].date;
     const span = stPlanDaysBetween(first, end) + 1;
     exams.forEach((name, j) => {
       const from = stPlanAddDays(first, Math.floor((j * span) / n)); const to = stPlanAddDays(first, Math.floor(((j + 1) * span) / n) - 1);
-      const free = days.filter((d) => !sat.has(d.date));
+      const free = fits.filter((d) => !sat.has(d.date));
       const near = free.filter((d) => d.date >= from && d.date <= to); const early = near.filter((d) => d.date < stPlanAddDays(end, -1));
       const pick = (early.length ? early : near.length ? near : free).reduce((a, d) => (!a || d.hours > a.hours ? d : a), null);
       if (pick) sat.set(pick.date, name);
@@ -6850,7 +6855,7 @@ function stLayTasks(plan, phases, material = {}) {
   const hours = new Map(stNewPlanStudyDays(plan).map((d) => [d.date, d.hours]));
   (phases || []).forEach((phase, at) => {
     const byDay = new Map();
-    for (const t of stLayPhaseTasks(phase, stLayDaysOf(plan, phase), material)) { need += t.minutes; if (!byDay.has(t.date)) byDay.set(t.date, []); byDay.get(t.date).push(t); }
+    for (const t of stLayPhaseTasks(phase, stLayDaysOf(plan, phase), { longest: stLayLongest(plan), ...material })) { need += t.minutes; if (!byDay.has(t.date)) byDay.set(t.date, []); byDay.get(t.date).push(t); }
     for (const [date, list] of [...byDay].sort((a, b) => (a[0] < b[0] ? -1 : 1))) stLayFit(list, hours.get(date) || 0).forEach((t, i) => out.push({ ...t, ord: i + 1, phase: at }));
   });
   return { tasks: out, need };
@@ -7109,9 +7114,11 @@ function stRepeatDays(plan, date, repeat) {
 /** The phases a relay lays again. */
 const ST_RELAY_WORKS = ['Learn', 'Mixed', 'Hard Ones', 'Quizzes'];
 
-/** Can this plan be laid again: it learns its papers by amounts, and its exam is ahead. */
+/** Can this plan be laid again: its phases are kinds of work Study lays by amounts (a plan carried over from the old record names others), and its exam is ahead. */
 function stCanRelay(plan, today) {
-  return [...((plan && plan.phases) || []), ...((plan && plan.parked) || [])].some((p) => p.work === 'Learn') && today < plan.exam;
+  if (!plan || !(today < plan.exam)) return false;
+  const works = [...(plan.phases || []), ...(plan.parked || [])].filter((p) => !p.pick).map((p) => p.work);
+  return plan.waits > 0 || works.includes('Learn') || (works.length > 0 && works.every((w) => w === 'Practice Exams' || ST_RELAY_WORKS.includes(w)));
 }
 
 /** What is left of each paper from its tasks not ticked: units as stLayPaper takes them, `ranges` the pages not read ([{ from, to }], in order). */
@@ -7217,31 +7224,45 @@ function stRelayRoom(runs, at, free, parts) {
 }
 
 /**
- * The campaigns' days to come made to hold what was missed, and never more
- * than their hours: { campaigns: [{ id, count, title, minutes }], campaignDrop
- * (ids that go: the days missed, and days with no hours now) }. What no day
- * holds is no longer asked: it is in the bank still. A campaign that is over
- * keeps what it left undone.
+ * The campaigns' days to come made to hold what was missed, all of them up to
+ * the last, and never more than their hours: { campaigns: [{ id, count,
+ * title, minutes }], campaignDrop (ids that go: the days missed, and days with
+ * no hours now), campaignAdd (tasks for days of it that had none; they are put
+ * in `list` too, as his) }. What no day holds is no longer asked: it is in the
+ * bank still. A campaign that is over keeps what it left undone.
  */
 function stRelayCampaigns(plan, list, today) {
-  const campaigns = []; const campaignDrop = [];
+  const campaigns = []; const campaignDrop = []; const campaignAdd = [];
   for (const p of plan.phases.filter((x) => x.pick)) {
     const own = list.filter((t) => t.phaseId === p.id && t.kind === 'campaign' && !stDayTaskDone(t));
     const late = own.filter((t) => t.date < today); const ahead = own.filter((t) => t.date >= today).sort((a, b) => (a.date < b.date ? -1 : 1));
-    if (!ahead.length) continue;
-    const some = ahead.find((t) => t.count > 0 && t.minutesPlanned > 0);
-    const each = some ? some.minutesPlanned / some.count : ST_LAY_MIN.problem;
-    const his = (t) => list.filter((x) => x.date === t.date && x.id !== t.id && !(x.phaseId === p.id && x.kind === 'campaign') && (stDayTaskDone(x) || x.placedBy === 'user' || x.pinned || x.kind === 'exam')).reduce((a, x) => a + (stDayTaskDone(x) ? Number(x.minutesDone) || 0 : Number(x.minutesPlanned) || 0), 0);
-    const room = ahead.map((t) => Math.max(0, Math.floor((stDayEffective(plan, t.date).hours * 60 - his(t) + 4) / each)));
-    if (!late.length && ahead.every((t, i) => t.count <= room[i])) continue;
+    if (!own.length || p.end < today) continue;
+    const some = own.find((t) => t.count > 0 && t.minutesPlanned > 0);
+    const each = some ? Math.max(ST_LAY_MIN.question, some.minutesPlanned / some.count) : ST_LAY_MIN.problem;
+    const his = (d, id) => list.filter((x) => x.date === d && x.id !== id && !(x.phaseId === p.id && x.kind === 'campaign' && !stDayTaskDone(x)) && (stDayTaskDone(x) || x.placedBy === 'user' || x.pinned || x.kind === 'exam')).reduce((a, x) => a + (stDayTaskDone(x) ? Number(x.minutesDone) || 0 : Number(x.minutesPlanned) || 0), 0);
+    const roomOf = (d, id = 0) => Math.max(0, Math.floor((stDayEffective(plan, d).hours * 60 - his(d, id) + 4) / each));
+    const slots = ahead.map((t) => ({ t, date: t.date, n: 0, room: roomOf(t.date, t.id) }));
+    if (!late.length && slots.every((x) => x.t.count <= x.room)) continue;
     let left = own.reduce((a, t) => a + t.count, 0);
-    const counts = ahead.map((t, i) => { const n = Math.min(t.count, room[i]); left -= n; return n; });
-    while (left > 0 && counts.some((n, i) => n < room[i])) for (let i = 0; i < counts.length && left > 0; i++) if (counts[i] < room[i]) { counts[i] += 1; left -= 1; }
+    for (const x of slots) { x.n = Math.min(x.t.count, x.room); left -= x.n; }
+    // Its days with none of it: not one he has done his part on, nor today when it is closed.
+    const taken = new Set([...ahead.map((t) => t.date), ...list.filter((t) => t.phaseId === p.id && stDayTaskDone(t)).map((t) => t.date), ...(stRelayClosed(list, today) ? [today] : [])]);
+    if (left > 0) for (let d = p.start > today ? p.start : today; d <= p.end && d < plan.exam; d = stPlanAddDays(d, 1)) if (!taken.has(d)) { const room = roomOf(d); if (room) slots.push({ t: null, date: d, n: 0, room }); }
+    const per = Math.max(1, Number(p.perDay) || 1);
+    // So many a day first, then as much as the days hold.
+    for (const top of [(x) => Math.min(per, x.room), (x) => x.room]) while (left > 0 && slots.some((x) => x.n < top(x))) for (const x of slots) if (left > 0 && x.n < top(x)) { x.n += 1; left -= 1; }
     campaignDrop.push(...late.map((t) => t.id));
-    ahead.forEach((t, i) => { if (!counts[i]) campaignDrop.push(t.id); else if (counts[i] !== t.count) campaigns.push({ id: t.id, count: counts[i], title: stCampaignWords(p.pick, counts[i], p.name), minutes: stLayMinutes(counts[i] * each) }); });
+    for (const x of slots) {
+      const say = { count: x.n, title: stCampaignWords(p.pick, x.n, p.name), minutes: stLayMinutes(x.n * each) };
+      if (x.t && !x.n) campaignDrop.push(x.t.id);
+      else if (x.t && x.n !== x.t.count) campaigns.push({ id: x.t.id, ...say });
+      else if (!x.t && x.n) campaignAdd.push({ date: x.date, kind: 'campaign', paperId: Number(p.pick.paperId) || 0, from: 0, to: 0, phaseId: p.id, by: 'user', ...say });
+    }
   }
-  return { campaigns, campaignDrop };
+  campaignAdd.forEach((t, i) => list.push({ ...t, id: -1 - i, minutesPlanned: t.minutes, doneAt: 0, placedBy: 'user', pinned: true }));
+  return { campaigns, campaignDrop, campaignAdd };
 }
+
 
 /**
  * The plan laid again from `today`: { drop: [ids of the tasks it replaces],
@@ -7279,13 +7300,15 @@ function stRelay(plan, tasks, now, material) {
   const going = rows.some((p) => p.start && p.start <= today);
   // The exam moved well away while they were going on: there is a plan to lay before them again.
   const far = stPlanDaysBetween(today, plan.exam) > 7 * sit.length + 14;
-  if (material.tight || (going && !far)) return stRelayTight(plan, list, today, { ...material, begun, waits, moved, phaseOf });
+  if (material.tight || (going && (!far || !sit.length))) return stRelayTight(plan, list, today, { ...material, begun, waits, moved, phaseOf });
   const live = rows.find((p) => p.start > today) || null;
   const again0 = !live && sit.length > 0;
   const exams = live || (again0 ? { id: 0, start: stLayExamsFrom({ start: today, exam: plan.exam }, sit.length), end: stPlanAddDays(plan.exam, -1) } : null);
   const examTasks = list.filter((t) => workOf(t) === 'Practice Exams' && isFree(t) && !waits.has(t.id));
   // A day of those weeks with more on it than it holds (his hours changed, or what he put there), or one he emptied: the practice between the exams is laid again, the exams stay.
-  const load = (d) => list.filter((t) => t.date === d && !stDayTaskDone(t)).reduce((a, t) => a + (Number(t.minutesPlanned) || 0), 0);
+  const { campaigns, campaignDrop, campaignAdd } = stRelayCampaigns(plan, list, today);
+  const larger = new Map(campaigns.map((c) => [c.id, c.minutes]));
+  const load = (d) => list.filter((t) => t.date === d && !stDayTaskDone(t) && !campaignDrop.includes(t.id)).reduce((a, t) => a + (larger.get(t.id) ?? (Number(t.minutesPlanned) || 0)), 0);
   const moving = !!live && list.some((t) => t.phaseId === live.id && t.placedBy === 'user');
   const sitDays = new Set(list.filter((t) => t.kind === 'exam').map((t) => t.date));
   const uneven = !!live && stNewPlanStudyDays({ ...plan, start: live.start, exam: plan.exam }).some((d) => (load(d.date) > d.hours * 60 + 5 && (moving || !sitDays.has(d.date))) || (moving && !load(d.date)));
@@ -7301,15 +7324,13 @@ function stRelay(plan, tasks, now, material) {
   else if (uneven) drop.push(...examTasks.filter((t) => t.kind !== 'exam'));
   const gone = new Set(drop.map((t) => t.id));
 
-  const { campaigns, campaignDrop } = stRelayCampaigns(plan, list, today);
-  const larger = new Map(campaigns.map((c) => [c.id, c.minutes]));
-
-  // Each day ahead has its hours less what stays on it, and less what he has done today.
+  // Each day ahead has its hours less what stays on it, and less what he has done today. A day whose work is all ticked is done: it gets no more.
+  const closed = stRelayClosed(list, today);
   const days = new Map();
   for (let d = today; d < (examsAgain || uneven ? plan.exam : until); d = stPlanAddDays(d, 1)) {
     const eff = stDayEffective(plan, d);
     const taken = list.filter((t) => !gone.has(t.id) && t.date === d && !campaignDrop.includes(t.id)).reduce((a, t) => a + (larger.get(t.id) ?? (stDayTaskDone(t) ? Number(t.minutesDone) || 0 : Number(t.minutesPlanned) || 0)), 0);
-    days.set(d, { hours: Math.max(0, eff.hours - taken / 60), off: false, paperId: 0, pinned: false });
+    days.set(d, { hours: d === today && closed ? 0 : Math.max(0, eff.hours - taken / 60), off: false, paperId: 0, pinned: false });
   }
   const left = { start: today, exam: until, studyDays: plan.studyDays, breaks: [], days, phases: [] };
   // A quarter of an hour is no study day.
@@ -7375,7 +7396,7 @@ function stRelay(plan, tasks, now, material) {
   const withExams = examsAgain || going || (!live && rows.length > 0);
   if (examsAgain) spans.push({ work: 'Practice Exams', start: spans.length ? until : today, end: stPlanAddDays(plan.exam, -1) });
   else if (withExams && live) spans.push({ work: 'Practice Exams', start: live.start, end: live.end });
-  const named = stTightPhases(plan, spans, today, withExams ? [...ST_RELAY_WORKS, 'Practice Exams'] : ST_RELAY_WORKS, stRelayWorked(list));
+  const named = stTightPhases(plan, spans, today, withExams ? [...ST_RELAY_WORKS, 'Practice Exams'] : ST_RELAY_WORKS, drop.map(workOf));
   phases.push(...named.ops);
   runs.forEach((r, i) => {
     const w = want[i].work; const span = free.slice(r.from, r.to + 1);
@@ -7416,33 +7437,34 @@ function stRelay(plan, tasks, now, material) {
   if (examsAgain || uneven) {
     const examsId = examsAgain ? named.idOf[spans.length - 1] : exams.id;
     const span = stNewPlanStudyDays({ ...left, start: until, exam: plan.exam });
-    const kept = new Set(list.filter((t) => t.kind === 'exam' && !gone.has(t.id)).map((t) => t.title));
-    const names = (examsAgain ? material.exams || [] : []).filter((n) => !kept.has(`Practice exam: ${n}`));
+    // Those still to sit, by name: one he has sat or taken off the plan is not laid again.
+    const names = examsAgain ? [...new Set(sit.filter((t) => gone.has(t.id)).map((t) => String(t.title).replace(/^Practice exam:\s*/i, '')))] : [];
     const byDay = new Map();
-    for (const t of stLayPhaseTasks({ work: 'Practice Exams' }, span, { units: material.units, exams: names, loose: material.loose })) byDay.set(t.date, [...(byDay.get(t.date) || []), t]);
+    for (const t of stLayPhaseTasks({ work: 'Practice Exams' }, span, { units: material.units, exams: names, loose: material.loose, longest: stLayLongest(plan) })) byDay.set(t.date, [...(byDay.get(t.date) || []), t]);
     for (const [date, l] of byDay) stLayFit(l, days.get(date).hours).forEach((t, k) => out.push({ ...t, ord: k + 1, phaseId: examsId }));
+    waiting.push(...stTightExams(stTightUnsat(names, out)).map((t) => ({ ...t, phaseId: 0 })));
   }
   return {
-    drop: [...drop.map((t) => t.id), ...campaignDrop], tasks: [...out, ...waiting], phases, campaigns, moved, none: !runs.length && !examsAgain, waiting,
-    missed: stRelayMissed(list, today, gone, campaignDrop, moved),
+    drop: [...drop.map((t) => t.id), ...campaignDrop], tasks: [...out, ...campaignAdd, ...waiting], phases, campaigns, moved, none: !runs.length && !examsAgain, waiting,
+    missed: stRelayMissed(list, today, gone, campaignDrop, moved, (t) => t.kind === 'exam' || workOf(t) === 'Learn' || want.some((w) => w.work === workOf(t))),
     over: Math.max(0, minutes.Learn + minutes.Quizzes + minutes['Hard Ones'] + minutes.Mixed / 3 - have),
   };
 }
 
-/** The days something of the plan was ticked on. */
-const stRelayWorked = (list) => [...new Set(list.filter((t) => stDayTaskDone(t) && t.date).map((t) => t.date))];
-/** How many tasks of days gone by came back. */
-const stRelayMissed = (list, today, gone, campaignDrop, moved) => moved.length + list.filter((t) => t.date && t.date < today && (gone.has(t.id) || campaignDrop.includes(t.id))).length;
+/** Is today done: it had work, and all of it is ticked. */
+const stRelayClosed = (list, today) => { const on = list.filter((t) => t.date === today); return on.length > 0 && on.every(stDayTaskDone); };
+/** How many tasks of days gone by came back: not the repeats there is no time for now (`laid`: the kinds of work that are). */
+const stRelayMissed = (list, today, gone, campaignDrop, moved, back) => moved.length + list.filter((t) => t.date && t.date < today && (campaignDrop.includes(t.id) || (gone.has(t.id) && back(t)))).length;
 
 /** stRelay when there is more work than time, or the practice exams' weeks have begun: every day to the exam is laid (stTightLay). */
 function stRelayTight(plan, list, today, { units: known, loose, waits, begun, moved, phaseOf }) {
   const works = [...ST_RELAY_WORKS, 'Practice Exams'];
   const drop = list.filter((t) => !begun.has(t.id) && !stDayTaskDone(t) && t.placedBy === 'study' && !t.pinned && (waits.has(t.id) || works.includes((phaseOf.get(t.phaseId) || {}).work)));
   const gone = new Set(drop.map((t) => t.id));
-  const { campaigns, campaignDrop } = stRelayCampaigns(plan, list, today);
+  const { campaigns, campaignDrop, campaignAdd } = stRelayCampaigns(plan, list, today);
   const larger = new Map(campaigns.map((c) => [c.id, c.minutes]));
-  const days = [];
-  for (let d = today; d < plan.exam; d = stPlanAddDays(d, 1)) {
+  const days = []; const closed = stRelayClosed(list, today);
+  for (let d = closed ? stPlanAddDays(today, 1) : today; d < plan.exam; d = stPlanAddDays(d, 1)) {
     const taken = list.filter((t) => t.date === d && !gone.has(t.id) && !campaignDrop.includes(t.id)).reduce((a, t) => a + (larger.get(t.id) ?? (stDayTaskDone(t) ? Number(t.minutesDone) || 0 : Number(t.minutesPlanned) || 0)), 0);
     const hours = stDayEffective(plan, d).hours - taken / 60;
     if (hours >= 0.25) days.push({ date: d, hours });
@@ -7450,14 +7472,14 @@ function stRelayTight(plan, list, today, { units: known, loose, waits, begun, mo
   const pins = list.filter((t) => t.kind === 'read' && !stDayTaskDone(t) && !gone.has(t.id) && t.date >= today && t.paperId).map((t) => ({ paperId: Number(t.paperId), date: t.date, from: Number(t.from) || 0, to: Number(t.to) || 0 }));
   const parts = stRelayParts(stRelayUnits(drop, known), pins, known);
   const exams = [...new Set(drop.filter((t) => t.kind === 'exam').map((t) => String(t.title).replace(/^Practice exam:\s*/i, '')))];
-  const laid = stTightLay(days, parts, exams, { units: known, loose });
+  const laid = stTightLay(days, parts, exams, { units: known, loose, longest: stLayLongest(plan) });
   // What is laid runs on to the day before the exam.
   const runs = laid.runs.map((r, i) => ({ work: r.work, start: i === 0 ? today : r.start, end: laid.runs[i + 1] ? stPlanAddDays(laid.runs[i + 1].start, -1) : stPlanAddDays(plan.exam, -1) }));
-  const { ops, idOf } = stTightPhases(plan, runs, today, works, stRelayWorked(list));
+  const { ops, idOf } = stTightPhases(plan, runs, today, works, drop.filter((t) => t.kind !== 'hard' && t.kind !== 'due').map((t) => (phaseOf.get(t.phaseId) || {}).work));
   return {
     drop: [...drop.map((t) => t.id), ...campaignDrop], campaigns, moved, none: !days.length, phases: ops,
-    tasks: [...laid.runs.flatMap((r, i) => r.tasks.map((t) => ({ ...t, phaseId: idOf[i] }))), ...laid.waiting.map((t) => ({ ...t, phaseId: 0 }))],
-    waiting: laid.waiting, missed: stRelayMissed(list, today, gone, campaignDrop, moved), over: laid.over,
+    tasks: [...laid.runs.flatMap((r, i) => r.tasks.map((t) => ({ ...t, phaseId: idOf[i] }))), ...campaignAdd, ...laid.waiting.map((t) => ({ ...t, phaseId: 0 }))],
+    waiting: laid.waiting, missed: stRelayMissed(list, today, gone, campaignDrop, moved, (t) => t.kind === 'exam' || ST_LEARN_KINDS.includes(t.kind)), over: laid.over,
   };
 }
 
@@ -7503,7 +7525,7 @@ function stRelaySettle(tasks, hoursOn, phaseId) {
 
 /** Case 1. `tasks` with the move in them, `task` as it was, `to` its new day. Null when the stretch cannot hold it. */
 function stReworkLearn(plan, tasks, task, to, today, material) {
-  const learn = plan.phases.find((p) => p.work === 'Learn' && !p.pick);
+  const learn = plan.phases.find((p) => p.work === 'Learn' && !p.pick && p.end >= today);
   if (!learn || to > learn.end || to < today || (task.date >= today && task.date > learn.end)) return null;
   const begun = new Set(material.begun || []);
   const free = tasks.filter((t) => t.phaseId === learn.id && t.placedBy === 'study' && !t.pinned && !stDayTaskDone(t) && !begun.has(t.id) && ST_LEARN_KINDS.includes(t.kind));
@@ -7584,6 +7606,11 @@ const ST_TIGHT_PRACTICE = 1 / 3;
 const stTightMinutes = (days) => days.reduce((a, d) => a + d.hours * 60, 0);
 const stTightReading = (u) => (u.pages ? u.pages * ST_LAY_MIN.page : u.whole === false ? 0 : 60);
 const stTightPractice = (u) => (u.questions || 0) * ST_LAY_MIN.question + (u.problems || 0) * ST_LAY_MIN.problem + (u.cards > 0 ? ST_LAY_CARDS : 0);
+
+/** Practice exams as tasks with no day. */
+const stTightExams = (names) => names.map((name) => ({ kind: 'exam', title: `Practice exam: ${name}`, date: '', paperId: 0, from: 0, to: 0, count: 0, minutes: ST_LAY_MIN.exam }));
+/** Of these exams, those no task of `tasks` sits. */
+const stTightUnsat = (names, tasks) => names.filter((n) => !tasks.some((t) => t.kind === 'exam' && t.title === `Practice exam: ${n}`));
 
 /** A part of a paper as tasks with no day. */
 function stTightWait(u) {
@@ -7674,11 +7701,13 @@ function stTightLay(days, units, exams, material) {
   const total = stTightMinutes(days);
   const need = units.reduce((a, u) => a + stLayNeed(u), 0);
   const sit = Math.min(ST_LAY_MIN.exam, Math.max(0, ...days.map((d) => d.hours * 60)));
+  // Only on days with the hours for one.
+  const holds = days.filter((d) => d.hours * 60 >= Math.min(ST_LAY_MIN.exam, (material.longest || 0) * 60 || ST_LAY_MIN.exam) - 5).length;
   // As many exams as leave the papers their time; one, when it cannot be had otherwise and there are two days' hours for it.
-  let k = Math.min(exams.length, days.length);
+  let k = Math.min(exams.length, holds);
   while (k > 0 && total - k * sit < need / ST_TIGHT_PACE) k -= 1;
-  if (!k && exams.length && days.length > 1 && total >= 480) k = 1;
-  const back = { waiting: exams.slice(k).map((name) => ({ kind: 'exam', title: `Practice exam: ${name}`, date: '', paperId: 0, from: 0, to: 0, count: 0, minutes: ST_LAY_MIN.exam })) };
+  if (!k && exams.length && holds && days.length > 1 && total >= 480) k = 1;
+  const back = { waiting: stTightExams(exams.slice(k)) };
   const sitting = exams.slice(0, k);
   const hours = new Map(days.map((d) => [d.date, d.hours]));
   const settle = (tasks) => stRelaySettle(tasks, (d) => hours.get(d) || 0, 0);
@@ -7687,11 +7716,12 @@ function stTightLay(days, units, exams, material) {
   while (at < days.length - k && sum < need - 5) { sum += days[at].hours * 60; at += 1; }
   // Where he has put a reading late, its paper takes days on from there.
   while (at > 0 && at < days.length - k && stTightHurried(stRelayLearn(units, days.slice(0, at)), days.slice(0, at))) { sum += days[at].hours * 60; at += 1; }
-  const short = sum * ST_TIGHT_PACE < need;
+  // The exams want days that hold one behind the papers; when those are all before, they stand among them.
+  const short = sum * ST_TIGHT_PACE < need || days.slice(at).filter((d) => d.hours * 60 >= sit - 5).length < k;
   const runs = []; let first = days.slice(0, at); let then = days.slice(at);
   if (short) {
     // Short of time: the exams have a day each in the last weeks, and every other day is the papers'.
-    const sat = new Map(stLayPhaseTasks({ work: 'Practice Exams' }, days.slice(-Math.max(k * 4, Math.ceil(days.length / 3))), { units: [], exams: sitting }).filter((t) => t.kind === 'exam').map((t) => [t.date, t]));
+    const sat = new Map(stLayPhaseTasks({ work: 'Practice Exams' }, days.slice(-Math.max(k * 4, Math.ceil(days.length / 3))), { units: [], exams: sitting, longest: material.longest }).filter((t) => t.kind === 'exam').map((t) => [t.date, t]));
     first = days.filter((d) => !sat.has(d.date));
     then = [...sat.values()];
   }
@@ -7703,6 +7733,7 @@ function stTightLay(days, units, exams, material) {
     if (first.length) runs.push({ work: 'Learn', start: first[0].date, end: first[first.length - 1].date, tasks: settle(learned) });
     if (then.length) runs.push({ work: 'Practice Exams', start: then[0].date, end: then[then.length - 1].date, tasks: settle(stLayPhaseTasks({ work: 'Practice Exams' }, then, { ...material, exams: sitting })) });
   }
+  back.waiting.push(...stTightExams(stTightUnsat(sitting, runs.flatMap((r) => r.tasks))));
   const waiting = stRelayJoin([...cut.waiting, ...back.waiting].sort((a, b) => (a.kind === 'read' && b.kind === 'read' && a.paperId === b.paperId ? a.from - b.from : 0))).map((t, i) => ({ ...t, date: '', ord: i + 1 }));
   return { runs, waiting, over: waiting.reduce((a, t) => a + t.minutes, 0) };
 }
@@ -7712,17 +7743,18 @@ const stTightWords = (waiting) => (waiting && waiting.length ? `${stLayN(waiting
 
 /**
  * A plan's phases made to say what was laid: `runs` [{ work, start, end }]
- * one after another from today on. Days gone by keep the phase they had
- * (`worked`: the days something was ticked on); nothing overlaps. Returns
+ * one after another from today on. The weeks gone by keep the phase they
+ * had; nothing overlaps. Returns
  * ops: { id, start, end } (changed; dates '' put it away until there is
  * room for it again) | { key, name, work, start, end } (a new part of it).
- * `handled`: the kinds of work laid; the phases of others stay. And `idOf`:
+ * `handled`: the kinds of work laid; the phases of others stay. `owed`: the
+ * kinds there were tasks of still to do. And `idOf`:
  * run → the phase's id, or its key.
  */
-function stTightPhases(plan, runs, today, handled, worked) {
+function stTightPhases(plan, runs, today, handled, owed = []) {
   const yesterday = stPlanAddDays(today, -1);
   const own = [...plan.phases.filter((p) => !p.pick), ...(plan.parked || [])].filter((p) => handled.includes(p.work));
-  const began = (p) => p.start && p.start < today && worked.some((d) => d >= p.start && d <= p.end && d < today);
+  const began = (p) => p.start && p.start < today;
   const past = own.filter(began).sort((a, b) => (a.start < b.start ? -1 : 1));
   const all = past.slice();
   const free = own.filter((p) => !began(p));
@@ -7739,6 +7771,12 @@ function stTightPhases(plan, runs, today, handled, worked) {
   });
   past.forEach((p, i) => { const next = all[i + 1]; const end = [p.end, yesterday, next ? stPlanAddDays(next.start, -1) : yesterday].sort()[0]; if (end !== p.end) ops.push({ id: p.id, start: p.start, end }); });
   for (const p of free) if (p.start || p.end) ops.push({ id: p.id, start: '', end: '' });
+  // Work there was still some of and no time for: kept, put away, so that it can come back.
+  for (const work of new Set(owed)) {
+    if (!handled.includes(work) || runs.some((r) => r.work === work) || free.some((p) => p.work === work)) continue;
+    const like = own.find((p) => p.work === work);
+    if (like) ops.push({ key: `away:${work}`, name: like.name, work, start: '', end: '' });
+  }
   return { ops, idOf };
 }
 
@@ -9078,7 +9116,8 @@ async function stRecCampaignSave(planId, d, today = stPlanToday()) {
   const kept = await stCampaignKeep(plan.id);
   const from = today > d.start ? today : d.start;
   const rows = stBankFilter(await stBankRows(plan.subjectId), stCampaignFilter(d.pick), stNow());
-  const total = stCampaignLeft(rows, d.pick, d.id || d.left ? 'left' : '');
+  const gone = d.id ? stRecNum((await db.get("SELECT SUM(target_count) AS n FROM st_tasks WHERE phase_id = ? AND kind = 'campaign' AND done_at > 0", [d.id])).n) : Number(d.gone) || 0;
+  const total = stCampaignLeft(rows, d.pick, gone);
   const begun = new Set(await stBegunTasks());
   const at = stNow();
   const pick = stJsonCol({ kind: d.pick.kind || '', from: d.pick.from || '', paperId: Number(d.pick.paperId) || 0 }, '{}');
@@ -9143,10 +9182,9 @@ async function stRecCampaignSave(planId, d, today = stPlanToday()) {
   return { id, tasks: tasks.length, moved: moves.length, undo: () => stCampaignPutBack(kept) };
 }
 
-/** How many of a pool a campaign still has to go through: all of it when it begins, what he has not tried when it is laid again. */
-function stCampaignLeft(rows, pick, when = '') {
-  if (when !== 'left' || stCampaignRefills(pick)) return rows.length;
-  return rows.filter((r) => r.state === 'rest').length || rows.length;
+/** How much of a pool a campaign still has to go through: all of it, less what its ticked days went through (`gone`). One that fills again (what is hard, what is due) is always whole. */
+function stCampaignLeft(rows, pick, gone = 0) {
+  return stCampaignRefills(pick) ? rows.length : Math.max(0, rows.length - gone);
 }
 
 /** Remove a phase: its tasks not ticked go with it. Returns { name, undo }, or null when it is gone. */
@@ -9946,7 +9984,7 @@ async function stRecPinPaper(planId, date, paperId, today = stPlanToday()) {
   if (refused) return { refused, pinned: 0, moved: 0, added: 0 };
   const paper = await stRecPaper(pid);
   if (!paper) return null;
-  const picks = stPinPaperPicks(plan, await stRecTasksBetween(plan.id), date, paper, today);
+  const picks = stPinPaperPicks(plan, await stRecAllTasks(plan.id), date, paper, today);
   await stRecDaySet(plan.id, date, { paperId: pid });
   const at = stNow();
   if (picks.pin.length) await db.runAll(picks.pin.map((id) => ({ sql: "UPDATE st_tasks SET placed_by = 'user', pinned = 1, updated_at = ? WHERE id = ?", params: [at, id] })));
@@ -9974,7 +10012,7 @@ async function stRecPlanBefore(subjectId, today = stPlanToday()) {
 async function stRecPlanCarry(fromId, toId) {
   const to = await stRecPlan(toId); const from = await stRecPlan(fromId);
   if (!to || !from) return null;
-  const mine = await db.all("SELECT id, phase_id, date, placed_by, pinned FROM st_tasks WHERE plan_id = ? AND done_at = 0 AND placed_by = 'user' AND kind <> 'campaign'", [from.id]);
+  const mine = await db.all("SELECT * FROM st_tasks WHERE plan_id = ? AND done_at = 0 AND placed_by = 'user' AND kind <> 'campaign'", [from.id]);
   const days = (await db.all('SELECT * FROM st_plan_days WHERE plan_id = ? AND date >= ? AND date < ?', [from.id, to.start, to.exam])).map((r) => { const c = { ...r, plan_id: to.id }; delete c.id; return c; });
   await db.runAll([
     { sql: 'UPDATE st_plans SET timeoff_source = ? WHERE id = ?', params: [from.timeoffSource || '', to.id] },
@@ -9986,7 +10024,7 @@ async function stRecPlanCarry(fromId, toId) {
   ]);
   const last = stPlanAddDays(to.exam, -1);
   for (const p of from.phases.filter((x) => x.pick && x.end >= to.start && x.start <= last)) {
-    await stRecCampaignSave(to.id, { name: p.name, start: p.start < to.start ? to.start : p.start, end: p.end > last ? last : p.end, pick: p.pick, perDay: p.perDay, left: true }, to.start);
+    await stRecCampaignSave(to.id, { name: p.name, start: p.start < to.start ? to.start : p.start, end: p.end > last ? last : p.end, pick: p.pick, perDay: p.perDay, gone: stRecNum((await db.get("SELECT SUM(target_count) AS n FROM st_tasks WHERE phase_id = ? AND kind = 'campaign' AND done_at > 0", [p.id])).n) }, to.start);
   }
   await stRecKeptRead();
   stRecordChanged('plan');
@@ -9998,8 +10036,9 @@ async function stRecPlanTakeBack(planId, carried = null) {
   const id = Number(planId) || 0;
   if (await db.get('SELECT id FROM st_tasks WHERE plan_id = ? AND done_at > 0 LIMIT 1', [id])) return false;
   await db.runAll([
-    ...((carried && carried.tasks) || []).map((r) => ({ sql: 'UPDATE st_tasks SET plan_id = ?, phase_id = ?, date = ?, placed_by = ?, pinned = ? WHERE id = ? AND plan_id = ?', params: [carried.from, r.phase_id, r.date, r.placed_by, r.pinned, r.id, id] })),
-    ...['st_tasks', 'st_plan_phases', 'st_plan_breaks', 'st_plan_days', 'st_plan_undo'].map((t) => ({ sql: `DELETE FROM ${t} WHERE plan_id = ?`, params: [id] })), { sql: 'DELETE FROM st_plans WHERE id = ?', params: [id] }]);
+    ...['st_tasks', 'st_plan_phases', 'st_plan_breaks', 'st_plan_days', 'st_plan_undo'].map((t) => ({ sql: `DELETE FROM ${t} WHERE plan_id = ?`, params: [id] })), { sql: 'DELETE FROM st_plans WHERE id = ?', params: [id] },
+    // What came along goes back as it was, whatever the new plan has made of it since.
+    ...((carried && carried.tasks) || []).map((r) => { const k = Object.keys(r); return { sql: `INSERT OR REPLACE INTO st_tasks (${k.join(', ')}) VALUES (${stPlaceholders(k)})`, params: k.map((x) => r[x]) }; })]);
   await stRecKeptRead();
   stRecordChanged('plan');
   return true;
@@ -10053,20 +10092,26 @@ async function stRecRelayApply(plan, r, today, { label = `Replan of ${stHomeDate
   const before = { drop: await rowsOf('st_tasks', r.drop), moved: await rowsOf('st_tasks', r.moved.map((m) => m.id)), campaigns: await rowsOf('st_tasks', r.campaigns.map((c) => c.id)), phases: await rowsOf('st_plan_phases', r.phases.filter((p) => p.id).map((p) => p.id)) };
   const last = Number((await db.get('SELECT COALESCE(MAX(id), 0) AS n FROM st_tasks')).n) || 0;
   const from = r.drop.length ? [{ sql: `DELETE FROM st_tasks WHERE done_at = 0 AND id IN (${stPlaceholders(r.drop)})`, params: r.drop }] : [];
-  // A new part of a phase first: its tasks name it.
-  const made = new Map();
-  for (const p of r.phases.filter((x) => x.key)) made.set(p.key, Number((await db.run('INSERT INTO st_plan_phases (plan_id, name, work, start_date, end_date, items, ord) VALUES (?, ?, ?, ?, ?, 0, (SELECT COALESCE(MAX(ord), 0) + 1 FROM st_plan_phases WHERE plan_id = ?))', [plan.id, p.name, p.work, p.start, p.end, plan.id])).lastInsertRowid));
-  const added = [...made.values()];
-  try { await db.runAll([
-    { sql: 'DELETE FROM st_plan_undo WHERE plan_id = ?', params: [plan.id] },
+  const lastPhase = Number((await db.get('SELECT COALESCE(MAX(id), 0) AS n FROM st_plan_phases')).n) || 0;
+  // A new part of a phase: its tasks name it by a number of their own until it is written.
+  const parts = r.phases.filter((p) => p.key); const key = new Map(parts.map((p, i) => [p.key, -1 - i]));
+  // All of it at once, with what Undo needs: the app gone in the middle leaves the plan as it was.
+  await db.runAll([
     ...from,
     ...r.phases.filter((p) => p.id).map((p) => (p.gone ? { sql: 'DELETE FROM st_plan_phases WHERE id = ?', params: [p.id] } : { sql: 'UPDATE st_plan_phases SET start_date = ?, end_date = ? WHERE id = ?', params: [p.start, p.end, p.id] })),
     ...r.campaigns.map((c) => ({ sql: 'UPDATE st_tasks SET target_count = ?, title = ?, minutes_planned = ?, updated_at = ? WHERE id = ?', params: [c.count, c.title, c.minutes, at, c.id] })),
     ...r.moved.map((m) => ({ sql: 'UPDATE st_tasks SET date = ?, updated_at = ? WHERE id = ?', params: [m.to, at, m.id] })),
-    ...r.tasks.map((t) => stRecTaskInsert(plan.id, t.date, { ...t, phaseId: made.get(t.phaseId) || t.phaseId }, 'study')),
-  ]); } catch (err) { if (added.length) await db.run(`DELETE FROM st_plan_phases WHERE id IN (${stPlaceholders(added)})`, added).catch(() => {}); throw err; }
-  const laid = (await db.all("SELECT id FROM st_tasks WHERE plan_id = ? AND id > ? AND placed_by = 'study' ORDER BY id LIMIT ?", [plan.id, last, r.tasks.length])).map((t) => t.id);
-  await db.run('INSERT OR REPLACE INTO st_plan_undo (plan_id, label, snapshot_json, at) VALUES (?, ?, ?, ?)', [plan.id, label, JSON.stringify({ relay: before, laid, ...(added.length ? { added } : {}), ...(breakId ? { breakId } : {}) }), at]);
+    ...r.tasks.map((t) => stRecTaskInsert(plan.id, t.date, { ...t, phaseId: key.get(t.phaseId) || t.phaseId }, t.by || 'study')),
+    ...parts.flatMap((p) => [
+      { sql: 'INSERT INTO st_plan_phases (plan_id, name, work, start_date, end_date, items, ord) VALUES (?, ?, ?, ?, ?, 0, (SELECT COALESCE(MAX(ord), 0) + 1 FROM st_plan_phases WHERE plan_id = ?))', params: [plan.id, p.name, p.work, p.start, p.end, plan.id] },
+      { sql: 'UPDATE st_tasks SET phase_id = (SELECT MAX(id) FROM st_plan_phases) WHERE plan_id = ? AND phase_id = ?', params: [plan.id, key.get(p.key)] },
+    ]),
+    {
+      sql: `INSERT OR REPLACE INTO st_plan_undo (plan_id, label, snapshot_json, at) VALUES (?, ?, json_set(?,
+        '$.laid', json((SELECT json_group_array(id) FROM st_tasks WHERE plan_id = ? AND id > ?)), '$.added', json((SELECT json_group_array(id) FROM st_plan_phases WHERE plan_id = ? AND id > ?))), ?)`,
+      params: [plan.id, label, JSON.stringify({ relay: before, ...(breakId ? { breakId } : {}) }), plan.id, last, plan.id, lastPhase, at],
+    },
+  ]);
   await stRecKeptRead();
   stRecordChanged('plan');
   return r.tasks.length;
@@ -10092,7 +10137,7 @@ async function stRecMovePreview(task, date, today = stPlanToday()) {
   // Tasks that come back just as they were are no change.
   const key = (t) => [t.date, t.kind, Number(t.paperId) || 0, Number(t.from) || 0, Number(t.to) || 0, Number(t.count) || 0].join('|');
   const was = new Map();
-  for (const t of now) if (r.drop.includes(t.id)) was.set(key(t), (was.get(key(t)) || 0) + 1);
+  for (const t of [...now, ...(await stRecWaiting(plan.id))]) if (r.drop.includes(t.id)) was.set(key(t), (was.get(key(t)) || 0) + 1);
   let moves = r.moved.length;
   for (const t of r.tasks) { const n = was.get(key(t)) || 0; if (n) was.set(key(t), n - 1); else moves += 1; }
   const learn = r.tasks.filter((t) => ['read', 'questions', 'problems', 'cards'].includes(t.kind)).map((t) => t.date).sort().pop() || '';
@@ -10119,7 +10164,7 @@ async function stRelayUntouched(snap) {
   const ids = snap.laid || [];
   if (!ids.length) return true;
   const begun = new Set(await stBegunTasks());
-  const rows = await db.all(`SELECT id FROM st_tasks WHERE id IN (${stPlaceholders(ids)}) AND done_at = 0 AND placed_by = 'study' AND pinned = 0`, ids);
+  const rows = await db.all(`SELECT id FROM st_tasks WHERE id IN (${stPlaceholders(ids)}) AND done_at = 0 AND ((placed_by = 'study' AND pinned = 0) OR kind = 'campaign')`, ids);
   return rows.length === ids.length && !rows.some((r) => begun.has(r.id));
 }
 
@@ -10477,7 +10522,8 @@ async function stRecTaskAddSeries(planId, dates, task) {
 /** The tasks of a task's series from its day on that are not ticked, itself among them. */
 async function stRecSeriesFrom(task) {
   if (!task || !task.series) return [];
-  return (await db.all('SELECT * FROM st_tasks WHERE plan_id = ? AND series = ? AND date >= ? AND done_at = 0 ORDER BY date, ord, id', [task.planId, task.series, task.date])).map(stRecTaskOf);
+  // Those with no day are later than every one that has a day.
+  return (await db.all("SELECT * FROM st_tasks WHERE plan_id = ? AND series = ? AND (date = '' OR (? <> '' AND date >= ?)) AND done_at = 0 ORDER BY date, ord, id", [task.planId, task.series, task.date, task.date])).map(stRecTaskOf);
 }
 
 /** Take away tasks not ticked, all together. Returns what stRecTasksPutBack needs to put them back. */
@@ -10734,10 +10780,11 @@ async function stRecPlan(planId) {
   const id = Number(planId) || 0;
   const r = await db.get('SELECT * FROM st_plans WHERE id = ?', [id]);
   if (!r) return null;
-  const [phases, breaks, days] = await Promise.all([
+  const [phases, breaks, days, waits] = await Promise.all([
     db.all('SELECT * FROM st_plan_phases WHERE plan_id = ? ORDER BY ord, id', [id]),
     db.all('SELECT * FROM st_plan_breaks WHERE plan_id = ? ORDER BY start_date, id', [id]),
     db.all('SELECT * FROM st_plan_days WHERE plan_id = ?', [id]),
+    db.get("SELECT COUNT(*) AS n FROM st_tasks WHERE plan_id = ? AND date = '' AND done_at = 0 AND placed_by = 'study'", [id]),
   ]);
   const phase = (p) => ({ id: p.id, name: p.name, work: p.work || '', start: p.start_date, end: p.end_date, items: stRecNum(p.items), ord: stRecNum(p.ord), pick: p.pick_json ? stParseJson(p.pick_json, null) : null, perDay: stRecNum(p.per_day) });
   return {
@@ -10746,7 +10793,7 @@ async function stRecPlan(planId) {
     importedAt: stRecNum(r.imported_at), createdAt: stRecNum(r.created_at),
     phases: phases.filter((p) => p.start_date).map(phase),
     // Kinds of work there was no time for: back on the plan when there is (19-tight-model.js).
-    parked: phases.filter((p) => !p.start_date).map(phase),
+    parked: phases.filter((p) => !p.start_date).map(phase), waits: stRecNum(waits && waits.n),
     // His breaks, then the all-day events of the calendar he chose, as last read (71-calendar.js): never written to the record.
     breaks: [...breaks.map((b) => ({ id: b.id, name: b.name || '', start: b.start_date, end: b.end_date, source: b.source || 'user', sourceRef: b.source_ref || '' })),
       ...stCalBreaksOf(r.timeoff_source || '', r.start_date || '', r.exam_date || '')],
@@ -10875,6 +10922,9 @@ async function stRecWaiting(planId) {
   return (await db.all("SELECT * FROM st_tasks WHERE plan_id = ? AND date = '' AND done_at = 0 ORDER BY ord, id", [Number(planId) || 0])).map(stRecTaskOf);
 }
 
+/** Every task of a plan, those with no day at the end. */
+const stRecAllTasks = async (planId) => [...(await stRecTasksBetween(planId)), ...(await stRecWaiting(planId))];
+
 /** The tasks left undone from the days before `today`: not dropped, not moved, oldest first. */
 async function stRecCarried(planId, today) {
   // Once the exam's day has come nothing is left to finish.
@@ -10970,7 +11020,8 @@ async function stRecTaskTick(id, { today = stPlanToday(), minutes = null } = {})
   if (!t) return null;
   if (t.doneAt) return t;
   const took = minutes !== null && Number.isFinite(Number(minutes)) && Number(minutes) >= 0 ? stRecMinutes(minutes) : t.minutesDone !== null ? t.minutesDone : t.minutesPlanned;
-  await db.run('UPDATE st_tasks SET done_at = ?, done_on = ?, minutes_done = ?, updated_at = ? WHERE id = ?', [stNow() || 1, String(today), took, stNow(), t.id]);
+  // One with no day (Did Not Fit) was done today: it is on today's list from then on.
+  await db.run("UPDATE st_tasks SET done_at = ?, done_on = ?, minutes_done = ?, updated_at = ?, date = CASE WHEN date = '' THEN ? ELSE date END WHERE id = ?", [stNow() || 1, String(today), took, stNow(), String(today), t.id]);
   const now = await stRecTask(t.id);
   await stRecTaskLog(now);
   stRecordChanged('tasks');
@@ -11164,7 +11215,7 @@ async function stRecSoFar(planId) {
   const plan = await stRecPlan(planId);
   if (!plan) return null;
   plan.studied = await stRecStudied(plan);
-  return { ...stDaySoFar(plan, await stRecPapers(plan.subjectId), await stRecTasksBetween(plan.id)), xp: await stRecXp() };
+  return { ...stDaySoFar(plan, await stRecPapers(plan.subjectId), await stRecAllTasks(plan.id)), xp: await stRecXp() };
 }
 
 /** The minutes studied by day for a plan (stStudiedByDay), from its subject's work log. */
@@ -12565,7 +12616,7 @@ async function stExportPlan(s, door) {
     await door.ensureColumns(info.id, ST_EXPORT_PLAN_COLUMNS);
   }
   const names = new Map((await stRecPapers(s.id, { removed: true })).map((p) => [Number(p.id), p.name]));
-  const todo = stTaskExportPlan(await stRecTasksBetween(plan.id), await door.listRows(info.id), (id) => names.get(Number(id)) || '');
+  const todo = stTaskExportPlan(await stRecAllTasks(plan.id), await door.listRows(info.id), (id) => names.get(Number(id)) || '');
   if (todo.add.length) await door.addRows(info.id, todo.add);
   if (todo.update.length) await door.updateRows(info.id, todo.update);
   return { id: String(info.id), made, added: todo.add.length, updated: todo.update.length };
@@ -12613,7 +12664,7 @@ async function stCmdExportToDatabase(arg) {
   const papers = await stRecPapers(s.id);
   const again = !!(row && row.export_db);
   const plan = await stExportPlanOf(s.id);
-  const tasks = plan ? (await stRecTasksBetween(plan.id)).length : 0;
+  const tasks = plan ? (await stRecAllTasks(plan.id)).length : 0;
   const planToo = !plan ? '' : again
     ? ` The plan's database is brought up to date the same way (made now if there is none yet): a row for each of its ${tasks} ${tasks === 1 ? 'task' : 'tasks'}, and a task no longer in the plan has its row marked Removed.`
     : ` Its plan goes to a second database: a row for each of its ${tasks} ${tasks === 1 ? 'task' : 'tasks'}, with its day, paper, kind, minutes and whether it is done.`;
@@ -18050,7 +18101,7 @@ function createSidebarView(container) {
     for (const s of subjects) {
       const papers = await stRecPapers(s.id);
       const plan = await stRecPlanOfSubject(s.id, today);
-      const tasks = plan ? await stRecTasksBetween(plan.id) : [];
+      const tasks = plan ? await stRecAllTasks(plan.id) : [];
       counts.set(s.id, { n: papers.length, done: papers.filter((x) => stPaperStanding(x.id, tasks).state === 'done').length });
     }
     if (state.disposed) return;
@@ -23335,7 +23386,7 @@ async function stPapersLoad(subjectId, today) {
     others: subjects.filter((x) => x.id !== s.id).map((x) => ({ id: x.id, name: x.name })),
     plan,
     papers: await stRecPapers(s.id),
-    tasks: plan ? await stRecTasksBetween(plan.id) : [],
+    tasks: plan ? await stRecAllTasks(plan.id) : [],
     files: await stRecFilesOfSubject(s.id),
   };
 }
@@ -24864,9 +24915,11 @@ async function stNewPlanMaterial(subjectId, order = [], { left = false } = {}) {
   }
   // For a plan that takes a running one's place: what he has ticked of its papers is learned (stLayLearnUnits).
   if (left) { const done = await stLearnedTasks(subjectId); for (const u of units) { const mine = done.filter((t) => t.paperId === u.id); if (mine.length) u.left = stLayLeft(u, mine); } }
+  // An exam he has sat in a plan still running, or put on a day himself, is not laid again.
+  const sat = new Set(left ? (await db.all("SELECT t.title FROM st_tasks t JOIN st_plans p ON p.id = t.plan_id WHERE p.subject_id = ? AND p.exam_date >= ? AND t.kind = 'exam' AND (t.done_at > 0 OR t.placed_by = 'user')", [Number(subjectId) || 0, stPlanToday()])).map((t) => stSubjectFold(String(t.title).replace(/^Practice exam:\s*/i, ''))) : []);
   const banked = [...new Set(rows.map((r) => r.exam).filter(Boolean))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
   const filed = (files.get(0) || []).filter((f) => f.kind === 'exam').map((f) => stUnitStem(f.label || f.path.split(/[\\/]/).pop() || '')).filter(Boolean);
-  return { units, loose: rows.filter((r) => r.kind === 'problem' && !r.paperId && !r.exam).length, exams: banked.length ? banked : filed };
+  return { units, loose: rows.filter((r) => r.kind === 'problem' && !r.paperId && !r.exam).length, exams: (banked.length ? banked : filed).filter((n) => !sat.has(stSubjectFold(n))) };
 }
 
 /**
@@ -25106,19 +25159,33 @@ function stNewPlanPreview(form, material, today = stPlanToday()) {
   const plan = { subjectId: Number(form.subjectId) || 0, name: String(form.name || '').trim(), start: stPlanDateOf(form.start), exam: stPlanDateOf(form.exam), studyDays: stNewPlanWeek(form.studyDays), breaks: stNewPlanTimeOff(form.timeOff), days: form.days || new Map() };
   const counts = stLayCounts(ordered);
   const short = stNewPlanShort(plan, counts, ordered);
-  const phases = short ? short.phases : stLayPhases(plan, counts);
-  const { tasks, need } = short || stLayTasks(plan, phases, ordered);
+  const even = short || stNewPlanEven(plan, stLayPhases(plan, counts), ordered);
+  const { phases, tasks, need } = even; const waiting = tasks.filter((t) => !t.date);
   const named = { ...plan, phases: phases.map((p, i) => ({ ...p, id: i + 1 })).filter((p) => p.start) };
   const laid = tasks.filter((t) => t.date).map((t, i) => ({ id: i + 1, date: t.date, ord: t.ord, paperId: t.paperId, minutesPlanned: t.minutes, status: 'todo', placedBy: 'study' }));
   const spare = stPlanSpare(named, laid, plan.start > today ? plan.start : today);
-  const dropped = stNewPlanDropped(counts, phases);
+  const dropped = stNewPlanDropped(counts, phases.filter((p) => p.start));
   const hours = stHoursFigure((Number(spare.hours) || 0) * 60);
   // What the work takes by itself, against the hours there are: a day's tasks are fitted to its hours, so the plan itself never says it.
   const over = need - (Number(spare.hours) || 0) * 60;
   const by = stSpareMinutes(spare);
-  const spareWords = short ? `${hours} to study. ${stTightWords(short.waiting)}` : over >= 60 ? `${hours} to study. At a first guess the work is ${stHoursFigure(over)} more, so each day goes a little faster.`
+  const spareWords = waiting.length ? `${hours} to study. ${stTightWords(waiting)}` : over >= 60 ? `${hours} to study. At a first guess the work is ${stHoursFigure(over)} more, so each day goes a little faster.`
     : Math.abs(by) < ST_PLAN_SLACK_MIN ? `${hours} to study, and the work fills them.` : `${hours} to study, ${stHoursFigure(by)} of them to spare.`;
   return { plan: named, phases, tasks, weeks: stPlanWeeks(named, laid, today), spare, dropped, words: [spareWords, stNewPlanDroppedWords(dropped)].filter(Boolean).join(' ') };
+}
+
+/** A plan's phases and tasks with no day of learning asked too much (the learning runs on, the work behind it gives a day at a time), and an exam there is no day for waiting: { phases, tasks, need }. */
+function stNewPlanEven(plan, phases, material) {
+  const days = stNewPlanStudyDays(plan); let list = phases;
+  const at = list.findIndex((p) => p.work === 'Learn'); const next = list[at + 1];
+  for (let n = 0; at >= 0 && next && n < 60; n++) {
+    const learn = days.filter((d) => d.date >= list[at].start && d.date <= list[at].end); const behind = days.filter((d) => d.date >= list[at + 1].start && d.date <= list[at + 1].end);
+    if (behind.length < 2 || !stTightHurried(stLayPhaseTasks(list[at], learn, material), learn)) break;
+    const from = behind[1].date;
+    list = list.map((p, i) => (i === at ? { ...p, end: stPlanAddDays(from, -1) } : i === at + 1 ? { ...p, start: from } : p));
+  }
+  const laid = stLayTasks(plan, list, material);
+  return { phases: list, need: laid.need, tasks: [...laid.tasks, ...stTightExams(stTightUnsat(material.exams || [], laid.tasks)).map((t, i) => ({ ...t, phase: -1, ord: i + 1 }))] };
 }
 
 /**
@@ -25135,7 +25202,7 @@ function stNewPlanShort(plan, counts, material) {
   const usual = stLayPhases(plan, counts); const learn = usual.find((p) => p.work === 'Learn');
   const room = learn ? stTightMinutes(days.filter((d) => d.date >= learn.start && d.date <= learn.end)) : 0;
   if (need <= room * ST_TIGHT_PACE) return null;
-  const r = stTightLay(days, units, material.exams || [], { units: material.units, loose: material.loose });
+  const r = stTightLay(days, units, material.exams || [], { units: material.units, loose: material.loose, longest: stLayLongest(plan) });
   const name = (work) => ST_LAY_WORKS.find((w) => w.work === work).name;
   const phases = r.runs.map((x, i) => ({ name: name(x.work), work: x.work, items: 0, start: i ? x.start : plan.start, end: r.runs[i + 1] ? stPlanAddDays(r.runs[i + 1].start, -1) : stPlanAddDays(plan.exam, -1) }));
   for (const w of ST_LAY_WORKS) if (w.work !== 'Hard Ones' && !phases.some((p) => p.work === w.work) && (w.work === 'Learn' || (w.work === 'Practice Exams' ? (material.exams || []).length : w.need(counts) > 0))) phases.push({ name: w.name, work: w.work, items: 0, start: '', end: '' });
@@ -25664,6 +25731,7 @@ async function stCmdCampaign(arg) {
   const end = was ? was.end : [last, stPlanDateOf(a.end) || stPlanAddDays(start, 27)].sort()[0];
   const pick = { kind: 'problem', from: '', paperId: 0, ...((was && was.pick) || a.pick || {}) };
   const rows = await stBankRows(plan.subjectId);
+  const gone = was ? (await stRecTasksBetween(plan.id)).filter((t) => t.phaseId === was.id && t.kind === 'campaign' && stDayTaskDone(t)).reduce((a, t) => a + t.count, 0) : 0;
   const papers = await stRecPapers(plan.subjectId);
   stPlanAskClose();
   const ui = _api.ui;
@@ -25704,7 +25772,7 @@ async function stCmdCampaign(arg) {
     const d = ask.form();
     ask.why.textContent = '';
     if (!stPlanDateOf(d.start) || !stPlanDateOf(d.end) || d.end < d.start) { cover.textContent = ''; return; }
-    const total = stCampaignLeft(stBankFilter(rows, stCampaignFilter(d.pick), stNow()), d.pick, ask.phaseId ? 'left' : '');
+    const total = stCampaignLeft(stBankFilter(rows, stCampaignFilter(d.pick), stNow()), d.pick, gone);
     const from = today > d.start ? today : d.start;
     if (refit && !touched) { per.setValue ? per.setValue(stCampaignPerDay(plan, d, total, from)) : (per.input.value = String(stCampaignPerDay(plan, d, total, from))); d.perDay = ask.form().perDay; }
     cover.textContent = stCampaignCover(plan, d, total, from);
@@ -26360,7 +26428,7 @@ async function stPlanSettings(arg) {
     if (_stPlanAsk !== ask) return;
     const now = await stRecPlan(plan.id);
     if (!now || _stPlanAsk !== ask) return;
-    const spare = stPlanSpare(now, await stRecTasksBetween(now.id), stPlanToday());
+    const spare = stPlanSpare(now, await stRecAllTasks(now.id), stPlanToday());
     if (_stPlanAsk !== ask) return;
     for (const d of ST_PLAN_WEEKDAYS) if (days[d].input !== document.activeElement) days[d].value = stPlanHours((now.studyDays || {})[d]);
     if (exam.element !== document.activeElement) exam.value = now.exam;
@@ -29738,7 +29806,7 @@ async function stChatPlanText(plan, args) {
   let to = stPlanDayOfWords(a.to, today) || stPlanAddDays(from, 13);
   if (to < from) to = from;
   if (stPlanDaysBetween(from, to) > 41) to = stPlanAddDays(from, 41);
-  const [tasks, papers, undo, all] = await Promise.all([stRecTasksBetween(plan.id), stRecPapers(plan.subjectId, { removed: true }), stRecUndoOf(plan.id), stRecPlans()]);
+  const [tasks, papers, undo, all] = await Promise.all([stRecAllTasks(plan.id), stRecPapers(plan.subjectId, { removed: true }), stRecUndoOf(plan.id), stRecPlans()]);
   const paperName = new Map(papers.map((p) => [Number(p.id), p.name]));
   const subject = stSubjectsShown().find((s) => Number(s.id) === Number(plan.subjectId));
   const toGo = stPlanDaysBetween(today, plan.exam);
@@ -29749,6 +29817,8 @@ async function stChatPlanText(plan, args) {
     `Hours to spare: ${stPlanSpareWords(stPlanSpare(plan, tasks, today))}`,
     `Time off: ${plan.breaks.length ? plan.breaks.map((b) => `${b.name || 'Break'}, ${stBreakSpanWords(b.start, b.end)}`).join('; ') : 'none'}.`,
   ];
+  const waits = tasks.filter((t) => !t.date && !stDayTaskDone(t));
+  if (waits.length) out.push(`${stTightWords(waits)} They are: ${waits.slice(0, 20).map((t) => t.title).join('; ')}${waits.length > 20 ? `; and ${waits.length - 20} more` : ''}.`);
   if (undo) out.push(`Undo can still put back: ${undo.label} (${undo.tasks} ${undo.tasks === 1 ? 'task' : 'tasks'}).`);
   if (all.length > 1) out.push(`Other plans: ${all.filter((p) => p.id !== plan.id).map((p) => p.name).join(', ')}.`);
   out.push(`Days ${from} to ${to} (a task is Study's, which Replan may move, or his, which nothing moves):`);
@@ -29869,7 +29939,7 @@ async function stPlanChange(arg) {
   if (!plan) return { problem: 'There is no plan.' };
   const weekday = a.kind === 'weekday' ? ST_PLAN_WEEKDAYS.find((d) => d.toLowerCase() === String(a.day || '').trim().slice(0, 3).toLowerCase()) || '' : '';
   const change = a.kind === 'exam' ? { kind: 'exam', exam: stPlanDateOf(a.exam) } : a.kind === 'weekday' ? { kind: 'weekday', day: weekday, hours: a.hours } : { kind: 'day', date: stPlanDateOf(a.date), hours: a.hours };
-  const v = stPlanChangeOf(plan, await stRecTasksBetween(plan.id), change, stPlanToday());
+  const v = stPlanChangeOf(plan, await stRecAllTasks(plan.id), change, stPlanToday());
   if (v.problem) return { problem: v.problem };
   if (v.same) return { same: true, words: v.words };
   stPlanAskClose();
@@ -30005,7 +30075,7 @@ async function stChatPlanNewAsk(a, s) {
   const has = (await stRecPlans()).filter((p) => Number(p.subjectId) === Number(s.id) && p.exam >= today);
   return { content: [
     `New Plan is open in Study for ${s.name}, filled in for him to check: "${form.name}", from ${stChatDate(form.start)} to the exam on ${stChatDate(form.exam)}; hours ${stChatWeekWords(form.studyDays)}; time off ${v.plan.breaks.length ? v.plan.breaks.map((b) => stBreakSpanWords(b.start, b.end)).join('; ') : 'none'}.`,
-    `As it would be made: ${weeks} ${weeks === 1 ? 'week' : 'weeks'}${v.phases.length ? `, in phases ${v.phases.map((p) => `${p.name} (to ${stHomeDate(p.end)})`).join(', ')}` : ''}. ${v.words}`,
+    `As it would be made: ${weeks} ${weeks === 1 ? 'week' : 'weeks'}${v.phases.length ? `, in phases ${v.phases.filter((p) => p.end).map((p) => `${p.name} (to ${stHomeDate(p.end)})`).join(', ')}` : ''}. ${v.words}`,
     has.length ? `${s.name} already has a plan (${has.map((p) => p.name).join(', ')}); this would be another.` : '',
     'Nothing is made yet: he can change any field, set the order of the papers, and it is made only when he presses Create in the dialog. Tell him to check it.',
   ].filter(Boolean).join('\n') };

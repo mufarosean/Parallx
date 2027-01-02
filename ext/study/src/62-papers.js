@@ -49,7 +49,7 @@ async function stPapersLoad(subjectId, today) {
     others: subjects.filter((x) => x.id !== s.id).map((x) => ({ id: x.id, name: x.name })),
     plan,
     papers: await stRecPapers(s.id),
-    tasks: plan ? await stRecTasksBetween(plan.id) : [],
+    tasks: plan ? await stRecAllTasks(plan.id) : [],
     files: await stRecFilesOfSubject(s.id),
   };
 }

@@ -239,10 +239,11 @@ async function stRecPlan(planId) {
   const id = Number(planId) || 0;
   const r = await db.get('SELECT * FROM st_plans WHERE id = ?', [id]);
   if (!r) return null;
-  const [phases, breaks, days] = await Promise.all([
+  const [phases, breaks, days, waits] = await Promise.all([
     db.all('SELECT * FROM st_plan_phases WHERE plan_id = ? ORDER BY ord, id', [id]),
     db.all('SELECT * FROM st_plan_breaks WHERE plan_id = ? ORDER BY start_date, id', [id]),
     db.all('SELECT * FROM st_plan_days WHERE plan_id = ?', [id]),
+    db.get("SELECT COUNT(*) AS n FROM st_tasks WHERE plan_id = ? AND date = '' AND done_at = 0 AND placed_by = 'study'", [id]),
   ]);
   const phase = (p) => ({ id: p.id, name: p.name, work: p.work || '', start: p.start_date, end: p.end_date, items: stRecNum(p.items), ord: stRecNum(p.ord), pick: p.pick_json ? stParseJson(p.pick_json, null) : null, perDay: stRecNum(p.per_day) });
   return {
@@ -251,7 +252,7 @@ async function stRecPlan(planId) {
     importedAt: stRecNum(r.imported_at), createdAt: stRecNum(r.created_at),
     phases: phases.filter((p) => p.start_date).map(phase),
     // Kinds of work there was no time for: back on the plan when there is (19-tight-model.js).
-    parked: phases.filter((p) => !p.start_date).map(phase),
+    parked: phases.filter((p) => !p.start_date).map(phase), waits: stRecNum(waits && waits.n),
     // His breaks, then the all-day events of the calendar he chose, as last read (71-calendar.js): never written to the record.
     breaks: [...breaks.map((b) => ({ id: b.id, name: b.name || '', start: b.start_date, end: b.end_date, source: b.source || 'user', sourceRef: b.source_ref || '' })),
       ...stCalBreaksOf(r.timeoff_source || '', r.start_date || '', r.exam_date || '')],
@@ -380,6 +381,9 @@ async function stRecWaiting(planId) {
   return (await db.all("SELECT * FROM st_tasks WHERE plan_id = ? AND date = '' AND done_at = 0 ORDER BY ord, id", [Number(planId) || 0])).map(stRecTaskOf);
 }
 
+/** Every task of a plan, those with no day at the end. */
+const stRecAllTasks = async (planId) => [...(await stRecTasksBetween(planId)), ...(await stRecWaiting(planId))];
+
 /** The tasks left undone from the days before `today`: not dropped, not moved, oldest first. */
 async function stRecCarried(planId, today) {
   // Once the exam's day has come nothing is left to finish.
@@ -475,7 +479,8 @@ async function stRecTaskTick(id, { today = stPlanToday(), minutes = null } = {})
   if (!t) return null;
   if (t.doneAt) return t;
   const took = minutes !== null && Number.isFinite(Number(minutes)) && Number(minutes) >= 0 ? stRecMinutes(minutes) : t.minutesDone !== null ? t.minutesDone : t.minutesPlanned;
-  await db.run('UPDATE st_tasks SET done_at = ?, done_on = ?, minutes_done = ?, updated_at = ? WHERE id = ?', [stNow() || 1, String(today), took, stNow(), t.id]);
+  // One with no day (Did Not Fit) was done today: it is on today's list from then on.
+  await db.run("UPDATE st_tasks SET done_at = ?, done_on = ?, minutes_done = ?, updated_at = ?, date = CASE WHEN date = '' THEN ? ELSE date END WHERE id = ?", [stNow() || 1, String(today), took, stNow(), String(today), t.id]);
   const now = await stRecTask(t.id);
   await stRecTaskLog(now);
   stRecordChanged('tasks');
@@ -669,7 +674,7 @@ async function stRecSoFar(planId) {
   const plan = await stRecPlan(planId);
   if (!plan) return null;
   plan.studied = await stRecStudied(plan);
-  return { ...stDaySoFar(plan, await stRecPapers(plan.subjectId), await stRecTasksBetween(plan.id)), xp: await stRecXp() };
+  return { ...stDaySoFar(plan, await stRecPapers(plan.subjectId), await stRecAllTasks(plan.id)), xp: await stRecXp() };
 }
 
 /** The minutes studied by day for a plan (stStudiedByDay), from its subject's work log. */

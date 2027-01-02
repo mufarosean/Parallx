@@ -20,6 +20,11 @@ const stTightMinutes = (days) => days.reduce((a, d) => a + d.hours * 60, 0);
 const stTightReading = (u) => (u.pages ? u.pages * ST_LAY_MIN.page : u.whole === false ? 0 : 60);
 const stTightPractice = (u) => (u.questions || 0) * ST_LAY_MIN.question + (u.problems || 0) * ST_LAY_MIN.problem + (u.cards > 0 ? ST_LAY_CARDS : 0);
 
+/** Practice exams as tasks with no day. */
+const stTightExams = (names) => names.map((name) => ({ kind: 'exam', title: `Practice exam: ${name}`, date: '', paperId: 0, from: 0, to: 0, count: 0, minutes: ST_LAY_MIN.exam }));
+/** Of these exams, those no task of `tasks` sits. */
+const stTightUnsat = (names, tasks) => names.filter((n) => !tasks.some((t) => t.kind === 'exam' && t.title === `Practice exam: ${n}`));
+
 /** A part of a paper as tasks with no day. */
 function stTightWait(u) {
   if (!u.pages && u.whole === false && !u.questions && !u.problems && !(u.cards > 0)) return [];
@@ -109,11 +114,13 @@ function stTightLay(days, units, exams, material) {
   const total = stTightMinutes(days);
   const need = units.reduce((a, u) => a + stLayNeed(u), 0);
   const sit = Math.min(ST_LAY_MIN.exam, Math.max(0, ...days.map((d) => d.hours * 60)));
+  // Only on days with the hours for one.
+  const holds = days.filter((d) => d.hours * 60 >= Math.min(ST_LAY_MIN.exam, (material.longest || 0) * 60 || ST_LAY_MIN.exam) - 5).length;
   // As many exams as leave the papers their time; one, when it cannot be had otherwise and there are two days' hours for it.
-  let k = Math.min(exams.length, days.length);
+  let k = Math.min(exams.length, holds);
   while (k > 0 && total - k * sit < need / ST_TIGHT_PACE) k -= 1;
-  if (!k && exams.length && days.length > 1 && total >= 480) k = 1;
-  const back = { waiting: exams.slice(k).map((name) => ({ kind: 'exam', title: `Practice exam: ${name}`, date: '', paperId: 0, from: 0, to: 0, count: 0, minutes: ST_LAY_MIN.exam })) };
+  if (!k && exams.length && holds && days.length > 1 && total >= 480) k = 1;
+  const back = { waiting: stTightExams(exams.slice(k)) };
   const sitting = exams.slice(0, k);
   const hours = new Map(days.map((d) => [d.date, d.hours]));
   const settle = (tasks) => stRelaySettle(tasks, (d) => hours.get(d) || 0, 0);
@@ -122,11 +129,12 @@ function stTightLay(days, units, exams, material) {
   while (at < days.length - k && sum < need - 5) { sum += days[at].hours * 60; at += 1; }
   // Where he has put a reading late, its paper takes days on from there.
   while (at > 0 && at < days.length - k && stTightHurried(stRelayLearn(units, days.slice(0, at)), days.slice(0, at))) { sum += days[at].hours * 60; at += 1; }
-  const short = sum * ST_TIGHT_PACE < need;
+  // The exams want days that hold one behind the papers; when those are all before, they stand among them.
+  const short = sum * ST_TIGHT_PACE < need || days.slice(at).filter((d) => d.hours * 60 >= sit - 5).length < k;
   const runs = []; let first = days.slice(0, at); let then = days.slice(at);
   if (short) {
     // Short of time: the exams have a day each in the last weeks, and every other day is the papers'.
-    const sat = new Map(stLayPhaseTasks({ work: 'Practice Exams' }, days.slice(-Math.max(k * 4, Math.ceil(days.length / 3))), { units: [], exams: sitting }).filter((t) => t.kind === 'exam').map((t) => [t.date, t]));
+    const sat = new Map(stLayPhaseTasks({ work: 'Practice Exams' }, days.slice(-Math.max(k * 4, Math.ceil(days.length / 3))), { units: [], exams: sitting, longest: material.longest }).filter((t) => t.kind === 'exam').map((t) => [t.date, t]));
     first = days.filter((d) => !sat.has(d.date));
     then = [...sat.values()];
   }
@@ -138,6 +146,7 @@ function stTightLay(days, units, exams, material) {
     if (first.length) runs.push({ work: 'Learn', start: first[0].date, end: first[first.length - 1].date, tasks: settle(learned) });
     if (then.length) runs.push({ work: 'Practice Exams', start: then[0].date, end: then[then.length - 1].date, tasks: settle(stLayPhaseTasks({ work: 'Practice Exams' }, then, { ...material, exams: sitting })) });
   }
+  back.waiting.push(...stTightExams(stTightUnsat(sitting, runs.flatMap((r) => r.tasks))));
   const waiting = stRelayJoin([...cut.waiting, ...back.waiting].sort((a, b) => (a.kind === 'read' && b.kind === 'read' && a.paperId === b.paperId ? a.from - b.from : 0))).map((t, i) => ({ ...t, date: '', ord: i + 1 }));
   return { runs, waiting, over: waiting.reduce((a, t) => a + t.minutes, 0) };
 }
@@ -147,17 +156,18 @@ const stTightWords = (waiting) => (waiting && waiting.length ? `${stLayN(waiting
 
 /**
  * A plan's phases made to say what was laid: `runs` [{ work, start, end }]
- * one after another from today on. Days gone by keep the phase they had
- * (`worked`: the days something was ticked on); nothing overlaps. Returns
+ * one after another from today on. The weeks gone by keep the phase they
+ * had; nothing overlaps. Returns
  * ops: { id, start, end } (changed; dates '' put it away until there is
  * room for it again) | { key, name, work, start, end } (a new part of it).
- * `handled`: the kinds of work laid; the phases of others stay. And `idOf`:
+ * `handled`: the kinds of work laid; the phases of others stay. `owed`: the
+ * kinds there were tasks of still to do. And `idOf`:
  * run → the phase's id, or its key.
  */
-function stTightPhases(plan, runs, today, handled, worked) {
+function stTightPhases(plan, runs, today, handled, owed = []) {
   const yesterday = stPlanAddDays(today, -1);
   const own = [...plan.phases.filter((p) => !p.pick), ...(plan.parked || [])].filter((p) => handled.includes(p.work));
-  const began = (p) => p.start && p.start < today && worked.some((d) => d >= p.start && d <= p.end && d < today);
+  const began = (p) => p.start && p.start < today;
   const past = own.filter(began).sort((a, b) => (a.start < b.start ? -1 : 1));
   const all = past.slice();
   const free = own.filter((p) => !began(p));
@@ -174,5 +184,11 @@ function stTightPhases(plan, runs, today, handled, worked) {
   });
   past.forEach((p, i) => { const next = all[i + 1]; const end = [p.end, yesterday, next ? stPlanAddDays(next.start, -1) : yesterday].sort()[0]; if (end !== p.end) ops.push({ id: p.id, start: p.start, end }); });
   for (const p of free) if (p.start || p.end) ops.push({ id: p.id, start: '', end: '' });
+  // Work there was still some of and no time for: kept, put away, so that it can come back.
+  for (const work of new Set(owed)) {
+    if (!handled.includes(work) || runs.some((r) => r.work === work) || free.some((p) => p.work === work)) continue;
+    const like = own.find((p) => p.work === work);
+    if (like) ops.push({ key: `away:${work}`, name: like.name, work, start: '', end: '' });
+  }
   return { ops, idOf };
 }

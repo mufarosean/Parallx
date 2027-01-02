@@ -212,7 +212,7 @@ async function stRecPinPaper(planId, date, paperId, today = stPlanToday()) {
   if (refused) return { refused, pinned: 0, moved: 0, added: 0 };
   const paper = await stRecPaper(pid);
   if (!paper) return null;
-  const picks = stPinPaperPicks(plan, await stRecTasksBetween(plan.id), date, paper, today);
+  const picks = stPinPaperPicks(plan, await stRecAllTasks(plan.id), date, paper, today);
   await stRecDaySet(plan.id, date, { paperId: pid });
   const at = stNow();
   if (picks.pin.length) await db.runAll(picks.pin.map((id) => ({ sql: "UPDATE st_tasks SET placed_by = 'user', pinned = 1, updated_at = ? WHERE id = ?", params: [at, id] })));
@@ -240,7 +240,7 @@ async function stRecPlanBefore(subjectId, today = stPlanToday()) {
 async function stRecPlanCarry(fromId, toId) {
   const to = await stRecPlan(toId); const from = await stRecPlan(fromId);
   if (!to || !from) return null;
-  const mine = await db.all("SELECT id, phase_id, date, placed_by, pinned FROM st_tasks WHERE plan_id = ? AND done_at = 0 AND placed_by = 'user' AND kind <> 'campaign'", [from.id]);
+  const mine = await db.all("SELECT * FROM st_tasks WHERE plan_id = ? AND done_at = 0 AND placed_by = 'user' AND kind <> 'campaign'", [from.id]);
   const days = (await db.all('SELECT * FROM st_plan_days WHERE plan_id = ? AND date >= ? AND date < ?', [from.id, to.start, to.exam])).map((r) => { const c = { ...r, plan_id: to.id }; delete c.id; return c; });
   await db.runAll([
     { sql: 'UPDATE st_plans SET timeoff_source = ? WHERE id = ?', params: [from.timeoffSource || '', to.id] },
@@ -252,7 +252,7 @@ async function stRecPlanCarry(fromId, toId) {
   ]);
   const last = stPlanAddDays(to.exam, -1);
   for (const p of from.phases.filter((x) => x.pick && x.end >= to.start && x.start <= last)) {
-    await stRecCampaignSave(to.id, { name: p.name, start: p.start < to.start ? to.start : p.start, end: p.end > last ? last : p.end, pick: p.pick, perDay: p.perDay, left: true }, to.start);
+    await stRecCampaignSave(to.id, { name: p.name, start: p.start < to.start ? to.start : p.start, end: p.end > last ? last : p.end, pick: p.pick, perDay: p.perDay, gone: stRecNum((await db.get("SELECT SUM(target_count) AS n FROM st_tasks WHERE phase_id = ? AND kind = 'campaign' AND done_at > 0", [p.id])).n) }, to.start);
   }
   await stRecKeptRead();
   stRecordChanged('plan');
@@ -264,8 +264,9 @@ async function stRecPlanTakeBack(planId, carried = null) {
   const id = Number(planId) || 0;
   if (await db.get('SELECT id FROM st_tasks WHERE plan_id = ? AND done_at > 0 LIMIT 1', [id])) return false;
   await db.runAll([
-    ...((carried && carried.tasks) || []).map((r) => ({ sql: 'UPDATE st_tasks SET plan_id = ?, phase_id = ?, date = ?, placed_by = ?, pinned = ? WHERE id = ? AND plan_id = ?', params: [carried.from, r.phase_id, r.date, r.placed_by, r.pinned, r.id, id] })),
-    ...['st_tasks', 'st_plan_phases', 'st_plan_breaks', 'st_plan_days', 'st_plan_undo'].map((t) => ({ sql: `DELETE FROM ${t} WHERE plan_id = ?`, params: [id] })), { sql: 'DELETE FROM st_plans WHERE id = ?', params: [id] }]);
+    ...['st_tasks', 'st_plan_phases', 'st_plan_breaks', 'st_plan_days', 'st_plan_undo'].map((t) => ({ sql: `DELETE FROM ${t} WHERE plan_id = ?`, params: [id] })), { sql: 'DELETE FROM st_plans WHERE id = ?', params: [id] },
+    // What came along goes back as it was, whatever the new plan has made of it since.
+    ...((carried && carried.tasks) || []).map((r) => { const k = Object.keys(r); return { sql: `INSERT OR REPLACE INTO st_tasks (${k.join(', ')}) VALUES (${stPlaceholders(k)})`, params: k.map((x) => r[x]) }; })]);
   await stRecKeptRead();
   stRecordChanged('plan');
   return true;
@@ -319,20 +320,26 @@ async function stRecRelayApply(plan, r, today, { label = `Replan of ${stHomeDate
   const before = { drop: await rowsOf('st_tasks', r.drop), moved: await rowsOf('st_tasks', r.moved.map((m) => m.id)), campaigns: await rowsOf('st_tasks', r.campaigns.map((c) => c.id)), phases: await rowsOf('st_plan_phases', r.phases.filter((p) => p.id).map((p) => p.id)) };
   const last = Number((await db.get('SELECT COALESCE(MAX(id), 0) AS n FROM st_tasks')).n) || 0;
   const from = r.drop.length ? [{ sql: `DELETE FROM st_tasks WHERE done_at = 0 AND id IN (${stPlaceholders(r.drop)})`, params: r.drop }] : [];
-  // A new part of a phase first: its tasks name it.
-  const made = new Map();
-  for (const p of r.phases.filter((x) => x.key)) made.set(p.key, Number((await db.run('INSERT INTO st_plan_phases (plan_id, name, work, start_date, end_date, items, ord) VALUES (?, ?, ?, ?, ?, 0, (SELECT COALESCE(MAX(ord), 0) + 1 FROM st_plan_phases WHERE plan_id = ?))', [plan.id, p.name, p.work, p.start, p.end, plan.id])).lastInsertRowid));
-  const added = [...made.values()];
-  try { await db.runAll([
-    { sql: 'DELETE FROM st_plan_undo WHERE plan_id = ?', params: [plan.id] },
+  const lastPhase = Number((await db.get('SELECT COALESCE(MAX(id), 0) AS n FROM st_plan_phases')).n) || 0;
+  // A new part of a phase: its tasks name it by a number of their own until it is written.
+  const parts = r.phases.filter((p) => p.key); const key = new Map(parts.map((p, i) => [p.key, -1 - i]));
+  // All of it at once, with what Undo needs: the app gone in the middle leaves the plan as it was.
+  await db.runAll([
     ...from,
     ...r.phases.filter((p) => p.id).map((p) => (p.gone ? { sql: 'DELETE FROM st_plan_phases WHERE id = ?', params: [p.id] } : { sql: 'UPDATE st_plan_phases SET start_date = ?, end_date = ? WHERE id = ?', params: [p.start, p.end, p.id] })),
     ...r.campaigns.map((c) => ({ sql: 'UPDATE st_tasks SET target_count = ?, title = ?, minutes_planned = ?, updated_at = ? WHERE id = ?', params: [c.count, c.title, c.minutes, at, c.id] })),
     ...r.moved.map((m) => ({ sql: 'UPDATE st_tasks SET date = ?, updated_at = ? WHERE id = ?', params: [m.to, at, m.id] })),
-    ...r.tasks.map((t) => stRecTaskInsert(plan.id, t.date, { ...t, phaseId: made.get(t.phaseId) || t.phaseId }, 'study')),
-  ]); } catch (err) { if (added.length) await db.run(`DELETE FROM st_plan_phases WHERE id IN (${stPlaceholders(added)})`, added).catch(() => {}); throw err; }
-  const laid = (await db.all("SELECT id FROM st_tasks WHERE plan_id = ? AND id > ? AND placed_by = 'study' ORDER BY id LIMIT ?", [plan.id, last, r.tasks.length])).map((t) => t.id);
-  await db.run('INSERT OR REPLACE INTO st_plan_undo (plan_id, label, snapshot_json, at) VALUES (?, ?, ?, ?)', [plan.id, label, JSON.stringify({ relay: before, laid, ...(added.length ? { added } : {}), ...(breakId ? { breakId } : {}) }), at]);
+    ...r.tasks.map((t) => stRecTaskInsert(plan.id, t.date, { ...t, phaseId: key.get(t.phaseId) || t.phaseId }, t.by || 'study')),
+    ...parts.flatMap((p) => [
+      { sql: 'INSERT INTO st_plan_phases (plan_id, name, work, start_date, end_date, items, ord) VALUES (?, ?, ?, ?, ?, 0, (SELECT COALESCE(MAX(ord), 0) + 1 FROM st_plan_phases WHERE plan_id = ?))', params: [plan.id, p.name, p.work, p.start, p.end, plan.id] },
+      { sql: 'UPDATE st_tasks SET phase_id = (SELECT MAX(id) FROM st_plan_phases) WHERE plan_id = ? AND phase_id = ?', params: [plan.id, key.get(p.key)] },
+    ]),
+    {
+      sql: `INSERT OR REPLACE INTO st_plan_undo (plan_id, label, snapshot_json, at) VALUES (?, ?, json_set(?,
+        '$.laid', json((SELECT json_group_array(id) FROM st_tasks WHERE plan_id = ? AND id > ?)), '$.added', json((SELECT json_group_array(id) FROM st_plan_phases WHERE plan_id = ? AND id > ?))), ?)`,
+      params: [plan.id, label, JSON.stringify({ relay: before, ...(breakId ? { breakId } : {}) }), plan.id, last, plan.id, lastPhase, at],
+    },
+  ]);
   await stRecKeptRead();
   stRecordChanged('plan');
   return r.tasks.length;
@@ -358,7 +365,7 @@ async function stRecMovePreview(task, date, today = stPlanToday()) {
   // Tasks that come back just as they were are no change.
   const key = (t) => [t.date, t.kind, Number(t.paperId) || 0, Number(t.from) || 0, Number(t.to) || 0, Number(t.count) || 0].join('|');
   const was = new Map();
-  for (const t of now) if (r.drop.includes(t.id)) was.set(key(t), (was.get(key(t)) || 0) + 1);
+  for (const t of [...now, ...(await stRecWaiting(plan.id))]) if (r.drop.includes(t.id)) was.set(key(t), (was.get(key(t)) || 0) + 1);
   let moves = r.moved.length;
   for (const t of r.tasks) { const n = was.get(key(t)) || 0; if (n) was.set(key(t), n - 1); else moves += 1; }
   const learn = r.tasks.filter((t) => ['read', 'questions', 'problems', 'cards'].includes(t.kind)).map((t) => t.date).sort().pop() || '';
@@ -385,7 +392,7 @@ async function stRelayUntouched(snap) {
   const ids = snap.laid || [];
   if (!ids.length) return true;
   const begun = new Set(await stBegunTasks());
-  const rows = await db.all(`SELECT id FROM st_tasks WHERE id IN (${stPlaceholders(ids)}) AND done_at = 0 AND placed_by = 'study' AND pinned = 0`, ids);
+  const rows = await db.all(`SELECT id FROM st_tasks WHERE id IN (${stPlaceholders(ids)}) AND done_at = 0 AND ((placed_by = 'study' AND pinned = 0) OR kind = 'campaign')`, ids);
   return rows.length === ids.length && !rows.some((r) => begun.has(r.id));
 }
 

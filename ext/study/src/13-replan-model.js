@@ -407,7 +407,8 @@ function stPinPaperPicks(plan, tasks, date, paper, today) {
   out.pin = open.filter((t) => t.date === date).map((t) => t.id);
   if (out.pin.length) return out;
   const room = stDayEffective(plan, date).hours * 60;
-  const next = open.filter((t) => stReplanMovable(t, today)).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (Number(a.ord) - Number(b.ord)) || (Number(a.id) - Number(b.id))));
+  // Then what has no day yet (Did Not Fit).
+  const next = [...open.filter((t) => t.date && stReplanMovable(t, today)), ...open.filter((t) => !t.date)].sort((a, b) => (!a.date !== !b.date ? (a.date ? -1 : 1) : a.date < b.date ? -1 : a.date > b.date ? 1 : (Number(a.ord) - Number(b.ord)) || (Number(a.id) - Number(b.id))));
   let sum = 0;
   for (const t of next) {
     const m = Math.max(0, Number(t.minutesPlanned) || 0);

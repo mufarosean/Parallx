@@ -48,7 +48,7 @@ async function stExportPlan(s, door) {
     await door.ensureColumns(info.id, ST_EXPORT_PLAN_COLUMNS);
   }
   const names = new Map((await stRecPapers(s.id, { removed: true })).map((p) => [Number(p.id), p.name]));
-  const todo = stTaskExportPlan(await stRecTasksBetween(plan.id), await door.listRows(info.id), (id) => names.get(Number(id)) || '');
+  const todo = stTaskExportPlan(await stRecAllTasks(plan.id), await door.listRows(info.id), (id) => names.get(Number(id)) || '');
   if (todo.add.length) await door.addRows(info.id, todo.add);
   if (todo.update.length) await door.updateRows(info.id, todo.update);
   return { id: String(info.id), made, added: todo.add.length, updated: todo.update.length };
@@ -96,7 +96,7 @@ async function stCmdExportToDatabase(arg) {
   const papers = await stRecPapers(s.id);
   const again = !!(row && row.export_db);
   const plan = await stExportPlanOf(s.id);
-  const tasks = plan ? (await stRecTasksBetween(plan.id)).length : 0;
+  const tasks = plan ? (await stRecAllTasks(plan.id)).length : 0;
   const planToo = !plan ? '' : again
     ? ` The plan's database is brought up to date the same way (made now if there is none yet): a row for each of its ${tasks} ${tasks === 1 ? 'task' : 'tasks'}, and a task no longer in the plan has its row marked Removed.`
     : ` Its plan goes to a second database: a row for each of its ${tasks} ${tasks === 1 ? 'task' : 'tasks'}, with its day, paper, kind, minutes and whether it is done.`;

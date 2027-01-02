@@ -40,7 +40,7 @@ function stRelaySettle(tasks, hoursOn, phaseId) {
 
 /** Case 1. `tasks` with the move in them, `task` as it was, `to` its new day. Null when the stretch cannot hold it. */
 function stReworkLearn(plan, tasks, task, to, today, material) {
-  const learn = plan.phases.find((p) => p.work === 'Learn' && !p.pick);
+  const learn = plan.phases.find((p) => p.work === 'Learn' && !p.pick && p.end >= today);
   if (!learn || to > learn.end || to < today || (task.date >= today && task.date > learn.end)) return null;
   const begun = new Set(material.begun || []);
   const free = tasks.filter((t) => t.phaseId === learn.id && t.placedBy === 'study' && !t.pinned && !stDayTaskDone(t) && !begun.has(t.id) && ST_LEARN_KINDS.includes(t.kind));

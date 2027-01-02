@@ -51,9 +51,11 @@ async function stNewPlanMaterial(subjectId, order = [], { left = false } = {}) {
   }
   // For a plan that takes a running one's place: what he has ticked of its papers is learned (stLayLearnUnits).
   if (left) { const done = await stLearnedTasks(subjectId); for (const u of units) { const mine = done.filter((t) => t.paperId === u.id); if (mine.length) u.left = stLayLeft(u, mine); } }
+  // An exam he has sat in a plan still running, or put on a day himself, is not laid again.
+  const sat = new Set(left ? (await db.all("SELECT t.title FROM st_tasks t JOIN st_plans p ON p.id = t.plan_id WHERE p.subject_id = ? AND p.exam_date >= ? AND t.kind = 'exam' AND (t.done_at > 0 OR t.placed_by = 'user')", [Number(subjectId) || 0, stPlanToday()])).map((t) => stSubjectFold(String(t.title).replace(/^Practice exam:\s*/i, ''))) : []);
   const banked = [...new Set(rows.map((r) => r.exam).filter(Boolean))].sort((a, b) => a.localeCompare(b, undefined, { numeric: true }));
   const filed = (files.get(0) || []).filter((f) => f.kind === 'exam').map((f) => stUnitStem(f.label || f.path.split(/[\\/]/).pop() || '')).filter(Boolean);
-  return { units, loose: rows.filter((r) => r.kind === 'problem' && !r.paperId && !r.exam).length, exams: banked.length ? banked : filed };
+  return { units, loose: rows.filter((r) => r.kind === 'problem' && !r.paperId && !r.exam).length, exams: (banked.length ? banked : filed).filter((n) => !sat.has(stSubjectFold(n))) };
 }
 
 /**
@@ -293,19 +295,33 @@ function stNewPlanPreview(form, material, today = stPlanToday()) {
   const plan = { subjectId: Number(form.subjectId) || 0, name: String(form.name || '').trim(), start: stPlanDateOf(form.start), exam: stPlanDateOf(form.exam), studyDays: stNewPlanWeek(form.studyDays), breaks: stNewPlanTimeOff(form.timeOff), days: form.days || new Map() };
   const counts = stLayCounts(ordered);
   const short = stNewPlanShort(plan, counts, ordered);
-  const phases = short ? short.phases : stLayPhases(plan, counts);
-  const { tasks, need } = short || stLayTasks(plan, phases, ordered);
+  const even = short || stNewPlanEven(plan, stLayPhases(plan, counts), ordered);
+  const { phases, tasks, need } = even; const waiting = tasks.filter((t) => !t.date);
   const named = { ...plan, phases: phases.map((p, i) => ({ ...p, id: i + 1 })).filter((p) => p.start) };
   const laid = tasks.filter((t) => t.date).map((t, i) => ({ id: i + 1, date: t.date, ord: t.ord, paperId: t.paperId, minutesPlanned: t.minutes, status: 'todo', placedBy: 'study' }));
   const spare = stPlanSpare(named, laid, plan.start > today ? plan.start : today);
-  const dropped = stNewPlanDropped(counts, phases);
+  const dropped = stNewPlanDropped(counts, phases.filter((p) => p.start));
   const hours = stHoursFigure((Number(spare.hours) || 0) * 60);
   // What the work takes by itself, against the hours there are: a day's tasks are fitted to its hours, so the plan itself never says it.
   const over = need - (Number(spare.hours) || 0) * 60;
   const by = stSpareMinutes(spare);
-  const spareWords = short ? `${hours} to study. ${stTightWords(short.waiting)}` : over >= 60 ? `${hours} to study. At a first guess the work is ${stHoursFigure(over)} more, so each day goes a little faster.`
+  const spareWords = waiting.length ? `${hours} to study. ${stTightWords(waiting)}` : over >= 60 ? `${hours} to study. At a first guess the work is ${stHoursFigure(over)} more, so each day goes a little faster.`
     : Math.abs(by) < ST_PLAN_SLACK_MIN ? `${hours} to study, and the work fills them.` : `${hours} to study, ${stHoursFigure(by)} of them to spare.`;
   return { plan: named, phases, tasks, weeks: stPlanWeeks(named, laid, today), spare, dropped, words: [spareWords, stNewPlanDroppedWords(dropped)].filter(Boolean).join(' ') };
+}
+
+/** A plan's phases and tasks with no day of learning asked too much (the learning runs on, the work behind it gives a day at a time), and an exam there is no day for waiting: { phases, tasks, need }. */
+function stNewPlanEven(plan, phases, material) {
+  const days = stNewPlanStudyDays(plan); let list = phases;
+  const at = list.findIndex((p) => p.work === 'Learn'); const next = list[at + 1];
+  for (let n = 0; at >= 0 && next && n < 60; n++) {
+    const learn = days.filter((d) => d.date >= list[at].start && d.date <= list[at].end); const behind = days.filter((d) => d.date >= list[at + 1].start && d.date <= list[at + 1].end);
+    if (behind.length < 2 || !stTightHurried(stLayPhaseTasks(list[at], learn, material), learn)) break;
+    const from = behind[1].date;
+    list = list.map((p, i) => (i === at ? { ...p, end: stPlanAddDays(from, -1) } : i === at + 1 ? { ...p, start: from } : p));
+  }
+  const laid = stLayTasks(plan, list, material);
+  return { phases: list, need: laid.need, tasks: [...laid.tasks, ...stTightExams(stTightUnsat(material.exams || [], laid.tasks)).map((t, i) => ({ ...t, phase: -1, ord: i + 1 }))] };
 }
 
 /**
@@ -322,7 +338,7 @@ function stNewPlanShort(plan, counts, material) {
   const usual = stLayPhases(plan, counts); const learn = usual.find((p) => p.work === 'Learn');
   const room = learn ? stTightMinutes(days.filter((d) => d.date >= learn.start && d.date <= learn.end)) : 0;
   if (need <= room * ST_TIGHT_PACE) return null;
-  const r = stTightLay(days, units, material.exams || [], { units: material.units, loose: material.loose });
+  const r = stTightLay(days, units, material.exams || [], { units: material.units, loose: material.loose, longest: stLayLongest(plan) });
   const name = (work) => ST_LAY_WORKS.find((w) => w.work === work).name;
   const phases = r.runs.map((x, i) => ({ name: name(x.work), work: x.work, items: 0, start: i ? x.start : plan.start, end: r.runs[i + 1] ? stPlanAddDays(r.runs[i + 1].start, -1) : stPlanAddDays(plan.exam, -1) }));
   for (const w of ST_LAY_WORKS) if (w.work !== 'Hard Ones' && !phases.some((p) => p.work === w.work) && (w.work === 'Learn' || (w.work === 'Practice Exams' ? (material.exams || []).length : w.need(counts) > 0))) phases.push({ name: w.name, work: w.work, items: 0, start: '', end: '' });

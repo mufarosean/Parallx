@@ -48,8 +48,10 @@ export async function studyLife(seed: number, setClock: (date: string) => void, 
   const LEARN = ['read', 'questions', 'problems'];
   /** What the plan holds of each paper, laid, ticked or waiting. */
   const learning = () => { const o: Record<string, number> = {}; for (const t of rows()) if (t.paper_id && LEARN.includes(t.kind)) { const k = `${t.paper_id}:${t.kind}`; o[k] = (o[k] || 0) + (t.kind === 'read' ? (t.target_to ? t.target_to - t.target_from + 1 : 1) : t.target_count); } return o; };
+  /** The practice exams of the plan, by name. */
+  const sits = () => rows().filter((t) => t.kind === 'exam').map((t) => t.title).sort().join('|');
   const sorted = (o: Any) => JSON.stringify(Object.entries(o).sort());
-  let holds = learning();
+  let holds = learning(); let exams = sits();
   async function check(act: string, laid: boolean, before: Any[], his: Set<number>) {
     const now = rows(); const p = await S.stRecPlan(plan); const byId = new Map(now.map((t) => [t.id, t]));
     const quizzes = new Set(h.all('SELECT work_key FROM st_sessions').map((x) => x.work_key)); const begun = (t: Any) => quizzes.has(`task:${t.id}`);
@@ -61,6 +63,7 @@ export async function studyLife(seed: number, setClock: (date: string) => void, 
     const pages = now.filter((t) => t.kind === 'read' && t.target_to).flatMap((t) => Array.from({ length: t.target_to - t.target_from + 1 }, (_, k) => `${t.paper_id}:${t.target_from + k}`));
     if (new Set(pages).size !== pages.length) fail('a page twice', act);
     if (sorted(holds) !== sorted(learning())) { fail('learning lost or added', [act, sorted(holds), sorted(learning())]); holds = learning(); }
+    if (exams !== sits()) { fail('an exam lost or doubled', [act, exams, sits()]); exams = sits(); }
     for (const t of now) {
       if (!t.title || /undefined|NaN|(^|\D)0 (problems|questions)/.test(t.title)) fail('a broken title', [act, t.title]);
       if (!(t.minutes_planned >= 0) || t.minutes_planned > 900) fail('a broken time', [act, t.title, t.minutes_planned]);
@@ -84,7 +87,7 @@ export async function studyLife(seed: number, setClock: (date: string) => void, 
   }
   async function act(name: string, f: () => Any, { laid = false, his = [] as number[], learns = false } = {}) {
     done++; trail.push(`${day} ${name}`); const before = rows(); let v: Any = null;
-    try { v = await f(); if (learns) holds = learning(); await check(name, laid, before, new Set(his)); } catch (e: Any) { fail('an error', [name, String(e.stack || e).slice(0, 400)]); }
+    try { v = await f(); if (learns) { holds = learning(); exams = sits(); } await check(name, laid, before, new Set(his)); } catch (e: Any) { fail('an error', [name, String(e.stack || e).slice(0, 400)]); }
     return v;
   }
   /** Something done, and sometimes taken back: then all is as it was. */
@@ -128,7 +131,7 @@ export async function studyLife(seed: number, setClock: (date: string) => void, 
       else if (k < 0.94) await act('add task', () => S.stRecTaskAdd(plan, to, { title: 'Call the proctor', kind: 'other', minutes: pick([15, 60, 240]) }));
       else if (k < 0.96) await act(`remove ${t.title}`, () => S.stRecTaskRemove(t.id), { his: [t.id], learns: true });
       else if (k < 0.98) { const d = rows().filter((x) => x.done_at); if (d.length) { const u = pick(d); await act(`untick ${u.title}`, () => S.stRecTaskUntick(u.id), { his: [u.id] }); } }
-      else await act('New Plan over it', async () => { const was = plan; const e = days(day, int(10, 80)); const next = await S.stNewPlanMake({ subjectId: 1, name: 'Again', start: day, exam: e, studyDays: (await S.stRecPlan(was)).studyDays, timeOff: [] }); await S.stRecPlanCarry(was, next); plan = next; exam = e; }, { his: rows().map((x) => x.id), learns: true });
+      else await act('New Plan over it', async () => { const was = plan; const e = days(day, int(10, 80)); const next = await S.stNewPlanMake({ subjectId: 1, name: 'Again', start: day, exam: e, studyDays: (await S.stRecPlan(was)).studyDays, timeOff: [] }); await S.stRecPlanCarry(was, next); plan = next; exam = e; if (new Set(sits().split('|')).size !== sits().split('|').length) fail('an exam twice', sits()); }, { his: rows().map((x) => x.id), learns: true });
     }
     day = days(day, r() < 0.8 ? 1 : pick([2, 4, 8, 15, 30]));
   }
