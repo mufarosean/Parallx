@@ -214,7 +214,7 @@ describe('what a closer look found', () => {
     expect(await X.stRecPhaseRemove(h.one("SELECT id FROM st_plan_phases WHERE name = 'Read'").id)).toMatchObject({ name: 'Read' }); expect(h.all('SELECT name FROM st_plan_phases ORDER BY name').map((p) => p.name)).toEqual(['Old', 'Problems']);
   });
   it('Undo of the settings keeps the time off and the hours he gave days since', async () => {
-    const { X, h, make } = await world({ papers: 1, book: 0 }); const id = await make({ ...plain, phases: [read()] }); const p = await X.stRecPlan(id);
+    const { X, make } = await world({ papers: 1, book: 0 }); const id = await make({ ...plain, phases: [read()] }); const p = await X.stRecPlan(id);
     await X.stRecPlanEdit(id, { ...p, studyDays: { Mon: 4 }, timeOff: [], catchUp: [], phases: p.phases }, '2027-01-04'); await X.stRecBreakAdd(id, { name: 'Trip', start: '2027-04-01', end: '2027-04-03' }); await X.stRecDaySet(id, '2027-04-08', { hours: 1 });
     await X.stRecReplanUndo(id); const q = await X.stRecPlan(id); expect([q.studyDays.Tue, q.breaks.map((b: Any) => b.name), q.days.get('2027-04-08')?.hours]).toEqual([2, ['Trip'], 1]);
   });
