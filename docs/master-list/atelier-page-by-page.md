@@ -254,8 +254,8 @@ Draw".
   playing; a video that is gone says so. A recording not yet saved still goes
   with the app. `atelier-clip-tabs-probe.mjs` (new) starts the app twice;
   `atelier-clip-true-probe` no longer opens a second tab, since there is none.
-- Offered, not agreed: cutting by words (the Voice tool listens on this
-  machine), and finding a moment by describing it. Slow motion with drawn-in
+- Cutting by words: "no need to do cut by words" (2027-01-02). Offered, not
+  agreed: finding a moment by describing it. Slow motion with drawn-in
   frames stays out ("nope, all are bad", 2026-12-25).
 
 ## Practice and Colour Study: left as they are
