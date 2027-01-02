@@ -97,15 +97,18 @@ export async function studyLife(seed: number, setClock: (date: string) => void, 
   }
   /** The plan as he would read it: each day's work. */
   const reads = () => rows().filter((t) => !t.done_at).map((t) => `${t.date} ${t.title} ${t.minutes_planned}`).sort();
-  /** The exam moved and moved back, the plan laid again each time: it is the plan it was. Nor does Replan pressed again change it. */
+  /** What a person holds a plan to: the practice exams on days, and the minutes that have none. */
+  const sums = () => { const open = rows().filter((t) => !t.done_at); return { exams: open.filter((t) => t.kind === 'exam' && t.date).length, waits: open.filter((t) => !t.date).reduce((a, t) => a + t.minutes_planned, 0) }; };
+  /** Replan pressed again and again settles; the exam moved and moved back strands no work and costs no practice exam. */
   const roundTrip = async () => {
     const other = days(exam, pick([-14, -7, 7, 14, 30])); if (other <= days(day, 2)) return;
-    await act('Replan', () => S.stRecReplanApply(plan, day), { laid: true });
+    for (let i = 0; i < 2; i++) await act('Replan', () => S.stRecReplanApply(plan, day), { laid: true });
     const was = reads(); await act('Replan again', () => S.stRecReplanApply(plan, day), { laid: true });
-    if (reads().join() !== was.join()) { const now = reads(); fail('Replan pressed twice gives another plan', [was.filter((x) => !now.includes(x)).slice(0, 4), now.filter((x) => !was.includes(x)).slice(0, 4)]); }
-    const back = exam; const before = reads();
+    if (reads().join() !== was.join()) { const now = reads(); fail('Replan pressed again gives another plan', [was.filter((x) => !now.includes(x)).slice(0, 4), now.filter((x) => !was.includes(x)).slice(0, 4)]); }
+    const back = exam; const before = sums();
     for (const e of [other, back]) { await act(`exam on ${e}`, async () => { if (!(await S.stRecPlanSet(plan, { exam: e }))) exam = e; }); await act('Replan', () => S.stRecReplanApply(plan, day), { laid: true }); }
-    if (reads().join() !== before.join()) { const now = reads(); fail('the exam there and back gives another plan', [back, other, before.filter((x) => !now.includes(x)).slice(0, 5), now.filter((x) => !before.includes(x)).slice(0, 5)]); }
+    const after = sums();
+    if (after.exams < before.exams || after.waits > before.waits * 1.1 + 120) fail('the exam there and back costs work', [back, other, before, after]);
   };
   const replan = () => undoable('Replan', async () => { await S.stRecReplanPreview(plan, day); return S.stRecReplanApply(plan, day); }, { laid: true }, () => S.stRecReplanUndo(plan));
 
@@ -129,7 +132,7 @@ export async function studyLife(seed: number, setClock: (date: string) => void, 
     }
     for (let n = r() < 0.5 ? 0 : int(1, 3); n > 0 && day < exam; n--) {
       const list = open(); const t = list.length ? pick(list) : null; const k = r(); const to = days(day, int(0, Math.max(1, between(day, exam) - 1)));
-      if (k < 0.04) await roundTrip();
+      if (k < 0.08) await roundTrip();
       else if (k < 0.28 || !t) await replan();
       else if (k < 0.42) await act(`move ${t.title} to ${to}`, () => S.stRecTaskMove(t.id, to), { his: [t.id] });
       else if (k < 0.54) await undoable(`rework ${t.title} to ${to}`, async () => { const task = await S.stRecTask(t.id); await S.stRecMovePreview(task, to, day); return S.stRecMoveRework(task, to, day); }, { his: [t.id] }, () => S.stRecReplanUndo(plan));

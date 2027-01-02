@@ -223,7 +223,7 @@ function stRelay(plan, tasks, now, material) {
   const moving = !!live && list.some((t) => t.phaseId === live.id && t.placedBy === 'user');
   const uneven = moving;
   // They end the day before the exam, on days with hours, with every exam in them; else they are laid again, as long as they were.
-  const examsAgain = !!exams && (again0 || !moving || live.start !== weeksFrom() || exams.end !== stPlanAddDays(plan.exam, -1) || sit.some((t) => waits.has(t.id)) || examTasks.some((t) => !(stDayEffective(plan, t.date).hours > 0)));
+  const examsAgain = !!exams;
   let until = exams ? exams.start : plan.exam;
   if (examsAgain) {
     until = weeksFrom();
