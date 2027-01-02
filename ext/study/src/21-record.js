@@ -716,7 +716,7 @@ async function stRecSoFar(planId) {
   const plan = await stRecPlan(planId);
   if (!plan) return null;
   plan.studied = await stRecStudied(plan);
-  return { ...stDaySoFar(plan, await stRecPapers(plan.subjectId), await stRecAllTasks(plan.id)), xp: await stRecXp() };
+  return { ...stDaySoFar(plan, await stRecPapers(plan.subjectId), await stRecAllTasks(plan.id), stPlanToday()), xp: await stRecXp() };
 }
 
 /** The minutes studied by day for a plan (stStudiedByDay), from its subject's work log. */

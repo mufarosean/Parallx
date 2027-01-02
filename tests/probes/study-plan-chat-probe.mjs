@@ -132,12 +132,13 @@ try {
   check('1.3 study_plan_new for a subject Study does not have names the ones it has', wrong.isError && /Probe Exam/.test(wrong.content) && !(await dialog()), wrong);
 
   // 2. New Plan from a description.
-  const made = await tool('study_plan_new', { subject: 'probe exam', name: 'Spring Sitting', exam: EXAM, hours: { monday: 2, Tue: 2, wed: 2, Thu: 2, Fri: 2, Sat: 3, Sun: 2 }, time_off: [{ start: addDays(TODAY, 10), end: addDays(TODAY, 12) }] });
+  const made = await tool('study_plan_new', { subject: 'probe exam', name: 'Spring Sitting', exam: EXAM, hours: { monday: 2, Tue: 2, wed: 2, Thu: 2, Fri: 2, Sat: 3, Sun: 2 }, time_off: [{ start: addDays(TODAY, 10), end: addDays(TODAY, 12) }], phases: [{ name: 'My First Read', from: TODAY, to: addDays(TODAY, 30), how: 'paper by paper', work: ['read', 'questions', 'problems'] }, { name: 'All of It', from: addDays(TODAY, 31), to: addDays(EXAM, -1), how: 'mixed', work: ['questions', 'problems', 'due'] }] });
   const np = must(await until(async () => { const d = await dialog(); return d && /Week 1\b/.test(d.text) ? d : null; }, 15000, 250), 'New Plan with the plan drawn under the form');
   await sleep(500);
   await shot('1-new-plan-filled');
   const got = { name: await field('study.newPlan.name'), mon: await field('study.newPlan.hours.Mon'), sat: await field('study.newPlan.hours.Sat'), exam: await field('study.newPlan.exam'), off: await field('study.newPlan.off.1.start') };
   check('2.1 study_plan_new opens New Plan filled in: the name, the hours of each weekday, the exam date, the time off', !made.isError && got.name === 'Spring Sitting' && Number(got.mon) === 2 && Number(got.sat) === 3 && !!got.exam && !!got.off && np.buttons.includes('Create'), { got, buttons: np.buttons });
+  check('2.1b the phases in it are the ones named, and no others', (await page.evaluate(() => [...document.querySelectorAll('.st-form__phase input')].filter((n) => n.type === 'text' || !n.type).map((n) => n.value).filter((v) => /[a-z]/i.test(v)))).join('|') === 'My First Read|All of It', np.text.slice(0, 600));
   check('2.2 its answer says nothing is made until he presses Create, and nothing is in the record', /Nothing is made yet/.test(made.content) && /Create/.test(made.content) && /weeks/.test(made.content) && all('SELECT id FROM st_plans').length === 0, { content: made.content, plans: all('SELECT id FROM st_plans').length });
   check('2.3 the dialog is a modal dialog with a name and the keys inside it', np.modal === 'true' && /^New Plan for /.test(np.title) && np.focus === 'Cancel', { focus: np.focus, modal: np.modal, title: np.title, focusInside: np.focusInside });
   const second = await tool('study_plan_change', { action: 'replan' });
@@ -217,7 +218,7 @@ try {
   const rd = must(await until(async () => { const d = await dialog(); return d && d.title === 'Replan' ? d : null; }), 'the Replan dialog');
   await sleep(300);
   await shot('7-replan-preview');
-  check('7.1 replan opens Replan with the weeks as they would be, and nothing has moved', !rp.isError && /laid again over the days ahead/.test(rp.content) && /Nothing has changed yet/.test(rp.content) && rd.buttons.includes('Replan') && where(P) === before, { content: rp.content.slice(0, 400) });
+  check('7.1 replan opens Replan with the weeks as they would be, and nothing has moved', !rp.isError && /laid again over its days/.test(rp.content) && /Nothing has changed yet/.test(rp.content) && rd.buttons.includes('Replan') && where(P) === before, { content: rp.content.slice(0, 400) });
   await page.keyboard.press('Escape');
   await closed();
   const later = await tool('study_plan_change', { action: 'replan', date: D2 });

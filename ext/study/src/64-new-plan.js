@@ -339,6 +339,12 @@ function stFormKeepVersion(ask) {
 }
 const stFormHoursOf = (ask) => ({ studyDays: stNewPlanWeek(stFormWeekOf(ask.days)), hoursFrom: stHoursFromOf(ask.hours.map((r) => ({ from: r.startField.value, week: stFormWeekOf(r.days) }))) });
 
+/** Does the work fit, in a word or two: some with no day, some only after its phase's last day, or all of it. */
+function stFormFitWords(w, phases) {
+  const hours = (list) => stPlanH(Math.max(1, Math.round(list.reduce((a, t) => a + t.minutes, 0) / 60))); const late = w.tasks.filter((t) => phases[t.phase] && t.date > phases[t.phase].end);
+  return w.waiting.length ? `${hours(w.waiting)} h over` : late.length ? `${hours(late)} h late` : 'Fits';
+}
+
 /** The versions of his hours as cards: each with its hours and whether the work fits them. */
 function stFormVersions(ask, totals = null) {
   const box = ask.versionBox; box.hidden = ask.versions.length < 2; ask.versionMenu.hidden = !ask.versions.length;
@@ -539,7 +545,7 @@ async function stNewPlanAsk(subject, filled = null, plan = null) {
       r.fit.classList.toggle('st-form__fit--over', x.need > x.have * ST_PHASE_PACE); r.fit.setAttribute('aria-label', x.need ? `Its work needs ${h(x.need)} hours of the ${h(x.have)} its days have` : `Its days have ${h(x.have)} hours`);
     });
     if (v.phases.length) stPlanWeekRows(previewWeeks, { ui, block }, v.weeks, { fill: true });
-    if (ask.versions.length > 1) stFormVersions(ask, f.versions.map((x) => { const w = x.name === f.version ? v : stNewPlanPreview({ ...f, studyDays: x.studyDays, hoursFrom: x.hoursFrom }, ask.material, today, o); const left = w.waiting.reduce((a, t) => a + t.minutes, 0); return [`${stPlanH(Math.round(Number(w.spare.hours) || 0))} h`, left ? `${stPlanH(Math.max(1, Math.round(left / 60)))} h over` : 'Fits']; }));
+    if (ask.versions.length > 1) stFormVersions(ask, f.versions.map((x) => { const w = x.name === f.version ? v : stNewPlanPreview({ ...f, studyDays: x.studyDays, hoursFrom: x.hoursFrom }, ask.material, today, o); return [`${stPlanH(Math.round(Number(w.spare.hours) || 0))} h`, stFormFitWords(w, f.phases)]; }));
   };
   // What was refused stays said until the form is another.
   ask.update = () => { if (!ask.refused || JSON.stringify(stNewPlanFormOf(ask)) !== ask.refused) { ask.why.textContent = ''; ask.refused = ''; } clearTimeout(ask.timer); ask.timer = setTimeout(paint, 150); };

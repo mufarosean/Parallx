@@ -18,7 +18,7 @@ const plus = (d: string, n: number) => new Date(Date.parse(`${d}T12:00:00Z`) + n
 /** Fourteen papers, a cookbook of 5 problems each and a workbook of `book` each, questions, three practice exams. */
 async function world({ book = 37, pages = 28, papers = 14 } = {}) {
   at('2027-01-02');
-  const h = studyHarness(['__testables', 'stRecPlan', 'stRecPhasesSet', 'stRecPlanEdit', 'stRecPhaseRemove', 'stRecReplanApply', 'stRecReplanPreview', 'stRecReplanUndo', 'stRecTaskTick', 'stRecTaskMove', 'stRecTaskMoveBack', 'stRecTaskRemove', 'stRecTaskKeep', 'stRecTaskRestore', 'stRecSettingsKeep', 'stRecSettingsLay', 'stRecPlanSet', 'stRecCatchUp', 'stRecMoveRework', 'stRecAllTasks', 'stNewPlanMake', 'stNewPlanMaterial', 'stNewPlanPreview', 'stRecPlanCarry', 'stBankRows', 'stTaskQuizOf', 'stRecUndoOf', 'stRecTask']);
+  const h = studyHarness(['__testables', 'stRecPlan', 'stRecPhasesSet', 'stRecPlanEdit', 'stRecPhaseRemove', 'stRecReplanApply', 'stRecReplanPreview', 'stRecReplanUndo', 'stRecTaskTick', 'stRecSoFar', 'stRecTaskMove', 'stRecTaskMoveBack', 'stRecTaskRemove', 'stRecTaskKeep', 'stRecTaskRestore', 'stRecSettingsKeep', 'stRecSettingsLay', 'stRecPlanSet', 'stRecCatchUp', 'stRecMoveRework', 'stRecAllTasks', 'stNewPlanMake', 'stNewPlanMaterial', 'stNewPlanPreview', 'stRecPlanCarry', 'stBankRows', 'stTaskQuizOf', 'stRecUndoOf', 'stRecTask']);
   const X: Any = { ...h.S, ...(h.S as Any).__testables };
   h.sql.exec("INSERT INTO st_banks (id, name, kind, imported_at) VALUES (5, 'E', 'provider', 1); INSERT INTO st_subjects (id, name, bank_id, created_at) VALUES (1, 'Exam 8', 5, 1)");
   const add = (file: string, paper: number, n: number, more: Any = {}) => X.stAddProblems(Array.from({ length: n }, (_, k) => ({ title: `${file} ${paper}.${k}`, workbook: '{}', paperId: paper, source: 'rf', sourceUri: `/w/${file}.xlsx`, ...more })));
@@ -50,6 +50,11 @@ describe('his own plan, from its file', () => {
     expect(new Set(w.tasks.map((t: Any) => t.phase))).toEqual(new Set([0, 1, 2, 3, 4, 5]));
     for (const t of w.tasks) { const d = X.stDayEffective(w.plan, t.date); expect([t.date, d.hours > 0]).toEqual([t.date, true]); }
     void h;
+  });
+
+  it('what has a day only after its phase is over is said as late, what has none as over', async () => {
+    const { X } = await world({ papers: 1 }); const p = [{ end: '2027-01-10' }]; const t = (date: string, minutes = 90) => ({ date, minutes, phase: 0 });
+    expect([X.stFormFitWords({ tasks: [t('2027-01-09')], waiting: [] }, p), X.stFormFitWords({ tasks: [t('2027-01-12'), t('2027-01-13')], waiting: [] }, p), X.stFormFitWords({ tasks: [t('2027-01-12')], waiting: [t('', 600)] }, p)]).toEqual(['Fits', '3 h late', '10 h over']);
   });
 
   it('each phase holds its own work on its own days: a pass over every guide, again with notes, then the cookbook alone; the workbook is met in the fourth', async () => {
@@ -93,6 +98,12 @@ describe('his own plan, from its file', () => {
   });
 });
 
+it('in a pass over the papers, Papers counts that pass: the one before it does not make them done, nor the ones after it undone', async () => {
+  const { X, make, tasks } = await world({ papers: 2, book: 0 }); const phases = [['One', '2027-01-04', '2027-01-10'], ['Two', '2027-01-11', '2027-01-17']].map(([name, start, end]) => ({ id: 0, name, start, end, rule: { do: [{ what: 'read' }], how: 'paper' } }));
+  const id = await make({ phases }); for (const t of tasks("date < '2027-01-11'")) { at(t.date); await X.stRecTaskTick(t.id, { today: t.date, minutes: 60 }); }
+  at('2027-01-10'); expect((await X.stRecSoFar(id)).papersDone).toBe(2); at('2027-01-11'); expect((await X.stRecSoFar(id)).papersDone).toBe(0);
+});
+
 describe('a plan file', () => {
   it('that is not one is said in words; work and papers it does not know are named and left out', async () => {
     const { X } = await world({ papers: 2 }); const papers = [{ id: 1, name: 'Paper1 (2000)' }];
@@ -119,6 +130,10 @@ describe('the phases are theirs', () => {
     const { make, tasks } = await world({ papers: 4, book: 10 });
     await make({ phases: phases(['Two papers', '2027-01-04', '2027-02-14', [{ what: 'problems', minutes: 20 }], 'mixed', { papers: [2, 3], perDay: 3 }]) });
     const t = tasks("kind = 'problems' AND date > ''"); expect(t.every((x) => x.target_count <= 3 && x.minutes_planned === x.target_count * 20)).toBe(true); expect(t.reduce((a, x) => a + x.target_count, 0)).toBe(30);
+  });
+  it('coverage quizzes are as long as the days hold, and together go over every problem once', async () => {
+    const { make, tasks } = await world({ papers: 2, book: 15 }); const quizzes = async (hours: number) => { const id = await make({ timeOff: [], catchUp: [], hoursFrom: [], versions: [], studyDays: Object.fromEntries(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'].map((d) => [d, hours])), phases: phases(['Q', '2027-02-01', '2027-02-14', 'quizzes', 'mixed']) }); return tasks(`plan_id = ${id} AND kind = 'quiz'`); };
+    for (const [hours, n, size] of [[1, 7, 6], [2, 4, 10], [5, 2, 20]]) { const q = await quizzes(hours); expect([q.length, Math.max(...q.map((t) => t.target_count)), q.every((t) => t.date && t.minutes_planned <= hours * 60 + 5)]).toEqual([n, size, true]); expect(q.reduce((a, t) => a + t.target_count, 0)).toBeGreaterThanOrEqual(40); }
   });
   it('changed while it runs, a phase asks only for what is not done of it; one Undo puts back the phases and every task', async () => {
     const { X, h, make, tasks } = await world({ papers: 3, book: 6 }); const id = await make({ phases: phases(['A', '2027-01-04', '2027-01-31', ['read', 'problems']]) });

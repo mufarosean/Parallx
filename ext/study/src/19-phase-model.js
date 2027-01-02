@@ -134,9 +134,10 @@ function stPhaseLoad(phase, material, gone = [], pins = [], pace = {}) {
     if (d.what === 'exams') { for (const name of material.exams || []) if (!had.some((t) => stPhaseExamOf(t) === name)) exams.push({ line, name, minutes: each }); return; }
     const pool = stPhaseRows(rows, d, rule);
     if (d.what === 'quizzes') {
-      // As many quizzes as go over the whole pool once, or as there are days for (`most`): each deals from all of it, so together they cover as much of it as they can.
-      const sat = had.filter((t) => t.from && t.to); const most = Math.max(1, phase.most || 1e6); const of = sat.length ? sat[0].to : pool.length ? Math.max(1, Math.min(most, Math.ceil(pool.length / ST_PHASE_QUIZ))) : 0;
-      const size = of ? Math.min(ST_PHASE_QUIZ, Math.ceil(pool.length / of)) : 0;
+      // As many quizzes as go over the whole pool once, or as there are days for (`phase.quiz`): each deals from all of it, so together they cover as much of it as they can.
+      const sat = had.filter((t) => t.from && t.to); const fit = phase.quiz ? phase.quiz(pool.length, each) : { most: 1e6, cap: ST_PHASE_QUIZ };
+      const of = sat.length ? sat[0].to : pool.length ? Math.max(1, Math.min(fit.most, Math.ceil(pool.length / fit.cap))) : 0;
+      const size = !of ? 0 : sat.length && sat[0].count ? sat[0].count : Math.min(fit.cap, Math.ceil(pool.length / of));
       for (let k = 1; k <= of; k++) if (!sat.some((t) => t.from === k)) quizzes.push({ line, k, of, count: size, minutes: Math.max(stLayMinutes(size * each), 10) });
       return;
     }
@@ -153,6 +154,19 @@ function stPhaseLoad(phase, material, gone = [], pins = [], pace = {}) {
 
 /** A coverage quiz holds as many as this, at most. */
 const ST_PHASE_QUIZ = 20;
+/**
+ * How long a coverage quiz is on these days (`rooms`, minutes; `sits` of them
+ * a practice exam's): the length that goes over the most of the pool, one a
+ * day, and of those the longest. { most (how many), cap (problems in one) }.
+ */
+function stPhaseQuizFit(pool, each, rooms, sits = 0) {
+  let best = null;
+  for (let cap = ST_PHASE_QUIZ; cap >= 3; cap--) {
+    const most = rooms.filter((m) => m >= cap * each - 5).length - sits; const over = Math.min(pool, Math.max(0, most) * cap);
+    if (most > 0 && (!best || over > best.over)) best = { most, cap, over };
+  }
+  return best || { most: 1, cap: 3 };
+}
 /** How many problems, or questions, a task stands for: a mixed one holds both. */
 const stPhaseCountOf = (t, what) => (t.kind === 'mixed' ? (what === 'problems' ? Number(t.from) || 0 : Number(t.to) || 0) : Number(t.count) || 0);
 const stPhaseExamOf = (t) => String(t.title || '').replace(/^Practice exam:\s*/i, '');
@@ -344,8 +358,8 @@ function stPhaseLay(plan, phases, material, o = {}) {
     const dates = spanOf(p); const mine = gone.get(p.id) || [];
     // One coverage quiz a day, on the days long enough for one that no practice exam has.
     const quiz = p.rule.do.find((d) => d.what === 'quizzes'); const sits = quiz ? (p.rule.do.some((d) => d.what === 'exams') ? (material.exams || []).length : 0) : 0;
-    const most = quiz && o.within ? o.within.quizzes.get(p.id) || 0 : quiz ? Math.max(1, dates.filter((d) => room.get(d) >= ST_PHASE_QUIZ * stPhaseMinutes(quiz, pace) - 5).length - sits) : 0;
-    const load = stPhaseLoad({ ...p, most }, material, mine, pins.filter((x) => x.phaseId === p.id), pace);
+    const quizFit = !quiz ? null : o.within && o.within.quizzes.get(p.id) ? () => o.within.quizzes.get(p.id) : (pool, each) => stPhaseQuizFit(pool, each, dates.map((d) => room.get(d)), sits);
+    const load = stPhaseLoad({ ...p, quiz: quizFit }, material, mine, pins.filter((x) => x.phaseId === p.id), pace);
     const days = () => dates.filter((d) => room.get(d) >= 10).map((d) => ({ date: d, room: room.get(d) }));
     const f = fit[i]; f.have = days().reduce((a, d) => a + d.room, 0);
     f.need = load.atoms.reduce((a, x) => a + x.minutes, 0) + load.quizzes.reduce((a, x) => a + x.minutes, 0) + load.exams.reduce((a, x) => a + x.minutes, 0);
@@ -482,7 +496,7 @@ function stPhaseRelay(plan, tasks, now, material, within = null) {
   for (const p of plan.phases) if (p.rule) gone.set(p.id, [...held.filter((t) => t.phaseId === p.id), ...((p.skips || []).map((s) => ({ ...s, title: s.title || '' })))]);
   const mock = drop.find(today0); const sits = mock ? { date: today, name: stPhaseExamOf(mock), phaseId: mock.phaseId } : null;
   const on = list.filter((t) => t.date === today); const closed = on.length > 0 && on.every(stDayTaskDone);
-  const laid = stPhaseLay(plan, plan.phases, material, { today, held: held.filter((t) => t.date), gone, closed, sits, ...(within ? { within: { ...within, quizzes: new Map(plan.phases.map((p) => [p.id, tasks.filter((t) => t.phaseId === p.id && t.kind === 'quiz').length])) } } : {}) });
+  const laid = stPhaseLay(plan, plan.phases, material, { today, held: held.filter((t) => t.date), gone, closed, sits, ...(within ? { within: { ...within, quizzes: new Map(plan.phases.map((p) => { const q = tasks.find((t) => t.phaseId === p.id && t.kind === 'quiz'); return [p.id, q ? { most: q.to, cap: q.count } : null]; })) } } : {}) });
   const withId = (t) => ({ ...t, phaseId: plan.phases[t.phase].id });
   return { drop: drop.map((t) => t.id), tasks: laid.tasks.map(withId), waiting: laid.waiting.map(withId), moved, missed: moved.length + drop.filter((t) => t.date && t.date < today).length, fit: laid.fit };
 }

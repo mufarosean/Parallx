@@ -92,6 +92,28 @@ export async function createFromForm(page, ms = 60_000) {
   await sleep(300);
 }
 
+const PLAN = '[role="dialog"]:has([data-px-id="study.newPlan.name"])';
+const planFormOpen = (page) => page.evaluate((css) => [...document.querySelectorAll(css)].some((n) => n.getClientRects().length > 0), PLAN);
+
+/**
+ * The plan's form, which opens after New Subject: its dates and hours typed,
+ * `phases` by Suggest, and Create; with no exam it is let go. True when a
+ * plan was made.
+ */
+export async function planFromForm(page, { start, exam, hours } = {}) {
+  if (!(await until(() => planFormOpen(page), 20_000))) throw new Error('the plan\'s form did not open after New Subject');
+  await sleep(1200);
+  if (!exam) { await page.locator(`${PLAN} button`).filter({ hasText: /^Cancel$/ }).first().click(); await until(async () => !(await planFormOpen(page)), 5000); return false; }
+  if (start) await typeFormDate(page, 'study.newPlan.start', start);
+  await typeFormDate(page, 'study.newPlan.exam', exam);
+  for (const [day, h] of Object.entries(hours || {})) await typeFormField(page, `study.newPlan.hours.${day}`, h);
+  await sleep(400); await part(page, 'study.newPlan.suggest').click();
+  if (!(await until(() => page.evaluate(() => !!document.querySelector('.st-form__phase')), 8000))) throw new Error('Suggest gave no phases');
+  await sleep(400); await page.locator(`${PLAN} .px-btn--primary`).first().click();
+  if (!(await until(async () => !(await planFormOpen(page)), 30_000, 250))) throw new Error(`the plan's form stayed after Create: ${await page.evaluate(() => document.querySelector('.st-ask__why')?.textContent || '')}`);
+  await sleep(300); return true;
+}
+
 /**
  * A subject set up through the form: { folder (from the workspace's root, as
  * offered), name, questions (a database's title), exam and start (dates),
@@ -103,9 +125,6 @@ export async function setUpSubject(page, { open = null, folder, name, questions,
   await openSubjectForm(page, open);
   if (folder !== undefined) await chooseInForm(page, 'study.subject.folder', folder || 'Choose a folder');
   if (questions) await chooseInForm(page, 'study.subject.questions', questions);
-  if (start) await typeFormDate(page, 'study.newPlan.start', start);
-  if (exam) await typeFormDate(page, 'study.newPlan.exam', exam);
-  for (const [day, h] of Object.entries(hours || {})) await typeFormField(page, `study.newPlan.hours.${day}`, h);
   let found = null;
   if (papers) {
     found = await formLists(page, papers);
@@ -116,6 +135,7 @@ export async function setUpSubject(page, { open = null, folder, name, questions,
   if (beforeCreate) await beforeCreate();
   found = (await formFound(page)) || found;
   await createFromForm(page);
+  await planFromForm(page, { start, exam, hours });
   return found;
 }
 

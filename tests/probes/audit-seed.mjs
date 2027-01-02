@@ -215,7 +215,8 @@ export async function seedAfterLaunch(page, pre) {
         const paperId = await cmds.executeCommand('study.papers.add', Number(subjectId) || 1, name).catch(() => 0);
         if (paperId) await cmds.executeCommand('study.papers.action', paperId, 'pages', 30).catch(() => false);
       }
-      const planId = await cmds.executeCommand('study.newPlan', { subject: 'Seeded Subject', name: 'Seeded Plan', start: iso(-10), exam: iso(32), studyDays: { Mon: 3, Tue: 3, Wed: 3, Thu: 3, Fri: 2, Sat: 4, Sun: 0 }, timeOff: [{ name: 'Seeded Holiday', start: iso(8), end: iso(9) }] });
+      const planId = await cmds.executeCommand('study.newPlan', { subject: 'Seeded Subject', name: 'Seeded Plan', start: iso(-10), exam: iso(32), studyDays: { Mon: 3, Tue: 3, Wed: 3, Thu: 3, Fri: 2, Sat: 4, Sun: 0 }, timeOff: [{ name: 'Seeded Holiday', start: iso(8), end: iso(9) }], catchUp: [iso(11)],
+        phases: [{ name: 'First Pass', start: iso(-10), end: iso(12), rule: { do: [{ what: 'read' }, { what: 'questions' }], how: 'paper' } }, { name: 'Everything', start: iso(13), end: iso(31), rule: { do: [{ what: 'notes' }, { what: 'questions' }, { what: 'due' }], how: 'mixed' } }] });
       await new Promise((r) => setTimeout(r, 2500));
       const day = planId ? await cmds.executeCommand('study.plan.setDay', { planId, date: iso(2), hours: 6 }) : false;
       return `ok; the plan ${planId ? `made (${planId})` : 'not made'}, a day he set ${day ? 'set' : 'not set'}`;
@@ -500,7 +501,7 @@ export async function seedAfterLaunch(page, pre) {
     'seed:study.plan': async () => { await run(page, 'study.openPlan', 'Seeded Subject'); await page.waitForTimeout(1_200); },
     'seed:study.plan.sheet': async () => { await page.evaluate(() => { void window.__parallx_workbench__._services.get({ id: 'ICommandService' }).executeCommand('study.newPlan', 'Seeded Subject').catch(() => {}); }); await page.waitForTimeout(1_500); },
     // Plan's own dialogs over the seeded plan: Plan Settings…, Add Break… and Replan…'s preview (opened, not run).
-    ...Object.fromEntries(['settings', 'addBreak', 'campaign', 'replan'].map((k) => [`seed:study.plan.${k}`, async () => {
+    ...Object.fromEntries(['settings', 'addBreak', 'replan'].map((k) => [`seed:study.plan.${k}`, async () => {
       await run(page, 'study.openPlan', 'Seeded Subject'); await page.waitForTimeout(1_200);
       // Replan…'s preview with something in it: tomorrow and the day after taken off, their tasks left on them (a day off moves nothing).
       if (k === 'replan') await page.evaluate(async () => {

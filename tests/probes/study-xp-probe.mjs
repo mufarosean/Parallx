@@ -101,7 +101,7 @@ try {
   must(await until(() => hasCommand('study.newPlan'), 60000), 'study.newPlan');
   await sleep(2500);
   const EXAM = addDays(new Date().toISOString().slice(0, 10), 60);
-  await tool('study_plan_new', { subject: 'Probe Exam', name: 'Spring Sitting', exam: EXAM, hours: { Mon: 2, Tue: 2, Wed: 2, Thu: 2, Fri: 2, Sat: 2, Sun: 2 } });
+  await tool('study_plan_new', { subject: 'Probe Exam', name: 'Spring Sitting', exam: EXAM, hours: { Mon: 2, Tue: 2, Wed: 2, Thu: 2, Fri: 2, Sat: 2, Sun: 2 }, phases: [{ name: 'Everything', from: new Date().toISOString().slice(0, 10), to: addDays(EXAM, -1), how: 'paper by paper', work: ['read', 'problems'] }] });
   must(await until(async () => { const d = await dialog(); return d && /Week 1\b/.test(d.text) ? d : null; }, 15000, 250), 'New Plan with the plan drawn');
   await press('Create');
   const plan = must(await until(() => all('SELECT * FROM st_plans WHERE exam_date = ?', [EXAM])[0], 20000, 200), 'the plan in the record');

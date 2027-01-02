@@ -216,16 +216,18 @@ function stDayPlanHours(plan) {
  * "So far": { papers, papersDone, hours, hoursDone, tasks, tasksDone }. A
  * paper is done when the plan gives it tasks and every one is ticked; the
  * hours done are the time studied (`plan.studied`; without it, the ticked
- * tasks' minutes); the hours are the plan's own.
+ * tasks' minutes); the hours are the plan's own. While a phase that goes
+ * paper by paper is on (`today`), its own tasks say which are done: a plan
+ * goes over the papers many times, and each pass counts from none.
  * `papers` are the subject's papers ([{ id }]), `tasks` every task of the
  * plan.
  */
-function stDaySoFar(plan, papers, tasks) {
-  const list = tasks || [];
+function stDaySoFar(plan, papers, tasks, today = '') {
+  const list = tasks || []; const on = today ? stDayPhaseOn(plan && plan.phases, today) : null; const pass = on && on.rule && on.rule.how === 'paper' && list.some((t) => t.phaseId === on.id && Number(t.paperId)) ? on.id : 0;
   const by = new Map();
   for (const t of list) {
     const id = Number(t.paperId) || 0;
-    if (!id) continue;
+    if (!id || (pass && t.phaseId !== pass)) continue;
     const c = by.get(id) || { n: 0, done: 0 };
     c.n += 1; if (stDayTaskDone(t)) c.done += 1;
     by.set(id, c);

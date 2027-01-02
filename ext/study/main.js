@@ -5309,16 +5309,18 @@ function stDayPlanHours(plan) {
  * "So far": { papers, papersDone, hours, hoursDone, tasks, tasksDone }. A
  * paper is done when the plan gives it tasks and every one is ticked; the
  * hours done are the time studied (`plan.studied`; without it, the ticked
- * tasks' minutes); the hours are the plan's own.
+ * tasks' minutes); the hours are the plan's own. While a phase that goes
+ * paper by paper is on (`today`), its own tasks say which are done: a plan
+ * goes over the papers many times, and each pass counts from none.
  * `papers` are the subject's papers ([{ id }]), `tasks` every task of the
  * plan.
  */
-function stDaySoFar(plan, papers, tasks) {
-  const list = tasks || [];
+function stDaySoFar(plan, papers, tasks, today = '') {
+  const list = tasks || []; const on = today ? stDayPhaseOn(plan && plan.phases, today) : null; const pass = on && on.rule && on.rule.how === 'paper' && list.some((t) => t.phaseId === on.id && Number(t.paperId)) ? on.id : 0;
   const by = new Map();
   for (const t of list) {
     const id = Number(t.paperId) || 0;
-    if (!id) continue;
+    if (!id || (pass && t.phaseId !== pass)) continue;
     const c = by.get(id) || { n: 0, done: 0 };
     c.n += 1; if (stDayTaskDone(t)) c.done += 1;
     by.set(id, c);
@@ -6697,9 +6699,10 @@ function stPhaseLoad(phase, material, gone = [], pins = [], pace = {}) {
     if (d.what === 'exams') { for (const name of material.exams || []) if (!had.some((t) => stPhaseExamOf(t) === name)) exams.push({ line, name, minutes: each }); return; }
     const pool = stPhaseRows(rows, d, rule);
     if (d.what === 'quizzes') {
-      // As many quizzes as go over the whole pool once, or as there are days for (`most`): each deals from all of it, so together they cover as much of it as they can.
-      const sat = had.filter((t) => t.from && t.to); const most = Math.max(1, phase.most || 1e6); const of = sat.length ? sat[0].to : pool.length ? Math.max(1, Math.min(most, Math.ceil(pool.length / ST_PHASE_QUIZ))) : 0;
-      const size = of ? Math.min(ST_PHASE_QUIZ, Math.ceil(pool.length / of)) : 0;
+      // As many quizzes as go over the whole pool once, or as there are days for (`phase.quiz`): each deals from all of it, so together they cover as much of it as they can.
+      const sat = had.filter((t) => t.from && t.to); const fit = phase.quiz ? phase.quiz(pool.length, each) : { most: 1e6, cap: ST_PHASE_QUIZ };
+      const of = sat.length ? sat[0].to : pool.length ? Math.max(1, Math.min(fit.most, Math.ceil(pool.length / fit.cap))) : 0;
+      const size = !of ? 0 : sat.length && sat[0].count ? sat[0].count : Math.min(fit.cap, Math.ceil(pool.length / of));
       for (let k = 1; k <= of; k++) if (!sat.some((t) => t.from === k)) quizzes.push({ line, k, of, count: size, minutes: Math.max(stLayMinutes(size * each), 10) });
       return;
     }
@@ -6716,6 +6719,19 @@ function stPhaseLoad(phase, material, gone = [], pins = [], pace = {}) {
 
 /** A coverage quiz holds as many as this, at most. */
 const ST_PHASE_QUIZ = 20;
+/**
+ * How long a coverage quiz is on these days (`rooms`, minutes; `sits` of them
+ * a practice exam's): the length that goes over the most of the pool, one a
+ * day, and of those the longest. { most (how many), cap (problems in one) }.
+ */
+function stPhaseQuizFit(pool, each, rooms, sits = 0) {
+  let best = null;
+  for (let cap = ST_PHASE_QUIZ; cap >= 3; cap--) {
+    const most = rooms.filter((m) => m >= cap * each - 5).length - sits; const over = Math.min(pool, Math.max(0, most) * cap);
+    if (most > 0 && (!best || over > best.over)) best = { most, cap, over };
+  }
+  return best || { most: 1, cap: 3 };
+}
 /** How many problems, or questions, a task stands for: a mixed one holds both. */
 const stPhaseCountOf = (t, what) => (t.kind === 'mixed' ? (what === 'problems' ? Number(t.from) || 0 : Number(t.to) || 0) : Number(t.count) || 0);
 const stPhaseExamOf = (t) => String(t.title || '').replace(/^Practice exam:\s*/i, '');
@@ -6907,8 +6923,8 @@ function stPhaseLay(plan, phases, material, o = {}) {
     const dates = spanOf(p); const mine = gone.get(p.id) || [];
     // One coverage quiz a day, on the days long enough for one that no practice exam has.
     const quiz = p.rule.do.find((d) => d.what === 'quizzes'); const sits = quiz ? (p.rule.do.some((d) => d.what === 'exams') ? (material.exams || []).length : 0) : 0;
-    const most = quiz && o.within ? o.within.quizzes.get(p.id) || 0 : quiz ? Math.max(1, dates.filter((d) => room.get(d) >= ST_PHASE_QUIZ * stPhaseMinutes(quiz, pace) - 5).length - sits) : 0;
-    const load = stPhaseLoad({ ...p, most }, material, mine, pins.filter((x) => x.phaseId === p.id), pace);
+    const quizFit = !quiz ? null : o.within && o.within.quizzes.get(p.id) ? () => o.within.quizzes.get(p.id) : (pool, each) => stPhaseQuizFit(pool, each, dates.map((d) => room.get(d)), sits);
+    const load = stPhaseLoad({ ...p, quiz: quizFit }, material, mine, pins.filter((x) => x.phaseId === p.id), pace);
     const days = () => dates.filter((d) => room.get(d) >= 10).map((d) => ({ date: d, room: room.get(d) }));
     const f = fit[i]; f.have = days().reduce((a, d) => a + d.room, 0);
     f.need = load.atoms.reduce((a, x) => a + x.minutes, 0) + load.quizzes.reduce((a, x) => a + x.minutes, 0) + load.exams.reduce((a, x) => a + x.minutes, 0);
@@ -7045,7 +7061,7 @@ function stPhaseRelay(plan, tasks, now, material, within = null) {
   for (const p of plan.phases) if (p.rule) gone.set(p.id, [...held.filter((t) => t.phaseId === p.id), ...((p.skips || []).map((s) => ({ ...s, title: s.title || '' })))]);
   const mock = drop.find(today0); const sits = mock ? { date: today, name: stPhaseExamOf(mock), phaseId: mock.phaseId } : null;
   const on = list.filter((t) => t.date === today); const closed = on.length > 0 && on.every(stDayTaskDone);
-  const laid = stPhaseLay(plan, plan.phases, material, { today, held: held.filter((t) => t.date), gone, closed, sits, ...(within ? { within: { ...within, quizzes: new Map(plan.phases.map((p) => [p.id, tasks.filter((t) => t.phaseId === p.id && t.kind === 'quiz').length])) } } : {}) });
+  const laid = stPhaseLay(plan, plan.phases, material, { today, held: held.filter((t) => t.date), gone, closed, sits, ...(within ? { within: { ...within, quizzes: new Map(plan.phases.map((p) => { const q = tasks.find((t) => t.phaseId === p.id && t.kind === 'quiz'); return [p.id, q ? { most: q.to, cap: q.count } : null]; })) } } : {}) });
   const withId = (t) => ({ ...t, phaseId: plan.phases[t.phase].id });
   return { drop: drop.map((t) => t.id), tasks: laid.tasks.map(withId), waiting: laid.waiting.map(withId), moved, missed: moved.length + drop.filter((t) => t.date && t.date < today).length, fit: laid.fit };
 }
@@ -10820,7 +10836,7 @@ async function stRecSoFar(planId) {
   const plan = await stRecPlan(planId);
   if (!plan) return null;
   plan.studied = await stRecStudied(plan);
-  return { ...stDaySoFar(plan, await stRecPapers(plan.subjectId), await stRecAllTasks(plan.id)), xp: await stRecXp() };
+  return { ...stDaySoFar(plan, await stRecPapers(plan.subjectId), await stRecAllTasks(plan.id), stPlanToday()), xp: await stRecXp() };
 }
 
 /** The minutes studied by day for a plan (stStudiedByDay), from its subject's work log. */
@@ -24869,6 +24885,12 @@ function stFormKeepVersion(ask) {
 }
 const stFormHoursOf = (ask) => ({ studyDays: stNewPlanWeek(stFormWeekOf(ask.days)), hoursFrom: stHoursFromOf(ask.hours.map((r) => ({ from: r.startField.value, week: stFormWeekOf(r.days) }))) });
 
+/** Does the work fit, in a word or two: some with no day, some only after its phase's last day, or all of it. */
+function stFormFitWords(w, phases) {
+  const hours = (list) => stPlanH(Math.max(1, Math.round(list.reduce((a, t) => a + t.minutes, 0) / 60))); const late = w.tasks.filter((t) => phases[t.phase] && t.date > phases[t.phase].end);
+  return w.waiting.length ? `${hours(w.waiting)} h over` : late.length ? `${hours(late)} h late` : 'Fits';
+}
+
 /** The versions of his hours as cards: each with its hours and whether the work fits them. */
 function stFormVersions(ask, totals = null) {
   const box = ask.versionBox; box.hidden = ask.versions.length < 2; ask.versionMenu.hidden = !ask.versions.length;
@@ -25069,7 +25091,7 @@ async function stNewPlanAsk(subject, filled = null, plan = null) {
       r.fit.classList.toggle('st-form__fit--over', x.need > x.have * ST_PHASE_PACE); r.fit.setAttribute('aria-label', x.need ? `Its work needs ${h(x.need)} hours of the ${h(x.have)} its days have` : `Its days have ${h(x.have)} hours`);
     });
     if (v.phases.length) stPlanWeekRows(previewWeeks, { ui, block }, v.weeks, { fill: true });
-    if (ask.versions.length > 1) stFormVersions(ask, f.versions.map((x) => { const w = x.name === f.version ? v : stNewPlanPreview({ ...f, studyDays: x.studyDays, hoursFrom: x.hoursFrom }, ask.material, today, o); const left = w.waiting.reduce((a, t) => a + t.minutes, 0); return [`${stPlanH(Math.round(Number(w.spare.hours) || 0))} h`, left ? `${stPlanH(Math.max(1, Math.round(left / 60)))} h over` : 'Fits']; }));
+    if (ask.versions.length > 1) stFormVersions(ask, f.versions.map((x) => { const w = x.name === f.version ? v : stNewPlanPreview({ ...f, studyDays: x.studyDays, hoursFrom: x.hoursFrom }, ask.material, today, o); return [`${stPlanH(Math.round(Number(w.spare.hours) || 0))} h`, stFormFitWords(w, f.phases)]; }));
   };
   // What was refused stays said until the form is another.
   ask.update = () => { if (!ask.refused || JSON.stringify(stNewPlanFormOf(ask)) !== ask.refused) { ask.why.textContent = ''; ask.refused = ''; } clearTimeout(ask.timer); ask.timer = setTimeout(paint, 150); };
@@ -30841,7 +30863,7 @@ export const __testables = {
   // 29-plan-carry: a plan of before, in canvas databases, followed until the record has it
   stListPlans, stPlanColumns, stPlanSyncNow, stPlanFlush, stPlanEnqueue, stPlansOfSubject, registerPlans, stPlansReset, stPlanToday, stOpenPlan,
   // 18-day-model, 21-record, 21-record-import: Study's own record of papers, plans, days and tasks
-  ST_PHASE_WORK, stPhaseRuleOf, stPhaseLoad, stPhaseLay, stPhaseRelay, stPhaseDates, stPhaseNeed, stPhaseSplit, stPhaseNameOf, stPhasesCan, stPhaseWaitWords, stPhaseFilter, stPhaseLineOf, stPhaseHas, stPhaseRefills, stPhaseRows, stPhaseCountOf, stPhaseDoWords, stPhaseChoices, stPhaseProblem, stPlanFileRead, stPlanFileWrite, stRecPhasesSet, stRecPlanEdit, stRecCatchUp, stPlanLayNow, stSuggestPhases, stFormPlan, stCarrySkips,
+  ST_PHASE_WORK, stPhaseRuleOf, stPhaseLoad, stPhaseLay, stPhaseRelay, stPhaseDates, stPhaseNeed, stPhaseSplit, stPhaseNameOf, stPhasesCan, stPhaseWaitWords, stPhaseFilter, stPhaseLineOf, stPhaseHas, stFormFitWords, stPhaseRefills, stPhaseRows, stPhaseCountOf, stPhaseDoWords, stPhaseChoices, stPhaseProblem, stPlanFileRead, stPlanFileWrite, stRecPhasesSet, stRecPlanEdit, stRecCatchUp, stPlanLayNow, stSuggestPhases, stFormPlan, stCarrySkips,
   ST_TASK_KINDS, stDayMonday, stDayWeekOf, stDayWeeks, stDayPhaseOn, stDayDaysToGo, stDayBreakOn, stDayRuleHours, stDayEffective, stDayWeek, stDayMinutesOf, stDayTaskDone,
   stDayHoursThisWeek, stDayOrdered, stDayReorder, stDayOrdAfter, stDayCarried, stDayClosed, stDayNextStudyDay, stDayPlanHours, stDaySoFar, stDayTaskFromWords, stDayWordsOfId, stDayRuleFromBlocks,
   ST_REC_TASKS, stRecordChanged, onRecordChanged, stRecPapers, stRecPaper, stRecPaperByName, stRecPaperUpsert, stRecPapersRemovedExcept, stRecRekeyClocks, stAttachQuestionsTo, stPapersItemMenuItems, stPapersWholeName, stRecQuestionsFollow, stCmdAttachQuestions, stRecPaperFiles, stRecPaperFilesSet, stRecFileReached,

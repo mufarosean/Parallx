@@ -1,17 +1,14 @@
-// @acceptance: New Plan… lays a coverage-quizzes phase, second to last, over a subject's problems
+// @acceptance: a phase of coverage quizzes that a person sets is laid on its days, over a subject's problems
 //
-// The request (docs/master-list/study.md, piece 5): "Coverage quizzes. About 15
-// quizzes of randomized problems that together cover the whole bank ... placed
-// in the second-to-last phase". Re-based on 31 December 2026: problems and
-// quizzes are Study's own, so the series is sized by the problems and the
-// day's hours, and no other tool being on or off changes it.
-//   1  A subject with pages, 40 problems and practice exams: New Plan… makes a
-//      quizzes phase after the problem phases and directly before the practice
-//      exams; the preview shows it.
+// A plan's phases are the person's own (1 January 2027: "Why would we dictate
+// phases for a user???"): Study lays coverage quizzes when a phase asks for
+// them, sized by the problems and the day's hours.
+//   1  A subject with pages, 40 problems and practice exams, and three phases
+//      of their own (learn, coverage quizzes, practice exams): the plan has
+//      those and no others; the preview shows them.
 //   2  Its days carry "Coverage quiz k of N", each k once, in order, one a day
 //      while the phase has the days; N makes each fit a two-hour day (4 of 10).
-//   3  Few problems (8, on another subject) make no such phase or task;
-//      practice exams still last. The first subject planned again with
+//   3  Phases that ask for no quizzes (another subject) have none. The first subject planned again with
 //      Worksheets off has its series all the same.
 //   4  Home, on the day of such a task: Start opens that very quiz, in Study,
 //      and the whole series together holds every problem once.
@@ -102,8 +99,10 @@ const shot = async (name) => { if (!(await screenshot(app, page, path.join(shots
 const previewText = () => page.evaluate(() => (document.querySelector('.st-ask__preview')?.innerText || '').replace(/\s+/g, ' '));
 
 /** New Plan… filled as a person fills it (name, 2 h every day, the exam date) and created. Returns the plan's row and what the preview said. */
-async function newPlan(name, exam, tag, subjectId) {
-  run('study.newPlan', subjectId);
+async function newPlan(name, exam, tag, subjectId, quizzes = true) {
+  const eve = addDays(exam, -1); const from = addDays(exam, -12); const mid = addDays(from, quizzes ? -14 : 0);
+  const phase = (name, start, end, how, ...what) => ({ name, start, end, rule: { do: what.map((w) => ({ what: w })), how } });
+  run('study.newPlan', { subject: subjectId, ask: true, phases: [phase('Learn and problems', TODAY, addDays(mid, -1), 'paper', 'read', 'problems'), ...(quizzes ? [phase('Coverage quizzes', mid, addDays(from, -1), 'mixed', 'quizzes')] : []), phase('Practice exams', from, eve, 'mixed', 'exams', 'due')] });
   const nameAt = must(await until(() => at('study.newPlan.name')), 'the New Plan dialog (its Name field)');
   await typeAt(nameAt, name);
   for (const d of ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']) { await typeAt(must(await at(`study.newPlan.hours.${d}`), `the ${d} hours field`), '2'); await page.keyboard.press('Tab'); }
@@ -182,8 +181,8 @@ try {
   judge('40 problems', A, N);
   // Worksheets off before New Plan: the problems are Study's own.
   await setTool(WS_TOOL, false, WS_COMMAND);
-  const C = await newPlan('Plan C', addDays(TODAY, 62), 'C', few.sid);
-  check('3 few problems: the plan is made with its tasks, has no quizzes phase and no coverage quiz task, and the practice exams phase is last', C.phases.length >= 2 && C.tasks.some((t) => t.kind === 'read') && !C.phases.some(isQuizPhase) && !C.tasks.some((t) => /quiz/i.test(`${t.title} ${t.kind}`)) && isExamPhase(C.phases[C.phases.length - 1]), { phases: said(C.phases), tasks: C.tasks.length, quizTasks: C.tasks.filter((t) => /quiz/i.test(t.title)).map((t) => t.title) });
+  const C = await newPlan('Plan C', addDays(TODAY, 62), 'C', few.sid, false);
+  check('3 no quizzes asked for: the plan is made with its tasks, has no quizzes phase and no coverage quiz task, and the practice exams phase is last', C.phases.length >= 2 && C.tasks.some((t) => t.kind === 'read') && !C.phases.some(isQuizPhase) && !C.tasks.some((t) => /quiz/i.test(`${t.title} ${t.kind}`)) && isExamPhase(C.phases[C.phases.length - 1]), { phases: said(C.phases), tasks: C.tasks.length, quizTasks: C.tasks.filter((t) => /quiz/i.test(t.title)).map((t) => t.title) });
   const B = await newPlan('Plan B', addDays(TODAY, 61), 'B', many.sid);
   judge('planned again with Worksheets off', B, N);
   await setTool(WS_TOOL, true, WS_COMMAND);
