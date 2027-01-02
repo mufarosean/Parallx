@@ -129,18 +129,21 @@ Mock-up: https://claude.ai/artifact/1HmaSCRafEhasNhQbGGrVC
   it) and ChatGPT's scheduled tasks (open one to edit, pause or delete); the pages were
   not opened. The rest is his rules and Companion as he approved it.
 
-## Learned (drawn twice 2027-01-02; his word owed)
+## Learned (drawn three times 2027-01-02; his word owed)
 
 Mock-up: https://claude.ai/artifact/9mDpPhiU6sAC7jii3tUekn
 
 - **First drawing set aside,** his words: "does dot feel clean, neither feels clean". It
   had five sections, with values and buttons ending in different places.
-- **One list, no headings (pick):** everything is one sentence it knows, one line each,
+- **The day each was learned,** his words: "i am confussed we should add when the
+  leanrings were added." A column of days on the left, the newest on top: a belief's and
+  a lesson's first day, the day a usual time was first used, the day of his Stop or Not
+  Now, the day a helper was allowed.
+- **One list, no headings:** everything is one sentence it knows, one line each,
   one button, Forget, on the line in use: what it believes, what it wrote down, usual
   times, what it stays quiet about (Forget: it speaks up again, a Stop too, which nothing
-  takes back today), helpers that start without asking (Forget: it asks again). Or the
-  same lines under two headings, About you and What it does.
-- **Goes:** every count, bar, label and date (the tooltip has how sure and from where);
+  takes back today), helpers that start without asking (Forget: it asks again).
+- **Goes:** every count, bar and label (the tooltip has how sure and from where);
   Habits It Has Noticed; how good its guesses were and who did the work. A drafted skill
   moves to Routines, under Suggested. Forget All holds Revoke All, in the page's ⋯. Open
   File and Archive are in a written line's ⋯. The line that its records are damaged stays.
