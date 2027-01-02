@@ -119,6 +119,14 @@ export function moClipLookView(deps, video) {
       canvas.style.display = 'none';
       if (waiting) { video.cancelVideoFrameCallback(waiting); waiting = 0; }
     },
+    /** The frame shown as the video has it, its long side `long` at most: ImageData, or null while there is none. */
+    plain(long) {
+      if (!video.videoWidth || video.readyState < 2) return null;
+      const k = Math.min(1, long / Math.max(video.videoWidth, video.videoHeight)), c = moEl('canvas');
+      c.width = Math.max(1, Math.round(video.videoWidth * k)); c.height = Math.max(1, Math.round(video.videoHeight * k));
+      const g = c.getContext('2d'); g.drawImage(video, 0, 0, c.width, c.height);
+      return g.getImageData(0, 0, c.width, c.height);
+    },
     /** The frame shown, small, in each of `looks`: an array of pictures as data URLs (empty while there is no frame). */
     thumbs(looks) {
       if (!looks.length || !grab(160)) return [];

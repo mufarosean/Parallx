@@ -426,14 +426,11 @@ async function timelapseScene(appRoot, clip2, errors) {
     }
     await click(page, 'media-organizer.clipEditor.tab.trim');
     await page.waitForTimeout(300);
-    // A segment's speed lives in its row (rows are content).
-    const set = await page.evaluate(() => {
-      const rows = __px.all('media-organizer-clip', '.mo-clip-segrow').filter((r) => r.querySelector('.mo-ce-segspeed'));
-      const sel = rows[1]?.querySelector('.mo-ce-segspeed');
-      if (!sel) return `segment rows=${rows.length}, no speed control`;
-      sel.value = '4'; sel.dispatchEvent(new Event('change', { bubbles: true }));
-      return `segment rows=${rows.length}`;
-    });
+    // The speed is the chosen part's: its row, then the value typed.
+    const set = await page.evaluate(() => { const rows = __px.all('media-organizer-clip', '.mo-clip-segrow'); rows[1]?.click(); return `segment rows=${rows.length}`; });
+    await page.waitForTimeout(300);
+    await page.evaluate(() => __px.all('media-organizer-clip', '.mo-ce-panel .mo-edit-value')[0]?.click());
+    await page.keyboard.type('4'); await page.keyboard.press('Enter');
     await page.waitForTimeout(400);
     await click(page, 'media-organizer.clipEditor.tab.audio');
     await page.waitForTimeout(300);
@@ -445,7 +442,7 @@ async function timelapseScene(appRoot, clip2, errors) {
     await page.waitForTimeout(500);
     const state = await page.evaluate(() => {
       const q = (s) => __px.all('media-organizer-clip', s);
-      const segs = q('.mo-clip-segrow').filter((r) => r.querySelector('.mo-ce-segspeed')).map((r) => `${r.querySelector('.mo-clip-queue-meta')?.textContent}@${r.querySelector('.mo-ce-segspeed')?.value}× (${r.title})`);
+      const segs = q('.mo-clip-segrow').map((r) => `${r.querySelector('.mo-clip-queue-meta')?.textContent}@${r.querySelector('.mo-ce-segspeed')?.textContent || '1×'} (${r.title})`);
       const blocks = q('.mo-ce-block-num').map((b) => b.textContent);
       return `segs=[${segs.join(' | ')}] blocks=[${blocks.join(',')}] length="${q('.mo-ce-pop-title')[0]?.textContent}" export="${__px.ctl('media-organizer.clipEditor.export')?.textContent}"`;
     });
@@ -455,6 +452,7 @@ async function timelapseScene(appRoot, clip2, errors) {
     await app.evaluate(({ dialog }, o) => { dialog.showSaveDialog = async () => ({ canceled: false, filePath: o }); }, out);
     const t0 = Date.now();
     await click(page, 'media-organizer.clipEditor.export');
+    await click(page, 'media-organizer.clipEditor.export.run');
     await page.waitForFunction(() => !!__px.ctl('media-organizer.clipEditor.toast.dismiss')?.getClientRects().length || /failed/i.test(__px.one('media-organizer-clip', '.mo-clip-status')?.textContent || ''), null, { timeout: 180_000 }).catch(() => {});
     const pr = spawnSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration:stream=codec_type', '-of', 'json', out]);
     let probeText = 'no file';
@@ -1700,7 +1698,7 @@ async function main() {
         // opens the toolbar's Export menu.
         const openSection = async (title) => {
           if (title === 'Export') {
-            if (!(await popOpen())) await press(page, 'media-organizer.clipEditor.exportOptions');
+            if (!(await popOpen())) await press(page, 'media-organizer.clipEditor.export');
             await page.waitForTimeout(300);
             return popOpen();
           }
@@ -1710,7 +1708,7 @@ async function main() {
           return r;
         };
         const closeMenus = async () => {
-          if (await popOpen()) await press(page, 'media-organizer.clipEditor.exportOptions');
+          if (await popOpen()) await press(page, 'media-organizer.clipEditor.export');
           if (await queueOpen()) await press(page, 'media-organizer.clipEditor.queue.close');
         };
         const clickBtn = async (id) => {
@@ -1741,7 +1739,7 @@ async function main() {
         await page.waitForTimeout(500);
         console.log(`[probe] clip cut: ${await laneState()}`);
         await shot(page, 'clip-segments'); await stageState('clip-segments');
-        await page.evaluate(() => __px.all('media-organizer-clip', '.mo-ce-dim').find((d) => /Cut/.test(d.textContent))?.click());
+        await page.evaluate(() => __px.all('media-organizer-clip', '.mo-ce-dim-label').find((d) => /Cut/.test(d.textContent))?.click());
         await page.waitForTimeout(500);
         console.log(`[probe] clip brought back: ${await laneState()}`);
         await focusPage(); await page.keyboard.press('Control+z');
@@ -1794,7 +1792,7 @@ async function main() {
         // Look: a filter must change the preview; Preview Render must produce a
         // real rendered clip over the stage.
         if (await openSection('Look')) {
-          const filterOf = () => page.evaluate(() => getComputedStyle(__px.one('media-organizer-clip', 'video')).filter);
+          const filterOf = () => page.evaluate(() => (__px.one('media-organizer-clip', '.mo-ce-lookview')?.style.display === 'none' ? 'none' : 'drawn'));
           const before = await filterOf();
           await clickBtn('media-organizer.clipEditor.look.vivid');
           const after = await filterOf();
@@ -1913,7 +1911,7 @@ async function main() {
           await page.waitForTimeout(500);
           const exportBtn = () => page.locator(ctl('media-organizer.clipEditor.export')).first();
           const busy = () => page.evaluate(() => __px.ctl('media-organizer.clipEditor.export')?.classList.contains('mo-ce-busy'));
-          await exportBtn().evaluate((el) => el.click());
+          await exportBtn().evaluate((el) => el.click()); await press(page, 'media-organizer.clipEditor.export.run');
           const t0 = Date.now(); let st = '';
           while (Date.now() - t0 < 60_000) {
             st = await page.evaluate(() => {
@@ -1928,7 +1926,7 @@ async function main() {
           console.log(`[probe] clip export: ${st} · file ${f1} bytes (${Math.round((Date.now() - t0) / 1000)}s)`);
           await shot(page, 'clip-exported');
           // Second export, cancelled on its first progress.
-          await exportBtn().evaluate((el) => el.click());
+          await exportBtn().evaluate((el) => el.click()); await press(page, 'media-organizer.clipEditor.export.run');
           let sawBusy = false;
           for (let i = 0; i < 100; i++) {
             if (await busy()) { sawBusy = true; await exportBtn().evaluate((el) => el.click()); break; }

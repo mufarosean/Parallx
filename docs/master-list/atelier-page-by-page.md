@@ -227,14 +227,33 @@ Draw".
   held the ffmpeg chains of the looks, which are gone (they now hold that the
   two editors' looks are the same ones, and that a table does what it says);
   `atelier-clip-probe` has Start Over in ⋯ and Preview under Export.
-- **Drawn 2027-01-02, his word owed:** https://claude.ai/artifact/JCqAWs7qZkK8aN3xymNz97 .
-  One Export panel instead of a button and an arrow (judgment, no product read for
-  it), size in pixels. One speed control (any value, the length it
-  gives, for segments too); the image editor's light and colour in the clip
-  editor, saved as a preset there; speed that eases in and out. Offered, not
-  agreed: cutting by words (the Voice tool listens on this machine), and
-  finding a moment by describing it. Slow motion with drawn-in frames stays
-  out ("nope, all are bad", 2026-12-25).
+- **The flow, built 2027-01-02** ("Yes, lets do it", on
+  https://claude.ai/artifact/JCqAWs7qZkK8aN3xymNz97): one speed control, Ease in
+  and out, Look with Adjust and Save Preset…, one Export panel, size in pixels.
+  Beside the drawing: Reverse says Reverse clip while there are parts, and a
+  part's menu has Use This Speed for All (one speed used to multiply them all).
+- **The timeline, tested as he asked** ("run a full test of the timeline ... as
+  you start selecting different parts to split, changing speed, the logic starts
+  to fall through ... if you clip and then try to drag to increase length of
+  clip, some weird stuff happens"). Found in the app before the fix: a part made
+  longer played the next one's start twice; Undo went back part of a drag; the
+  next drag took the wrong part's edge; I could leave a part with nothing; a
+  part's speed became every part's; an edge stuck to where it had just been; a
+  press in a gap brought it back; keys went dead after a field. All fixed; the
+  rules are in `docs/CLIPS.md`, The kept parts. One review found 16 more in the
+  new build (play jumped to the chosen part, Delete on a row took two), fixed,
+  each with a check where the app could show it.
+- **Checks:** `atelier-timeline-probe.mjs` and `moClipParts.test.ts` are new.
+  Changed because the page changed: `atelier-clip-probe`,
+  `atelier-clip-true-probe` and `ui-screenshot-probe` use the one Export button,
+  the typed speed and the gap's label; `moClipGraph.test.ts` and
+  `clip-graph-probe` load the parts' module, and ask Split of it.
+- **Seen, not done:** a clip's tab left open when the app closes says it is no
+  longer available at the next start, though its edit is kept; and opening a
+  video twice makes two tabs.
+- Offered, not agreed: cutting by words (the Voice tool listens on this
+  machine), and finding a moment by describing it. Slow motion with drawn-in
+  frames stays out ("nope, all are bad", 2026-12-25).
 
 ## Practice and Colour Study: left as they are
 

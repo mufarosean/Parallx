@@ -71,8 +71,8 @@ drawing and his words: `docs/master-list/atelier-page-by-page.md`.
 - **Inspector**, six tabs with an in-use dot:
   - *Trim*: the segments, once there are any (drag the grip to reorder, Delete removes;
     speed and × on the row in use, a speed that is not 1× always); In, Out and Length
-    (of the selected segment); Speed (0.5×, 0.75×, 1×, 1.5×, 2×, and Fit… for a length and any
-    speed up to 64×), Reverse.
+    (of the selected segment); Speed and how
+    long it runs for, Ease in and out (a part beside another speed), Reverse.
   - *Crop*: its switch, six shapes, Reset; Motion (Keyframe K, Clear once there are any);
     Follow (Auto; Point, then Track); Smart Zoom (screen recordings only).
   - *Look*: Yours (the image editor's presets, below) and the editor's own looks, each a
@@ -118,6 +118,32 @@ project as they were.
 The table is read in RGB, with the matrix the player reads (`moShownMatrix`), and marks
 the file BT.709. ffmpeg on its own came back as BT.601, unmarked: greens and yellows
 shifted.
+
+### The kept parts (2027-01-02, `clip-parts.js`)
+
+Split and Dead Air make parts. One rule holds whatever is dragged, typed or pressed: no
+moment of the video is in two parts. Until then a part could be dragged over the next
+one and played twice, In and Out doubled as the chosen part's edges (rounded each time),
+and a part's speed was multiplied by the clip's.
+
+- The editor changes parts only through `setParts`, from the pure functions of
+  `clip-parts.js`. A drag is worked out from where it began, and is one step for Undo.
+- An edge pulled out of a part takes back what was cut, as far as the next part; where
+  the two touch, the cut between them moves. Where two touch, the edge is the chosen one's.
+- In and Out (I, O) act on the part under the playhead; in a gap, on the part beside it.
+- A press in a gap moves the playhead. Its label, or Bring Back on its menu, brings it back.
+- Speed is the chosen part's, or the clip's while it is one range (0.1× to 1000×; the
+  slider goes to 64×). Runs for is the length that gives; typed, it sets the speed. A
+  part's menu has Use This Speed for All. Sound follows up to 4×.
+- Ease in and out: over a third of the part, or a second of video at most, its speed goes
+  from the one before it and to the one after (`moPartPace`, the same sum for playing,
+  lengths and ffmpeg).
+- Text belongs to a moment of the video: what is cut or slowed before it moves its time.
+
+Look has Presets and Adjust: the image editor's Light, Tone Curve, Colour, Colour Mixer
+and Colour Grading (`moEditPanelKit`, `tableOnly`). Save Preset… keeps it for photos too.
+Export is one button that opens one panel, where the file is made; Export All is the
+Queue's. Size is in pixels.
 
 ### A GIF's frames, and the kept edit (2027-01-02, `clip-edits.js`)
 
@@ -201,6 +227,7 @@ extracted verbatim by the unit test and by the ffmpeg probe.
 | Real ffmpeg graphs | `node tests/probes/clip-graph-probe.mjs` | 28/28 (incl. segments at 1×, 2×, 8× and 32× with crop, blur, a 1.5 s hold, before and after and an end card: length exact, sound throughout, held frames identical (PSNR 70 dB); before and after on a tall picture; and a sequence of 640×360 sound, 360×640 silent and 1280×720 60 fps parts: even size, sound throughout, length = sum) |
 | Editor on screen | `node tests/probes/ui-screenshot-probe.mjs <out> clip` | split, cut, bring back, undo; blur, follow, pixelate; text dragged; a real MP4 export and a cancelled one (partial file removed); narrow sheet and tiny pane; 20 shots reviewed |
 | The editor as drawn, and saved looks | `npm run probes -- atelier-clip` | lanes in use, panels, crop brightness inside and outside, blur and text rows by keys, a saved look on the stage and in the exported file, a deleted preset |
+| The timeline, worked by hand | `npm run probes -- atelier-timeline` | edges over each other and back, gaps, I and O, speeds, ease, order, playing, text, undo, then random steps; each export read back frame by frame (`SEED`, `STEPS`) |
 | What is seen is what is saved | `npm run probes -- atelier-clip-true` | every look on the stage, and in GIFs; a GIF with a part left out; speed and length; Save Frame with look and blur; an edit kept, Start Over |
 | Clip projects | `node tests/probes/ui-screenshot-probe.mjs <out> project` | a project from two videos; In moved and a clip queued on the first; the second opens untouched; the first comes back as left; the app quit and started again: the project is in the sidebar and opens with the same In, Out and queued clip; a clip queued on each video lines up in the Sequence; a real export of both (9.36 s file = the two clips); a heavier export cancelled mid-render stops in about a second with ffmpeg gone and the partial file removed; double-click opens a clip for editing; Delete Project closes the tab and empties the list |
 | Media stream | `npx vitest run tests/unit/mediaStreamBridge.test.ts` | 9 pass |

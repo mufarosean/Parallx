@@ -22,10 +22,13 @@ function loadPure(): Record<string, any> {
   const names = ['MO_CLIP_FILTERS', 'moClipFilterVf', 'moClipLookName', 'moShownMatrix', 'moCropKeysAt', 'moCropVfSegment', 'moSimplifyTrackKeys', 'moFfEscapeText', 'moFfEscapePath',
     'moCaptionVf', 'moCaptionsVf', 'moBlurRegionsGraph', 'moAudioFxAf', 'moParseDetectLog', 'moDeadAirSegments', 'moSmartZoomKeys',
     'moBoxTrackToKeys', 'moStageOutputDims', 'moEndCardInputs', 'moSegmentsGraph', 'moClipOutputTime',
-    'moTcStr', 'moParseTc', 'moTimelineStep', 'moClipSourceTime', 'moSplitSegments', 'moCaptionLayout', 'moClipStateEdited',
+    'moTcStr', 'moParseTc', 'moTimelineStep', 'moClipSourceTime', 'splitOf', 'moCaptionLayout', 'moClipStateEdited',
     'moClipOutLength', 'moSequenceOrder', 'moSequenceGraph', 'moSegSpeed', 'moAtempoChain'];
   // eslint-disable-next-line @typescript-eslint/no-implied-eval
-  return new Function(src.slice(a, b) + `\nreturn { ${names.join(', ')} };`)();
+  // The region uses the parts' own module (clip-parts.js); Split is that module's, on the range when there are no parts.
+  const parts = readFileSync(resolve(__dirname, '../../ext/media-organizer/clip-parts.js'), 'utf8').replace(/^export /gm, '');
+  const split = 'const splitOf = (segs, a, b, t) => moPartsSplit(segs.length ? segs : [{ in: a, out: b }], t)?.parts ?? null;\n';
+  return new Function(parts + src.slice(a, b) + split + `\nreturn { ${names.join(', ')} };`)();
 }
 const P = loadPure();
 
@@ -257,10 +260,10 @@ describe('editor timeline helpers', () => {
     for (const t of [1.2, 4.5, 5.9]) expect(P.moClipSourceTime(segs, 0, P.moClipOutputTime(segs, t))).toBeCloseTo(t, 6);
   });
   it('splits the kept part under the playhead', () => {
-    expect(P.moSplitSegments([], 0, 10, 4)).toEqual([{ in: 0, out: 4 }, { in: 4, out: 10 }]);
-    expect(P.moSplitSegments([{ in: 5, out: 8 }, { in: 1, out: 3 }], 0, 10, 2)).toEqual([{ in: 5, out: 8 }, { in: 1, out: 2 }, { in: 2, out: 3 }]);
-    expect(P.moSplitSegments([{ in: 1, out: 3 }], 0, 10, 4)).toBeNull();
-    expect(P.moSplitSegments([], 0, 10, 0.01)).toBeNull();
+    expect(P.splitOf([], 0, 10, 4)).toEqual([{ in: 0, out: 4 }, { in: 4, out: 10 }]);
+    expect(P.splitOf([{ in: 5, out: 8 }, { in: 1, out: 3 }], 0, 10, 2)).toEqual([{ in: 5, out: 8 }, { in: 1, out: 2 }, { in: 2, out: 3 }]);
+    expect(P.splitOf([{ in: 1, out: 3 }], 0, 10, 4)).toBeNull();
+    expect(P.splitOf([], 0, 10, 0.01)).toBeNull();
   });
 });
 
@@ -315,7 +318,7 @@ describe('timelapse tools', () => {
     for (const t of [3, 25, 99]) expect(P.moClipSourceTime(segs, 0, P.moClipOutputTime(segs, t))).toBeCloseTo(t, 6);
   });
   it('keeps a segment\'s speed on both halves of a split', () => {
-    expect(P.moSplitSegments([{ in: 0, out: 10, speed: 4 }], 0, 10, 6)).toEqual([{ in: 0, out: 6, speed: 4 }, { in: 6, out: 10, speed: 4 }]);
+    expect(P.splitOf([{ in: 0, out: 10, speed: 4 }], 0, 10, 6)).toEqual([{ in: 0, out: 6, speed: 4 }, { in: 6, out: 10, speed: 4 }]);
   });
   it('counts sped parts, the hold and the before and after in a clip\'s length', () => {
     const c = { inT: 0, outT: 100, segments: [{ in: 0, out: 10 }, { in: 20, out: 100, speed: 8 }], holdEnd: 2, beforeAfter: { enabled: true, seconds: 3 } };

@@ -86,7 +86,7 @@ const far = (a, b) => (a && b ? Math.max(...a.flatMap((p, i) => p.map((v, k) => 
 const exportTo = async (name) => {
   const out = path.join(ws, name);
   await app.evaluate(({ dialog }, o) => { dialog.showSaveDialog = async () => ({ canceled: false, filePath: o }); }, out);
-  await press('export', 200);
+  await press('export', 200); await press('export.run', 200);
   const done = await until(() => shown('toast.dismiss'), 90_000);
   if (done) await press('toast.dismiss');
   return done ? out : null;
@@ -107,9 +107,9 @@ try {
   await until(async () => (await see()).lanes.includes('Audio'), 30_000);
   s = await see();
   check('the sound has its lane, and no empty lane shows', String(s.lanes) === 'Video,Audio', s.lanes);
-  check('the bar on top is the name, undo, redo, More and Export', s.top.length === 5 && s.top[2] === 'More' && s.top[3] === 'Export', s.top);
+  check('the bar on top is the name, undo, redo, More and one Export', s.top.length === 4 && s.top[2] === 'More' && s.top[3] === 'Export', s.top);
   check('what the file is stands on its name', /1280 × 720 · 30 fps/.test(s.name), s.name);
-  check('Trim is In, Out and Length, then Speed: no heading over them, no Set', String(s.titles) === 'Speed' && String(s.fields) === 'In,Out,Length,Reverse' && !s.buttons.includes('Set'), s);
+  check('Trim is In, Out and Length, then its speed and how long it runs for: no heading over them, no Set', !s.titles.length && String(s.fields) === 'In,Out,Length,Runs for,Reverse' && !s.buttons.includes('Set'), s);
   check('no explaining sentence, key cap or bar over the video', s.notes === 0 && s.status === '', s);
   const tall = s.stage;
   await shot('trim');
@@ -211,7 +211,7 @@ try {
   await press('look.saved.1');
   const left = (await fs.readdir(ws, { recursive: true })).filter((f) => f.endsWith('.cube'));
   check('no colour table is left behind', !left.length, left);
-  await press('exportOptions'); await press('previewRender', 200);
+  await press('export'); await press('previewRender', 200);
   check('Preview renders with it', !!(await until(() => shown('previewRender.close'), 60_000)), (await see()).status);
   await press('previewRender.close');
 
@@ -239,18 +239,18 @@ try {
   const menu = await page.locator('.context-menu .context-menu-item').allTextContents();
   check('More has the queue, Start Over, the queue’s preset and the keys', menu.length === 4 && ['Queue', 'Start Over', 'Save as Preset…', 'Keyboard Shortcuts'].every((w, i) => menu[i].includes(w)), menu);
   await page.keyboard.press('Escape'); await wait(200);
-  await press('exportOptions');
+  await press('export');
   const pop = await page.evaluate(() => {
     const p = Array.from(document.querySelectorAll('.mo-ce-pop')).find((x) => x.offsetParent); const vis = (n) => n.checkVisibility();
     const chips = Array.from(p.querySelectorAll('.mo-ce-chips button')).map((b) => Math.round(b.getBoundingClientRect().width));
     return { head: p.querySelector('.mo-ce-pop-head').textContent, chips, fields: Array.from(p.querySelectorAll('.mo-clip-label')).filter(vis).map((l) => l.textContent), foot: Array.from(p.querySelectorAll('.mo-ce-pop-foot button')).map((b) => b.textContent), over: p.scrollWidth - p.clientWidth };
   });
-  check('Export options: eight equal places, five fields, Preview and Queue', pop.chips.length === 8 && new Set(pop.chips).size === 1 && String(pop.fields) === 'Format,Frame rate,Size,Mute,Name' && String(pop.foot) === 'Preview,Queue' && pop.over <= 0 && /^0:08\.\d\d~/.test(pop.head), pop);
+  check('Export options: eight equal places, five fields, then Preview, Queue and Export', pop.chips.length === 8 && new Set(pop.chips).size === 1 && String(pop.fields) === 'Format,Frame rate,Size,Mute,Name' && String(pop.foot) === 'Preview,Queue,Export' && pop.over <= 0 && /^0:08\.\d\d~/.test(pop.head), pop);
   await shot('export');
   await page.locator('.mo-ce-encoding > summary').locator('visible=true').click(); await wait(300);
   check('Encoding opens on the rest', await page.locator('.mo-ce-encoding .mo-clip-label', { hasText: 'Encode mode' }).locator('visible=true').count() === 1, 0);
   await shot('encoding');
-  await page.keyboard.press('Escape'); await press('exportOptions').catch(() => {});
+  await page.keyboard.press('Escape'); await press('export').catch(() => {});
 
   // ── sound, light, narrow ──
   await press('tab.audio');

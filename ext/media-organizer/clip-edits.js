@@ -5,6 +5,8 @@
 // for a time of its own, is a stretch of the finished picture: the rest keeps
 // its frame rate, speed, crop, blur and text.
 
+import { moPartsSeconds } from './clip-parts.js';
+
 let db = null;
 export function moClipEditsActivate(d) { db = d; }
 
@@ -43,7 +45,7 @@ export function moClipRange(c) {
 
 /** How long that is at the clip's own speed, and the seconds held for a time of their own, which no speed changes. */
 export function moClipRangeSeconds(r) {
-  if (r.segments) return { paced: r.segments.reduce((sum, s) => sum + Math.max(0, s.out - s.in) / (Number(s.speed) > 0 ? Number(s.speed) : 1), 0), held: 0 };
+  if (r.segments) return { paced: moPartsSeconds(r.segments), held: 0 };
   const e = r.frameEdits, whole = Math.max(0, r.outPoint - r.inPoint);
   if (!e) return { paced: whole, held: 0 };
   const holds = Object.values(e.delay);

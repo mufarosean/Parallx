@@ -84,7 +84,7 @@ const far = (a, b) => (a && b ? Math.max(...a.flatMap((p, i) => p.map((v, k) => 
 const exportTo = async (name) => {
   const out = path.join(ws, name);
   await app.evaluate(({ dialog }, o) => { dialog.showSaveDialog = async () => ({ canceled: false, filePath: o }); }, out);
-  await press('export', 200);
+  await press('export', 200); await press('export.run', 200);
   const done = await until(() => shown('toast.dismiss'), 90_000);
   if (done) await press('toast.dismiss');
   return done ? out : null;
@@ -99,17 +99,18 @@ try {
 
   await open(video);
   if (await page.evaluate(() => !Array.from(document.querySelectorAll('.mo-ce video')).find((v) => v.offsetParent).paused)) await press('play');
-  const active = () => page.evaluate(() => Array.from(document.querySelectorAll('.mo-ce .mo-ce-seg button.mo-active')).filter((b) => b.offsetParent).map((b) => b.textContent));
-  const length = async () => { await press('exportOptions', 300); const t = await page.evaluate(() => Array.from(document.querySelectorAll('.mo-ce-pop-title')).find((x) => x.offsetParent && /^\d/.test(x.textContent)).textContent); await press('exportOptions', 200); return t; };
+  const active = () => page.evaluate(() => Array.from(document.querySelectorAll('.mo-ce .mo-edit-value')).filter((b) => b.offsetParent).map((b) => b.textContent).slice(0, 1));
+  const speed = async (v) => { await page.locator('.mo-ce .mo-edit-value').locator('visible=true').first().click(); await page.keyboard.type(String(v)); await page.keyboard.press('Enter'); await wait(400); };
+  const length = async () => { await press('export', 300); const t = await page.evaluate(() => Array.from(document.querySelectorAll('.mo-ce-pop-title')).find((x) => x.offsetParent && /^\d/.test(x.textContent)).textContent); await press('export', 200); return t; };
   const info = (file) => { const r = spawnSync('ffprobe', ['-v', 'error', '-count_frames', '-select_streams', 'v', '-show_entries', 'stream=nb_read_frames,duration', '-of', 'json', file], { encoding: 'utf8' }); const v = JSON.parse(r.stdout).streams[0]; return { frames: +v.nb_read_frames, seconds: +v.duration }; };
-  const format = async (f) => { await press('exportOptions', 300); await press(`format.${f}`, 300); await press('exportOptions', 300); };
+  const format = async (f) => { await press('export', 300); await press(`format.${f}`, 300); await press('export', 300); };
 
   // ── speed and the length it gives ──
   check('a clip says how long it is', /^0:08\./.test(await length()), await length());
-  await press('tab.trim'); await press('speed.0-75');
-  check('0.75× is one click, and the length follows', String(await active()) === '0.75×' && /^0:10\.\d/.test(await length()), [await active(), await length()]);
+  await press('tab.trim'); await speed(0.75);
+  check('a speed typed is the speed, and the length follows', String(await active()) === '0.75×' && /^0:10\.\d/.test(await length()), [await active(), await length()]);
   await shot('speed');
-  await page.locator('.mo-ce [data-px-id="media-organizer.clipEditor.speed.1"]').locator('visible=true').click(); await wait(300);
+  await speed(1); await wait(300);
 
   // ── a part as a GIF: a second and a half of it ──
   await seek(0.25); await page.keyboard.press('i'); await seek(0.4375); await page.keyboard.press('o');
@@ -120,10 +121,10 @@ try {
   await strip().nth(4).click({ button: 'right' }); await wait(400);
   const less = info(await exportTo('less.gif'));
   check('a part left out of a GIF is only that part: the rest keeps its frames', whole.frames >= 44 && less.frames < whole.frames && less.frames >= whole.frames - 4, { whole, less });
-  await press('speed.0-5');
+  await speed(0.5);
   const slow = info(await exportTo('slow.gif'));
   check('and the speed holds for it', Math.abs(slow.seconds - less.seconds * 2) < 0.2, { less, slow });
-  await page.locator('.mo-ce [data-px-id="media-organizer.clipEditor.speed.1"]').locator('visible=true').click(); await wait(600);
+  await speed(1); await wait(600);
   const dropped = () => page.locator('.mo-clip-frame-deleted').locator('visible=true').count();
   await strip().nth(7).click({ button: 'right' }); await wait(600);
   await press('undo', 800);
@@ -147,6 +148,30 @@ try {
   check('the GIF has the colours seen on the stage', off.every(([, d]) => d <= 14), off);
   await shot('look');
 
+  // ── Adjust: the image editor's light and colour, here ──
+  await page.locator('.mo-ce-lookside button', { hasText: 'Adjust' }).locator('visible=true').click(); await wait(600);
+  const slider = (id) => page.locator(`[data-px-id="media-organizer.clipEditor.slider.${id}"]`).locator('visible=true').first();
+  const neonHere = await patchesOf('.mo-ce-lookview');
+  check('Adjust starts from the look the clip has', far(neonHere, seenAs[gifs.at(-1)]) <= 3 && Number(await slider('saturation').inputValue()) !== 0, await slider('saturation').inputValue());
+  await slider('warmth').focus(); for (let k = 0; k < 30; k++) await page.keyboard.press('ArrowRight'); await wait(900);
+  const warm = await patchesOf('.mo-ce-lookview');
+  check('a slider changes the stage, by the keys, and keeps them', far(warm, neonHere) > 8 && await page.evaluate(() => document.activeElement.getAttribute('data-px-id')?.endsWith('slider.warmth')), far(warm, neonHere));
+  const warmFile = filePatches(await exportTo('warm.gif'), 'gif');
+  check('and the file is the stage', far(warm, warmFile) <= 14, far(warm, warmFile));
+  await shot('adjust');
+  const playing = () => page.evaluate(() => !Array.from(document.querySelectorAll('.mo-ce video')).find((v) => v.offsetParent).paused);
+  await page.locator('.mo-ce-adjust [data-px-id$="mini.pick-white-balance-w"], .mo-ce-adjust button[title^="Pick White Balance"]').first().click(); await wait(300);
+  const box = await page.locator('.mo-clip-stage').locator('visible=true').first().boundingBox();
+  await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2); await wait(900);
+  check('picking a white changes the colours and does not play the video', !(await playing()) && far(await patchesOf('.mo-ce-lookview'), warm) > 6, [await playing(), far(await patchesOf('.mo-ce-lookview'), warm)]);
+  await press('undo', 900);
+  await press('look.savePreset', 500); await page.keyboard.type('Warm neon'); await page.keyboard.press('Enter'); await wait(1_200);
+  await page.locator('.mo-ce-lookside button', { hasText: 'Presets' }).locator('visible=true').click(); await wait(900);
+  const mine = await page.evaluate(() => Array.from(document.querySelectorAll('.mo-ce-look')).filter((b) => b.offsetParent).map((b) => [b.textContent, b.classList.contains('mo-active')]));
+  check('Save Preset keeps it, under Yours, and the clip wears it', mine.some(([n, on]) => n === 'Warm neon' && on) && !mine.some(([n]) => n === 'Adjusted'), mine);
+  await shot('presets');
+  seenAs.neon = warm;
+
   // ── Save Frame ──
   const still = path.join(ws, 'still.png');
   const save = async (file) => { await app.evaluate(({ dialog }, o) => { dialog.showSaveDialog = async () => ({ canceled: false, filePath: o }); }, file); await press('transport.saveFrame', 300); await until(() => fs.stat(file).then((x) => x.size > 0, () => false), 30_000); await wait(600); return filePatches(file, 'still'); };
@@ -158,7 +183,7 @@ try {
   check('and the blur that is on the stage', diff && diff !== 'inf' && Number(diff) < 40, diff);
 
   // ── the edit stays ──
-  await press('tab.trim'); await press('speed.0-75'); await wait(1_200);
+  await press('tab.trim'); await speed(0.75); await wait(1_200);
   const was = { look: seenAs.neon };
   await cmdNoWait(page, 'workbench.action.closeActiveEditor'); await wait(1_500);
   const closed = await page.evaluate(() => !Array.from(document.querySelectorAll('.mo-ce')).some((r) => r.offsetParent));

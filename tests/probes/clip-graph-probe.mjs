@@ -37,7 +37,8 @@ function loadPure() {
     'moSimplifyTrackKeys', 'moFfEscapeText', 'moFfEscapePath', 'MO_CAPTION_STYLES', 'moCaptionVf', 'moCaptionsVf', 'moBlurRegionsGraph',
     'moAudioFxAf', 'moParseDetectLog', 'moDeadAirSegments', 'moSmartZoomKeys', 'moBoxTrackToKeys', 'moStageOutputDims', 'moEndCardInputs', 'moSegmentsGraph',
     'moSequenceGraph'];
-  return new Function(region + `\nreturn { ${names.join(', ')} };`)();
+  const parts = fsSync.readFileSync(path.join(ROOT, 'ext', 'media-organizer', 'clip-parts.js'), 'utf8').replace(/^export /gm, '');
+  return new Function(parts + region + `\nreturn { ${names.join(', ')} };`)();
 }
 
 function ff(args, { timeoutMs = 120_000, capture = 'stderr' } = {}) {
