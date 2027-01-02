@@ -21662,6 +21662,7 @@ function moBuildClipEditor(api, container, instanceId, videoPath, duration, init
   const inTc = tcField('In: type a time like 1:23.50 or 83.5');
   const outTc = tcField('Out: type a time like 1:23.50 or 83.5');
   const lenTc = tcField('Length: type one and Out follows');
+  for (const [f, label] of [[inTc, 'In'], [outTc, 'Out'], [lenTc, 'Length']]) moDeclare(f, `media-organizer.clipEditor.${label.toLowerCase()}`, { label });
   /** Put the range in the model as it is: a part's edges are not rounded, or neighbours would drift apart. */
   function setRange(a, b) {
     inInput.value = a.toFixed(4);
