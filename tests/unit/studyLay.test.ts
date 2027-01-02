@@ -138,6 +138,33 @@ describe('a new plan', () => {
     expect(T.stLayFit([{ ...mixed }], 3)[0].count).toBe(28);
   });
 
+  it('fills the time of what is due again: short questions take their own minutes, not a problem\'s; and the cards come back with it', () => {
+    const counts = T.stLayCounts({ units: [{ ...units[0] }], exams: [], loose: 0 });
+    const day = T.stLayDue({ date: '2027-04-06', hours: 2 }, 60, counts);
+    expect(day.map((t: Any) => [t.kind, t.minutes])).toEqual([['cards', 10], ['due', 50]]);
+    expect(T.stLayDue({ date: '2027-04-06', hours: 2 }, 60, { ...counts, cards: false }).map((t: Any) => t.minutes)).toEqual([60]);
+    expect(T.stLayDue({ date: '2027-04-06', hours: 2 }, 105, counts)).toEqual([]);
+    const row = (id: number, kind: string, state: string) => ({ id, kind, state, at: 1, paperId: 1, started: true });
+    const rows = [...Array.from({ length: 40 }, (_, i) => row(i + 1, 'question', 'poor')), ...Array.from({ length: 10 }, (_, i) => row(i + 101, 'problem', 'poor'))];
+    const now = Date.parse('2027-04-06T08:00:00');
+    const got = T.stTaskQuizOf({ id: 1, kind: 'due', count: 0, minutesPlanned: 60 }, { rows, now }).ids;
+    const takes = sum(got, (id: Any) => (id > 100 ? 10 : 3));
+    expect(takes).toBeGreaterThan(55);
+    expect(takes).toBeLessThan(67);
+    expect(T.stTaskQuizOf({ id: 1, kind: 'due', count: 6, minutesPlanned: 60 }, { rows, now }).ids).toHaveLength(6);
+  });
+
+  it('a day of hard problems is full: the hard ones, then the weakest of the rest', () => {
+    const rows = ['good', 'middling', 'poor', 'middling', 'poor'].map((state, i) => ({ id: i + 1, kind: 'problem', state, at: 9 - i, paperId: 1, started: true }));
+    expect(T.stTaskQuizOf({ id: 1, kind: 'hard', count: 4 }, { rows, now: 10 }).ids).toEqual([5, 3, 4, 2]);
+  });
+
+  it('cards with no paper named open the cards of every paper', () => {
+    const papers = [{ id: 1, name: 'A', subjectId: 1 }, { id: 2, name: 'B', subjectId: 1 }];
+    expect(T.stHomeUnitsOf({ kind: 'cards', title: 'Cards', paperId: 0 }, papers)).toHaveLength(2);
+    expect(T.stHomeUnitsOf({ kind: 'cards', title: 'Cards on A', paperId: 1 }, papers)).toHaveLength(1);
+  });
+
   it('with a campaign on, a coverage quiz goes only on a day that can hold it, and the series is as many as fit while the campaign has the rest', () => {
     const p0 = plan({ studyDays: { Mon: 2, Tue: 2, Wed: 2, Thu: 2, Sat: 5, Sun: 4 } });
     const m = { units: [{ id: 1, name: 'A', pages: 160, questions: 60, problems: 130, hard: 0, cards: 0 }, { id: 2, name: 'B', pages: 160, questions: 60, problems: 130, hard: 0, cards: 0 }], exams: ['a', 'b', 'c'], loose: 0 };

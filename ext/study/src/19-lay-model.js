@@ -47,7 +47,7 @@ function stLayCounts({ units = [], exams = [], loose = 0 } = {}) {
   const problems = sum('problems') + extra;
   const mine = stLayLearnUnits(units); const of = (k) => mine.reduce((a, u) => a + Math.max(0, Math.floor(Number(u[k]) || 0)), 0);
   const learn = { pages: of('pages'), questions: of('questions'), problems: of('problems') + extra, cards: mine.filter((u) => u.cards > 0).length };
-  return { learn, pages: sum('pages'), questions: sum('questions'), problems, hard: problems ? Math.max(sum('hard'), Math.ceil(problems / 4)) : 0, exams: exams.length, bare: mine.filter((u) => u.whole !== false && !(u.pages || u.questions || u.problems)).length };
+  return { learn, cards: units.some((u) => Number(u.cards) > 0), pages: sum('pages'), questions: sum('questions'), problems, hard: problems ? Math.max(sum('hard'), Math.ceil(problems / 4)) : 0, exams: exams.length, bare: mine.filter((u) => u.whole !== false && !(u.pages || u.questions || u.problems)).length };
 }
 
 /** The papers there is still something of to learn, each with what is left of it (`left`, stLayLeft) in place of the whole. */
@@ -193,10 +193,33 @@ function stLayPaper(unit, days) {
 /** The study days of a phase, in order: [{ date, hours }]. */
 const stLayDaysOf = (plan, phase, from = '') => stNewPlanStudyDays(plan).filter((d) => d.date >= phase.start && d.date <= phase.end && (!from || d.date >= from));
 
-/** What is due again, for the time a day of the last weeks has left ([] when that is less than two questions' time). */
+/** How long the cards take on a day of the last weeks, when the subject has cards. */
+const ST_LAY_CARDS_DUE = 10;
+
+/**
+ * For the time a day of the last weeks has left ([] when that is less than two
+ * problems' time): the cards that are due, then what is due again. That task
+ * has no count: its quiz holds what its minutes do, problems and questions as
+ * long as each takes (stBankFill).
+ */
 function stLayDue(day, taken, counts) {
-  const n = Math.min(12, Math.floor((day.hours * 60 - taken) / ST_LAY_MIN.again));
-  return n >= 2 && counts.problems + counts.questions ? [{ kind: 'due', title: `${n} due again`, count: n, minutes: n * ST_LAY_MIN.again }] : [];
+  const room = day.hours * 60 - taken;
+  if (room < ST_LAY_MIN.again * 2) return [];
+  const cards = counts.cards && room >= ST_LAY_CARDS_DUE + ST_LAY_MIN.again * 2 ? [{ kind: 'cards', title: 'Cards', minutes: ST_LAY_CARDS_DUE }] : [];
+  const left = Math.min(120, Math.floor((room - (cards.length ? ST_LAY_CARDS_DUE : 0)) / 5) * 5);
+  return [...cards, ...(counts.problems + counts.questions ? [{ kind: 'due', title: 'Due again', count: 0, minutes: left }] : [])];
+}
+
+/** So many of these ids, in their order, as the minutes hold: a problem seen again and a question each take their own time. One at least. */
+function stBankFill(ids, rows, minutes) {
+  const kind = new Map(rows.map((r) => [r.id, r.kind])); const out = []; let left = minutes;
+  for (const id of ids) {
+    const takes = kind.get(id) === 'question' ? ST_LAY_MIN.question : ST_LAY_MIN.again;
+    if (out.length && takes > left + 4) continue;
+    out.push(id); left -= takes;
+    if (left < ST_LAY_MIN.question) break;
+  }
+  return out;
 }
 
 /** The minutes a paper takes to learn; an hour stands for one with nothing to count. */
@@ -438,10 +461,11 @@ function stTaskQuizOf(task, { rows = [], phase = null, held = new Set(), now = 0
       const ids = [...(Number(task.from) ? a : []), ...(Number(task.to) ? b : [])];
       return { ids: ids.sort((x, y) => stBankHash(`${seed}:${x}`) - stBankHash(`${seed}:${y}`)) };
     }
-    case 'hard': { const hard = of({ kind: 'problem', result: 'poor' }); return { ids: pick(hard.length ? hard : of({ kind: 'problem' }), n, 'weak') }; }
+    // The hard ones; when there are fewer than the day has time for, the weakest of the rest after them.
+    case 'hard': return { ids: pick(of({ kind: 'problem' }), n, 'weak') };
     case 'new': return { ids: pick(of({ kind: 'problem', result: 'rest' }), n) };
     case 'starred': return { ids: pick(of({ starred: true }), n) };
-    case 'due': return { ids: pick(of({ result: 'due' }), n, 'weak') };
+    case 'due': { const due = of({ result: 'due' }); return { ids: n ? pick(due, n, 'weak') : stBankFill(pick(due, 0, 'weak'), rows, Number(task.minutesPlanned) || 60) }; }
     case 'campaign': return phase && phase.pick ? { ids: pick(stBankFilter(rows, stCampaignFilter(phase.pick), now), n, stCampaignRefills(phase.pick) ? 'weak' : 'mixed') } : { ids: [] };
     case 'quiz': {
       // One of a series over every problem: the k-th hand of one deal, the same however often it is asked.

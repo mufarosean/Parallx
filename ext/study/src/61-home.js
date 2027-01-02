@@ -92,6 +92,7 @@ function stHomeUnitsOf(task, papers) {
   if (task.kind === 'mixed' || task.kind === 'hard' || (stIsPick(task.kind) && !Number(task.paperId))) return stLiveUnits(papers);
   const named = stTodayTarget(task.title);
   const paper = (papers || []).find((p) => p.id === Number(task.paperId)) || (named && named.unit ? (papers || []).find((p) => stSubjectSameName(p.name, named.unit)) : null) || null;
+  if (!paper && task.kind === 'cards') return stLiveUnits(papers);
   return paper ? [{ id: paper.id, subjectId: paper.subjectId, name: paper.name, also: paper.alsoCalled }] : [];
 }
 
