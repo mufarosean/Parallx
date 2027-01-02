@@ -73,7 +73,7 @@ function stHomeWeekHours(hoursWeek) {
 /** A task's minutes as its row says them: { text ("45 min"), label (what the button is called: "45 minutes, change") }. */
 function stHomeMinutesWords(minutes) {
   const m = Math.max(0, Math.round(Number(minutes) || 0));
-  return { text: `${m} min`, label: `${m} ${m === 1 ? 'minute' : 'minutes'}, change` };
+  return { text: m >= 600 ? stHomeHours(Math.round(m / 60)) : `${m} min`, label: `${m} ${m === 1 ? 'minute' : 'minutes'}, change` };
 }
 
 /**

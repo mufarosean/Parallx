@@ -110,7 +110,7 @@ describe('work that waits', () => {
     expect(X.stPaperStanding(waits.p, await X.stRecAllTasks(id)).state).not.toBe('done');
     expect((await X.stRecSoFar(id)).papersDone).toBeLessThan(h.one('SELECT COUNT(DISTINCT paper_id) AS n FROM st_tasks WHERE paper_id > 0').n);
   });
-  it('a campaign missed goes through what is left of its pool, no more than its days hold', async () => {
+  it('a campaign missed goes through what is left of its pool, and what its days cannot hold waits', async () => {
     const { X, h, id } = await world({ problems: 30 });
     await X.stRecCampaignSave(id, { name: 'Cook', start: '2027-01-11', end: '2027-02-07', pick: { kind: 'problem', from: '', paperId: 0 }, perDay: 4 }, '2027-01-04');
     const count = () => h.one("SELECT SUM(target_count) AS n FROM st_tasks WHERE kind = 'campaign'").n;
@@ -118,6 +118,12 @@ describe('work that waits', () => {
     at('2027-01-24'); await X.stRecReplanApply(id, '2027-01-24');
     expect(count()).toBe(all);
     at('2027-02-06'); await X.stRecReplanApply(id, '2027-02-06');
-    expect(h.one("SELECT MAX(minutes_planned) AS m FROM st_tasks WHERE kind = 'campaign'").m).toBeLessThanOrEqual(300);
+    // What its last days cannot hold waits, as one task with no day; nothing of it is dropped.
+    const most = () => h.one("SELECT MAX(minutes_planned) AS m FROM st_tasks WHERE kind = 'campaign' AND date > ''").m;
+    const waits = () => h.all("SELECT target_count AS n FROM st_tasks WHERE kind = 'campaign' AND date = ''");
+    expect(most()).toBeLessThanOrEqual(300); expect(count()).toBe(all); expect(waits()).toHaveLength(1);
+    // Over: all of it waits, none is left on a day gone by, and Replan again changes nothing.
+    at('2027-02-10'); await X.stRecReplanApply(id, '2027-02-10');
+    expect(waits()).toEqual([{ n: all }]); await X.stRecReplanApply(id, '2027-02-10'); expect(waits()).toEqual([{ n: all }]);
   });
 });

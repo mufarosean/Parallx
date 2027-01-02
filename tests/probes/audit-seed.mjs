@@ -267,7 +267,8 @@ export async function seedAfterLaunch(page, pre) {
   log('study doors', await (async () => {
     const ws = pre && pre.workspace;
     if (!ws || !studyPapers.mackId) return 'no seeded Mack';
-    const d = new DatabaseSync(path.join(ws, '.parallx', 'data.db'));
+    // Study keeps its tables in its own file.
+    const d = new DatabaseSync(['study', 'parallx-community.study'].map((id) => path.join(ws, '.parallx', 'extensions', id, 'data.db')).find((p) => existsSync(p)) || path.join(ws, '.parallx', 'data.db'));
     try {
       d.exec('PRAGMA busy_timeout = 5000');
       const sheet = (title) => JSON.stringify({ id: 'wb', sheetOrder: ['s1'], appVersion: '0.1', sheets: { s1: { id: 's1', name: 'Sheet1', rowCount: 20, columnCount: 6, cellData: { 0: { 0: { v: title } }, 2: { 1: { v: 'Accident Year' }, 2: { v: 'Reported' } }, 3: { 1: { v: 2021 }, 2: { v: 1200 } } } } } });

@@ -66,11 +66,14 @@ export async function studyLife(seed: number, setClock: (date: string) => void, 
     if (exams !== sits()) { fail('an exam lost or doubled', [act, exams, sits()]); exams = sits(); }
     for (const t of now) {
       if (!t.title || /undefined|NaN|(^|\D)0 (problems|questions)/.test(t.title)) fail('a broken title', [act, t.title]);
-      if (!(t.minutes_planned >= 0) || t.minutes_planned > 900) fail('a broken time', [act, t.title, t.minutes_planned]);
+      if (!(t.minutes_planned >= 0) || (t.minutes_planned > 900 && !(t.kind === 'campaign' && (!laid || !t.date)))) fail('a broken time', [act, t.title, t.minutes_planned]);
     }
     const phases = p.phases.filter((x: Any) => !x.pick).sort((a: Any, b: Any) => (a.start < b.start ? -1 : 1));
     phases.forEach((x: Any, i: number) => { if (x.end < x.start) fail('a phase ends before it starts', [act, x.name]); if (i && x.start <= phases[i - 1].end) fail('phases overlap', [act, phases[i - 1].name, x.name]); });
     if (laid && day < p.exam) {
+      for (const t of now) if (t.kind === 'campaign' && !t.done_at && t.date && t.date < day && !begun(t)) fail('a campaign left on a day gone by', [act, t.title, t.date]);
+      const cooked = (l: Any[]) => l.filter((t) => t.kind === 'campaign' && !t.done_at).reduce((a, t) => a + t.target_count, 0);
+      if (act.startsWith('Replan') && cooked(before) !== cooked(now)) fail('a campaign lost or gained work', [act, cooked(before), cooked(now)]);
       for (const t of now) if (!t.done_at && t.date && t.placed_by === 'study' && !t.pinned && (t.date < day || t.date >= p.exam)) fail('work left on a day gone by, or past the exam', [act, t.title, t.date]);
       const by = new Map<string, Any[]>(); for (const t of now) if (!t.done_at && t.date >= day) by.set(t.date, [...(by.get(t.date) || []), t]);
       for (const [d, list] of by) {

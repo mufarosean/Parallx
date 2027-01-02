@@ -1670,6 +1670,8 @@ async function endSession(S) {
   must(await S.press('root', /^End Session$/), '"End Session" on the session');
   await sleep(400);
   await S.press('body', /^End Session$/, '.parallx-modal-box button');
+  // The X of a quiz begun asks: stop for now, or end it. Ended here.
+  await S.press('body', /^End Quiz$/, '[role="dialog"] button');
   await sleep(900);
 }
 /** Answer every question left, to the results. Returns the moment the results were on screen. */
