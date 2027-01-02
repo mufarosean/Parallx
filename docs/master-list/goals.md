@@ -13,10 +13,9 @@ and `goal-demo.html`.
 **Owed:** the reading has not been tried on his own model, which runs on his
 computer: `node tests/probes/goal-reader-model-eval.mjs` there, with his OK.
 Here it was tried on Gemma 4 E4B, a small one of the same family: 14 sentences,
-all read as the right kind, with the right numbers and the one question that
-was missing. Found and put right from that run: a habit he has was offered
+each read into a goal that can be used, its numbers right. Found and put right from that run: a habit he has was offered
 where it did nothing for the goal; Run added one in place of asking for miles;
-a season was taken as the year's end (the words were changed, not run again);
+a season was taken as the year's end (run again: 30 November);
 Journal was made to count dollars saved.
 
 **How it was checked:** `tests/unit/habitsGoals.test.ts`,
