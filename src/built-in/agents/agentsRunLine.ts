@@ -84,7 +84,7 @@ const stages = new Map<string, boolean>();
 const openItems = new Set<number>();
 
 /** A sentence without its marks: "**Done**" → "Done". */
-function plain(text: string): string { return text.replace(/^#+\s*/, '').replace(/(\*{1,3}|`|__)(\S(?:[^*`]*\S)?)\1/g, '$2'); }
+function plain(text: string): string { return text.replace(/^#+\s*/, '').replace(/(\*{1,3}|`)(\S(?:[^*`]*\S)?)\1/g, '$2'); }
 
 export function createRunLine(first: IRunCard, host: IRunLineHost): IRunLine {
   const { act, companion, say } = host;

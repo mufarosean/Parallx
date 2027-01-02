@@ -60,6 +60,12 @@ describe('Companion while it changes', () => {
     expect([raw.scrollTop, document.activeElement === raw]).toEqual([40, true]);
   });
 
+  it('drops the marks of bold and code from a sentence, and nothing of a name with underscores', async () => {
+    page = world([entry('wake', 'app', 'r', 'run:r1'), entry('said', 'companion', '**Gmail** `tool` mcp__gmail__list_emails read 2 * 3 * 4', 'run:r1')]).page; await settle();
+    await press('agents.run.everyStep.1');
+    expect(document.querySelector('.agents-stage__text')?.textContent).toBe('Gmail tool mcp__gmail__list_emails read 2 * 3 * 4');
+  });
+
   it('Clear leaves a run that is still going: when it ends it is among the days', async () => {
     const w = world([entry('wake', 'app', 'a', 'run:going'), entry('wake', 'app', 'b', 'run:old'), entry('said', 'companion', 'Done.', 'run:old')], { live: ['run:going'] });
     page = w.page; await settle();
