@@ -9148,7 +9148,7 @@ function stPhaseProblem(plan, d) {
   if (!stPlanDateOf(d.start)) return { words: `${of}choose its first day.`, field: 'start' };
   if (!stPlanDateOf(d.end)) return { words: `${of}choose its last day.`, field: 'end' };
   if (d.end < d.start) return { words: `${of}its last day is before its first.`, field: 'end' };
-  if (plan.start && plan.exam && (d.start < plan.start || d.end >= plan.exam)) return { words: `${of}it has to be between ${stHomeDate(plan.start)} and the day before the exam.`, field: d.start < plan.start ? 'start' : 'end' };
+  if (!d.bare && plan.start && plan.exam && (d.start < plan.start || d.end >= plan.exam)) return { words: `${of}it has to be between ${stHomeDate(plan.start)} and the day before the exam.`, field: d.start < plan.start ? 'start' : 'end' };
   // One that never had any work (`bare`: an older plan's) can stay a name over its days.
   if (!d.bare && !stPhaseRuleOf(d.rule)) return { words: `${of}choose what you work on in it.`, field: 'work' };
   return { words: '', field: '' };
@@ -24666,7 +24666,7 @@ function stNewPlanPreview(form, material, today = stPlanToday(), { running = nul
   const from = plan.start > today ? plan.start : today; const spare = stPlanSpare({ ...plan, studied: running ? running.plan.studied : null }, shown, from);
   const hours = stHoursFigure((Number(spare.hours) || 0) * 60); const by = stSpareMinutes(spare);
   const over = laid.waiting.length ? stPhaseWaitWords(laid.waiting) : '';
-  const words = !phases.length ? `${hours} to study.` : over ? `${hours} to study. ${over}` : Math.abs(by) < ST_PLAN_SLACK_MIN ? `${hours} to study, and the work fills them.` : `${hours} to study, ${stHoursFigure(by)} of them to spare.`;
+  const words = !phases.length && !running ? `${hours} to study.` : over ? `${hours} to study. ${over}` : Math.abs(by) < ST_PLAN_SLACK_MIN ? `${hours} to study, and the work fills them.` : by < 0 ? `${hours} to study, ${stHoursFigure(-by)} over.` : `${hours} to study, ${stHoursFigure(by)} to spare.`;
   return { plan, phases, tasks: laid.tasks, waiting: laid.waiting, weeks: stPlanWeeks({ ...plan, studied: running ? running.plan.studied : null }, shown, today), spare, fit: new Map(phases.map((p, i) => [p.at, laid.fit[i]])), words };
 }
 
@@ -24916,6 +24916,7 @@ function stFormFill(ask, f, only = '') {
   for (const r of ask.off.splice(0)) r.dispose(); for (const b of stNewPlanTimeOff(f.timeOff)) stNewPlanOffRow(ask, b);
   for (const r of ask.catches.splice(0)) r.dispose(); for (const d of f.catchUp || []) stFormCatchRow(ask, d);
   for (const k of ['page', 'problem', 'question']) ask.pace[k].value = (f.pace || {})[k] || ST_LAY_MIN[k];
+  ask.examWas = stPlanDateOf(ask.fields.exam.value);
   ask.versions = stVersionsOf(f.versions); ask.version = ask.versions.some((v) => v.name === f.version) ? f.version : (ask.versions[0] || { name: '' }).name;
   ask.phases = (f.phases || []).map((p) => ({ id: Number(p.id) || 0, name: p.name, start: p.start, end: p.end, rule: p.rule, bare: Number(p.id) > 0 && !p.rule, n: ++ask.offSeq }));
   if ((f.paperOrder || []).length && ask.material) { ask.material = stNewPlanOrdered(ask.material, f.paperOrder); stNewPlanPapers(ask, ask.material.units); }
@@ -25054,6 +25055,23 @@ function stFormPhases(ask) {
 
 // ── The form ────────────────────────────────────────────────────────────────
 
+/**
+ * Another exam date in the form: the phase that runs up to the exam, and time
+ * off that ends on its eve, move with it; a phase that would run past a nearer
+ * exam ends the day before it. All of it stays his to change.
+ */
+function stFormExamMoved(ask) {
+  const was = ask.examWas; const exam = stPlanDateOf(ask.fields.exam.value); ask.examWas = exam || was;
+  if (!was || !exam || was === exam) return;
+  const by = stPlanDaysBetween(was, exam); const eve = stPlanAddDays(exam, -1);
+  ask.phases = stPhaseTails(ask.phases.map((p) => ({ ...p, rule: stPhaseRuleOf(p.rule) || p.rule })), was).map((p) => {
+    const to = p.rule && p.rule.tail ? stPlanAddDays(exam, -p.rule.tail) : p.end; const end = to > eve ? eve : to;
+    return p.start && p.end && end !== p.end && end >= p.start ? { ...p, end } : p;
+  });
+  for (const r of ask.off) if (r.endField.value === stPlanAddDays(was, -1) && r.startField.value) { const start = stPlanAddDays(r.startField.value, by); r.endField.value = eve; r.startField.value = start; }
+  stFormPhases(ask);
+}
+
 /** A form closed with answers in it that went nowhere is offered back as it was: one Escape must not cost an hour of planning. */
 function stFormOfferBack(ask, subject) {
   if (ask.done || !ask.opened) return;
@@ -25090,7 +25108,7 @@ async function stNewPlanAsk(subject, filled = null, plan = null) {
   const dates = row('Dates');
   for (const [key, label, value, placeholder, prefill] of [['start', 'First day', stPlanDateOf(had.start) || today, 'First day', today], ['exam', 'Exam date', stPlanDateOf(had.exam), 'Exam date', stPlanAddDays(today, 120)]]) {
     if (key === 'exam') block(dates, 'st-ask__to', { tag: 'span', text: 'to', attrs: { 'aria-hidden': 'true' } });
-    ask.fields[key] = ui.createDateField(dates, { id: `study.newPlan.${key}`, label, value, placeholder, prefill, onChange: () => ask.update() });
+    ask.fields[key] = ui.createDateField(dates, { id: `study.newPlan.${key}`, label, value, placeholder, prefill, onChange: () => { if (key === 'exam') stFormExamMoved(ask); ask.update(); } });
     ask.inputs[key] = ask.fields[key].element;
   }
   const phases = row('Phases', true); ask.phaseList = block(phases, 'st-form__phases', { attrs: { role: 'list', 'aria-label': 'Phases, in order' } });

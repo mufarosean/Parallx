@@ -1849,7 +1849,7 @@ phase(1, 'Plan on a plan in the record: the weeks, the days, adding, moving, hou
   // His word of 2026-12-31, of these rows: "I kind aliked this, without the yours thing". (They are pinned in the record as before.)
   M1: 'on Plan a task he moved is a row like Study\'s: neither its look nor its name says whose it is',
   M3: 'on Plan a day whose hours he set and a day he put a paper on are told apart by sight and in their spoken names; a day of Study\'s is not',
-  K4: 'the day\'s menu has "Change Hours…", "Choose Paper…" and "Day Off", in title case, and none of them is written on Plan',
+  K4: 'the day\'s menu has "Change Hours…", "Choose Paper…", "Catch-Up Day" and "Day Off", in title case, and none of them is written on Plan',
   E4: 'Add Time Off… takes its first and last day in the kit\'s date field, set by its own route (the month, the date typed there): each then says its date',
   E5: 'Add Time Off…, its days set and before Add, names in its dialog each of Study\'s tasks on the break\'s days (Venter\'s and Goldfarb\'s readings) with a day with hours it would go to, and nothing has moved yet',
   S2: 'a replan is said in words in a live region that was there before',
@@ -2151,7 +2151,7 @@ phase(1, 'Plan on a plan in the record: the weeks, the days, adding, moving, hou
     const items = await S.page.evaluate(() => [...document.querySelectorAll('.context-menu [role^="menuitem"]')].map((x) => x.textContent.trim()));
     await S.page.keyboard.press('Escape'); await sleep(150);
     const onPage = (await Promise.all(['Day Off', 'Change Hours', 'Choose Paper'].map((w) => hm(S, 'ownWords', w)))).reduce((x, y) => x + y, 0);
-    return [!!a.hit && same(items, ['Change Hours…', 'Choose Paper…', 'Day Off']) && onPage === 0, { how: a.how, items, writtenOnPlan: onPage }];
+    return [!!a.hit && same(items, ['Change Hours…', 'Choose Paper…', 'Catch-Up Day', 'Day Off']) && onPage === 0, { how: a.how, items, writtenOnPlan: onPage }];
   });
   await check(c, 'D2', async () => {
     const r = await pressDayAction(S, P, D.sat, /^day off\b/i);
@@ -2551,7 +2551,7 @@ phase(2, 'New Plan… on the record: no plan, the form, a wrong date refused, Cr
     return [!!b && b.name === 'New Plan…' && /\bno plan\b|\bplan\b/i.test(t), { active: await hm(S, 'active'), button: b ? b.name : 'none', says: t.slice(0, 160) }];
   });
   const EXAM = /^exam( date)?\b/i; const START = /^(start( date)?|first day)\b(?! off)/i; const WEEKLY = /hours (a|per|each) week|weekly hours|hours in a week/i;
-  const dayField = (d) => new RegExp(`^(?=.*\\b${d}(?:${WEEKDAY_REST[d]})?\\b)(?!.*\\bwork\\b)`, 'i');
+  const dayField = (d) => new RegExp(`^(?=.*\\b${d}(?:${WEEKDAY_REST[d]})?\\b)(?=.*\\bhours\\b)(?!.*\\bwork\\b)`, 'i');
   let typedDays = false;
   const openForm = async () => {
     if (await S.field(EXAM)) return true;
@@ -2850,7 +2850,7 @@ phase(3, 'A late day of the week: the week\'s line from today on, a drop on a da
   O2: 'a replan leaves none of Study\'s open tasks on a day without hours, the exam day or after while a day with hours remains: the reading on the exam day goes to a day with hours before it',
   T1: 'Plan has its settings after creation: the exam date in the kit\'s date field, the hours of each weekday, time off, and a figure of spare (or over) hours for the whole plan as the record gives it',
   T2: 'Saturday set to 3 h in the settings: the record has it, no task moved, and the whole-plan figure follows',
-  T3: 'the exam set to tomorrow by the kit\'s date field: the record has it, no task moved, the whole-plan figure says over and "Replan…" is offered beside it',
+  T3: 'the exam set to tomorrow by the kit\'s date field: the record has it, no task moved, the whole-plan figure says over (Save lays a plan again by itself, so no Replan… is beside it)',
   O3: 'with no day with hours left before the exam (a break over every one), Replan… says so in words and moves nothing',
 }, async (S, c, ctx) => {
   const ws = S.workspace;
@@ -2865,7 +2865,7 @@ phase(3, 'A late day of the week: the week\'s line from today on, a drop on a da
   const left = weekFigures(ws, plan(), W, B); const all7 = weekFigures(ws, plan(), W);
   await check(c, '0.5', async () => [near(left.spare, -1) && all7.spare > 0, { today: B, weekday: WEEKDAY_LONG[e], zone: S.zone, leftThisWeek: left, allSevenDays: all7 }]);
   const EXAM = /^exam( date)?\b/i;
-  const dayField = (d) => new RegExp(`^(?=.*\\b${d}(?:${WEEKDAY_REST[d]})?\\b)(?!.*\\bwork\\b)`, 'i');
+  const dayField = (d) => new RegExp(`^(?=.*\\b${d}(?:${WEEKDAY_REST[d]})?\\b)(?=.*\\bhours\\b)(?!.*\\bwork\\b)`, 'i');
 
   await check(c, 'W1', async () => {
     await openPlan(S, P.M, 8000);
@@ -3042,7 +3042,7 @@ phase(3, 'A late day of the week: the week\'s line from today on, a drop on a da
     // Beside the figure, in the settings' own dialog.
     const replan = (await S.find('dialog', new RegExp(REPLAN, 'i'), 'button')).find((b) => !b.disabled);
     await S.shot('3-settings-over');
-    return [k.ok && !!rec && same(placedOf(tasks()), was) && !!fig && fig.hours < 0 && !!replan, { fieldSays: k.said, recordExam: plan().exam_date, nothingMoved: same(placedOf(tasks()), was), want, figure: fig ? fig.said : 'none matching', replanOffered: replan ? replan.name : 'no' }];
+    return [k.ok && !!rec && same(placedOf(tasks()), was) && !!fig && fig.hours < 0, { fieldSays: k.said, recordExam: plan().exam_date, nothingMoved: same(placedOf(tasks()), was), want, figure: fig ? fig.said : 'none matching', replanOffered: replan ? replan.name : 'no' }];
   });
   if (await S.formOpen()) { await S.page.keyboard.press('Escape'); await sleep(300); }
 
@@ -3097,7 +3097,7 @@ phase(4, 'New Plan… from the palette right after launch, with problems for Mac
     await fillField(S, /^(plan )?name\b/i, 'Palette Plan');
     await fillField(S, EXAM, exam);
     await fillField(S, START, B);
-    const dayField = (d) => new RegExp(`^(?=.*\\b${d}(?:${WEEKDAY_REST[d]})?\\b)(?!.*\\bwork\\b)`, 'i');
+    const dayField = (d) => new RegExp(`^(?=.*\\b${d}(?:${WEEKDAY_REST[d]})?\\b)(?=.*\\bhours\\b)(?!.*\\bwork\\b)`, 'i');
     for (const d of WEEKDAYS) await fillField(S, dayField(d), RULE[d]);
     await sleep(500); await S.press('dialog', /^suggest$/i, 'button'); await sleep(900);
     const steps = [];

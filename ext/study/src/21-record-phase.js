@@ -14,7 +14,7 @@ function stPhaseProblem(plan, d) {
   if (!stPlanDateOf(d.start)) return { words: `${of}choose its first day.`, field: 'start' };
   if (!stPlanDateOf(d.end)) return { words: `${of}choose its last day.`, field: 'end' };
   if (d.end < d.start) return { words: `${of}its last day is before its first.`, field: 'end' };
-  if (plan.start && plan.exam && (d.start < plan.start || d.end >= plan.exam)) return { words: `${of}it has to be between ${stHomeDate(plan.start)} and the day before the exam.`, field: d.start < plan.start ? 'start' : 'end' };
+  if (!d.bare && plan.start && plan.exam && (d.start < plan.start || d.end >= plan.exam)) return { words: `${of}it has to be between ${stHomeDate(plan.start)} and the day before the exam.`, field: d.start < plan.start ? 'start' : 'end' };
   // One that never had any work (`bare`: an older plan's) can stay a name over its days.
   if (!d.bare && !stPhaseRuleOf(d.rule)) return { words: `${of}choose what you work on in it.`, field: 'work' };
   return { words: '', field: '' };

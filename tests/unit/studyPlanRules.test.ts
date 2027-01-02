@@ -258,12 +258,12 @@ describe('New Plan\'s preview', () => {
     expect(v.weeks.map((w: any) => w.n)).toEqual([1, 2, 3, 4, 5]);
     expect(v.weeks[0].phases[0]).toBe('Reading');
     expect(v.weeks[4].phases).toContain(`Exam on ${T.stHomeDate(v.plan.exam)}`);
-    expect(v.words).toMatch(/^\d+(\.\d+)? h to study, \d+(\.\d+)? h of them to spare\./);
+    expect(v.words).toMatch(/^\d+(\.\d+)? h to study, \d+(\.\d+)? h to spare\./);
   });
 
   it('says its hours in hours and minutes, never in decimals, and lists every week to the exam\'s, the last part-week too', () => {
     const v = T.stNewPlanPreview(form({ start: '2026-12-07', exam: '2027-01-22', studyDays: { Mon: 2, Tue: 2, Wed: 2, Thu: 2, Fri: 2, Sat: 2, Sun: 2 } }), { units: [{ id: 7, name: 'Mack (1994)', pages: 37, problems: 0, hard: 0 }], exams: [] }, '2026-12-07');
-    expect(v.words).toMatch(/^\d+(\.\d\d?)? h to study(, (\d+(\.\d\d?)? h|\d+ min) of them to spare|, and the work fills them)\.$/);
+    expect(v.words).toMatch(/^\d+(\.\d\d?)? h to study(, (\d+(\.\d\d?)? h|\d+ min) to spare|, and the work fills them)\.$/);
     expect(T.stHoursFigure(35.98 * 60)).toBe('36 h');
     expect(T.stHoursFigure(90)).toBe('1.5 h');
     const { weeks } = v;

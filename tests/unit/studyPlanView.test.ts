@@ -835,6 +835,14 @@ describe('Round two: New Plan\'s form', () => {
 });
 
 describe('Fix round: the day shown, Enter, Settings said', () => {
+  it('the exam put off in Plan Settings takes the phase that runs up to it along, and brought nearer ends it before the exam', async () => {
+    const s = await study(); const host = await s.mount('plan', 1); const end = () => s.one("SELECT end_date FROM st_plan_phases WHERE name = 'Problem Drill'").end_date;
+    s.sql.exec("UPDATE st_plan_phases SET rule_json = '{\"do\":[{\"what\":\"read\"}],\"how\":\"paper\"}'");
+    for (const [exam, want] of [['2027-02-08', '2027-02-07'], ['2027-01-25', '2027-01-24']]) {
+      await choose(pageMore(host), 'Plan Settings…'); const d = await waitFor(dialog, 'Plan Settings'); await waitFor(() => button(d, 'Work in Phase 2: Guides'), 'the phases'); await tick(300);
+      typeDate(dateField(d, 'Exam date')!, exam); await tick(50); button(d, 'Save')!.click(); await waitFor(() => !dialog(), `saved for ${exam}`); expect([s.one('SELECT exam_date FROM st_plans').exam_date, end()]).toEqual([exam, want]);
+    }
+  });
   it('a form closed with answers in it is offered back as it was; one closed untouched is not', async () => {
     const s = await study({ plan: false });
     await s.S.stNewPlanAsk({ id: 1, name: 'Exam 7' }); button(dialog()!, 'Cancel')!.click(); await waitFor(() => !dialog(), 'it closed'); expect(s.toasts).toEqual([]);
