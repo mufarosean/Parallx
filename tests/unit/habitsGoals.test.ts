@@ -161,6 +161,9 @@ describe('Goals: read from a sentence', () => {
     const first = (name: string) => readDraft({ ...said, name, kind: 'total', amount_is: 'end_value', unit: 'times', habits: [habit('Paint', 'adds_one')] }, about).habits;
     expect([first('Paint 100 Times').map((h: any) => [h.has, h.each]), first('Save 100 Dollars')]).toEqual([[['Paint', 'one']], []]);
   });
+  it('savings go up, whatever the model said', () => {
+    expect(readDraft({ ...said, name: 'Save 10000 Dollars', amount: 10000 }, about).change).toBe(10000);
+  });
   it('what makes no sense is mended or refused', () => {
     expect(isoOf(readDraft({ ...said, by: '2020-02-31' }, about).by)).toBe('2027-12-31');
     expect(readDraft({ ...said, icon: 'rm -rf', habits: null }, about)).toMatchObject({ icon: 'target', habits: [] });

@@ -16,7 +16,7 @@ Here it was tried on Gemma 4 E4B, a small one of the same family: 14 sentences,
 each read into a goal that can be used, its numbers right. Found and put right from that run: a habit he has was offered
 where it did nothing for the goal; Run added one in place of asking for miles;
 a season was taken as the year's end (run again: 30 November);
-Journal was made to count dollars saved.
+Journal was made to count dollars saved; savings were read as going down.
 
 **How it was checked:** `tests/unit/habitsGoals.test.ts`,
 `tests/probes/habits-goals-probe.mjs` (the whole way through in the real app,

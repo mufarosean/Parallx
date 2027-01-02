@@ -49,7 +49,7 @@ kind, one of:
 - "steps": something that is done or not done and has no number: pass an exam, move house, launch a website.
 unit: what the number counts, plural and lowercase: "pounds", "books", "miles", "times". "" for steps.
 amount: the number in the sentence. 0 when there is none.
-amount_is: "change_down" for an amount to lose or cut ("lose 50 pounds"), "change_up" for an amount to gain ("gain 10 pounds"), "end_value" for the number to end on ("weigh 180", "run 5K in 25 minutes") and for every total, "none" for steps.
+amount_is: "change_down" for an amount to lose or cut ("lose 50 pounds"), "change_up" for an amount to gain or save ("gain 10 pounds", "save 5000 dollars"), "end_value" for the number to end on ("weigh 180", "run 5K in 25 minutes") and for every total, "none" for steps.
 now: for a measure, where the person is today if the sentence says it. Otherwise 0. Never guess it.
 question: for a measure, a short question asking for the number today: "What do you weigh today?". Otherwise "".
 by: the date it should be done, YYYY-MM-DD. ${year}-12-31 unless the sentence says when. "this spring" is ${year}-05-31, "this summer" ${year}-08-31, "this fall" ${year}-11-30, "by June" ${year}-06-30, "in 3 months" three months from today.
@@ -71,6 +71,9 @@ const MEASURED = /^(miles?|km|kilomet|met(er|re)|steps|yards|hours?|minutes?|min
 /** Whether two names share a word (Run, Running): a habit he has counts toward a total only when it is that thing. A small model said Journal for dollars saved. */
 const stems = (text) => text.toLowerCase().match(/\p{L}{3,}/gu)?.map((w) => w.slice(0, 4)) ?? [];
 const related = (a, b) => stems(a).some((w) => stems(b).includes(w));
+
+/** What can only go up, whatever the model said: a small one had savings go down. */
+const GROWS = /^(save|gain|earn|grow|raise|increase|build|put (away|aside))\b/i;
 
 const words = (value, most) => String(value ?? '').replace(/\s+/g, ' ').trim().slice(0, most);
 const amountOf = (value) => (Number.isFinite(Number(value)) && Number(value) > 0 ? Number(value) : null);
@@ -95,7 +98,7 @@ export function readDraft(answer, { today, year, habits: mine, used = 0 }) {
     if (!draft.steps.length) draft.steps = [name];
   } else if (amount === null) return null; // a number goal with no number: the form asks for it
   else if (kind === 'add') { draft.start = 0; draft.target = amount; } else {
-    const sign = { change_down: -1, change_up: 1 }[answer.amount_is];
+    const sign = { change_down: GROWS.test(name) ? 1 : -1, change_up: 1 }[answer.amount_is];
     if (sign) draft.change = sign * amount; else draft.target = amount;
     draft.start = amountOf(answer.now);
     if (draft.start !== null && sign) draft.target = draft.start + draft.change;
