@@ -132,6 +132,17 @@ export function wireSpeaking(companion: CompanionService, commands: Commands): I
       },
     }),
     commands.registerCommand({
+      id: 'companion.speakAgain',
+      title: 'Companion: Speak Of This Again',
+      category: 'Companion',
+      handler: async (_accessor, args?: unknown) => {
+        const about = (args as { about?: unknown } | undefined)?.about;
+        if (typeof about !== 'string' || !about) throw new Error('companion.speakAgain needs { about }.');
+        await companion.noticing.learning.speakAgain(about);
+        companion.noticing.announce();
+      },
+    }),
+    commands.registerCommand({
       id: 'companion.answer',
       title: 'Companion: Answer What It Asked',
       category: 'Companion',

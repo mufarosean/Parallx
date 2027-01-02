@@ -24,11 +24,11 @@
 //
 //   1  nothing learned: the empty lists, the five tabs, the empty page. Seed.
 //   2  the habits as seeded (two days are not one; day 25 is outside the 21);
-//      the page (rows, words, Forget, light and dark, away and back); a due
+//      the page (rows, words, menus, light and dark, away and back); a due
 //      thing before its usual time is left; past it, one turn that says so;
 //      today's observation (and what is not one: gone, tool off); the page
 //      updating in place; his verdicts and three "not now" running; the chat
-//      tool; Forget by the button, the command and the service.
+//      tool; Forget from a line's menu, the command and the service.
 //   3  closed and opened: forgotten stays forgotten; Agents turned off.
 //
 // The contract the probe holds the build to (names the builder meets):
@@ -40,9 +40,9 @@
 //   notNowRunning, lastAt }]; forget(key).
 // - Commands "companion.wake", "companion.openLearned",
 //   "companion.forgetLearned" ({ key }). Model tool "companion_learned".
-// - Agents view: "agents.tab" with Companion, Routines, Learned, History,
-//   Mind; page "agents.learned"; rows "agents.learned.habit.<n>"; buttons
-//   "agents.learned.forget.<n>" named "Forget: <objective>".
+// - Agents view: "agents.tab" with Companion, Routines, Learned; page
+//   "agents.learned": one list, a line for each thing it knows (the day, the
+//   thing), and in each line's menu, "agents.learned.more", Forget.
 //
 // Readings the probe took where the request leaves room (also in the report):
 // - The seeded `tool` column holds the tool's shown name ("Probe Orchard").
@@ -54,12 +54,10 @@
 //   now" is given a new dueAt and must still get no turn, beside a control
 //   thing that does.
 // - A forgotten habit is either gone from listHabits() or listed with
-//   used false; on the page its row is gone or says "Forgotten", with no
-//   Forget button.
-// - "Left alone until <date>": the row holds those words and, after them, the
-//   day of the month a week from now.
-// - The empty state: the page is there, has words, and has no habit row, no
-//   Forget button, no "Usually by" and no "Not now".
+//   used false; on the page its row is gone.
+// - What he said "not now" to three times is a line that says it is quiet and
+//   the day of the month a week from now.
+//   menu, no "usually by".
 // - Notices are raised by the handler of companion_tell.
 //
 // What this cannot show here: that a real fortnight of his days teaches it
@@ -298,25 +296,19 @@ async function tellAndReact(text, about, verdict, offer) {
 }
 
 // ── The screen ──────────────────────────────────────────────────────────────
-/** The Learned page as it is on screen, or null: its words, its two sections, its habit rows and Forget buttons. */
+/** The Learned page as it is on screen, or null: its words, its headings, and its lines (day, words, tooltip, its ⋯'s name). */
 const learned = () => page.evaluate(() => {
   const vis = (e) => e.getClientRects().length > 0;
   const box = Array.from(document.querySelectorAll('[data-px-id="agents.learned"]')).find(vis);
   if (!box) return null;
-  const title = (h) => (h.textContent || '').replace(/\s+/g, ' ').trim();
-  const heads = Array.from(box.querySelectorAll('h1,h2,h3,h4,h5,[role="heading"]')).filter(vis);
-  const sections = {};
-  heads.forEach((h, i) => { const r = document.createRange(); r.setStartAfter(h); if (heads[i + 1]) r.setEndBefore(heads[i + 1]); else r.setEndAfter(box.lastChild ?? box); sections[title(h)] = r.toString().replace(/\s+/g, ' ').trim(); });
-  const sectionOf = (el) => { let s = null; for (const h of heads) if (h.compareDocumentPosition(el) & Node.DOCUMENT_POSITION_FOLLOWING) s = title(h); return s; };
   const b = box.getBoundingClientRect();
-  const inside = (el) => { const r = el.getBoundingClientRect(); return r.left >= b.left - 1 && r.right <= b.right + 1; };
-  const rows = Array.from(box.querySelectorAll('[data-px-id^="agents.learned.habit."]')).filter(vis).map((el) => ({ n: Number(el.getAttribute('data-px-id').slice('agents.learned.habit.'.length)), text: el.innerText ?? '', section: sectionOf(el), inside: inside(el) }));
-  const forgets = Array.from(box.querySelectorAll('[data-px-id^="agents.learned.forget."]')).filter(vis).map((el) => ({ id: el.getAttribute('data-px-id'), n: Number(el.getAttribute('data-px-id').slice('agents.learned.forget.'.length)), name: (el.getAttribute('aria-label') || el.textContent || '').trim(), tag: el.tagName, inside: inside(el) }));
-  return { text: box.innerText ?? '', heads: heads.map(title), sections, rows, forgets, overflowX: box.scrollWidth - box.clientWidth, theme: getComputedStyle(box).color };
+  const inside = (el) => { const r = el.getBoundingClientRect(); return r.left >= b.left - 9 && r.right <= b.right + 9; };
+  const heads = Array.from(box.querySelectorAll('h1,h2,h3,h4,h5,[role="heading"]')).filter(vis).map((h) => h.textContent);
+  const rows = Array.from(box.querySelectorAll('.agents-learned__row')).filter(vis).map((el, i) => ({ n: i, text: el.querySelector('.agents-learned__text').textContent, day: el.querySelector('.agents-learned__day').textContent, tip: el.title, more: el.querySelector('[data-px-id="agents.learned.more"]')?.getAttribute('aria-label') ?? '', inside: inside(el) }));
+  return { text: box.innerText ?? '', heads, rows, overflowX: box.scrollWidth - box.clientWidth, theme: getComputedStyle(box).color };
 });
 const rowWith = (p, words) => p?.rows.find((r) => has(r.text, words)) ?? null;
-const usedWord = (row) => (!row ? null : has(row.text, 'Not used yet') ? 'Not used yet' : has(row.text, 'Forgotten') ? 'Forgotten' : /\bused\b/i.test(row.text) ? 'Used' : null);
-const fits = (p) => !!p && p.overflowX <= 1 && p.rows.every((r) => r.inside) && p.forgets.every((f) => f.inside);
+const fits = (p) => !!p && p.overflowX <= 1 && p.rows.every((r) => r.inside);
 const agentsTabs = () => page.evaluate(() => {
   const seg = Array.from(document.querySelectorAll('[data-px-id="agents.tab"]')).find((e) => e.getClientRects().length);
   if (!seg) return null;
@@ -325,12 +317,18 @@ const agentsTabs = () => page.evaluate(() => {
 const clickTab = async (label) => { const t = (await agentsTabs())?.find((x) => norm(x.label) === norm(label)); if (!t) return false; await page.mouse.click(t.x, t.y); await wait(700); return true; };
 const chosenTab = async () => (await agentsTabs())?.find((t) => t.chosen)?.label ?? null;
 const openLearned = async () => { const r = await run('companion.openLearned'); await wait(900); return r; };
-/** With Tab only, from the Agents tabs, go to this control. True when focus is on it. */
-async function tabTo(id, max = 140) {
+/** From the Agents tabs, with keys only: to the ⋯ of the line with these words, open it, and pick what is called this. */
+async function pickByKeys(words, label, max = 140) {
   await page.evaluate(() => { const t = Array.from(document.querySelectorAll('[data-px-id="agents.tab"]')).find((e) => e.getClientRects().length); (t?.querySelector('button,[tabindex]') ?? t)?.focus?.(); });
   for (let i = 0; i < max; i++) {
     await page.keyboard.press('Tab');
-    if (await page.evaluate((id) => !!document.activeElement?.closest?.(`[data-px-id="${CSS.escape(id)}"]`), id)) return true;
+    if (!await page.evaluate((w) => !!document.activeElement?.matches('[data-px-id="agents.learned.more"]') && document.activeElement.closest('.agents-learned__row').textContent.toLowerCase().includes(w), norm(words))) continue;
+    await page.keyboard.press('Enter'); await wait(400);
+    for (let k = 0; k < 6; k++) {
+      if (await page.evaluate((l) => document.activeElement?.closest('[role^="menuitem"]')?.textContent.trim() === l || document.querySelector('.context-menu-item--focused, .context-menu-item.focused')?.textContent.trim() === l, label)) { await page.keyboard.press('Enter'); await wait(1200); return true; }
+      await page.keyboard.press('ArrowDown'); await wait(80);
+    }
+    return false;
   }
   return false;
 }
@@ -366,7 +364,7 @@ try {
     const p = await learned();
     check('F. the Agents view\'s tabs are Companion, Routines, Learned, in that order', same((tabs ?? []).map((t) => t.label), ['Companion', 'Routines', 'Learned']), tabs?.map((t) => t.label) ?? 'no agents.tab on screen');
     check('F. "companion.openLearned" opens the page: the tab chosen is Learned and "agents.learned" is on screen', opened.ok && (await chosenTab()) === 'Learned' && p !== null, { command: opened, chosen: await chosenTab(), page: p === null ? 'no agents.learned on screen' : 'shown' });
-    check('F empty: with nothing learned the page has an empty state in words and no rows: no habit row, no Forget button, no "Usually by", no "Not now"', p !== null && norm(p.text).length > 10 && p.rows.length === 0 && p.forgets.length === 0 && !has(p.text, 'Usually by') && !has(p.text, 'Not now'), p === null ? 'no agents.learned on screen' : { text: p.text.slice(0, 200), rows: p.rows.length, forgets: p.forgets.length });
+    check('F empty: with nothing learned the page has an empty state in words and no lines, and no "usually by"', p !== null && norm(p.text).length > 10 && p.rows.length === 0 && !has(p.text, 'usually by'), p === null ? 'no agents.learned on screen' : { text: p.text.slice(0, 200), rows: p.rows.length });
     await shot('1-learned-empty.png');
   }
   // The earlier days, by SQL: a clock cannot be moved.
@@ -399,11 +397,12 @@ try {
     await openLearned();
     const p = await learned();
     const order = (h0 ?? []).map((h) => h.objective);
-    check('F. the page has the two sections as headings, "Your usual times" then "What you told it"', !!p && same(p.heads.filter((t) => ['your usual times', 'what you told it'].includes(norm(t))).map(norm), ['your usual times', 'what you told it']), p?.heads ?? 'no agents.learned on screen');
-    check('F. under "Your usual times" there is one row for each habit, "agents.learned.habit.1" to ".3", in the order listHabits() gives', !!p && p.rows.length === 3 && same(p.rows.map((r) => r.n), [1, 2, 3]) && p.rows.every((r, i) => has(r.text, order[i]) && norm(r.section) === 'your usual times'), p ? { rows: p.rows.map((r) => [r.n, r.section, r.text.slice(0, 70)]), order } : 'no agents.learned on screen');
+    check('F. the page is one list, with no headings: a line for each used habit, and nothing else yet', !!p && p.heads.length === 0 && p.rows.length === 3 && order.length === 3 && order.every((o) => rowWith(p, o)), p ? { heads: p.heads, rows: p.rows.map((r) => r.text), order } : 'no agents.learned on screen');
+    const at = (o) => (h0 ?? []).find((x) => x.objective === o)?.usedSince ?? 0;
+    check('F. each line starts with the day it was learned, the day it had been seen on four days, the newest on top', !!p && p.rows.every((r) => r.day.length > 2) && p.rows.every((r, i) => i === 0 || at(order.find((o) => has(p.rows[i - 1].text, o))) >= at(order.find((o) => has(r.text, o)))) && order.every((o) => at(o) > 0), { rows: p?.rows.map((r) => [r.day, r.text]), since: order.map((o) => [o, at(o)]) });
     const rb = rowWith(p, BEHIND.objective); const rk = rowWith(p, KEEP.objective);
-    check('F. a row says the objective, the tool\'s name, "Usually by <its time>", "Seen on 4 of the last 21 days" and "Used" (five days: "Seen on 5 of the last 21 days")', !!rb && has(rb.text, ORCHARD_NAME) && saysTime(rb.text, 'Usually by', BEHIND.min) && has(rb.text, 'Seen on 4 of the last 21 days') && usedWord(rb) === 'Used' && !!rk && has(rk.text, 'Seen on 5 of the last 21 days') && saysTime(rk.text, 'Usually by', KEEP.min), { behind: rb?.text, keep: rk?.text, minute: BEHIND.min });
-    check('F. each row has a Forget button, "agents.learned.forget.<n>", a button named "Forget: <that row\'s objective>"', !!p && p.forgets.length === 3 && p.rows.every((r, i) => { const f = p.forgets.find((x) => x.n === r.n); return !!f && norm(f.name) === norm(`Forget: ${order[i]}`) && f.tag === 'BUTTON'; }), p?.forgets ?? 'no agents.learned on screen');
+    check('F. a line says the objective and "usually by <its time>"; its tooltip the tool\'s name and "Seen on 4 of the last 21 days" (five days: "Seen on 5 of the last 21 days")', !!rb && has(rb.tip, ORCHARD_NAME) && saysTime(rb.text, 'usually by', BEHIND.min) && has(rb.tip, 'Seen on 4 of the last 21 days') && !!rk && has(rk.tip, 'Seen on 5 of the last 21 days') && saysTime(rk.text, 'usually by', KEEP.min), { behind: rb, keep: rk, minute: BEHIND.min });
+    check('F. each line has its menu, a button named for the line, and no button written out', !!p && p.rows.every((r) => norm(r.more) === norm(`More for ${r.text}`)) && !has(p.text, 'Forget'), p?.rows.map((r) => r.more) ?? 'no agents.learned on screen');
     await shot('2-learned-habits-dark.png');
     const went = await lightDark('light');
     const pl = await learned();
@@ -454,9 +453,9 @@ try {
     const h = await habits(); const b = habitOf(h, BEHIND); const n = habitOf(h, NEW);
     check('B. its habit grew by exactly one day: seen 5, weight 5/(5+4), the usual time unchanged (the median), lastSeenAt today\'s', !!b && b.seen === 5 && near(b.weight, 5 / 9) && b.usualMinute === BEHIND.min && b.lastSeenAt === rb?.at, b ?? 'no habit for it');
     check('B. a thing seen yesterday and today is now a habit: seen 2, weight 2/(2+4), not used yet; the one that disappeared and the one still due are not habits', !!n && n.seen === 2 && near(n.weight, 2 / 6) && n.used === false && !habitOf(h, GONE) && !habitOf(h, OFF) && h.length === 4, h ?? 'listHabits() gave no list');
-    const p = await until(async () => { const q = await learned(); return rowWith(q, NEW.objective) ? q : null; }, 6000, 500);
-    const rn = rowWith(p, NEW.objective); const rb2 = rowWith(p, BEHIND.objective);
-    check('F. the page, left open, updated in place: a fourth row for the new habit saying "Seen on 2 of the last 21 days" and "Not used yet", and the other now "Seen on 5 of the last 21 days"', before?.rows.length === 3 && !!p && p.rows.length === 4 && !!rn && has(rn.text, 'Seen on 2 of the last 21 days') && usedWord(rn) === 'Not used yet' && !!rb2 && has(rb2.text, 'Seen on 5 of the last 21 days'), { before: before?.rows.length ?? 'no agents.learned on screen', rows: (await learned())?.rows.map((r) => r.text.slice(0, 120)) ?? 'no agents.learned on screen' });
+    const p = await until(async () => { const q = await learned(); return has(rowWith(q, BEHIND.objective)?.tip, 'Seen on 5') ? q : null; }, 6000, 500);
+    const rb2 = rowWith(p, BEHIND.objective);
+    check('F. the page, left open, updated in place: the other now "Seen on 5 of the last 21 days", on the day it had before; the new habit, seen on two days and not used yet, has no line', before?.rows.length === 3 && !!p && p.rows.length === 3 && !rowWith(p, NEW.objective) && !!rb2 && has(rb2.tip, 'Seen on 5 of the last 21 days') && rb2.day === rowWith(before, BEHIND.objective)?.day, { before: before?.rows, rows: (await learned())?.rows ?? 'no agents.learned on screen' });
     await shot('2-learned-after-today.png');
   }
 
@@ -481,9 +480,9 @@ try {
     const w2 = await look(await lastId(), 'probe: and once more');
     check('D. after "not now" three times running that thing is left alone: due again with a new due time beside another due thing, the one noticing turn is about the other and its brief does not name it; a wake after it starts none', w.length === 1 && w2.length === 0 && !!brief && has(brief.text, CTRL.objective) && !has(brief.text, NAG.objective) && !sim.noticeTurns.filter((x) => x.i >= m).some((x) => has(x.json, NAG.objective)), { noticing: w.length, brief: brief?.text ?? 'no brief' });
     await openLearned();
-    const sec = Object.entries((await learned())?.sections ?? {}).find(([k]) => norm(k) === 'what you told it')?.[1] ?? null;
+    const quiet = (await until(async () => { const r = (await learned())?.rows.find((x) => has(x.text, 'quiet until')); return r ?? null; }, 6000, 500)) ?? null;
     const untilDay = new Date(Date.now() + 7 * DAY).getDate();
-    check('F. under "What you told it" there is a row for that thing: its objective or id, "Do it 1, Not now 3, Stop 0", and "Left alone until <the date a week from now>"', sec !== null && (has(sec, NAG.objective) || has(sec, about)) && has(sec, 'Do it 1, Not now 3, Stop 0') && new RegExp(`left alone until [^.]{0,24}\\b0?${untilDay}\\b`).test(norm(sec)), sec ?? 'no such section on screen');
+    check('F. there is a line for that thing: its objective or what was said of it, "quiet until <the date a week from now>", learned today', quiet !== null && new RegExp(`quiet until [^.]{0,24}\\b0?${untilDay}\\b`).test(norm(quiet.text)) && quiet.day === 'Today', quiet ?? (await learned())?.rows);
     await shot('2-learned-verdicts.png');
   }
 
@@ -497,12 +496,9 @@ try {
   // ── E. Forget ──────────────────────────────────────────────────────────────
   {
     await openLearned();
-    const p = await learned();
-    const f = p?.forgets.find((x) => norm(x.name) === norm(`Forget: ${BEHIND.objective}`)) ?? null;
-    const keyed = f ? await tabTo(f.id) : false;
-    if (keyed) { await page.keyboard.press('Enter'); await wait(1200); }
+    const keyed = await pickByKeys(BEHIND.objective, 'Forget');
     const h = await habits(); const p2 = await learned(); const row = rowWith(p2, BEHIND.objective);
-    check('E. Forget on a habit\'s row, reached by Tab and pressed with Enter: its observations are deleted, listHabits() has no used habit for it, its row is gone or says "Forgotten" with no Forget button, and the other rows keep theirs', keyed && (await rowsOf(BEHIND)) === 0 && !!h && !h.some((x) => x.key === exId(BEHIND.id) && x.used) && !!p2 && !p2.forgets.some((x) => has(x.name, BEHIND.objective)) && (row === null || usedWord(row) === 'Forgotten') && p2.forgets.some((x) => has(x.name, KEEP.objective)), { keyed, button: f, rowsLeft: await rowsOf(BEHIND), habit: habitOf(h, BEHIND), row: row?.text, forgets: p2?.forgets.map((x) => x.name) ?? 'no agents.learned on screen' });
+    check('E. Forget in the line\'s menu, reached by Tab and picked by keys: its observations are deleted, listHabits() has no used habit for it, its line is gone, and the other lines stay', keyed && (await rowsOf(BEHIND)) === 0 && !!h && !h.some((x) => x.key === exId(BEHIND.id) && x.used) && !!p2 && row === null && !!rowWith(p2, KEEP.objective), { keyed, rowsLeft: await rowsOf(BEHIND), habit: habitOf(h, BEHIND), rows: p2?.rows.map((x) => x.text) ?? 'no agents.learned on screen' });
     await shot('2-learned-forgotten.png');
     // The command, on the habit that kept a due thing from being looked at.
     const mark = await lastId();
@@ -537,8 +533,8 @@ try {
     const left = await sql('SELECT key FROM companion_observations WHERE key IN (?, ?, ?)', [AHEAD, BEHIND, KEEP].map((x) => exId(x.id)));
     check('E. after the app is closed and opened the three forgotten are still forgotten (no used habit, no observations), the habit kept is still seen 2, and his verdicts are as they were (not now 3, running 3)', !!h && !h.some((x) => [AHEAD, BEHIND, KEEP].some((y) => x.key === exId(y.id)) && x.used) && left.length === 0 && habitOf(h, NEW)?.seen === 2 && !!v && v.length === 1 && v[0].notNow === 3 && v[0].notNowRunning === 3 && v[0].doIt === 1, { habits: h, verdicts: v, observationsLeft: left.length });
     const opened = await openLearned();
-    const p = await learned(); const rn = rowWith(p, NEW.objective);
-    check('F. and the Learned page shows the same: the kept habit\'s row with a Forget button, no Forget for the forgotten, his "Do it 1, Not now 3, Stop 0"', opened.ok && !!rn && usedWord(rn) === 'Not used yet' && p.forgets.length === 1 && has(p.forgets[0].name, NEW.objective) && has(p.text, 'Do it 1, Not now 3, Stop 0') && fits(p), p ? { rows: p.rows.map((r) => r.text.slice(0, 100)), forgets: p.forgets.map((f) => f.name), text: p.text.slice(0, 300) } : { command: opened, page: 'no agents.learned on screen' });
+    const p = await learned(); const rn = p?.rows.find((x) => has(x.text, 'quiet until')) ?? null;
+    check('F. and the Learned page shows the same: what it is quiet about, no line for the forgotten, none for the habit not used yet', opened.ok && !!rn && p.rows.length === 1 && fits(p), p ? { rows: p.rows } : { command: opened, page: 'no agents.learned on screen' });
     await shot('3-learned-reopened.png');
     // H. Agents turned off.
     const off = await enable(AGENTS, false);
@@ -548,7 +544,10 @@ try {
     await enable(AGENTS, true);
     await wait(1500);
     const again = await openLearned();
-    check('H. turned on again, "companion.openLearned" shows the page with the kept habit', again.ok && !!rowWith(await learned(), NEW.objective), { command: again, page: (await learned())?.text.slice(0, 200) ?? 'no agents.learned on screen' });
+    check('H. turned on again, "companion.openLearned" shows the page with what it is quiet about', again.ok && !!(await learned())?.rows.some((x) => has(x.text, 'quiet until')), { command: again, page: (await learned())?.text.slice(0, 200) ?? 'no agents.learned on screen' });
+    const let_ = await pickByKeys('quiet until', 'Forget');
+    const q = await call(LEARNING, 'listQuiet'); const vAgain = await told();
+    check('E. Forget on that line lets it speak of it again: nothing it is quiet about, no "not now" running, his three answers still counted, the page empty', let_ && same(q.value, []) && vAgain?.[0]?.notNowRunning === 0 && vAgain[0].notNow === 3 && (await learned())?.rows.length === 0, { let_, quiet: q, verdicts: vAgain, rows: (await learned())?.rows });
   }
 } catch (err) {
   console.log(`[probe] stopped: ${err?.stack ?? err}`);

@@ -16,6 +16,7 @@ import { WORKFLOW_TEMPLATES } from '../../services/workflows/workflowLibrary.js'
 import { formOf } from './agentsRoutine.js';
 import { showChoices, type IMenuChoice } from './agentsRunLine.js';
 import { everyWords, routineWhen, specWords, type IScheduleWords } from './agentsSchedule.js';
+import type { ISkillDraft } from './agentsSkillDrafts.js';
 import { isPaused, svc, type ParallxApi } from './agentsServices.js';
 
 const HEARTBEAT = 'heartbeat';
@@ -90,7 +91,7 @@ function newChoices(api: ParallxApi): IMenuChoice[] {
   ];
 }
 
-export function renderRoutines(host: HTMLElement, api: ParallxApi, repaint: () => void): void {
+export function renderRoutines(host: HTMLElement, api: ParallxApi, repaint: () => void, drafts: readonly ISkillDraft[] = []): void {
   const run = (id: string, ...args: unknown[]): void => { void api.commands.executeCommand(id, ...args).catch(() => undefined); };
   const lastRun = (key: string, name: string): IMenuChoice => ({ id: 'last', label: 'Last Run', icon: 'history', group: '1_open', run: () => run('agents.showLastRun', key, name) });
   const remove = (name: string, detail: string, go: () => void): IMenuChoice => ({
@@ -150,19 +151,13 @@ export function renderRoutines(host: HTMLElement, api: ParallxApi, repaint: () =
   }
 
   const suggested = flows.filter((w) => w.source === 'suggested');
-  if (suggested.length === 0) return;
+  if (suggested.length + drafts.length === 0) return;
   const sug = head(host, 'Suggested');
   for (const wf of suggested) {
     const when = routineWhen(wf);
     const why = (wf.description ?? '').trim();
-    const el = createBlock(sug, 'div', { className: 'agents-need', attrs: why ? { title: why } : {} });
-    createSurface(el, { id: 'agents.suggestion', owner: 'agents', label: wf.name, instance: wf.id });
-    const text = createBlock(el, 'div', { className: 'agents-need__text' });
-    createBlock(text, 'strong', { text: wf.name });
-    createBlock(text, 'span', { className: 'agents-rl__when', text: ` ${[when.days, when.time].filter(Boolean).join(', ')}` });
-    const first = why.split(/(?<=[.!?])\s/)[0];
-    if (first) createBlock(el, 'div', { className: 'agents-rl__why', text: first });
-    const row = createBlock(el, 'div', { className: 'agents-need__answers' });
+    const row = suggestion(sug, wf.name, [when.days, when.time].filter(Boolean).join(', '), why);
+    createSurface(row.parentElement!, { id: 'agents.suggestion', owner: 'agents', label: wf.name, instance: wf.id });
     const pair = createBlock(row, 'div', { className: 'px-btn-row' });
     const dismiss = (): void => { try { service!.removeWorkflow(wf.id); } catch (err) { void api.window.showErrorMessage(`Could not dismiss "${wf.name}": ${errorText(err)}`); } };
     const keep = (): void => { try { service!.updateWorkflow(wf.id, { source: 'user', enabled: true }); } catch (err) { void api.window.showErrorMessage(`Could not add "${wf.name}": ${errorText(err)}`); } };
@@ -170,4 +165,24 @@ export function renderRoutines(host: HTMLElement, api: ParallxApi, repaint: () =
     createButton(pair, { id: 'agents.suggestion.dismiss', label: 'Dismiss', kind: 'secondary', size: 'sm', title: 'It is not suggested again', onClick: dismiss }).setAttribute('aria-label', `Dismiss ${wf.name}`);
     const more = createIconButton(row, { id: 'agents.suggestion.more', icon: 'ellipsis', title: `More for ${wf.name}`, size: 'sm', onClick: () => showChoices(more, [{ id: 'review', label: 'Review Steps…', icon: 'workflow', run: () => run('workflows.openEditor', wf.id) }]) });
   }
+  for (const d of drafts) {
+    const name = d.name.split(/[-_\s]+/).map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' '); // "weekly-review" is its file's name
+    const row = suggestion(sug, name, 'Skill', d.description);
+    createSurface(row.parentElement!, { id: 'agents.skillDraft', owner: 'agents', label: name, instance: d.name });
+    const pair = createBlock(row, 'div', { className: 'px-btn-row' });
+    createButton(pair, { id: 'agents.skill.add', command: 'agents.skill.add', args: [d.name], label: 'Add', kind: 'secondary', size: 'sm', title: 'Make it a skill the AI can use' }).setAttribute('aria-label', `Add ${name}`);
+    createButton(pair, { id: 'agents.skill.dismiss', command: 'agents.skill.dismiss', args: [d.name], label: 'Dismiss', kind: 'secondary', size: 'sm', title: 'The draft goes to the trash' }).setAttribute('aria-label', `Dismiss ${name}`);
+    const more = createIconButton(row, { id: 'agents.skill.more', icon: 'ellipsis', title: `More for ${name}`, size: 'sm', onClick: () => showChoices(more, [{ id: 'review', label: 'Review Draft…', icon: 'pencil', run: () => run('agents.skill.review', d.name) }]) });
+  }
+}
+
+/** One thing it suggests: its name, when or what it is, and why. Gives the row its answers go in. */
+function suggestion(host: HTMLElement, name: string, what: string, why: string): HTMLElement {
+  const el = createBlock(host, 'div', { className: 'agents-need', attrs: why ? { title: why } : {} });
+  const text = createBlock(el, 'div', { className: 'agents-need__text' });
+  createBlock(text, 'strong', { text: name });
+  createBlock(text, 'span', { className: 'agents-rl__when', text: ` ${what}` });
+  const first = why.split(/(?<=[.!?])\s/)[0];
+  if (first) createBlock(el, 'div', { className: 'agents-rl__why', text: first });
+  return createBlock(el, 'div', { className: 'agents-need__answers' });
 }

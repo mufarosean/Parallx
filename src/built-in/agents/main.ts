@@ -31,12 +31,11 @@ import { formOf, renderRoutineForm } from './agentsRoutine.js';
 import { answerApproval, convertScheduledJobs, isPaused, onAnyChange, readSnapshot, resolveServices, setPaused, svc, type ParallxApi } from './agentsServices.js';
 import { answerFinding, openFindings } from './agentsFindings.js';
 import { renderRoutines } from './agentsRoutines.js';
-import { renderMind } from './agentsMind.js';
 import { companionPageAct, mountCompanion, revealLastRun, type ICompanionPage, type INeed, type ITaskLine } from './agentsCompanion.js';
 import { showChoices, type IMenuChoice } from './agentsRunLine.js';
 import { ILinkResolverService } from '../../links/linkResolverService.js';
-import { mountLearned } from './agentsLearned.js';
-import { registerLessonCommands } from './agentsLessons.js';
+import { learnedMenu, mountLearned, type ILearnedPage } from './agentsLearned.js';
+import { readSkillDrafts, registerSkillDraftCommands, type ISkillDraft } from './agentsSkillDrafts.js';
 import { WorkflowEditorPane } from './workflowEditorPane.js';
 import { AGENTS_SETTINGS_GROUP, registerAgentsSettings } from './agentsSettings.js';
 import { ISettingsRegistryService, ICanvasPageQueryService } from '../../services/serviceTypes.js';
@@ -124,7 +123,8 @@ export function activate(api: ParallxApi, context: ToolContext): void {
   // The view's menu: what the page shows, clearing it, and the settings.
   context.subscriptions.push(api.commands.registerCommand('agents.more', () => { _openMore?.(); }));
   context.subscriptions.push(api.commands.registerCommand('agents.companion.act', (id?: unknown) => companionPageAct(id)));
-  context.subscriptions.push(...registerLessonCommands(api, () => _showTab?.('learned')));
+  context.subscriptions.push(api.commands.registerCommand('agents.learned.menu', (key?: unknown) => learnedMenu(key)));
+  context.subscriptions.push(...registerSkillDraftCommands(api, () => _showTab?.('routines')));
   context.subscriptions.push(api.commands.registerCommand('autonomyLog.markAllRead', () => { resolveServices(api); svc.log?.markRead(); }));
   context.subscriptions.push(api.commands.registerCommand('autonomyLog.clear', () => { resolveServices(api); svc.log?.clear(); }));
 
@@ -279,7 +279,7 @@ function renderAgentsView(container: HTMLElement, api: ParallxApi): IDisposable 
   };
   _openRoutine = openRoutine;
   const openMore = (): void => showChoices(moreButton, [
-    ...(closeRoutine ? [] : page?.choices() ?? []),
+    ...(closeRoutine ? [] : page?.choices() ?? learned?.choices() ?? []),
     { id: 'settings', label: 'Settings…', group: '2_page', run: () => { void api.commands.executeCommand('agents.openSettings'); } },
   ]);
   _openMore = openMore;
@@ -361,8 +361,9 @@ function renderAgentsView(container: HTMLElement, api: ParallxApi): IDisposable 
   // The Companion page stays mounted while it shows: it draws its own arrivals.
   let page: ICompanionPage | undefined;
   // Learned: what it saw of his habits stays mounted; under it, what it believes and may do.
-  let learned: { part: IDisposable; mind: HTMLElement } | undefined;
-  const closeLearned = (): void => { learned?.part.dispose(); learned = undefined; };
+  let learned: ILearnedPage | undefined;
+  let drafts: readonly ISkillDraft[] = [];
+  const closeLearned = (): void => { learned?.dispose(); learned = undefined; };
 
   // Coalesce bursts of change events into one read per frame-ish.
   function repaint(): void {
@@ -375,16 +376,7 @@ function renderAgentsView(container: HTMLElement, api: ParallxApi): IDisposable 
       if (currentTab !== 'companion' && page) { page.dispose(); page = undefined; }
       if (currentTab !== 'learned') closeLearned();
       if (currentTab === 'learned') {
-        if (!learned) {
-          body.replaceChildren();
-          const part = mountLearned(body, api);
-          const mind = $('div');
-          body.appendChild(mind);
-          learned = { part, mind };
-        }
-        const into = learned.mind;
-        const next = $('div');
-        void renderMind(next, api, repaint).then(() => { if (!disposed && learned?.mind === into) swap(next, into); });
+        if (learned) learned.refresh(); else { body.replaceChildren(); learned = mountLearned(body, api); }
         return;
       }
       if (currentTab === 'companion') {
@@ -410,8 +402,13 @@ function renderAgentsView(container: HTMLElement, api: ParallxApi): IDisposable 
       root.classList.toggle('agents-view--paused', paused);
       const next = body.cloneNode(false) as HTMLElement;
       if (paused) pausedNotice(next);
-      renderRoutines(next, api, repaint);
+      renderRoutines(next, api, repaint, drafts);
       swap(next);
+      void readSkillDrafts(api).then((now) => {
+        if (disposed || JSON.stringify(now) === JSON.stringify(drafts)) return;
+        drafts = now;
+        repaint();
+      });
     }, 60);
   }
 

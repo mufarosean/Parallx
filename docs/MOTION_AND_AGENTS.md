@@ -98,9 +98,11 @@ it is gone: everything autonomous lives in Agents, in four tabs.
   Helpers; unread marks, failures, the model, View Full Run, Mark All Read,
   Clear. Reads delivered results from the log and run records from the task
   rail when it exists (`readRunRows`).
-- **Mind** (`agentsMind.ts`): the meters in words, beliefs you can forget (or
-  all of them), habits it noticed, and what it may do without asking (the
-  old Patterns tab, with Revoke).
+- **Learned** (`agentsLearned.ts`): one list of what it knows, the day and the
+  thing in a sentence, the newest first: beliefs, the notes it wrote, usual
+  times, what it stays quiet about, helpers that start without asking. Only ⋯
+  on the line in use: Forget, and a note's Open File and Archive. Forget All is
+  in the view's menu.
 
 The workflow editor moved with it (`agents/workflowEditorPane.ts`). Command
 ids are kept: `workflows.showPanel` opens Routines, `autonomyLog.markAllRead`

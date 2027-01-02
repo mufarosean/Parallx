@@ -5,7 +5,7 @@
 import { describe, it, expect, vi } from 'vitest';
 import { registerMemoryCommands, registerOffRecordCommand } from '../../src/built-in/chat/utilities/memoryCommands';
 import { offRecordRule } from '../../src/openclaw/participants/openclawDefaultParticipant';
-import { lessonOrigin } from '../../src/built-in/agents/agentsLessons';
+import { lessonOrigin } from '../../src/built-in/agents/agentsLearned';
 import { createRow, createSection } from '../../src/ui/kit';
 import { URI } from '../../src/platform/uri';
 

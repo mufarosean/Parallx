@@ -29,7 +29,7 @@ async function runCommand(page: Page, id: string): Promise<void> {
 }
 
 /** Open Agents on a tab (autonomy lives there; the old panel is gone). */
-async function openAgents(page: Page, tab: 'Routines' | 'History' | 'Mind'): Promise<boolean> {
+async function openAgents(page: Page, tab: 'Routines' | 'Companion' | 'Learned'): Promise<boolean> {
   await runCommand(page, 'agents.show');
   const seg = page.locator('.agents-tabs').getByText(tab, { exact: true }).first();
   if (await seg.isVisible().catch(() => false)) await seg.click();
@@ -97,8 +97,8 @@ test.describe('Autonomy / Heartbeat (live)', () => {
       const detailAfter = await rowDetail(window, 'Heartbeat');
 
       // ── Fire a real review (Wake now) and watch ──
-      await openAgents(window, 'History');
-      const logCountBefore = await window.locator('.agents-hist__row').count().catch(() => 0);
+      await openAgents(window, 'Companion');
+      const logCountBefore = await window.locator('.agents-line').count().catch(() => 0);
       await openAgents(window, 'Routines');
       const wakeBtn = statusRow(window, 'Heartbeat').locator('.px-btn', { hasText: 'Run' }).first();
       let woke = false;
@@ -110,22 +110,23 @@ test.describe('Autonomy / Heartbeat (live)', () => {
       // Give the review a real-turn window to run (LLM through the local model).
       await window.waitForTimeout(45_000);
 
-      await openAgents(window, 'History');
-      const logCountAfter = await window.locator('.agents-hist__row').count().catch(() => 0);
-      const newEntries = await window.locator('.agents-hist__row').allTextContents().catch(() => []);
+      await openAgents(window, 'Companion');
+      const logCountAfter = await window.locator('.agents-line').count().catch(() => 0);
+      const newEntries = await window.locator('.agents-line').allTextContents().catch(() => []);
 
-      // The Mind tab: the visible inner model, said in words. Forget a belief
-      // and confirm it's gone (the mind is editable).
+      // Learned: what it knows, a line each. Forget one from its menu and
+      // confirm it's gone (what it knows is his to change).
       const mindEditable = { panelOpened: false, beliefsBefore: 0, beliefsAfter: 0 };
-      mindEditable.panelOpened = await openAgents(window, 'Mind');
+      mindEditable.panelOpened = await openAgents(window, 'Learned');
       await window.waitForTimeout(900);
       const mindBadge = '';
-      const mindDetail = (await window.locator('.agents-mind__meters').textContent().catch(() => '')) ?? '';
-      mindEditable.beliefsBefore = await window.locator('.agents-mind__belief').count().catch(() => 0);
+      const mindDetail = (await window.locator('.agents-learned').textContent().catch(() => '')) ?? '';
+      mindEditable.beliefsBefore = await window.locator('.agents-learned__row').count().catch(() => 0);
       if (mindEditable.beliefsBefore > 0) {
-        await window.locator('.agents-mind__belief').first().locator('.px-btn', { hasText: 'Forget' }).click();
+        await window.locator('.agents-learned__row').first().locator('button').click();
+        await window.locator('.context-menu-item', { hasText: 'Forget' }).click();
         await window.waitForTimeout(900);
-        mindEditable.beliefsAfter = await window.locator('.agents-mind__belief').count().catch(() => 0);
+        mindEditable.beliefsAfter = await window.locator('.agents-learned__row').count().catch(() => 0);
       }
 
       const observation = {

@@ -129,7 +129,7 @@ Mock-up: https://claude.ai/artifact/1HmaSCRafEhasNhQbGGrVC
   it) and ChatGPT's scheduled tasks (open one to edit, pause or delete); the pages were
   not opened. The rest is his rules and Companion as he approved it.
 
-## Learned (drawn four times 2027-01-02; his word owed)
+## Learned (built 2027-01-02: "Build Learned")
 
 Mock-up: https://claude.ai/artifact/9mDpPhiU6sAC7jii3tUekn
 
@@ -149,5 +149,10 @@ Mock-up: https://claude.ai/artifact/9mDpPhiU6sAC7jii3tUekn
   Habits It Has Noticed; how good its guesses were and who did the work. A drafted skill
   moves to Routines, under Suggested. Forget All holds Revoke All, in the page's ⋯. Open
   File and Archive are in a written line's ⋯. The line that its records are damaged stays.
+- **Built as drawn.** `agentsLearned.ts` is the page; `agentsMind.ts` and
+  `agentsLessons.ts` are gone; a drafted skill is in `agentsSkillDrafts.ts`, on Routines.
+  The day a usual time was first used is kept the first time it is (`usedSince`), and
+  `listQuiet` and `speakAgain` read and take back what he told it not to mention.
+  `companion-learned-probe` holds the page.
 - **Rests on** his words and search extracts of ChatGPT's and Claude's memory pages (a
   list of single items); the pages were not opened.

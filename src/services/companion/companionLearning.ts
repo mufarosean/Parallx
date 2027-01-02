@@ -46,6 +46,8 @@ export interface IHabit {
   /** He asked for it to be forgotten: seen again since, shown, never used. */
   readonly forgotten: boolean;
   readonly lastSeenAt: number;
+  /** When it had first been seen on enough days to be used; the day he can say it was learned. */
+  readonly usedSince?: number;
 }
 
 export interface IVerdictTally {
@@ -56,6 +58,17 @@ export interface IVerdictTally {
   /** "Not now" answers in a row, the latest first. */
   readonly notNowRunning: number;
   readonly lastAt: number;
+}
+
+/** Something it does not tell him about, because he said so. */
+export interface IQuiet {
+  readonly about: string;
+  /** What it last told him of it, in its words. */
+  readonly words?: string;
+  /** When he said it: the Stop, or the last "not now" of the run. */
+  readonly since: number;
+  /** When it speaks of it again by itself; a Stop has no such time. */
+  readonly until?: number;
 }
 
 export interface IHeldNow {
@@ -166,12 +179,23 @@ export class CompanionLearning {
       const shape = habitFrom(list.map((r) => minuteOfDay(Number(r.at))));
       const last = list[list.length - 1];
       const forgotten = !!(await this._host.kept(`forget:${key}`));
+      const used = shape.weight >= HABIT_USED_AT && !forgotten;
+      // Kept the first time it is used: the days looked back over move on, the day it was learned does not.
+      let since = used ? Number(await this._host.kept(`used:${key}`)) || 0 : 0;
+      if (used && !since) {
+        // Of every day kept, not only those looked back over: a habit of months was not learned this month.
+        const all = await db.all<{ at: number }>('SELECT at FROM companion_observations WHERE key = ? ORDER BY at', [key]).catch(() => list);
+        const nth = all.findIndex((_r, i) => (i + 1) / (i + 1 + HABIT_K) >= HABIT_USED_AT);
+        since = Number(all[Math.max(0, nth)].at);
+        await this._host.keep(`used:${key}`, String(since));
+      }
       out.push({
         key, objective: last.objective, ...(last.tool ? { toolName: last.tool } : {}),
         ...shape, seen: list.length, windowDays: HABIT_WINDOW_DAYS,
-        used: shape.weight >= HABIT_USED_AT && !forgotten,
+        used,
         forgotten,
         lastSeenAt: Number(last.at),
+        ...(since ? { usedSince: since } : {}),
       });
     }
     return out.sort((a, b) => b.weight - a.weight || a.objective.localeCompare(b.objective));
@@ -182,6 +206,7 @@ export class CompanionLearning {
     const db = this._host.database();
     try { await db?.run('DELETE FROM companion_observations WHERE key = ?', [key]); } catch { /* nothing to forget */ }
     await this._host.keep(`forget:${key}`, '1');
+    await this._host.keep(`used:${key}`, '');
   }
 
   /** What he said back to what it told him, by the thing it was about. */
@@ -192,14 +217,56 @@ export class CompanionLearning {
     try {
       rows = await db.all(`SELECT about, verdict, closed_at FROM companion_notices WHERE about IS NOT NULL AND verdict IS NOT NULL ORDER BY closed_at DESC`);
     } catch { return []; }
+    const again = await this._spokenAgain();
     const by = new Map<string, { doIt: number; notNow: number; stop: number; run: number; running: boolean; lastAt: number }>();
     for (const r of rows) {
       const t = by.get(r.about) ?? { doIt: 0, notNow: 0, stop: 0, run: 0, running: true, lastAt: Number(r.closed_at) };
       if (r.verdict === 'do-it') t.doIt++; else if (r.verdict === 'stop') t.stop++; else t.notNow++;
-      if (t.running && r.verdict === 'not-now') t.run++; else t.running = false;
+      // Answers from before he let it speak again are counted, and no longer hold it back.
+      if (t.running && r.verdict === 'not-now' && Number(r.closed_at) > (again.get(r.about) ?? 0)) t.run++; else t.running = false;
       by.set(r.about, t);
     }
     return [...by].map(([about, t]) => ({ about, doIt: t.doIt, notNow: t.notNow, stop: t.stop, notNowRunning: t.run, lastAt: t.lastAt }));
+  }
+
+  /** What he let it speak of again, and when. */
+  private async _spokenAgain(): Promise<Map<string, number>> {
+    return new Map((await this._keptUnder('again:')).map((k) => [k.name, Number(k.value)]));
+  }
+
+  private async _keptUnder(prefix: string): Promise<Array<{ name: string; value: string }>> {
+    const db = this._host.database();
+    if (!db?.isOpen) return [];
+    try {
+      const rows = await db.all<{ name: string; value: string }>('SELECT name, value FROM companion_kept WHERE substr(name, 1, ?) = ?', [prefix.length, prefix]);
+      return rows.map((r) => ({ name: r.name.slice(prefix.length), value: r.value }));
+    } catch { return []; }
+  }
+
+  /** What it stays quiet about: each Stop, and what he said "not now" to often enough to be left alone for now. */
+  async listQuiet(): Promise<IQuiet[]> {
+    const db = this._host.database();
+    if (!db?.isOpen) return [];
+    const now = this._host.now();
+    const out = new Map<string, IQuiet>();
+    for (const v of await this.listVerdicts()) {
+      if (v.notNowRunning >= NOT_NOW_RUN && now - v.lastAt < LEFT_ALONE_MS) out.set(v.about, { about: v.about, since: v.lastAt, until: v.lastAt + LEFT_ALONE_MS });
+    }
+    for (const k of await this._keptUnder('stop:')) {
+      // A Stop on what one run said is about that once (runAbout): what ran goes on being told.
+      if (/#[^#:]*$/.test(k.name)) continue;
+      out.set(k.name, { about: k.name, since: Number(k.value) });
+    }
+    return Promise.all([...out.values()].map(async (q) => {
+      const row = await db.get<{ text: string }>('SELECT text FROM companion_notices WHERE about = ? ORDER BY ts DESC LIMIT 1', [q.about]).catch(() => undefined);
+      return row?.text ? { ...q, words: row.text } : q;
+    }));
+  }
+
+  /** Let it speak of this again: a Stop is taken back, and the "not now"s said so far hold nothing back. */
+  async speakAgain(about: string): Promise<void> {
+    await this._host.database()?.run('DELETE FROM companion_kept WHERE name IN (?, ?)', [`stop:${about}`, `looked:${about}`]); // looked at once for each due time: now once more
+    await this._host.keep(`again:${about}`, String(this._host.now()));
   }
 
   // ── Using it ──────────────────────────────────────────────────────────────

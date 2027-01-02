@@ -35,22 +35,6 @@
 /* Only the first paint fades in; a repaint that brings a card back must not. */
 .agents-view--settled .px-empty { animation: none; }
 
-.agents-row {
-  display: flex;
-  align-items: baseline;
-  gap: var(--px-space-2);
-  padding: var(--px-space-1) 0;
-}
-.agents-row__text { flex: 1; min-width: 0; display: flex; flex-direction: column; }
-.agents-row__name { font-weight: 500; }
-.agents-row__what {
-  color: var(--px-text-muted);
-  font-size: var(--px-text-xs);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
 @keyframes agents-in {
   from { opacity: 0; transform: translateY(4px); }
   to   { opacity: 1; transform: none; }
@@ -203,8 +187,6 @@
 .agents-tabs .ui-segmented-control__segment { padding-inline: var(--px-space-1); } /* five equal parts in a narrow panel: the longest word still fits */
 
 /* ── Routines (agentsRoutines.ts) ── */
-.agents-rt__hint { color: var(--px-text-muted); font-size: var(--px-text-xs); line-height: 1.5; }
-.agents-rt__add { display: flex; flex-wrap: wrap; gap: var(--px-space-1); }
 
 /* ── Routines (agentsRoutines.ts): a line each, in columns ── */
 .agents-rl__head { display: flex; align-items: center; justify-content: space-between; min-height: 28px; }
@@ -244,51 +226,43 @@
 .agents-rl__why { color: var(--px-text-secondary); font-size: var(--px-text-sm); line-height: 1.4; overflow-wrap: anywhere; }
 
 /* ── Mind (agentsMind.ts) ── */
-.agents-hist__empty { color: var(--px-text-muted); font-size: var(--px-text-xs); padding: var(--px-space-2) 0; }
-.agents-mind { display: flex; flex-direction: column; gap: var(--px-space-4); }
-.agents-mind__meters {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  padding: var(--px-space-2) var(--px-space-3);
-  border-radius: var(--px-radius-md);
-  background: var(--px-surface-hover);
-  color: var(--px-text-secondary);
-  font-size: var(--px-text-xs);
-}
-.agents-mind__belief { display: flex; align-items: center; gap: var(--px-space-2); padding: 2px 0; }
-.agents-mind__bar {
-  flex: none;
-  width: 36px;
-  height: 4px;
-  border-radius: var(--px-radius-full);
-  background: var(--px-surface-hover);
-  overflow: hidden;
-}
-.agents-mind__fill { display: block; height: 100%; background: var(--px-accent); border-radius: inherit; }
-.agents-mind__text { flex: 1; min-width: 0; line-height: 1.45; overflow-wrap: anywhere; }
-.agents-row > .px-btn { flex: none; align-self: center; }
 
 .agents-paused__text { flex: 1; min-width: 0; }
 
 /* ── Companion and Learned share these (Companion's own look: agentsCompanion.css) ── */
-.agents-companion__body { display: flex; flex-direction: column; gap: var(--px-space-2); }
 .agents-companion [hidden] { display: none; }
 .agents-companion__status { color: var(--px-text-secondary); font-size: var(--px-text-sm); line-height: 1.4; }
 .agents-companion__status:empty { display: none; }
-.agents-runcard__state {
-  flex: none;
-  padding: 0 var(--px-space-2);
-  border-radius: var(--px-radius-full);
-  border: 1px solid var(--px-border);
-  color: var(--px-text-secondary);
-  font-size: var(--px-text-xs);
-  line-height: 1.6;
-}
-.agents-runcard__state--done { border-color: var(--px-success); }
 
 /* ── The Learned page ── */
-.agents-learned__row { display: flex; align-items: center; gap: var(--px-space-2); padding: var(--px-space-1) 0; min-width: 0; }
-.agents-learned__text { flex: 1; min-width: 0; }
-.agents-learned__what { overflow-wrap: anywhere; line-height: 1.4; }
-.agents-learned__how { color: var(--px-text-secondary); font-size: var(--px-text-xs); line-height: 1.5; overflow-wrap: anywhere; }
+/* Learned (agentsLearned.ts): the day, and the thing, in two columns. */
+/* A line's highlight reaches past its words; the page is that much wider than its column. */
+.agents-learned { margin: 0 calc(-1 * var(--px-space-2)); }
+.agents-learned__list { container: agents-learned / inline-size; display: flex; flex-direction: column; }
+.agents-learned__row {
+  display: grid;
+  grid-template-columns: 68px minmax(0, 1fr) 26px;
+  align-items: center;
+  column-gap: var(--px-space-2);
+  min-height: 34px;
+  padding: 0 var(--px-space-2);
+  border-radius: var(--px-radius-md);
+}
+.agents-learned__row:hover, .agents-learned__row:focus-within { background: var(--px-surface-hover); }
+.agents-learned__day { color: var(--px-text-muted); font-size: var(--px-text-sm); white-space: nowrap; }
+.agents-learned__text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--px-text-base); line-height: 1.4; }
+.agents-learned__row > .px-btn--icon { opacity: 0; }
+.agents-learned__row:hover > .px-btn--icon,
+.agents-learned__row:focus-within > .px-btn--icon,
+[data-input-modality="touch"] .agents-learned__row > .px-btn--icon { opacity: 1; }
+/* The line he is on is read whole. */
+.agents-learned__row:focus { outline: none; }
+.agents-learned__row:focus-within { padding-block: var(--px-space-1); }
+.agents-learned__row:focus-within .agents-learned__text { white-space: normal; overflow-wrap: anywhere; }
+@container agents-learned (max-width: 400px) {
+  .agents-learned__row, .agents-learned__row:focus-within { padding-block: 7px; }
+  .agents-learned__day { align-self: start; line-height: 1.7; }
+  .agents-learned__text { white-space: normal; overflow-wrap: anywhere; }
+}
+.agents-learned__damaged { padding: 0 var(--px-space-2) var(--px-space-3); font-size: var(--px-text-base); line-height: 1.4; }
+.agents-learned__damaged:empty { display: none; }
