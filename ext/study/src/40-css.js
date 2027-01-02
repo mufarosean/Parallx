@@ -580,6 +580,8 @@ function injectStyles() {
 /* A page with no menu keeps its views where every other page has them. */
 .st-home__side:not(:has(.px-page-header__actions button)) { padding-inline-end: calc(var(--px-control-h) + var(--px-space-1)); }
 @container st-home (max-width: 36rem) { .st-home__head { grid-template-columns: minmax(0, 1fr); } .st-home__side { margin: var(--px-space-2) 0 0; } }
+/* Narrower still (the chat open beside it): the other views are their icons, the one shown keeps its word; all keep their names. */
+@container st-home (max-width: 30rem) { .st-views__item:not([aria-current]) .px-btn__label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } .st-home__side:not(:has(.px-page-header__actions button)) { padding-inline-end: 0; } }
 .st-home__weekgrid { display: grid; grid-template-columns: repeat(var(--st-weeks, 1), minmax(0, 1fr)); column-gap: 2px; }
 .st-home__weeks { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
 .st-home__weeks { height: 6px; }

@@ -23,7 +23,7 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 const NAMES = [
-  '__testables', 'stSubjectsReset', 'stBarSession', 'stBarBegin', 'stBarEnd', 'stBarPause', 'stBarReset', 'stRecTask', 'stRecTaskUntick', '_stBar',
+  '__testables', 'stSubjectsReset', 'stBarSession', 'stBarBegin', 'stBarEnd', 'stBarDone', 'stBarPause', 'stBarReset', 'stRecTask', 'stRecTaskUntick', '_stBar',
   'stBarClockWords', 'stBarReached', 'stBarSeenBefore', 'stBarCounted', 'stBarItems', 'stBarProgressWords', 'stBarTimerWords',
   'stRecTaskTick', 'stRecHoursThisWeek', 'stWorkSync', 'stActivation', 'stWorkReset',
   'stBarBucket', 'stReadingTargets', 'stReadingFilesRead', 'stBarPausedOverReading',
@@ -340,6 +340,19 @@ describe('Start on work in items', () => {
 });
 
 describe('Start again, and the page reached', () => {
+  it('the question Done asks goes when the reading ends by itself, and never stands over Home', async () => {
+    const h = await setup(); const open: any[] = []; h.ed.api.openEditor = async () => undefined;
+    h.api.ui.showDialog = (o: any) => { const d = { o, body: document.createElement('div'), element: document.createElement('div'), close: () => { if (!open.includes(d)) return; open.splice(open.indexOf(d), 1); o.onClose?.(); } }; open.push(d); return d; };
+    await h.S.stBarSession(h.read); h.ed.at(h.pdfId, 3); await h.minutes(50); h.ed.at(h.pdfId, 9);
+    // Let go: still reading.
+    let done = h.S.stBarDone(); await vi.advanceTimersByTimeAsync(10);
+    expect(open[0].o.title).toBe('Read up to page 9?'); open[0].close(); expect(await done).toBe(false); expect(h.barText()).toContain('Page 9');
+    // The page turns to the last while it asks.
+    done = h.S.stBarDone(); await vi.advanceTimersByTimeAsync(10); expect(open).toHaveLength(1);
+    h.ed.at(h.pdfId, 17); await vi.advanceTimersByTimeAsync(10);
+    expect(await done).toBe(true); expect(open).toHaveLength(0); expect(h.tick(h.read).done_at).toBeGreaterThan(0);
+    expect(h.all("SELECT id FROM st_tasks WHERE kind = 'read'")).toHaveLength(1);
+  });
   it('Start again after Stop opens at the page reached within the task, and a session landing earlier never lowers it', async () => {
     const h = await setup();
     await h.S.stBarSession(h.read);

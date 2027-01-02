@@ -312,6 +312,8 @@ async function stBarKeepPage(s) {
 async function stBarEnd(how, s = _stBar, { byItself = false } = {}) {
   if (!s || s.ended) return null;
   s.ended = true;
+  // Its question goes with it: a dialog about a reading that is over would take the next press.
+  if (s.asking && _stAnswer) _stAnswer('');
   if (_stBar === s) _stBar = null;
   clearTimeout(s.keepTimer);
   clearTimeout(s.countTimer);
@@ -364,6 +366,30 @@ function stBarPause(paused) {
   return true;
 }
 
+/** The bar's Done: ticks the task and goes back to Home; short of the last page it asks what of the pages left. */
+async function stBarDone() {
+  const s = _stBar;
+  const planId = s ? s.task.planId : 0;
+  // Done short of the last page: the pages not reached would be gone from the plan without a word. Asked once.
+  if (s) stBarHearEditor(s); // the page as it is now; being at the end, that alone finishes it
+  if (s && !s.ended && s.task.kind === 'read' && s.page >= s.task.from && s.task.from > 0 && s.task.to - s.page >= 2) {
+    const at = s.page; s.asking = true;
+    const how = await stAskTwo({
+      id: 'study.start.short', title: `Read up to page ${at}?`, description: `You are on page ${at} of ${s.task.from} to ${s.task.to}. The rest can stay to read.`,
+      main: { id: 'part', label: 'Keep the Rest', icon: 'bookmark' }, other: { id: 'all', label: 'All Read', icon: 'check' },
+    });
+    s.asking = false;
+    if (!how && !s.ended) return false;
+    if (how === 'part' && !s.ended) s.part = await stRecReadPart(s.task.id, at);
+  }
+  const done = !!(s && s.ended) || !!(await stBarEnd('done'));
+  if (!done) return false;
+  await stOpenHome(planId);
+  // The file Start opened is done with; one he had open already stays.
+  if (s && s.own && stBarEditors().some((e) => e && e.id === s.editorId && !e.isActive)) { _stBarClosing = Promise.resolve(_api.editors.closeEditor(s.editorId)).catch(() => {}); await _stBarClosing; }
+  return true;
+}
+
 function registerStart(context, token = stActivation()) {
   for (const [name, handler] of [
     ['study.start.pause', () => stBarPause(true)],
@@ -376,25 +402,7 @@ function registerStart(context, token = stActivation()) {
       return ok;
     }],
     // Done brings him back to the day's list, where the next task is.
-    ['study.start.done', async () => {
-      const s = _stBar;
-      const planId = s ? s.task.planId : 0;
-      // Done short of the last page: the pages not reached would be gone from the plan without a word. Asked once.
-      if (s && s.task.kind === 'read' && s.page >= s.task.from && s.task.from > 0 && s.task.to - s.page >= 2) {
-        const how = await stAskTwo({
-          id: 'study.start.short', title: `Read up to page ${s.page}?`, description: `You are on page ${s.page} of ${s.task.from} to ${s.task.to}. The rest can stay to read.`,
-          main: { id: 'part', label: 'Keep the Rest', icon: 'bookmark' }, other: { id: 'all', label: 'All Read', icon: 'check' },
-        });
-        if (!how || s.ended) return false;
-        if (how === 'part') s.part = await stRecReadPart(s.task.id, s.page);
-      }
-      const done = !!(await stBarEnd('done'));
-      if (!done) return false;
-      await stOpenHome(planId);
-      // The file Start opened is done with; one he had open already stays.
-      if (s && s.own && stBarEditors().some((e) => e && e.id === s.editorId && !e.isActive)) { _stBarClosing = Promise.resolve(_api.editors.closeEditor(s.editorId)).catch(() => {}); await _stBarClosing; }
-      return true;
-    }],
+    ['study.start.done', () => stBarDone()],
   ]) context.subscriptions.push(_api.commands.registerCommand(name, handler));
   // Study off: the session goes with it.
   stOwn(context, token, { dispose: () => stBarReset() });

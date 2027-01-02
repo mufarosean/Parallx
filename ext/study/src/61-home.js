@@ -190,7 +190,7 @@ async function stHomeMoveHow(task, date, today) {
   const hours = stDayEffective(r.plan, date).hours;
   const day = stHomeDate(date, { weekday: true });
   const pick = await _api.window.showQuickPick([
-    { id: 'only', label: 'Only This Task', description: held > hours * 60 + 5 ? `${day} then holds ${Math.round(held / 6) / 10} h of its ${stHomeHours(hours)}` : 'Nothing else changes' },
+    { id: 'only', label: 'Only This Task', description: !hours ? `${day} is a day off` : held > hours * 60 + 5 ? `${day} then holds ${Math.round(held / 6) / 10} h of its ${stHomeHours(hours)}` : 'Nothing else changes' },
     { id: 'rework', label: 'Rework the Plan', description: [`${stLayN(r.moves, 'task')} change`, r.until ? `none after ${stHomeDate(r.until)}` : r.learned ? `papers learned by ${stHomeDate(r.learned)}` : '', r.waiting ? `${stLayN(r.waiting, 'task')} no longer ${r.waiting === 1 ? 'fits' : 'fit'}` : r.over >= 60 ? `${Math.round(r.over / 60)} h more than the hours left` : ''].filter(Boolean).join(', ') },
   ], { placeholder: `Move "${task.title}" to ${day}` });
   return pick && !Array.isArray(pick) ? pick.id : '';

@@ -210,9 +210,11 @@ function stAtEachNewDay(fn) {
   let timer = 0;
   /** The computer slept over midnight, or the clock was moved: the first look or press after it is on the new day. */
   const look = () => { const now = stPlanToday(); if (now === day || !_stDayTimers.has(handle)) return; day = now; try { fn(); } catch (err) { console.warn('[Study] a redraw for the new day failed:', err && err.message); } };
-  const on = typeof window !== 'undefined' && typeof document !== 'undefined' ? [[window, 'focus'], [document, 'visibilitychange'], [document, 'pointerdown']] : [];
-  for (const [t, e] of on) t.addEventListener(e, look, true);
-  const handle = { dispose() { clearTimeout(timer); _stDayTimers.delete(handle); for (const [t, e] of on) t.removeEventListener(e, look, true); } };
+  // A press is let finish first: a page drawn again under the pointer would swallow it.
+  const later = () => { setTimeout(look, 300); };
+  const on = typeof window !== 'undefined' && typeof document !== 'undefined' ? [[window, 'focus', look], [document, 'visibilitychange', look], [document, 'click', later]] : [];
+  for (const [t, e, f] of on) t.addEventListener(e, f, true);
+  const handle = { dispose() { clearTimeout(timer); _stDayTimers.delete(handle); for (const [t, e, f] of on) t.removeEventListener(e, f, true); } };
   const arm = () => {
     const n = new Date();
     const midnight = new Date(n.getFullYear(), n.getMonth(), n.getDate() + 1, 0, 0, 1).getTime();

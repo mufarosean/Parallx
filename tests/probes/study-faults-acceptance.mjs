@@ -251,6 +251,8 @@ try {
     await minutes(3);
     const timer = (await sf('bar')).seconds;
     await pressBar('Done');
+    // Short of its last page, Done asks; all of it was read.
+    await sleep(600); await page.evaluate(() => [...document.querySelectorAll('[role="dialog"] button')].find((b) => /^All Read$/.test(b.textContent.trim()))?.click());
     const t = must(await until(() => { const r = taskRow(seed.tid.clark); return r && Number(r.done_at) > 0 ? r : null; }, 6000), 'the task ticked in the record');
     await closeTab(/Brosius and Clark/);
     const added = (await settled()) - day0;

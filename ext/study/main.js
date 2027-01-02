@@ -10809,9 +10809,11 @@ function stAtEachNewDay(fn) {
   let timer = 0;
   /** The computer slept over midnight, or the clock was moved: the first look or press after it is on the new day. */
   const look = () => { const now = stPlanToday(); if (now === day || !_stDayTimers.has(handle)) return; day = now; try { fn(); } catch (err) { console.warn('[Study] a redraw for the new day failed:', err && err.message); } };
-  const on = typeof window !== 'undefined' && typeof document !== 'undefined' ? [[window, 'focus'], [document, 'visibilitychange'], [document, 'pointerdown']] : [];
-  for (const [t, e] of on) t.addEventListener(e, look, true);
-  const handle = { dispose() { clearTimeout(timer); _stDayTimers.delete(handle); for (const [t, e] of on) t.removeEventListener(e, look, true); } };
+  // A press is let finish first: a page drawn again under the pointer would swallow it.
+  const later = () => { setTimeout(look, 300); };
+  const on = typeof window !== 'undefined' && typeof document !== 'undefined' ? [[window, 'focus', look], [document, 'visibilitychange', look], [document, 'click', later]] : [];
+  for (const [t, e, f] of on) t.addEventListener(e, f, true);
+  const handle = { dispose() { clearTimeout(timer); _stDayTimers.delete(handle); for (const [t, e, f] of on) t.removeEventListener(e, f, true); } };
   const arm = () => {
     const n = new Date();
     const midnight = new Date(n.getFullYear(), n.getMonth(), n.getDate() + 1, 0, 0, 1).getTime();
@@ -17523,6 +17525,8 @@ function injectStyles() {
 /* A page with no menu keeps its views where every other page has them. */
 .st-home__side:not(:has(.px-page-header__actions button)) { padding-inline-end: calc(var(--px-control-h) + var(--px-space-1)); }
 @container st-home (max-width: 36rem) { .st-home__head { grid-template-columns: minmax(0, 1fr); } .st-home__side { margin: var(--px-space-2) 0 0; } }
+/* Narrower still (the chat open beside it): the other views are their icons, the one shown keeps its word; all keep their names. */
+@container st-home (max-width: 30rem) { .st-views__item:not([aria-current]) .px-btn__label { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; } .st-home__side:not(:has(.px-page-header__actions button)) { padding-inline-end: 0; } }
 .st-home__weekgrid { display: grid; grid-template-columns: repeat(var(--st-weeks, 1), minmax(0, 1fr)); column-gap: 2px; }
 .st-home__weeks { display: grid; grid-column: 1 / -1; grid-template-columns: subgrid; }
 .st-home__weeks { height: 6px; }
@@ -21798,7 +21802,7 @@ async function stHomeMoveHow(task, date, today) {
   const hours = stDayEffective(r.plan, date).hours;
   const day = stHomeDate(date, { weekday: true });
   const pick = await _api.window.showQuickPick([
-    { id: 'only', label: 'Only This Task', description: held > hours * 60 + 5 ? `${day} then holds ${Math.round(held / 6) / 10} h of its ${stHomeHours(hours)}` : 'Nothing else changes' },
+    { id: 'only', label: 'Only This Task', description: !hours ? `${day} is a day off` : held > hours * 60 + 5 ? `${day} then holds ${Math.round(held / 6) / 10} h of its ${stHomeHours(hours)}` : 'Nothing else changes' },
     { id: 'rework', label: 'Rework the Plan', description: [`${stLayN(r.moves, 'task')} change`, r.until ? `none after ${stHomeDate(r.until)}` : r.learned ? `papers learned by ${stHomeDate(r.learned)}` : '', r.waiting ? `${stLayN(r.waiting, 'task')} no longer ${r.waiting === 1 ? 'fits' : 'fit'}` : r.over >= 60 ? `${Math.round(r.over / 60)} h more than the hours left` : ''].filter(Boolean).join(', ') },
   ], { placeholder: `Move "${task.title}" to ${day}` });
   return pick && !Array.isArray(pick) ? pick.id : '';
@@ -29855,6 +29859,8 @@ async function stBarKeepPage(s) {
 async function stBarEnd(how, s = _stBar, { byItself = false } = {}) {
   if (!s || s.ended) return null;
   s.ended = true;
+  // Its question goes with it: a dialog about a reading that is over would take the next press.
+  if (s.asking && _stAnswer) _stAnswer('');
   if (_stBar === s) _stBar = null;
   clearTimeout(s.keepTimer);
   clearTimeout(s.countTimer);
@@ -29907,6 +29913,30 @@ function stBarPause(paused) {
   return true;
 }
 
+/** The bar's Done: ticks the task and goes back to Home; short of the last page it asks what of the pages left. */
+async function stBarDone() {
+  const s = _stBar;
+  const planId = s ? s.task.planId : 0;
+  // Done short of the last page: the pages not reached would be gone from the plan without a word. Asked once.
+  if (s) stBarHearEditor(s); // the page as it is now; being at the end, that alone finishes it
+  if (s && !s.ended && s.task.kind === 'read' && s.page >= s.task.from && s.task.from > 0 && s.task.to - s.page >= 2) {
+    const at = s.page; s.asking = true;
+    const how = await stAskTwo({
+      id: 'study.start.short', title: `Read up to page ${at}?`, description: `You are on page ${at} of ${s.task.from} to ${s.task.to}. The rest can stay to read.`,
+      main: { id: 'part', label: 'Keep the Rest', icon: 'bookmark' }, other: { id: 'all', label: 'All Read', icon: 'check' },
+    });
+    s.asking = false;
+    if (!how && !s.ended) return false;
+    if (how === 'part' && !s.ended) s.part = await stRecReadPart(s.task.id, at);
+  }
+  const done = !!(s && s.ended) || !!(await stBarEnd('done'));
+  if (!done) return false;
+  await stOpenHome(planId);
+  // The file Start opened is done with; one he had open already stays.
+  if (s && s.own && stBarEditors().some((e) => e && e.id === s.editorId && !e.isActive)) { _stBarClosing = Promise.resolve(_api.editors.closeEditor(s.editorId)).catch(() => {}); await _stBarClosing; }
+  return true;
+}
+
 function registerStart(context, token = stActivation()) {
   for (const [name, handler] of [
     ['study.start.pause', () => stBarPause(true)],
@@ -29919,25 +29949,7 @@ function registerStart(context, token = stActivation()) {
       return ok;
     }],
     // Done brings him back to the day's list, where the next task is.
-    ['study.start.done', async () => {
-      const s = _stBar;
-      const planId = s ? s.task.planId : 0;
-      // Done short of the last page: the pages not reached would be gone from the plan without a word. Asked once.
-      if (s && s.task.kind === 'read' && s.page >= s.task.from && s.task.from > 0 && s.task.to - s.page >= 2) {
-        const how = await stAskTwo({
-          id: 'study.start.short', title: `Read up to page ${s.page}?`, description: `You are on page ${s.page} of ${s.task.from} to ${s.task.to}. The rest can stay to read.`,
-          main: { id: 'part', label: 'Keep the Rest', icon: 'bookmark' }, other: { id: 'all', label: 'All Read', icon: 'check' },
-        });
-        if (!how || s.ended) return false;
-        if (how === 'part') s.part = await stRecReadPart(s.task.id, s.page);
-      }
-      const done = !!(await stBarEnd('done'));
-      if (!done) return false;
-      await stOpenHome(planId);
-      // The file Start opened is done with; one he had open already stays.
-      if (s && s.own && stBarEditors().some((e) => e && e.id === s.editorId && !e.isActive)) { _stBarClosing = Promise.resolve(_api.editors.closeEditor(s.editorId)).catch(() => {}); await _stBarClosing; }
-      return true;
-    }],
+    ['study.start.done', () => stBarDone()],
   ]) context.subscriptions.push(_api.commands.registerCommand(name, handler));
   // Study off: the session goes with it.
   stOwn(context, token, { dispose: () => stBarReset() });

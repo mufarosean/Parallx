@@ -220,6 +220,8 @@ try {
   await page.keyboard.press('Enter'); await wait(400);
   for (let i = 0; i < 12; i++) { const cur = await page.evaluate(() => document.activeElement?.textContent.trim() || ''); if (/^Move to Tomorrow/.test(cur)) break; await page.keyboard.press('ArrowDown'); await wait(80); }
   await page.keyboard.press('Enter'); await wait(900);
+  // Where the move changes the plan it asks first: Only This Task, the first answer.
+  if (await page.evaluate(() => /Only This Task/.test(document.body.innerText))) { await page.keyboard.press('Enter'); await wait(900); }
   const f6 = await focused();
   check('4 Move to Tomorrow by keys takes the task off today and into tomorrow in the record; the focus stays on Home', !(await rows()).includes(moved) && tasksDb().some((t) => t.title === moved && t.date > today), { moved, rows: await rows(), record: tasksDb().filter((t) => t.title === moved).map((t) => t.date), focus: f6?.name, inHome: f6?.inHome });
 
