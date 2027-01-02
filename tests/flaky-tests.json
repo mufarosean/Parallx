@@ -90,6 +90,42 @@
       "times": 1,
       "where": "probes",
       "message": "failed beside other probes, passed alone"
+    },
+    {
+      "file": "tests/probes/study-home-record-acceptance.mjs",
+      "name": "FAIL D6 the Problems door opens Questions on this paper's problems (its four and no other), where New Quiz… makes a quiz of them :: {\"door\":\"Problems, 0 tried of 4\",\"listed\":[\"RF Mack 1994 - 1\",\"RF Ma",
+      "first": "2027-01-02",
+      "last": "2027-01-02",
+      "times": 1,
+      "where": "probes",
+      "message": "failed beside other probes, passed alone"
+    },
+    {
+      "file": "tests/probes/study-plan-chat-probe.mjs",
+      "name": "FAIL 5.1 time_off opens Add Break filled in (name, first and last day) with what it would move, and nothing is saved: {\"content\":\"Add Time Off is open in Study for him to check: Dentist, 3 January (20",
+      "first": "2027-01-02",
+      "last": "2027-01-02",
+      "times": 1,
+      "where": "probes",
+      "message": "failed beside other probes, passed alone"
+    },
+    {
+      "file": "tests/probes/study-plan-record-acceptance.mjs",
+      "name": "FAIL E4 Add Time Off… takes its first and last day in the kit's date field, set by its own route (the month, the date typed there): each then says its date :: no \"Add Time Off…\" control on Plan (butto",
+      "first": "2027-01-02",
+      "last": "2027-01-02",
+      "times": 1,
+      "where": "probes",
+      "message": "failed beside other probes, passed alone"
+    },
+    {
+      "file": "tests/probes/study-start-acceptance.mjs",
+      "name": "FAIL S2.2 fourteen minutes with no input add at most a minute, and the bar says the clock stopped :: {\"before\":246,\"after\":1087,\"stoppedLine\":false,\"said\":\"Pause\\n18:07 of 90 min\\nRead Mack (1994), pa",
+      "first": "2027-01-02",
+      "last": "2027-01-02",
+      "times": 1,
+      "where": "probes",
+      "message": "failed beside other probes, passed alone"
     }
   ]
 }

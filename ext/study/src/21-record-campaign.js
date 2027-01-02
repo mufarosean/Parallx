@@ -143,13 +143,16 @@ function stCampaignLeft(rows, pick, gone = 0) {
 
 /** Remove a phase: its tasks not ticked go with it. Returns { name, undo }, or null when it is gone. */
 async function stRecPhaseRemove(phaseId) {
-  const p = await db.get('SELECT id, plan_id, name FROM st_plan_phases WHERE id = ?', [Number(phaseId) || 0]);
+  const p = await db.get('SELECT id, plan_id, name, work FROM st_plan_phases WHERE id = ?', [Number(phaseId) || 0]);
   if (!p) return null;
   const kept = await stCampaignKeep(p.plan_id);
   await db.runAll([
     { sql: "DELETE FROM st_tasks WHERE plan_id = ? AND phase_id = ? AND done_at = 0 AND (placed_by = 'study' OR kind = 'campaign')", params: [p.plan_id, p.id] },
     { sql: 'DELETE FROM st_plan_phases WHERE id = ?', params: [p.id] },
   ]);
+  // Its days are the plan's again: what is left is laid over them, or they would stand empty. The one Undo takes back both.
+  const plan = p.work === 'Campaign' ? await stRecPlan(p.plan_id) : null; const today = stPlanToday();
+  if (plan && stCanRelay(plan, today)) { await stRecRelayApply(plan, stRelay(plan, await stRecTasksBetween(plan.id), today, await stRelayMaterial(plan)), today); await db.run('DELETE FROM st_plan_undo WHERE plan_id = ?', [p.plan_id]); }
   await stRecKeptRead();
   stRecordChanged('plan');
   return { name: p.name, undo: () => stCampaignPutBack(kept) };

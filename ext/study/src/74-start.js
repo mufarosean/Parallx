@@ -330,7 +330,7 @@ async function stBarEnd(how, s = _stBar, { byItself = false } = {}) {
   const ticking = stRecTaskTick(was.id, { minutes });
   const words = `${was.title}: done, ${stWorkTimeWords(minutes)}`;
   stSay(words);
-  _api.ui.showUndoToast({ message: byItself ? `${words}. Ticked when you reached the end.` : `${words}.`, undo: async () => { const t = await ticking; if (t) await stRecTaskUntick(t.id); stSay(`${was.title} not ticked.`); } });
+  _api.ui.showUndoToast({ message: byItself ? `${words}. Ticked when you reached the end.` : `${words}.`, undo: async () => { const t = await ticking; if (t) await stRecTaskUntick(t.id); if (s.part) await stRecReadJoin(s.part); stSay(`${was.title} not ticked.`); } });
   const now = await ticking;
   return now;
 }
@@ -372,12 +372,22 @@ function registerStart(context, token = stActivation()) {
       const s = _stBar; const at = s ? { page: s.page, minutes: s.seconds / 60 } : null;
       const ok = !!(await stBarEnd('stop'));
       if (ok && at) void _api.window.showInformationMessage(`Stopped${at.page ? ` at page ${at.page}` : ''}. ${stHoursFigure(at.minutes)} kept; Start goes on from here.`);
+      if (ok) await stOpenHome(s.task.planId);
       return ok;
     }],
     // Done brings him back to the day's list, where the next task is.
     ['study.start.done', async () => {
       const s = _stBar;
       const planId = s ? s.task.planId : 0;
+      // Done short of the last page: the pages not reached would be gone from the plan without a word. Asked once.
+      if (s && s.task.kind === 'read' && s.page >= s.task.from && s.task.from > 0 && s.task.to - s.page >= 2) {
+        const how = await stAskTwo({
+          id: 'study.start.short', title: `Read up to page ${s.page}?`, description: `You are on page ${s.page} of ${s.task.from} to ${s.task.to}. The rest can stay to read.`,
+          main: { id: 'part', label: 'Keep the Rest', icon: 'bookmark' }, other: { id: 'all', label: 'All Read', icon: 'check' },
+        });
+        if (!how || s.ended) return false;
+        if (how === 'part') s.part = await stRecReadPart(s.task.id, s.page);
+      }
       const done = !!(await stBarEnd('done'));
       if (!done) return false;
       await stOpenHome(planId);

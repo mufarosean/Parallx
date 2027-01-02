@@ -67,12 +67,19 @@ async function stHomeLoad(today, wantPlanId = 0) {
     others: current.filter((p) => p.id !== plan.id),
     files: await stRecFilesOfSubject(plan.subjectId),
     bank: await stBankRows(plan.subjectId),
+    quizzes: await stQuizzesLeft(plan.subjectId),
     tasksByDate,
     carried: await stRecCarried(plan.id, today),
     hoursWeek: await stRecHoursThisWeek(plan.id, stHomeFrom(plan, today)),
     soFar: await stRecSoFar(plan.id),
     partial: notes.filter((n) => n.key === `plan:${plan.id}` || n.key === `subject:${plan.subjectId}`).map((n) => ({ ...n, name: n.key.startsWith('plan:') ? plan.name : subject.name })),
   };
+}
+
+/** The quizzes of a subject he made himself and stopped before the end, the last three: [{ id, name, answered, all }]. */
+async function stQuizzesLeft(subjectId) {
+  return (await db.all(`SELECT s.id, s.name, (SELECT COUNT(*) FROM st_session_items i WHERE i.session_id = s.id) AS n, (SELECT COUNT(*) FROM st_session_items i WHERE i.session_id = s.id AND i.answered_at > 0) AS done
+    FROM st_sessions s WHERE s.finished_at = 0 AND s.work_key = '' AND json_extract(s.scope_json, '$.kind') = 'quiz' AND json_extract(s.scope_json, '$.subjectId') = ? ORDER BY s.started_at DESC LIMIT 3`, [Number(subjectId) || 0])).filter((r) => r.n > 0).map((r) => ({ id: r.id, name: r.name || 'Quiz', answered: r.done, all: r.n }));
 }
 
 /** Can a task's work be opened, from what its paper and the tools have: { guide, notes, tool, exam }. */
@@ -204,7 +211,8 @@ async function stHomeMoveTask(taskId, to) {
   const refused = stDayRefusal(await stRecPlan(task.planId), date, today);
   if (refused) { stSay(refused); void _api.window.showInformationMessage(refused); return false; }
   const how = await stHomeMoveHow(task, date, today);
-  if (!how) return false;
+  // Let go, the task is where it was: said, as the drag had looked done.
+  if (!how) { void _api.window.showInformationMessage(`Not moved: ${task.title}.`); return false; }
   if (how === 'rework') {
     await stRecMoveRework(task, date, today);
     const words = `Moved to ${stHomeDayName(date, today)}, and the plan laid again round it`;
@@ -374,6 +382,8 @@ async function renderHome(host, route, ctx) {
   const carryHead = block(carryHost, 'st-home__carriedline');
   block(carryHead, 'st-home__carriedh', { text: 'Not Finished', attrs: { role: 'heading', 'aria-level': '3' } });
   const carryList = block(carryHost, 'st-home__tasks', { attrs: { role: 'list', 'aria-label': 'Not finished on the days before' } });
+  // Quizzes he made and stopped: no task of the plan brings them back.
+  const quizList = block(carryHost, 'st-home__tasks', { attrs: { role: 'list', 'aria-label': 'Quizzes not finished' } });
   const sofar = block(cols, 'st-home__sofar', { attrs: { role: 'region', 'aria-label': 'So Far' } });
   for (const n of [note, empty, main, none, formHost, carryHost]) n.hidden = true;
   // The page arrives once: each part settles into place a beat after the one before (the app's settle motion).
@@ -492,7 +502,16 @@ async function renderHome(host, route, ctx) {
     rows.draw();
     const noneWords = stHomeNoneWords(eff, tasks, plan);
     part('none', noneWords, () => { none.textContent = noneWords; none.hidden = !noneWords; });
-    carryHost.hidden = !isToday || !data.carried.length;
+    carryHost.hidden = !isToday || !(data.carried.length || data.quizzes.length);
+    part('quizzes', data.quizzes, () => {
+      quizList.replaceChildren();
+      for (const q of data.quizzes) {
+        const row = block(quizList, 'st-home__task st-home__task--quiz', { attrs: { role: 'listitem' } });
+        block(row, 'st-home__words', { tag: 'span', text: q.name });
+        block(row, 'st-home__from', { tag: 'span', text: `${q.answered} of ${q.all}` });
+        ui.createButton(row, { id: `study.home.quiz.${q.id}`, label: 'Start', icon: 'play', size: 'sm', title: `Go on with "${q.name}" where you stopped.`, command: 'study.openQuiz', args: [q.id] }).setAttribute('aria-label', `Start: ${q.name}`);
+      }
+    });
     part('carryline', [plan.id, data.carried.length > 0], () => {
       const was = carryHead.querySelector('button'); if (was) was.remove();
       if (data.carried.length) ui.createButton(carryHead, { id: 'study.home.replan', label: 'Replan', icon: 'refresh-cw', size: 'sm', title: 'Put what is not finished on the days ahead, with the rest of the plan round it. You see it first.', command: 'study.plan.replan', args: [{ planId: plan.id, from: 'home' }] });

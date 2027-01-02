@@ -208,7 +208,11 @@ const _stDayTimers = new Set();
 function stAtEachNewDay(fn) {
   let day = stPlanToday();
   let timer = 0;
-  const handle = { dispose() { clearTimeout(timer); _stDayTimers.delete(handle); } };
+  /** The computer slept over midnight, or the clock was moved: the first look or press after it is on the new day. */
+  const look = () => { const now = stPlanToday(); if (now === day || !_stDayTimers.has(handle)) return; day = now; try { fn(); } catch (err) { console.warn('[Study] a redraw for the new day failed:', err && err.message); } };
+  const on = typeof window !== 'undefined' && typeof document !== 'undefined' ? [[window, 'focus'], [document, 'visibilitychange'], [document, 'pointerdown']] : [];
+  for (const [t, e] of on) t.addEventListener(e, look, true);
+  const handle = { dispose() { clearTimeout(timer); _stDayTimers.delete(handle); for (const [t, e] of on) t.removeEventListener(e, look, true); } };
   const arm = () => {
     const n = new Date();
     const midnight = new Date(n.getFullYear(), n.getMonth(), n.getDate() + 1, 0, 0, 1).getTime();

@@ -362,6 +362,7 @@ Every command the app and its tools register, with the tool that owns it (`core`
 | `workspace.importConfig` | Workspace: Import Configuration | settings |  |  |  |
 | `workspace.resetConfig` | Workspace: Reset Configuration | settings |  |  |  |
 | `study.addMaterial` | Add Material… | study | Study |  |  |
+| `study.answer` | Answer the Question on Screen | study | Study |  |  |
 | `study.attachQuestions` | Attach Questions Database… | study | Study |  |  |
 | `study.cashOut` | Cash Out XP… | study | Study |  |  |
 | `study.discussInChat` | Discuss in Chat | study | Study |  |  |
@@ -382,7 +383,6 @@ Every command the app and its tools register, with the tool that owns it (`core`
 | `study.importQuestions` | Import Questions… | study | Study |  |  |
 | `study.importReport` | Import Examiner's Report… | study | Study |  |  |
 | `study.importWorkbook` | Import Workbook of Problems… | study | Study |  |  |
-| `study.leaveQuiz` | Leave or End the Quiz | study | Study |  |  |
 | `study.makeAgain` | Make Questions Again | study | Study |  |  |
 | `study.markAnswerRight` | Mark Answer as Right | study | Study |  |  |
 | `study.markAnswerWrong` | Mark Answer as Wrong | study | Study |  |  |

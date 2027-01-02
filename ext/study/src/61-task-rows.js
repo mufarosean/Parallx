@@ -253,8 +253,9 @@ function stTaskRows(ctx, o) {
     const heldKey = carryList.contains(document.activeElement) ? focusKey() : '';
     const at = heldKey ? [...carryList.children].findIndex((n) => n.contains(document.activeElement)) : -1;
     carryList.replaceChildren();
-    const left = stHomeRows(st.carried); const few = allCarried || left.length <= ST_CARRIED_FEW + 2 ? left : left.slice(0, ST_CARRIED_FEW);
-    for (const r of few) drawRow(carryList, r, st, o.carriedWords ? o.carriedWords(r.task, st) : stHomeDayName(r.task.date, st.today));
+    // The oldest first, in the order it was to be done.
+    const left = [...st.carried].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : (Number(a.ord) || 0) - (Number(b.ord) || 0) || a.id - b.id)).map((task) => ({ task, done: false, minutes: Math.round(stDayMinutesOf(task)), next: false })); const few = allCarried || left.length <= ST_CARRIED_FEW + 2 ? left : left.slice(0, ST_CARRIED_FEW);
+    for (const r of few) drawRow(carryList, r, st, o.carriedWords ? o.carriedWords(r.task, st) : r.task.date === stPlanAddDays(st.today, -1) ? 'Yesterday' : stHomeDate(r.task.date));
     if (few.length < left.length) {
       const row = block(carryList, 'st-home__carriedall', { attrs: { role: 'listitem' } });
       ui.createButton(row, { id: `study.home.left.all.${key}`, label: `All ${left.length}`, title: 'Show all of them.', icon: 'chevron-down', kind: 'ghost', size: 'sm', command: 'study.home.showLeft', args: [key] }).setAttribute('data-st-key', 'leftall');
@@ -387,7 +388,7 @@ function stTaskRows(ctx, o) {
       ...(task.date !== st.today ? [{ label: 'Move to Today', icon: 'calendar-check', onSelect: () => run('study.home.moveTask', task.id, 'today') }] : []),
       ...(task.date !== tomorrow && tomorrow < st.plan.exam ? [{ label: 'Move to Tomorrow', icon: 'arrow-right', onSelect: () => run('study.home.moveTask', task.id, 'tomorrow') }] : []),
       { label: 'Move to…', icon: 'calendar', onSelect: () => run('study.home.moveTask', task.id) },
-      ...(task.kind === 'campaign' && task.phaseId ? [{ label: 'Change Campaign…', icon: 'flag', onSelect: () => run('study.plan.campaign', { planId: st.plan.id, phaseId: task.phaseId }) }] : []),
+      ...(task.kind === 'campaign' && task.phaseId ? [{ label: 'Change Campaign…', icon: 'flag', onSelect: () => run('study.plan.campaign', { planId: st.plan.id, phaseId: task.phaseId }) }, { label: 'Remove Campaign', icon: 'trash-2', danger: true, onSelect: () => run('study.plan.phase', task.phaseId, 'remove') }] : []),
       { separator: true },
       { label: 'Remove', icon: 'trash-2', danger: true, onSelect: () => void stHomeRemoveTask(task.id) },
       ...(task.series ? [{ label: 'Remove This and Later Ones', icon: 'trash-2', danger: true, onSelect: () => void stHomeRemoveSeries(task.id) }] : []),

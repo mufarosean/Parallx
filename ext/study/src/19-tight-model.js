@@ -20,6 +20,9 @@ const stTightMinutes = (days) => days.reduce((a, d) => a + d.hours * 60, 0);
 const stTightReading = (u) => (u.pages ? u.pages * ST_LAY_MIN.page : u.whole === false ? 0 : 60);
 const stTightPractice = (u) => (u.questions || 0) * ST_LAY_MIN.question + (u.problems || 0) * ST_LAY_MIN.problem + (u.cards > 0 ? ST_LAY_CARDS : 0);
 
+/** What a learning task takes, from what is in it. */
+const stTightMinutesOf = (t) => (t.kind === 'read' && t.from ? stLayMinutes((t.to - t.from + 1) * ST_LAY_MIN.page) : t.kind === 'questions' ? stLayMinutes(t.count * ST_LAY_MIN.question) : t.kind === 'problems' ? stLayMinutes(t.count * ST_LAY_MIN.problem) : t.minutes);
+
 /** Practice exams as tasks with no day. */
 const stTightExams = (names) => names.map((name) => ({ kind: 'exam', title: `Practice exam: ${name}`, date: '', paperId: 0, from: 0, to: 0, count: 0, minutes: ST_LAY_MIN.exam }));
 /** Of these exams, those no task of `tasks` sits. */
@@ -147,7 +150,7 @@ function stTightLay(days, units, exams, material) {
     if (then.length) runs.push({ work: 'Practice Exams', start: then[0].date, end: then[then.length - 1].date, tasks: settle(stLayPhaseTasks({ work: 'Practice Exams' }, then, { ...material, exams: sitting })) });
   }
   back.waiting.push(...stTightExams(stTightUnsat(sitting, runs.flatMap((r) => r.tasks))));
-  const waiting = stRelayJoin([...cut.waiting, ...back.waiting].sort((a, b) => (a.kind === 'read' && b.kind === 'read' && a.paperId === b.paperId ? a.from - b.from : 0))).map((t, i) => ({ ...t, date: '', ord: i + 1 }));
+  const waiting = stRelayJoin([...cut.waiting, ...back.waiting].sort((a, b) => (a.kind === 'read' && b.kind === 'read' && a.paperId === b.paperId ? a.from - b.from : 0))).map((t, i) => ({ ...t, minutes: stTightMinutesOf(t), date: '', ord: i + 1 }));
   return { runs, waiting, over: waiting.reduce((a, t) => a + t.minutes, 0) };
 }
 

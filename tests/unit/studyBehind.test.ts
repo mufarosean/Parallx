@@ -11,7 +11,7 @@ afterEach(() => { vi.useRealTimers(); });
 
 async function world({ papers = 2, exams = 3, exam = '2027-04-05', week = { Mon: 2, Tue: 2, Wed: 2, Thu: 2, Sat: 5, Sun: 4 } as Any, pages = 30, problems = 20 } = {}) {
   at('2027-01-04');
-  const h = studyHarness(['__testables', 'stRecPlanCarry', 'stRecPlanTakeBack', 'stRecReplanPreview', 'stRecSoFar', 'stRecAllTasks', 'stPaperStanding', 'stRecCampaignSave', 'stRecBreakAdd', 'stRecBreakRemove', 'stRecPlan']);
+  const h = studyHarness(['__testables', 'stRecPlanCarry', 'stRecPlanTakeBack', 'stRecReplanPreview', 'stRecSoFar', 'stRecAllTasks', 'stPaperStanding', 'stRecCampaignSave', 'stRecBreakAdd', 'stRecBreakRemove', 'stRecPlan', 'stRecReadPart', 'stRecReadJoin']);
   const S: Any = h.S; const X: Any = { ...S, ...S.__testables };
   h.sql.exec("INSERT INTO st_banks (id, name, kind, imported_at) VALUES (5, 'E', 'provider', 1); INSERT INTO st_subjects (id, name, bank_id, created_at) VALUES (1, 'Exam 7', 5, 1)");
   for (let i = 1; i <= papers; i++) {
@@ -77,6 +77,20 @@ describe('what is his', () => {
     await X.stRecBreakAdd(id, { name: 'Trip', start: '2027-01-20', end: '2027-01-23' }, { moves: true, today: '2027-01-04' });
     await X.stRecReplanApply(id, '2027-01-04');
     expect(h.one("SELECT COUNT(*) AS n FROM st_tasks WHERE date = '2027-01-04' AND done_at = 0").n).toBe(0);
+  });
+  it('a reading done short of its end keeps the pages not reached, on the day and through a Replan; taken back, it is whole', async () => {
+    const { X, h, id } = await world();
+    const t = h.one("SELECT * FROM st_tasks WHERE kind = 'read' ORDER BY date, ord LIMIT 1"); const pages = () => h.one("SELECT SUM(target_to - target_from + 1) AS n FROM st_tasks WHERE kind = 'read'").n;
+    const all = pages(); const was = h.all('SELECT id, title, target_to, minutes_planned FROM st_tasks ORDER BY id');
+    const part = await X.stRecReadPart(t.id, t.target_from + 2);
+    expect(h.one('SELECT title, target_from AS a, target_to AS b, date FROM st_tasks WHERE id = ?', part.rest)).toMatchObject({ a: t.target_from + 3, b: t.target_to, date: t.date });
+    expect(pages()).toBe(all);
+    await X.stRecReadJoin(part);
+    expect(h.all('SELECT id, title, target_to, minutes_planned FROM st_tasks ORDER BY id')).toEqual(was);
+    await X.stRecReadPart(t.id, t.target_from + 2); await X.stRecTaskTick(t.id, { today: t.date, minutes: 20 });
+    at('2027-01-07'); await X.stRecReplanApply(id, '2027-01-07');
+    expect(pages()).toBe(all);
+    expect(await X.stRecReadPart(t.id, t.target_to)).toBeNull();
   });
   it('the weeks gone by keep the phase they had', async () => {
     const { X, h, id } = await world();

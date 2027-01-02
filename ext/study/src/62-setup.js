@@ -197,7 +197,7 @@ async function stSetupAsk(filled = {}) {
     for (const x of f.placed.loose) {
       const line = block(loose, 'st-setup__file');
       block(line, 'st-setup__fname', { tag: 'span', text: x.name, attrs: { title: x.rel } });
-      const d = ui.createDropdown(line, { id: `study.subject.place.${x.rel}`, ariaLabel: `Which paper is ${x.name}?`, selected: '', items: [{ value: '', label: 'Which paper?' }, ...f.papers.map((p) => ({ value: `p:${p.name}`, label: p.name })), { value: 'exam', label: 'Practice exam' }, { value: 'workbook', label: 'Problems' }, { value: 'out', label: 'Leave out' }],
+      const d = ui.createDropdown(line, { id: `study.subject.place.${x.rel}`, ariaLabel: `Which paper is ${x.name}?`, selected: '', items: [{ value: '', label: 'The whole exam' }, ...f.papers.map((p) => ({ value: `p:${p.name}`, label: p.name })), { value: 'exam', label: 'Practice exam' }, { value: 'workbook', label: 'Problems' }, { value: 'out', label: 'Leave out' }],
         onChange: (v) => { ask.moves.push(v.startsWith('p:') ? { rel: x.rel, paper: v.slice(2), kind: stMaterialKindIn(x, ask.dirs) } : { rel: x.rel, paper: '', kind: v === 'out' ? '' : v }); void read(); } });
       own.push(d);
     }

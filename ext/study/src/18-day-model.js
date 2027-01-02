@@ -52,6 +52,8 @@ function stDayWeeks(start, exam, phases = []) {
 /** The phase a date is in (the earliest starting one that holds it), or null. */
 function stDayPhaseOn(phases, date) {
   const inside = (phases || []).filter((p) => p && p.start && p.end && p.start <= date && date <= p.end);
+  // A campaign running that day is what the day is for.
+  const camp = inside.find((p) => p.pick); if (camp) return camp;
   inside.sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : (Number(a.ord) || 0) - (Number(b.ord) || 0)));
   return inside[0] || null;
 }

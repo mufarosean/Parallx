@@ -14,7 +14,7 @@ const today = '2027-01-05';
 async function world() {
   const h = studyHarness(['__testables']); const X: Any = h.S.__testables;
   const asked: Any[] = []; let answer = 'rework';
-  X.__setApi({ ...h.api, window: { ...(h.api as Any).window, showQuickPick: async (items: Any[], o: Any) => { asked.push({ items, o }); return items.find((i) => i.id === answer); } }, editors: { openEditor: async () => undefined, openEditors: [] }, ui: { ...(h.api as Any).ui, showUndoToast: () => {} } });
+  X.__setApi({ ...h.api, window: { ...(h.api as Any).window, showInformationMessage: async () => undefined, showQuickPick: async (items: Any[], o: Any) => { asked.push({ items, o }); return items.find((i) => i.id === answer); } }, editors: { openEditor: async () => undefined, openEditors: [] }, ui: { ...(h.api as Any).ui, showUndoToast: () => {} } });
   h.sql.exec("INSERT INTO st_banks (id, name, kind, imported_at) VALUES (5, 'E', 'provider', 1); INSERT INTO st_subjects (id, name, bank_id, created_at) VALUES (1, 'Exam 7', 5, 1)");
   for (let i = 1; i <= 5; i++) {
     h.sql.exec(`INSERT INTO st_papers (id, subject_id, name, ord, guide_pages, created_at) VALUES (${i}, 1, 'Paper${i}', ${i}, ${20 + i * 6}, 1)`);

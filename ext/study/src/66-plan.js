@@ -242,10 +242,10 @@ async function renderPlan(host, route, ctx) {
       view: 'plan', plan: data.plan, subject: data.subject, today,
       more: [
         { label: 'Replan…', icon: 'refresh-cw', tooltip: 'See where Study would move its own tasks, then decide. Nothing you placed is moved.', onSelect: () => run('study.plan.replan', about) },
-        ...(data.undo ? [{ label: /^Replan/.test(data.undo.label) ? 'Undo Last Replan' : 'Undo Last Move of Tasks', icon: 'undo-2', tooltip: `${data.undo.label} moved ${data.undo.tasks} ${data.undo.tasks === 1 ? 'task' : 'tasks'}.`, onSelect: () => run('study.plan.undo', about) }] : []),
         { label: 'Add Campaign…', icon: 'flag', onSelect: () => run('study.plan.campaign', { ...about, date: shown }) },
         { label: 'Add Time Off…', icon: 'calendar-off', onSelect: () => run('study.plan.addBreak', { ...about, date: shown }) },
         { label: 'Plan Settings…', icon: 'settings', onSelect: () => run('study.plan.settings', about) },
+        ...(data.undo ? [{ label: /^Replan/.test(data.undo.label) ? 'Undo Last Replan' : `Undo ${data.undo.label}`, icon: 'undo-2', tooltip: `${data.undo.label} moved ${data.undo.tasks} ${data.undo.tasks === 1 ? 'task' : 'tasks'}.`, onSelect: () => run('study.plan.undo', about) }] : []),
         { separator: true },
         { label: 'New Plan…', icon: 'calendar-plus', onSelect: () => run('study.newPlan', data.subject.id) },
         ...data.others.map((o) => ({ label: `Show ${o.name}`, icon: 'calendar', onSelect: () => run('study.openPlan', { planId: o.id }) })),

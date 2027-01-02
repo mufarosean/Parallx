@@ -95,6 +95,18 @@ export async function studyLife(seed: number, setClock: (date: string) => void, 
     const was = state(); const v = await act(name, f, opts);
     if (r() < 0.4 && (await act(`undo of ${name}`, () => undo(v), { his: opts.his })) && state() !== was) fail('Undo does not put it back', name);
   }
+  /** The plan as he would read it: each day's work. */
+  const reads = () => rows().filter((t) => !t.done_at).map((t) => `${t.date} ${t.title} ${t.minutes_planned}`).sort();
+  /** The exam moved and moved back, the plan laid again each time: it is the plan it was. Nor does Replan pressed again change it. */
+  const roundTrip = async () => {
+    const other = days(exam, pick([-14, -7, 7, 14, 30])); if (other <= days(day, 2)) return;
+    await act('Replan', () => S.stRecReplanApply(plan, day), { laid: true });
+    const was = reads(); await act('Replan again', () => S.stRecReplanApply(plan, day), { laid: true });
+    if (reads().join() !== was.join()) { const now = reads(); fail('Replan pressed twice gives another plan', [was.filter((x) => !now.includes(x)).slice(0, 4), now.filter((x) => !was.includes(x)).slice(0, 4)]); }
+    const back = exam; const before = reads();
+    for (const e of [other, back]) { await act(`exam on ${e}`, async () => { if (!(await S.stRecPlanSet(plan, { exam: e }))) exam = e; }); await act('Replan', () => S.stRecReplanApply(plan, day), { laid: true }); }
+    if (reads().join() !== before.join()) { const now = reads(); fail('the exam there and back gives another plan', [back, other, before.filter((x) => !now.includes(x)).slice(0, 5), now.filter((x) => !before.includes(x)).slice(0, 5)]); }
+  };
   const replan = () => undoable('Replan', async () => { await S.stRecReplanPreview(plan, day); return S.stRecReplanApply(plan, day); }, { laid: true }, () => S.stRecReplanUndo(plan));
 
   // ── The season ──
@@ -117,7 +129,8 @@ export async function studyLife(seed: number, setClock: (date: string) => void, 
     }
     for (let n = r() < 0.5 ? 0 : int(1, 3); n > 0 && day < exam; n--) {
       const list = open(); const t = list.length ? pick(list) : null; const k = r(); const to = days(day, int(0, Math.max(1, between(day, exam) - 1)));
-      if (k < 0.28 || !t) await replan();
+      if (k < 0.04) await roundTrip();
+      else if (k < 0.28 || !t) await replan();
       else if (k < 0.42) await act(`move ${t.title} to ${to}`, () => S.stRecTaskMove(t.id, to), { his: [t.id] });
       else if (k < 0.54) await undoable(`rework ${t.title} to ${to}`, async () => { const task = await S.stRecTask(t.id); await S.stRecMovePreview(task, to, day); return S.stRecMoveRework(task, to, day); }, { his: [t.id] }, () => S.stRecReplanUndo(plan));
       else if (k < 0.62) { const a = days(day, int(0, 20)); await act('break', () => S.stRecBreakAdd(plan, { name: 'Trip', start: a, end: days(a, pick([0, 2, 6, 13, 27])) }, { moves: true, today: day })); }

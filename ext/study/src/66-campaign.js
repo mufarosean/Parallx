@@ -116,7 +116,9 @@ async function stPhaseMenu(phaseId, at) {
   const plan = row ? await stRecPlan(row.plan_id) : null;
   const phase = plan ? plan.phases.find((p) => p.id === Number(phaseId)) : null;
   if (!phase) return false;
-  const anchor = at || document.querySelector(`[data-px-id^="study.plan.phase.${phase.id}."]`);
+  // At the word he pressed; the same phase is named in every week it runs through, and weeks gone by are folded.
+  const all = [...document.querySelectorAll(`[data-px-id^="study.plan.phase.${phase.id}."]`)].filter((n) => n.getClientRects().length);
+  const anchor = at || all.find((n) => n === document.activeElement || n.matches(':hover')) || all[0];
   _api.ui.showContextMenu(anchor || document.body, [
     ...(phase.pick ? [{ label: 'Change…', icon: 'pencil', onSelect: () => void _api.commands.executeCommand('study.plan.campaign', { planId: plan.id, phaseId: phase.id }) }]
       : [{ label: 'Rename…', icon: 'pencil', onSelect: () => void _api.commands.executeCommand('study.plan.phase', phase.id, 'rename') }]),

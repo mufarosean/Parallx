@@ -34,6 +34,8 @@ export interface PdfSelectionMenuHost {
 export class PdfSelectionMenu {
   private _captured = '';
   private _bubble: HTMLElement | null = null;
+  /** Watches for the PDF going out of sight while the bubble is up. */
+  private _gone: ResizeObserver | null = null;
 
   constructor(
     private readonly _container: HTMLElement,
@@ -109,6 +111,8 @@ export class PdfSelectionMenu {
   }
 
   dismissBubble(): void {
+    this._gone?.disconnect();
+    this._gone = null;
     this._bubble?.remove();
     this._bubble = null;
   }
@@ -177,6 +181,11 @@ export class PdfSelectionMenu {
     bubble.style.top = `${Math.round(top)}px`;
     bubble.style.visibility = '';
     this._bubble = bubble;
+    // It stands over the window, not in the pane: another tab in front takes it away.
+    if (typeof ResizeObserver !== 'undefined') {
+      this._gone = new ResizeObserver(() => { if (!this._container.clientHeight) this.dismissBubble(); });
+      this._gone.observe(this._container);
+    }
   }
 
   /**

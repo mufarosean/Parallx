@@ -1667,7 +1667,7 @@ async function renderSession(host, route, ctx) {
   async function endSession() {
     const answered = drawItems.filter((i) => stItemAnswered(i)).length;
     // A quiz is left where it is, or ended: two buttons for the two things he can mean.
-    if (quiz) { const how = await stAskLeaveQuiz(answered, drawItems.length); if (ctx.disposed() || !how) return; if (how === 'leave') { ctx.closeTab(); return; } await finish(); return; }
+    if (quiz) { const how = await stAskLeaveQuiz(answered, drawItems.length); if (ctx.disposed() || !how) return; if (how === 'leave') { await ctx.closeTab(); await stOpenHome(); return; } await finish(); return; }
     const ok = await _api.window.showConfirmModal({
       message: 'End this session?',
       detail: `${answered} of ${drawItems.length} answered. The results stay; Refresh picks the scope up again.`,

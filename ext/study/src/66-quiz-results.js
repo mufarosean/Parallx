@@ -212,20 +212,28 @@ async function renderProblemReview(host, session, itemId, ctx) {
   ctx.root.focus();
 }
 
-/** The X of a quiz going on: leave it where it is, or end it. Resolves 'leave', 'end' or '' (neither). */
-let _stLeaveAsk = null;
-function stAskLeaveQuiz(answered, all) {
+/** The question on screen that waits for an answer: what to call with it. */
+let _stAnswer = null;
+
+/** A question with two answers and a way out: { id, title, description, main: { id, label, icon }, other: { id, label, icon }, cancel }. Resolves the answer's id, '' when he lets it go. */
+function stAskTwo({ id, title, description, main, other, cancel = 'Cancel' }) {
   return new Promise((resolve) => {
-    if (_stLeaveAsk) _stLeaveAsk('');
+    if (_stAnswer) _stAnswer('');
     let done = false;
-    const answer = (how) => { if (done) return; done = true; _stLeaveAsk = null; dialog.close(); resolve(how); };
+    const answer = (how) => { if (done) return; done = true; _stAnswer = null; dialog.close(); resolve(how); };
     const dialog = _api.ui.showDialog({
-      id: 'study.leaveQuiz', title: 'Leave the quiz?', description: `${answered} of ${all} answered. Stop for now and it waits where you are; end it and it is marked as it stands.`,
-      cancelLabel: 'Keep Going', primary: { label: 'Stop for Now', icon: 'pause', command: 'study.leaveQuiz', args: ['leave'] }, onClose: () => { if (!done) { done = true; _stLeaveAsk = null; resolve(''); } },
+      id, title, description, cancelLabel: cancel, primary: { label: main.label, icon: main.icon, command: 'study.answer', args: [main.id] },
+      onClose: () => { if (!done) { done = true; _stAnswer = null; resolve(''); } },
     });
-    _stLeaveAsk = answer;
-    const keep = dialog.element && dialog.element.querySelector('[data-px-id="study.leaveQuiz.cancel"]');
-    const end = _api.ui.createButton(dialog.body, { id: 'study.leaveQuiz.end', label: 'End Quiz', icon: 'flag', kind: 'ghost', command: 'study.leaveQuiz', args: ['end'] });
-    if (keep && keep.parentElement) keep.parentElement.insertBefore(end, keep);
+    _stAnswer = answer;
+    const out = dialog.element && dialog.element.querySelector(`[data-px-id="${id}.cancel"]`);
+    const second = _api.ui.createButton(dialog.body, { id: `${id}.other`, label: other.label, icon: other.icon, kind: 'ghost', command: 'study.answer', args: [other.id] });
+    if (out && out.parentElement) out.parentElement.insertBefore(second, out);
   });
 }
+
+/** The X of a quiz going on: leave it where it is, or end it. Resolves 'leave', 'end' or '' (neither). */
+const stAskLeaveQuiz = (answered, all) => stAskTwo({
+  id: 'study.leaveQuiz', title: 'Leave the quiz?', description: `${answered} of ${all} answered. Stop for now and it waits on Home; end it and it is marked as it stands.`, cancel: 'Keep Going',
+  main: { id: 'leave', label: 'Stop for Now', icon: 'pause' }, other: { id: 'end', label: 'End Quiz', icon: 'flag' },
+});

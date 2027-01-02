@@ -215,11 +215,13 @@ async function stPlanReplan(arg) {
 /** That the work left is more than the hours, in words: what waits, or that the days go a little faster; '' when they hold it. */
 const stRelayOverWords = (r) => (r.waiting && r.waiting.length ? stTightWords(r.waiting) : r.over >= 60 ? `The work is about ${Math.round(r.over / 60)} h more than the hours left, so each day goes a little faster.` : '');
 
-/** The repeats there is no time for now, in words: "No time is left for the coverage quizzes."; '' when none went. */
+/** The repeats that go from the plan because there is no time for them now, in words, with how many; '' when none do. */
 function stRelayGaveWords(p) {
-  const away = new Set(p.relay.phases.filter((x) => x.id && x.start === '').map((x) => x.id)); const drop = new Set(p.relay.drop);
-  const names = p.plan.phases.filter((x) => away.has(x.id) && ['Mixed', 'Quizzes'].includes(x.work) && p.tasks.some((t) => t.phaseId === x.id && drop.has(t.id))).map((x) => (x.work === 'Mixed' ? 'going through everything again' : `the ${x.name.toLowerCase()}`));
-  return names.length ? `No time is left for ${names.join(' and ')}.` : '';
+  const drop = new Set(p.relay.drop); const laid = (kind) => p.relay.tasks.some((t) => t.kind === kind && t.date);
+  const gone = (kind) => (laid(kind) ? 0 : p.tasks.filter((t) => t.kind === kind && drop.has(t.id)).length);
+  const quiz = gone('quiz'); const mixed = gone('mixed');
+  const names = [quiz ? `the ${stLayN(quiz, 'coverage quiz', 'coverage quizzes')}` : '', mixed ? `going through everything again (${stLayN(mixed, 'task')})` : ''].filter(Boolean);
+  return names.length ? `No time is left for ${names.join(' and ')}: they come back when there is.` : '';
 }
 
 /** When work waits while his campaigns hold days: how much of them, in words. */
@@ -292,7 +294,10 @@ function stPlanMovesList(body, lines, moves, papers, label) {
 async function stPlanUndo(arg) {
   const id = await stPlanIdFor(arg);
   if (!id) return null;
+  const what = await stRecUndoOf(id);
   const n = await stRecReplanUndo(id);
+  // Said where he looks, by what it was: an Undo can take time off with it.
+  void _api.window.showInformationMessage(n ? `Undone: ${what ? what.label : 'the last change'}. The plan is as it was before it.` : 'Nothing to undo.');
   stSay(n ? `${n} ${n === 1 ? 'task' : 'tasks'} put back where ${n === 1 ? 'it was' : 'they were'}.` : 'Nothing to undo.');
   return n;
 }
@@ -389,14 +394,14 @@ async function stPlanAddBreak(arg) {
     onClose: () => { if (_stPlanAsk === ask) _stPlanAsk = null; clearTimeout(ask.timer); },
   });
   _stPlanAsk = ask;
-  const body = ask.dialog.body;
+  const body = ask.dialog.body; ask.lastTouched = !!(filled && filled.end);
   const name = stAskField(body, { id: 'study.plan.break.name', label: 'Name', placeholder: 'A trip, a holiday', value: filled && arg.name ? filled.name : '' });
   ask.fields.name = name.field;
   ask.inputs.name = name.input;
   const update = () => { clearTimeout(ask.timer); ask.timer = setTimeout(() => stPlanBreakPreview(ask, plan, today), 80); };
   name.input.addEventListener('input', update);
   for (const [key, label] of [['start', 'First day'], ['end', 'Last day']]) {
-    ask.fields[key] = stAskDate(body, { id: `study.plan.break.${key}`, label, value: key === 'end' ? last : first, prefill: first, onChange: () => { if (key === 'start') stDatesFollow(ask.fields); ask.why.textContent = ''; update(); } });
+    ask.fields[key] = stAskDate(body, { id: `study.plan.break.${key}`, label, value: key === 'end' ? last : first, prefill: first, onChange: () => { if (key === 'start') stDatesFollow(ask.fields, ask.lastTouched); else ask.lastTouched = true; ask.why.textContent = ''; update(); } });
     ask.inputs[key] = ask.fields[key].element;
   }
   ask.why = ui.createBlock(body, 'div', { className: 'st-ask__why', attrs: { role: 'alert' } });
@@ -408,9 +413,9 @@ async function stPlanAddBreak(arg) {
 }
 
 /** A first day put after the last takes the last with it: one day until he says more. */
-function stDatesFollow(fields) {
+function stDatesFollow(fields, touched = true) {
   const a = fields.start && fields.start.value; const b = fields.end && fields.end.value;
-  if (a && b && b < a) fields.end.value = a;
+  if (a && b && (b < a || !touched)) fields.end.value = a;
 }
 
 const stPlanBreakDraft = (ask) => ({ name: ask.fields.name.value, start: ask.fields.start.value, end: ask.fields.end.value });
@@ -431,7 +436,7 @@ async function stPlanBreakPreview(ask, plan, today) {
   ask.moving = r.moves.length;
   ask.relay = !!relay;
   if (relay) {
-    ui.createBlock(ask.preview, 'div', { className: 'st-ask__previewwords', text: ['The plan is laid again around those days.', stRelayOverWords(relay), stBreakStayWords(r.stay.filter((t) => t.kind !== 'campaign'))].filter(Boolean).join(' '), attrs: { role: 'status' } });
+    ui.createBlock(ask.preview, 'div', { className: 'st-ask__previewwords', text: ['The plan is laid again around those days.', stRelayGaveWords({ relay, tasks: ask.tasks }), stRelayOverWords(relay), stBreakStayWords(r.stay.filter((t) => t.kind !== 'campaign'))].filter(Boolean).join(' '), attrs: { role: 'status' } });
     return;
   }
   const words = [r.moves.length ? (r.moves.length === 1 ? 'One of Study\'s tasks goes to another day:' : `${r.moves.length} of Study's tasks go to other days:`) : 'No task of Study\'s is on those days; nothing moves.', stBreakStayWords(r.stay), r.noHours ? stReplanLeftWords(r) : ''].filter(Boolean).join(' ');
