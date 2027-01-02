@@ -341,7 +341,7 @@ describe('Start on work in items', () => {
 
 describe('Start again, and the page reached', () => {
   it('the question Done asks goes when the reading ends by itself, and never stands over Home', async () => {
-    const h = await setup(); const open: any[] = []; h.ed.api.openEditor = async () => undefined;
+    const h = await setup(); const open: any[] = []; (h.ed.api as any).openEditor = async () => undefined;
     h.api.ui.showDialog = (o: any) => { const d = { o, body: document.createElement('div'), element: document.createElement('div'), close: () => { if (!open.includes(d)) return; open.splice(open.indexOf(d), 1); o.onClose?.(); } }; open.push(d); return d; };
     await h.S.stBarSession(h.read); h.ed.at(h.pdfId, 3); await h.minutes(50); h.ed.at(h.pdfId, 9);
     // Let go: still reading.
