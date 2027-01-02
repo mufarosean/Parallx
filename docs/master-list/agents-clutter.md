@@ -156,3 +156,15 @@ Mock-up: https://claude.ai/artifact/9mDpPhiU6sAC7jii3tUekn
   `companion-learned-probe` holds the page.
 - **Rests on** his words and search extracts of ChatGPT's and Claude's memory pages (a
   list of single items); the pages were not opened.
+
+## A task's own page (not drawn, 2027-01-02: "Draw the task page"; his word owed)
+
+- **He can never reach it.** Nothing in the app makes one of these tasks
+  (`agentSessionService.createTask`): the one caller left is the test driver in
+  `chat/main.ts`, there only in test mode. What runs for him (routines, the heartbeat,
+  helpers, a tool's work) is a line on Companion that unfolds. So no drawing was made.
+- **Goes with it, if he says so:** the page (`agentsRun.ts`, "Agent Run"), the task lines
+  and "wants to … Allow / Reject" on Companion, which come only from these tasks, the
+  task cards in chat, and the services behind them. Each is checked for another use first.
+- **Only on it:** Pause, and a note to a task while it works. What runs for him has Stop.
+  Whether a real run should have them is his to say.
