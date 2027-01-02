@@ -10,7 +10,6 @@ Every command the app and its tools register, with the tool that owns it (`core`
 | `agents.more` | Agents: More | agents |  |  |  |
 | `agents.newRoutine` | Agents: New Routine… | agents |  |  |  |
 | `agents.openRoutine` | Agents: Open Routine | agents |  |  |  |
-| `agents.openRun` | Agents: Watch Run | agents |  |  |  |
 | `agents.resume` | Agents: Resume | agents |  |  |  |
 | `agents.show` | Agents: Show | agents |  |  |  |
 | `agents.showHistory` | Agents: Show History | agents |  |  |  |

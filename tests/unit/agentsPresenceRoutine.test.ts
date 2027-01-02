@@ -2,22 +2,14 @@ import { describe, expect, it } from 'vitest';
 import { presenceLine } from '../../src/built-in/agents/agentsPresence';
 import { routineCron, routinePrompt } from '../../src/built-in/agents/agentsRoutine';
 
-const base = { paused: false, needsYou: [], running: [], upcoming: [], done: [] };
+const base = { paused: false, running: [] };
 
 describe('agents presence line', () => {
   it('says nothing when nothing is going on', () => {
     expect(presenceLine(base)).toBeNull();
   });
-  it('puts what needs you before what is running', () => {
-    const line = presenceLine({
-      ...base,
-      needsYou: [{ taskId: 't', requestId: 'r', who: 'Inbox Tidy', what: 'Move notes', detail: '' }],
-      running: [{ taskId: 't', name: 'Inbox Tidy', step: 'Reading', done: 0, total: 2, state: 'working', action: 'pause' }],
-    });
-    expect(line).toMatchObject({ text: 'Inbox Tidy needs your OK', tone: 'needs' });
-  });
   it('names the running agent and its step, and says when paused', () => {
-    expect(presenceLine({ ...base, running: [{ taskId: 't', name: 'Morning Brief', step: 'Reading three notes', done: 1, total: 3, state: 'working', action: 'pause' }] }))
+    expect(presenceLine({ ...base, running: [{ runId: 't', name: 'Morning Brief', step: 'Reading three notes', state: 'working' }] }))
       .toMatchObject({ text: 'Morning Brief: Reading three notes', tone: 'working' });
     expect(presenceLine({ ...base, paused: true })).toMatchObject({ text: 'Agents paused', tone: 'paused' });
   });

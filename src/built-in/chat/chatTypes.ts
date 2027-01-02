@@ -18,11 +18,6 @@ import type {
   ChatMode,
   IChatEditProposalContent,
   ToolPermissionLevel, IChatImageAttachment } from '../../services/chatTypes.js';
-import type {
-  AgentApprovalRequest,
-  AgentApprovalResolution,
-  AgentTaskRecord,
-} from '../../agent/agentTypes.js';
 import { ChatRequestQueueKind } from '../../services/chatTypes.js';
 import type { PermissionMode } from '../../services/permissionService.js';
 export { ChatRequestQueueKind } from '../../services/chatTypes.js';
@@ -54,14 +49,12 @@ export type {
   IPageStructure,
   IChatSlashCommand,
   IParsedSlashCommand,
-  IChatAgentTaskViewModel,
 } from '../../services/chatRuntimeTypes.js';
 
 import type {
   ChatRuntimeKind,
   ChatRuntimeRunState,
   ChatRuntimeApprovalState,
-  IChatAgentTaskViewModel,
 } from '../../services/chatRuntimeTypes.js';
 
 /** Per-request knobs for the compaction summarizer. */
@@ -262,12 +255,6 @@ export interface IChatWidgetServices {
   readonly openAISettings?: () => void;
   readonly getIndexingProgress?: () => import('../../services/indexingPipeline.js').IndexingProgress;
   readonly getIndexStats?: () => { pages: number; files: number } | undefined;
-  readonly getAgentTasks?: () => readonly IChatAgentTaskViewModel[];
-  readonly resolveAgentApproval?: (taskId: string, requestId: string, resolution: AgentApprovalResolution) => Promise<void>;
-  readonly continueAgentTask?: (taskId: string) => Promise<void>;
-  readonly stopAgentTaskAfterStep?: (taskId: string) => Promise<void>;
-  readonly onDidChangeAgentTasks?: Event<AgentTaskRecord>;
-  readonly onDidChangeAgentApprovals?: Event<AgentApprovalRequest>;
   // ── Pending request queue ──
   readonly queueRequest?: (sessionId: string, message: string, kind: ChatRequestQueueKind, options?: import('../../services/chatTypes.js').IChatSendRequestOptions) => IChatPendingRequest;
   readonly removePendingRequest?: (sessionId: string, requestId: string) => void;

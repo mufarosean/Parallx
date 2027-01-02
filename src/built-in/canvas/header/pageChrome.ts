@@ -119,9 +119,6 @@ export class PageChromeController {
   /** The page header element (insertion anchor for property bar). */
   get pageHeader(): HTMLElement | null { return this._pageHeader; }
 
-  /** The breadcrumb current-page text element. */
-  get breadcrumbCurrentText(): HTMLElement | null { return this._breadcrumbCurrentText; }
-
   /** The icon element. */
   get iconEl(): HTMLElement | null { return this._iconEl; }
 

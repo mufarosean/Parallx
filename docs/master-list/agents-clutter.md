@@ -157,14 +157,19 @@ Mock-up: https://claude.ai/artifact/9mDpPhiU6sAC7jii3tUekn
 - **Rests on** his words and search extracts of ChatGPT's and Claude's memory pages (a
   list of single items); the pages were not opened.
 
-## A task's own page (not drawn, 2027-01-02: "Draw the task page"; his word owed)
+## Code nothing uses (removed 2027-01-02)
 
-- **He can never reach it.** Nothing in the app makes one of these tasks
-  (`agentSessionService.createTask`): the one caller left is the test driver in
-  `chat/main.ts`, there only in test mode. What runs for him (routines, the heartbeat,
-  helpers, a tool's work) is a line on Companion that unfolds. So no drawing was made.
-- **Goes with it, if he says so:** the page (`agentsRun.ts`, "Agent Run"), the task lines
-  and "wants to … Allow / Reject" on Companion, which come only from these tasks, the
-  task cards in chat, and the services behind them. Each is checked for another use first.
-- **Only on it:** Pause, and a note to a task while it works. What runs for him has Stop.
-  Whether a real run should have them is his to say.
+His words: "yes remove. Are tehre other pieces of code like this that ar enot being used
+that need to be removed. We should not clog the app up with trash code that is never
+going to be used."
+
+- **The old delegated tasks**, whole: the page, the lines and questions on Companion, the
+  cards in chat, seven services, the test driver. Nothing had made one since 2026-03-27.
+  The plan the AI writes for itself in chat (`plan_update`) is another thing, and stays.
+- **Remember Approvals**: a setting, a service and the helper lines on Learned. Nothing
+  ever recorded an approval, so it did nothing.
+- **Small things**: the methods and functions nothing calls, a service, four commands,
+  and some 140 styles no code names.
+- **`npm run sweep`** lists such code in ten seconds (it took minutes, and could not see a
+  service or a command nobody asks for). Left on its list: five names in Atelier, its own
+  session's; and functions only tests use.

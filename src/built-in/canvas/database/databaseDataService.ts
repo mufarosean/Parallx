@@ -169,10 +169,6 @@ export class DatabaseDataService extends Disposable {
     return this._databaseIds.has(pageId);
   }
 
-  listDatabaseIds(): readonly string[] {
-    return [...this._databaseIds];
-  }
-
   /**
    * Create a database: a page row (delegated — sidebar events fire), the
    * databases row, a starter property (Status select — unless

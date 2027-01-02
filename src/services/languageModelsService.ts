@@ -376,22 +376,6 @@ export class LanguageModelsService extends Disposable implements ILanguageModels
     clearTimeout(timer);
   }
 
-  /**
-   * Derive a model tier from parameter size.
-   * small: ≤8B, medium: 9-30B, large: >30B
-   */
-  getActiveModelTier(): 'small' | 'medium' | 'large' {
-    if (!this._activeModelId) { return 'medium'; }
-    const sizeStr = this._modelParameterSizes.get(this._activeModelId);
-    if (!sizeStr) { return 'medium'; }
-    const match = sizeStr.match(/([\d.]+)B/i);
-    if (!match) { return 'medium'; }
-    const sizeB = parseFloat(match[1]);
-    if (sizeB <= 8) { return 'small'; }
-    if (sizeB <= 30) { return 'medium'; }
-    return 'large';
-  }
-
   // ── Chat Request Delegation ──
 
   async *sendChatRequest(

@@ -391,10 +391,6 @@ export class TextEditorPane extends EditorPane {
     this.fireViewStateChanged();
   }
 
-  get isWordWrapEnabled(): boolean {
-    return this._wordWrap;
-  }
-
   // ── Find & Replace ──
 
   /** What Find (Ctrl+F) searches here: the text, the match shown as the selection. */
@@ -411,11 +407,6 @@ export class TextEditorPane extends EditorPane {
     } else {
       this._findWidget.show(true);
     }
-  }
-
-  /** Get the find widget (for command wiring). */
-  get findWidget(): FindReplaceWidget | undefined {
-    return this._findWidget;
   }
 
   private _applyWordWrap(): void {
@@ -481,7 +472,6 @@ export class TextEditorPane extends EditorPane {
     const col = (lines[lines.length - 1]?.length ?? 0) + 1;
 
     this._cursorLine = line;
-    this._cursorCol = col;
     this._positionItem.textContent = `Ln ${line}, Col ${col}`;
     this._onDidChangeCursorPosition.fire({ line, col });
   };
@@ -489,14 +479,9 @@ export class TextEditorPane extends EditorPane {
   // ── Public getters for status bar consumers ────────────────────────────
 
   private _cursorLine = 1;
-  private _cursorCol = 1;
 
   /** Current cursor line (1-based). */
   get cursorLine(): number { return this._cursorLine; }
-  /** Current cursor column (1-based). */
-  get cursorCol(): number { return this._cursorCol; }
-  /** Current EOL sequence label. */
-  get eolLabel(): string { return this._eolItem?.textContent ?? 'LF'; }
 
   private _detectEol(content: string): void {
     if (!this._eolItem) return;

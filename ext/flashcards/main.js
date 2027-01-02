@@ -1558,14 +1558,6 @@ async function fcTodayCounts(tag = '') {
   return { newCount, learnCount, reviewCount, dueTotal: learnCount + reviewCount + newCount, total: row?.total || 0 };
 }
 
-/** One deck by id, or null. Used by the pane breadcrumb, which needs a name
- *  and nothing else. */
-async function fcGetDeck(id) {
-  if (id == null) return null;
-  const row = await db.get('SELECT id, name FROM fc_decks WHERE id = ?', [id]);
-  return row ? { id: row.id, name: row.name } : null;
-}
-
 async function fcCreateDeck(name, description = '') {
   const res = await db.run(
     'INSERT INTO fc_decks (name, description, created_at) VALUES (?, ?, ?)',

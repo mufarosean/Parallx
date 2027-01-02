@@ -9,8 +9,7 @@
 // The tracker hooks the editor service's active-editor changes — explorer
 // files, canvas pages, and Ctrl+P opens are all captured uniformly — and
 // records them into core RecentsService (Retirement 3.7: ONE recency owner).
-// Widgets and other tools read via `explorer.getRecentItems` (the pre-M86
-// alias `dashboard.getRecentItems` stays registered for back-compat).
+// Widgets and other tools read via `explorer.getRecentItems`.
 //
 // Visual styles (`rfw__*`) intentionally remain in dashboard.css: the widget
 // renders inside the dashboard pane's DOM.
@@ -57,10 +56,6 @@ export function setupRecentItemsTracking(api: TrackerApi, context: ToolContext):
   // The read commands: the widget reads through these; external callers may too.
   context.subscriptions.push(
     api.commands.registerCommand('explorer.getRecentItems', () => recents?.getRecentOpens() ?? []),
-  );
-  // Pre-M86 alias — the widget shipped reading this id; external callers may too.
-  context.subscriptions.push(
-    api.commands.registerCommand('dashboard.getRecentItems', () => recents?.getRecentOpens() ?? []),
   );
   if (!recents) return;
   const sink = recents;

@@ -4,7 +4,7 @@
 
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { learnedDay, learnedMenu, mountLearned, readLearned, type ILearnedPage } from '../../src/built-in/agents/agentsLearned';
-import { svc, type ParallxApi } from '../../src/built-in/agents/agentsServices';
+import type { ParallxApi } from '../../src/built-in/agents/agentsServices';
 import { CompanionLearning, LEFT_ALONE_MS } from '../../src/services/companion/companionLearning';
 
 vi.mock('../../src/api/notificationService.js', async (real) => ({ ...(await real<object>()), showConfirmModal: async () => true }));
@@ -66,7 +66,7 @@ describe('what it has learned, and when', () => {
 });
 
 describe('the page', () => {
-  let page: ILearnedPage | undefined; let saved: Partial<typeof svc>;
+  let page: ILearnedPage | undefined;
   const calls: [string, unknown][] = [];
   let refuses = '';
   let beliefs = [{ id: 'b1', content: 'Studies in the evening.', confidence: 0.8, since: NOW - DAY }];
@@ -95,16 +95,15 @@ describe('the page', () => {
   const rows = () => [...document.querySelectorAll('.agents-learned__row')].map((r) => [r.querySelector('.agents-learned__day')!.textContent, r.querySelector('.agents-learned__text')!.textContent]);
   const menu = () => [...document.querySelectorAll('.context-menu-item-label')].map((e) => e.textContent);
   beforeEach(() => {
-    vi.useFakeTimers({ now: NOW }); document.body.innerHTML = ''; calls.length = 0; saved = { ...svc };
-    svc.patterns = { list: () => [{ id: 'p1', label: 'Page tidy helper', approvedAt: new Date(NOW - 14 * DAY).toISOString(), matchCount: 1 }], revoke: async (id: string) => { calls.push(['revoke', id]); return true; } } as never;
+    vi.useFakeTimers({ now: NOW }); document.body.innerHTML = ''; calls.length = 0;
   });
-  afterEach(() => { page?.dispose(); page = undefined; vi.useRealTimers(); for (const k of Object.keys(svc) as (keyof typeof svc)[]) delete svc[k]; Object.assign(svc, saved); });
+  afterEach(() => { page?.dispose(); page = undefined; vi.useRealTimers(); });
 
   it('is one list, the newest first, what has no day last, each in a sentence', async () => {
     page = mountLearned(document.body, api); await settle();
     expect(rows().map((r) => r[1]!.replace(/by .*M$/, 'by T'))).toEqual(ORDER);
     expect(rows().at(-1)).toEqual(['', 'An old note']);
-    expect(document.querySelectorAll('.agents-learned__row button')).toHaveLength(6);
+    expect(document.querySelectorAll('.agents-learned__row button')).toHaveLength(5);
     expect(document.body.textContent).not.toContain('Forget');
   });
 
@@ -123,7 +122,7 @@ describe('the page', () => {
   it('Forget All asks first, then does for each what its own Forget does, and archives the notes', async () => {
     page = mountLearned(document.body, api); await settle();
     page.choices().find((c) => c.id === 'forgetAll')!.run!(); await settle();
-    expect(calls.map((c) => c[0]).sort()).toEqual(['companion.forgetLearned', 'companion.speakAgain', 'parallx.memory.archiveLesson', 'parallx.memory.archiveLesson', 'revoke']);
+    expect(calls.map((c) => c[0]).sort()).toEqual(['companion.forgetLearned', 'companion.speakAgain', 'parallx.memory.archiveLesson', 'parallx.memory.archiveLesson']);
   });
 
   it('what could not be forgotten is said, and its line stays', async () => {
@@ -140,4 +139,4 @@ describe('the page', () => {
     expect((await readLearned(broken)).items.length).toBeGreaterThan(3);
   });
 });
-const ORDER = ['Studies in the evening', 'Morning Brief, quiet until Jan 8', 'The week starts on Monday', 'Review the cards, usually by T', 'Page tidy helper, starts without asking', 'An old note'];
+const ORDER = ['Studies in the evening', 'Morning Brief, quiet until Jan 8', 'The week starts on Monday', 'Review the cards, usually by T', 'An old note'];

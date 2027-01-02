@@ -36,11 +36,9 @@ export const FLAG_DESCRIPTIONS: Readonly<Record<AutonomyFlagId, string>> = Objec
   'autonomy.cron.enabled':
     'Let scheduled jobs run on their schedule. Routines built as workflows run whenever agents may run in the background.',
   'autonomy.subagent.enabled':
-    'Let an agent start helper agents for parts of a task. Each one still asks before acting unless you remembered its approval.',
+    'Let the AI start helper agents for parts of a task.',
   'autonomy.paused.global':
     'Pause everything agents do on their own. Shown in Settings as Run In The Background.',
-  'autonomy.patternMemory.enabled':
-    'When you approve a helper agent and choose to remember it, don\u2019t ask again for the same kind of work.',
   'indexing.lazyMtime.enabled':
     'Use page mtime fast-skip during workspace re-open. Avoids re-hashing pages whose `updated_at` predates the persisted `indexed_at` timestamp. Default on (M60 §6 B5).',
   'indexing.worker.enabled':
@@ -56,7 +54,6 @@ const FLAG_LABELS: Readonly<Partial<Record<AutonomyFlagId, string>>> = Object.fr
   'autonomy.surface.filesystem.enabled': 'Files',
   'autonomy.cron.enabled': 'Scheduled Jobs',
   'autonomy.subagent.enabled': 'Helper Agents',
-  'autonomy.patternMemory.enabled': 'Remember Approvals',
 });
 
 const FLAG_CATEGORY: Readonly<Record<AutonomyFlagId, string>> = Object.freeze({
@@ -69,7 +66,6 @@ const FLAG_CATEGORY: Readonly<Record<AutonomyFlagId, string>> = Object.freeze({
   'autonomy.cron.enabled': 'Agents / Routines',
   'autonomy.subagent.enabled': 'Agents / Helpers',
   'autonomy.paused.global': 'Agents',
-  'autonomy.patternMemory.enabled': 'Agents / Helpers',
   'indexing.lazyMtime.enabled': 'Indexing',
   'indexing.worker.enabled': 'Indexing',
 });

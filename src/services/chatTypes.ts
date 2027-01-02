@@ -1485,42 +1485,6 @@ export interface IChatModeService extends IDisposable {
 
 export const IChatModeService = createServiceIdentifier<IChatModeService>('IChatModeService');
 
-// ── IChatWidgetService ──
-
-/**
- * Tracks active chat widget instances.
- *
- * VS Code reference: IChatWidgetService (chat.ts)
- */
-export interface IChatWidgetService extends IDisposable {
-  /** Fires when a widget is added. */
-  readonly onDidAddWidget: Event<IChatWidgetDescriptor>;
-  /** Fires when a widget is removed. */
-  readonly onDidRemoveWidget: Event<string>;
-  /** Register a chat widget. */
-  registerWidget(widget: IChatWidgetDescriptor): IDisposable;
-  /** Get the widget showing a specific session. */
-  getWidget(sessionId: string): IChatWidgetDescriptor | undefined;
-  /** Get all registered widgets. */
-  getWidgets(): readonly IChatWidgetDescriptor[];
-}
-
-/**
- * Descriptor for a registered chat widget instance.
- */
-export interface IChatWidgetDescriptor {
-  /** Unique widget instance ID. */
-  readonly id: string;
-  /** Session ID this widget is currently showing. */
-  readonly sessionId: string;
-  /** Focus the widget's input. */
-  focus(): void;
-  /** Layout the widget. */
-  layout(width: number, height: number): void;
-}
-
-export const IChatWidgetService = createServiceIdentifier<IChatWidgetService>('IChatWidgetService');
-
 // ── ILanguageModelToolsService ──
 
 /**

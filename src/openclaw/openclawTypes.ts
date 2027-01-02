@@ -13,7 +13,6 @@ import type {
   IToolResult,
   ToolPermissionLevel,
 } from '../services/chatTypes.js';
-import type { AgentApprovalResolution } from '../agent/agentTypes.js';
 import type { IUnifiedAIConfigService } from '../aiSettings/unifiedConfigTypes.js';
 import type { ISessionManager } from '../services/serviceTypes.js';
 import type { IAgentRegistry } from './agents/openclawAgentRegistry.js';
@@ -40,7 +39,6 @@ export type {
   IChatSlashCommand,
   IParsedSlashCommand,
   IChatParticipantRuntime,
-  IChatAgentTaskViewModel,
 } from '../services/chatRuntimeTypes.js';
 
 import type {
@@ -55,7 +53,6 @@ import type {
   IChatRuntimeAutonomyMirror,
   IChatSlashCommand,
   IParsedSlashCommand,
-  IChatAgentTaskViewModel,
 } from '../services/chatRuntimeTypes.js';
 
 // ── OpenClaw-only types ──
@@ -518,6 +515,4 @@ export interface IChatWidgetServices {
   readonly onDidChangeSession: Event<string>;
   readonly getProviderStatus: () => { available: boolean };
   readonly onDidChangeProviderStatus: Event<void>;
-  readonly getAgentTasks?: () => readonly IChatAgentTaskViewModel[];
-  readonly resolveAgentApproval?: (taskId: string, requestId: string, resolution: AgentApprovalResolution) => Promise<void>;
 }

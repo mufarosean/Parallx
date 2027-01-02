@@ -55,26 +55,19 @@ app, and that work the AI does on its own is visible and steerable.
 ## M5: Agents get their own space
 
 - `src/built-in/agents/`: a right-sidebar container under Chat
-  (`AGENTS_MANIFEST`, icon `px-automations`). Sections by urgency: Needs you
-  (Allow / Allow This Task / Reject), Running now (step, progress, Watch,
-  Pause / Continue), Coming up (routines and the heartbeat), Done today. The
-  header switch is the global pause (`FLAG_PAUSED_GLOBAL`).
-- `agentsModel.ts` turns the services' state into the four sections (pure,
-  tested); `agentsServices.ts` resolves the services lazily and answers
-  approvals the way Chat's task cards do.
+  (`AGENTS_MANIFEST`, icon `px-automations`). Its page is Companion now
+  (`agentsCompanion.ts`).
+- `agentsModel.ts` says what runs now (pure, tested); `agentsServices.ts`
+  resolves the services lazily.
 - Chat's header buttons hide when another right-sidebar container is showing;
   Chat: Show brings Chat back to the front.
 
 ## M6: agents are visible from anywhere
 
-- `agentsPresence.ts`: a status bar entry (what the agent is doing, what needs
-  your OK, or that agents are paused), a count on the Agents icon (a dot while
-  one runs; view badges now reach right-sidebar icons), and a toast for each new
-  approval with Allow / Reject / Open Agents when the Agents view isn't in front.
-- `agentsRun.ts`: Watch opens a run tab with the plan as a timeline, what it
-  touched, and a note box. A note pauses the task after its current step, joins
-  its constraints (`redirectTask` only accepts a paused task) and the task
-  replans and carries on.
+- `agentsPresence.ts`: a status bar entry (what runs now, or that agents are
+  paused) and a dot on the Agents icon while something runs.
+- Delegated tasks (a plan, approvals, a run tab) were removed on 2027-01-02:
+  nothing had made one since the old chat runtime went (M46).
 - `agentsRoutine.ts`: New Routine (+ in Agents, or Agents: New Routine…): name,
   what to do, days and time, the page it writes into, the next three runs, Try It
   Once Now. Saved as a cron job. The mockup's "ask me first" choice is not built:

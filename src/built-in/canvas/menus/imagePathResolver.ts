@@ -28,13 +28,6 @@ export function fileUrlToPath(input: string): string {
   return p;
 }
 
-/** True if the path's extension matches a supported image format. */
-export function hasImageExtension(path: string): boolean {
-  const m = path.match(/\.([a-zA-Z0-9]+)(?:\?|#|$)/);
-  if (!m) return false;
-  return IMAGE_EXTS.has(m[1]!.toLowerCase());
-}
-
 function extToMime(ext: string): string {
   const e = ext.toLowerCase();
   if (e === 'jpg' || e === 'jpeg') return 'image/jpeg';

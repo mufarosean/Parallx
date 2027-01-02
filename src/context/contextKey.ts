@@ -160,13 +160,6 @@ export class ContextKeyService extends Disposable {
     });
   }
 
-  /**
-   * Check if a scope exists.
-   */
-  hasScope(scopeId: string): boolean {
-    return this._scopes.has(scopeId);
-  }
-
   // ─── Key Operations ────────────────────────────────────────────────────
 
   /**
@@ -202,14 +195,6 @@ export class ContextKeyService extends Disposable {
   getContextValue(key: string, scopeId = 'global'): ContextKeyValue {
     const scope = this._scopes.get(scopeId) ?? this._globalScope;
     return scope.get(key);
-  }
-
-  /**
-   * Remove a context key from a scope.
-   */
-  removeContext(key: string, scopeId = 'global'): void {
-    const scope = this._scopes.get(scopeId);
-    scope?.delete(key);
   }
 
   /**

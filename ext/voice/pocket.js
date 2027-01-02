@@ -84,4 +84,3 @@ export function createPocket(run, readVoice, { warmth = .7 } = {}) {
     if (waiting.length && !stopped()) yield await sound();
   };
 }
-export const FRAME_SECONDS = FRAME / SPEECH_RATE;

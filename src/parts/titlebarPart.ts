@@ -130,8 +130,6 @@ export class TitlebarPart extends Part {
 
   // ── Slot accessors ──
 
-  get leftSlot(): HTMLElement | undefined { return this._leftSlot; }
-  get centerSlot(): HTMLElement | undefined { return this._centerSlot; }
   get rightSlot(): HTMLElement | undefined { return this._rightSlot; }
 
   // ════════════════════════════════════════════════════════════════════════
@@ -179,14 +177,6 @@ export class TitlebarPart extends Part {
     } else {
       document.title = `${this._workspaceName} · Parallx`;
     }
-  }
-
-  /**
-   * Update the active editor title portion of `document.title`.
-   * Called when the active editor changes.
-   */
-  setActiveEditorTitle(title: string | undefined): void {
-    this._updateDocumentTitle(title);
   }
 
   // ════════════════════════════════════════════════════════════════════════

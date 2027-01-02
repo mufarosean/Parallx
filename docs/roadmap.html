@@ -100,8 +100,8 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
     <section>
       <h2>Now</h2>
       <div class="now-card" style="margin-bottom:12px">
-        <div class="row"><h3>Agents, view by view</h3><span class="chip now">Learned built, yours to try</span></div>
-        <p class="note">Your word, 2 Jan: "Build 1A and 2A". Companion is built: a run is one line and opens to its steps in the AI’s own sentences, the one that had trouble already open with the reason. Three tabs: Companion, Routines, Learned. All three are built. A task’s own page turned out to be one you can never reach; the step editor is next. <a href="https://claude.ai/artifact/9mDpPhiU6sAC7jii3tUekn">See the drawing</a></p>
+        <div class="row"><h3>Agents, view by view</h3><span class="chip now">Unused code out, step editor next</span></div>
+        <p class="note">Your word, 2 Jan: "Build 1A and 2A". Companion is built: a run is one line and opens to its steps in the AI’s own sentences, the one that had trouble already open with the reason. Three tabs: Companion, Routines, Learned. All three are built. The task page nothing could open is removed, with other unused code; the step editor is next. <a href="https://claude.ai/artifact/9mDpPhiU6sAC7jii3tUekn">See the drawing</a></p>
       </div>
       <div class="now-card" style="margin-bottom:12px">
         <div class="row"><h3>Atelier, page by page</h3><span class="chip now">Queue, GIF frames and film drawn, yours to say</span></div>
@@ -256,7 +256,6 @@ const QUEUE = [
   { id: 'canvas-claim', t: 'Canvas 7C: check a claim against your readings', time: '1 h to test, 2 to 3 h to build', note: 'The test needs your computer and your model. Built only if it reads well enough.' },
 ];
 const DECISIONS = [
-  { id: 'task-page', t: 'Agents: the task page nothing opens', why: 'Nothing in the app makes one of its tasks. Only tests do.', opts: [['a', 'Remove it', true], ['b', 'Leave it']] },
   { id: 'goals-build', t: 'Goals: build it as drawn?', why: 'A year\u2019s goals inside Habits, kept up to date by your habits. Walk through the page \u201cA goal, start to finish\u201d.', opts: [['drawn', 'Build it as drawn', true], ['change', 'Change something first (say what)']] },
   { id: 'study-plan-three', t: 'Your exam plan: the 14 hours, the week off, the phase lengths', why: 'Only you know your dates. The record is from November; write what holds now, or leave it and Claude keeps the plan as it is.', opts: [] },
 ];

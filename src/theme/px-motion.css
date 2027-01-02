@@ -25,7 +25,6 @@
 /* ── Floating surfaces — quick confident pop, anchored to the top ─────────── */
 .context-menu,
 .ui-dropdown-list,
-.ui-dropdown__menu,
 .parallx-chat-context-menu,
 .command-palette {
   animation: px-pop-in var(--px-dur-base) var(--px-ease-out);
@@ -43,8 +42,7 @@
 
 /* Notifications / toasts slide up into place. */
 .notification-toast,
-.parallx-notification,
-.ui-notification {
+.parallx-notification {
   animation: px-rise-in var(--px-dur-base) var(--px-ease-out);
 }
 
@@ -116,11 +114,6 @@
 .px-settle {
   animation: px-settle var(--px-dur-settle) var(--px-ease-out) backwards;
   animation-delay: calc(var(--px-i, 0) * 45ms);
-}
-.px-fill-y {
-  transform-origin: bottom;
-  animation: px-fill-y 800ms var(--px-ease-fill) backwards;
-  animation-delay: calc(var(--px-i, 0) * 60ms + 200ms);
 }
 .px-fill-x {
   transform-origin: left;

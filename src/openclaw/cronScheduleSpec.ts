@@ -9,7 +9,6 @@
 
 import type { ICronSchedule } from './openclawCronService.js';
 import { parseAtTimestamp } from './openclawCronService.js';
-import { appDateTimeString } from '../services/localTime.js';
 
 export type AutomationScheduleSpec =
   | { readonly kind: 'daily'; readonly time: string }                        // 'HH:MM'
@@ -100,17 +99,3 @@ export function specFromSchedule(s: ICronSchedule): AutomationScheduleSpec {
   return { kind: 'cron', expr: '' };
 }
 
-/** Human-readable schedule line for job cards and lists. */
-export function describeSchedule(s: ICronSchedule): string {
-  const spec = specFromSchedule(s);
-  switch (spec.kind) {
-    case 'daily': return `Every day at ${spec.time}`;
-    case 'weekly': return `Every ${WEEKDAY_LABELS[spec.day] ?? '?'} at ${spec.time}`;
-    case 'interval': return `Every ${spec.every}`;
-    case 'once': {
-      const ms = parseAtTimestamp(spec.at);
-      return ms === null ? `Once at ${spec.at}` : `Once at ${appDateTimeString(ms)}`;
-    }
-    case 'cron': return `Cron: ${spec.expr}`;
-  }
-}

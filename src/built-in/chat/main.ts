@@ -59,7 +59,7 @@ import type {
   IChatMessage,
   IChatResponseChunk,
 } from '../../services/chatTypes.js';
-import { IWorkspaceService, IDatabaseService, IFileService, ITextFileModelManager, IRetrievalService, IIndexingPipelineService, IMemoryService, ISessionManager, IUnifiedAIConfigService, IAgentApprovalService, IAgentExecutionService, IAgentPolicyService, IAgentSessionService, IAgentTaskStore, IAgentTraceService, IVectorStoreService, IWorkspaceMemoryService, ICanonicalMemorySearchService, IDiagnosticsService, IDocumentExtractionService, IObservabilityService, IRuntimeHookRegistry, ILayoutService, IEmbeddingService, IWorkspaceStorageService, ISurfaceRouterService, IAutonomyLogService, IAutonomyEventLog, ISettingsRegistryService, IAutonomyTaskRailService, IAutonomyPatternMemoryService, IAutonomyFeatureFlagsService, ISemanticGraphService, IMindMapRefreshOrchestrator, ICanvasPageQueryService } from '../../services/serviceTypes.js';
+import { IWorkspaceService, IDatabaseService, IFileService, ITextFileModelManager, IRetrievalService, IIndexingPipelineService, IMemoryService, ISessionManager, IUnifiedAIConfigService, IVectorStoreService, IWorkspaceMemoryService, ICanonicalMemorySearchService, IDiagnosticsService, IDocumentExtractionService, IObservabilityService, IRuntimeHookRegistry, ILayoutService, IEmbeddingService, IWorkspaceStorageService, ISurfaceRouterService, IAutonomyLogService, IAutonomyEventLog, ISettingsRegistryService, IAutonomyTaskRailService, IAutonomyFeatureFlagsService, ISemanticGraphService, IMindMapRefreshOrchestrator, ICanvasPageQueryService } from '../../services/serviceTypes.js';
 import { getScheduleSources, listScheduleOpenTasks, listScheduleTaskFacts, getScheduleToday, getScheduleSyncHealth, captureScheduleFollowUp } from '../../services/scheduleSources.js';
 import { normalizeFactsInclude, type FactsInclude } from '../../services/workflows/workflowTypes.js';
 import { IActivityJournalService } from '../../services/activityJournalService.js';
@@ -107,14 +107,9 @@ import {
   AutonomyFeatureFlagsService,
   FLAG_PAUSED_GLOBAL,
   FLAG_SUBAGENT_ENABLED,
-  FLAG_PATTERN_MEMORY_ENABLED,
   isAutonomyTriggerAllowed,
 } from '../../services/autonomyFeatureFlags.js';
 import { AutonomyEventLog } from '../../services/autonomyEventLog.js';
-import {
-  AutonomyPatternMemoryService,
-  computeArgsShape,
-} from '../../services/autonomyPatternMemoryService.js';
 import { AutonomyTaskRailService } from '../../services/autonomyTaskRailService.js';
 import type { IRailFilter, IRailRow } from '../../services/autonomyTaskRailService.js';
 import {
@@ -129,8 +124,6 @@ import { PermissionService } from '../../services/permissionService.js';
 import { keepPermissionMode, resolveSkillPermission } from './utilities/chatPermissionMode.js';
 import type { ToolGrantDecision } from '../../services/chatTypes.js';
 import { ChatDataService, buildFileSystemAccessor } from './data/chatDataService.js';
-import { URI } from '../../platform/uri.js';
-import type { AgentPlanStepInput, DelegatedTaskInput, AgentApprovalResolution } from '../../agent/agentTypes.js';
 import { searchWorkspaceTranscripts } from '../../services/transcriptSearch.js';
 import {
   resolveChatRuntimeParticipantId,
@@ -235,61 +228,6 @@ function dedupeToolDefinitionsByName(
     unique.push(tool);
   }
   return unique;
-}
-
-type TestAgentPlanStepSeed = Omit<AgentPlanStepInput, 'taskId' | 'proposedAction'> & {
-  proposedAction?: {
-    toolName?: string;
-    actionClass?: import('../../agent/agentTypes.js').AgentActionClass;
-    summary?: string;
-    targetPaths?: readonly string[];
-    interactionMode?: import('../../agent/agentTypes.js').AgentInteractionMode;
-  };
-};
-
-function resolveTestTargetUris(
-  workspaceService: import('../../services/serviceTypes.js').IWorkspaceService | undefined,
-  targetPaths: readonly string[] | undefined,
-): readonly URI[] | undefined {
-  if (!targetPaths || targetPaths.length === 0) {
-    return undefined;
-  }
-
-  const firstFolder = workspaceService?.folders[0]?.uri;
-  return targetPaths
-    .map((targetPath) => targetPath.trim())
-    .filter((targetPath) => targetPath.length > 0)
-    .map((targetPath) => {
-      if (/^[a-zA-Z]:[\\/]/.test(targetPath) || targetPath.startsWith('/')) {
-        return URI.file(targetPath);
-      }
-
-      if (!firstFolder) {
-        throw new Error('Cannot resolve relative target paths without an active workspace folder.');
-      }
-
-      return firstFolder.joinPath(...targetPath.replace(/\\/g, '/').split('/').filter(Boolean));
-    });
-}
-
-function buildTestPlanStepInput(
-  workspaceService: import('../../services/serviceTypes.js').IWorkspaceService | undefined,
-  taskId: string,
-  step: TestAgentPlanStepSeed,
-): AgentPlanStepInput {
-  return {
-    ...step,
-    taskId,
-    proposedAction: step.proposedAction
-      ? {
-        toolName: step.proposedAction.toolName,
-        actionClass: step.proposedAction.actionClass,
-        summary: step.proposedAction.summary,
-        interactionMode: step.proposedAction.interactionMode,
-        targetUris: resolveTestTargetUris(workspaceService, step.proposedAction.targetPaths),
-      }
-      : undefined,
-  };
 }
 
 // ── Module state ──
@@ -496,7 +434,7 @@ export async function activate(api: ParallxApi, context: ToolContext): Promise<v
   }
 
   // The autonomy substrate that used to be constructed here over the preload
-  // bridge (event log, task rail, pattern memory, with their legacy-file
+  // bridge (event log, task rail, with their legacy-file
   // migrations) now comes from CORE's autonomyBootstrap (Phase D step 5a) and
   // is resolved just below. The bridge itself is gone from this scope with the
   // fs workspace-root registration that was its last caller.
@@ -505,9 +443,6 @@ export async function activate(api: ParallxApi, context: ToolContext): Promise<v
     : undefined;
   const autonomyTaskRail = api.services.has(IAutonomyTaskRailService)
     ? api.services.get<AutonomyTaskRailService>(IAutonomyTaskRailService)
-    : undefined;
-  const autonomyPatternMemory = api.services.has(IAutonomyPatternMemoryService)
-    ? api.services.get<AutonomyPatternMemoryService>(IAutonomyPatternMemoryService)
     : undefined;
 
   // ── 1. Retrieve DI services ──
@@ -606,24 +541,6 @@ export async function activate(api: ParallxApi, context: ToolContext): Promise<v
     setAssistantTimeZone(unifiedConfigService.getEffectiveConfig().chat?.timeZone ?? '');
     context.subscriptions.push(unifiedConfigService.onDidChangeConfig((c) => setAssistantTimeZone(c.chat?.timeZone ?? '')));
   }
-  const agentSessionService = api.services.has(IAgentSessionService)
-    ? api.services.get<import('../../services/serviceTypes.js').IAgentSessionService>(IAgentSessionService)
-    : undefined;
-  const agentApprovalService = api.services.has(IAgentApprovalService)
-    ? api.services.get<import('../../services/serviceTypes.js').IAgentApprovalService>(IAgentApprovalService)
-    : undefined;
-  const agentExecutionService = api.services.has(IAgentExecutionService)
-    ? api.services.get<import('../../services/serviceTypes.js').IAgentExecutionService>(IAgentExecutionService)
-    : undefined;
-  const agentTraceService = api.services.has(IAgentTraceService)
-    ? api.services.get<import('../../services/serviceTypes.js').IAgentTraceService>(IAgentTraceService)
-    : undefined;
-  const agentPolicyService = api.services.has(IAgentPolicyService)
-    ? api.services.get<import('../../services/serviceTypes.js').IAgentPolicyService>(IAgentPolicyService)
-    : undefined;
-  const agentTaskStore = api.services.has(IAgentTaskStore)
-    ? api.services.get<import('../../services/serviceTypes.js').IAgentTaskStore>(IAgentTaskStore)
-    : undefined;
   const workspaceMemoryService = api.services.has(IWorkspaceMemoryService)
     ? api.services.get<import('../../services/serviceTypes.js').IWorkspaceMemoryService>(IWorkspaceMemoryService)
     : undefined;
@@ -854,110 +771,10 @@ export async function activate(api: ParallxApi, context: ToolContext): Promise<v
     sessionManager: sessionManager ?? undefined,
     unifiedConfigService: unifiedConfigService ?? undefined,
     permissionService: _permissionService ?? undefined,
-    agentSessionService: agentSessionService ?? undefined,
-    agentApprovalService: agentApprovalService ?? undefined,
-    agentExecutionService: agentExecutionService ?? undefined,
-    agentTraceService: agentTraceService ?? undefined,
-    agentPolicyService: agentPolicyService ?? undefined,
-    agentTaskStore: agentTaskStore ?? undefined,
     openFileEditor: (uri, opts) => api.editors.openFileEditor(uri, opts),
     openLink: (uri: string) => api.links.open(uri),
     openAiSettings: () => { void api.commands.executeCommand('settings.open', 'ai'); },
     notifyWarning: (message: string) => { void api.window.showWarningMessage(message); },
-  });
-
-  const createAgentTaskDebugDriver = () => ({
-    listTasks: () => agentSessionService?.listActiveWorkspaceTasks() ?? [],
-    getTask: (taskId: string) => agentSessionService?.getTask(taskId),
-    getDiagnostics: (taskId: string) => agentTraceService?.getTaskDiagnostics(taskId),
-    createTask: async (input: DelegatedTaskInput, taskId?: string, now?: string) => {
-      if (!agentSessionService) {
-        throw new Error('Agent session service is not available.');
-      }
-      return agentSessionService.createTask(input, taskId, now);
-    },
-    setPlanSteps: async (taskId: string, steps: readonly TestAgentPlanStepSeed[], now?: string) => {
-      if (!agentSessionService) {
-        throw new Error('Agent session service is not available.');
-      }
-      return agentSessionService.setPlanSteps(
-        taskId,
-        steps.map((step) => buildTestPlanStepInput(workspaceService, taskId, step)),
-        now,
-      );
-    },
-    transitionTask: async (
-      taskId: string,
-      nextStatus: import('../../agent/agentTypes.js').AgentTaskStatus,
-      now?: string,
-      options?: { blockerReason?: string; blockerCode?: import('../../agent/agentTypes.js').AgentBlockReasonCode; currentStepId?: string; stopAfterCurrentStep?: boolean },
-    ) => {
-      if (!agentSessionService) {
-        throw new Error('Agent session service is not available.');
-      }
-      return agentSessionService.transitionTask(taskId, nextStatus, now, options);
-    },
-    queueApproval: async (
-      taskId: string,
-      request: Omit<import('../../agent/agentTypes.js').AgentApprovalRequestInput, 'taskId' | 'affectedTargets'> & { affectedTargets?: readonly string[] },
-      now?: string,
-    ) => {
-      if (!agentSessionService) {
-        throw new Error('Agent session service is not available.');
-      }
-      return agentSessionService.queueApprovalForTask(taskId, {
-        ...request,
-        affectedTargets: request.affectedTargets ? [...request.affectedTargets] : undefined,
-      }, now);
-    },
-    runTask: async (taskId: string, now?: string) => {
-      if (!agentExecutionService) {
-        throw new Error('Agent execution service is not available.');
-      }
-      return agentExecutionService.runTask(taskId, now);
-    },
-    resolveApproval: async (taskId: string, requestId: string, resolution: AgentApprovalResolution, now?: string) => {
-      if (!agentSessionService) {
-        throw new Error('Agent session service is not available.');
-      }
-      return agentSessionService.resolveTaskApproval(taskId, requestId, resolution, now);
-    },
-    continueTask: async (taskId: string, now?: string) => {
-      if (!agentSessionService) {
-        throw new Error('Agent session service is not available.');
-      }
-      return agentSessionService.continueTask(taskId, now);
-    },
-    seedTask: async (
-      seed: {
-        readonly input: DelegatedTaskInput;
-        readonly taskId?: string;
-        readonly steps?: readonly TestAgentPlanStepSeed[];
-        readonly run?: boolean;
-        readonly now?: string;
-      },
-    ) => {
-      if (!agentSessionService) {
-        throw new Error('Agent session service is not available.');
-      }
-
-      const task = await agentSessionService.createTask(seed.input, seed.taskId, seed.now);
-      if (seed.steps && seed.steps.length > 0) {
-        await agentSessionService.setPlanSteps(
-          task.id,
-          seed.steps.map((step) => buildTestPlanStepInput(workspaceService, task.id, step)),
-          seed.now,
-        );
-      }
-      if (seed.run) {
-        await agentExecutionService?.runTask(task.id, seed.now);
-      }
-      return {
-        task: agentSessionService.getTask(task.id) ?? task,
-        diagnostics: agentTraceService?.getTaskDiagnostics(task.id),
-        approvals: agentApprovalService?.listApprovalRequestsForTask(task.id) ?? [],
-      };
-    },
   });
 
   if (window.parallxElectron?.testMode) {
@@ -971,7 +788,6 @@ export async function activate(api: ParallxApi, context: ToolContext): Promise<v
       updateWorkspaceOverride: (patch: unknown) => unifiedConfigService?.updateWorkspaceOverride(patch as any),
       getActiveModel: () => languageModelsService.getActiveModel(),
       setActiveModel: (modelId: string) => languageModelsService.setActiveModel(modelId),
-      agent: createAgentTaskDebugDriver(),
     };
   }
 
@@ -1905,39 +1721,6 @@ export async function activate(api: ParallxApi, context: ToolContext): Promise<v
               });
             }
           : undefined,
-        // M60 §8 Phase ζ T5.E3 — pattern memory hooks. Only consulted when
-        // the pattern memory feature flag is on. Pattern key is reduced to
-        // (toolName='subagent.spawn', sessionPattern=parentSessionId,
-        // argsShape=sorted-keys-of-{task,label,model}). Raw values are
-        // never stored — see autonomyPatternMemoryService.
-        isPatternApproved: autonomyPatternMemory
-          ? (params) => {
-              if (!autonomyFlags.isEnabled(FLAG_PATTERN_MEMORY_ENABLED)) return false;
-              return autonomyPatternMemory!.isApproved({
-                toolName: 'subagent.spawn',
-                parentSessionPattern: getParentSessionId() ?? '',
-                argsShape: computeArgsShape({
-                  task: params.task,
-                  label: params.label,
-                  model: params.model,
-                }),
-              });
-            }
-          : undefined,
-        notePatternMatch: autonomyPatternMemory
-          ? (params) => {
-              if (!autonomyFlags.isEnabled(FLAG_PATTERN_MEMORY_ENABLED)) return;
-              autonomyPatternMemory!.noteMatch({
-                toolName: 'subagent.spawn',
-                parentSessionPattern: getParentSessionId() ?? '',
-                argsShape: computeArgsShape({
-                  task: params.task,
-                  label: params.label,
-                  model: params.model,
-                }),
-              });
-            }
-          : undefined,
       });
       context.subscriptions.push(subagentSpawner);
     }
@@ -2757,14 +2540,6 @@ export async function activate(api: ParallxApi, context: ToolContext): Promise<v
       }),
     );
 
-    // The human wipes the whole MIND — a clean slate when the accumulated
-    // beliefs are noise. Returns how many were cleared.
-    context.subscriptions.push(
-      api.commands.registerCommand('parallx.mind.clearAll', async () =>
-        mindService ? await mindService.clearAll() : 0,
-      ),
-    );
-
     // Nag governor's external sensor: the user's response to a surfaced
     // suggestion. 'act' (Do it / Tell me more) keeps the agent chatty; sustained
     // 'dismiss' throttles its interruptions.
@@ -2776,19 +2551,6 @@ export async function activate(api: ParallxApi, context: ToolContext): Promise<v
           return true;
         }
         return false;
-      }),
-    );
-  }
-
-  // ── M60 §3.10: dev-only autonomy.replay command ──
-  // Inspects a past autonomous turn from the event log — read-only; it summarizes
-  // what the event did and never re-executes anything.
-  if (autonomyEventLog) {
-    context.subscriptions.push(
-      api.commands.registerCommand('autonomy.replay', async (...args: unknown[]) => {
-        const eventId = typeof args[0] === 'string' ? (args[0] as string) : '';
-        const { executeAutonomyReplay } = await import('../../commands/autonomyReplayCommand.js');
-        return executeAutonomyReplay(autonomyEventLog, eventId);
       }),
     );
   }

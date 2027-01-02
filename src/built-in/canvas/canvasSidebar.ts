@@ -1913,15 +1913,6 @@ export class CanvasSidebar {
     this._renderTree();
   }
 
-  get selectedPageId(): string | null {
-    return this._selectedPageId;
-  }
-
-  setSelectedPage(pageId: string | null): void {
-    this._selectedPageId = pageId;
-    this._renderTree();
-  }
-
   /**
    * Register a callback that fires whenever expanded node IDs change.
    * Used by main.ts to persist expand state to workspace memento (Task 6.2).

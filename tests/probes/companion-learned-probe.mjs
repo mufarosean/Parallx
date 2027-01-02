@@ -41,12 +41,11 @@ try {
   await sql('INSERT INTO companion_notices (kind, text, about, ts, open, verdict, closed_at) VALUES (?,?,?,?,0,?,?)', ['notice', 'Two Garden Plans say different dates.', 'garden', now - 400 * DAY, 'stop', now - 400 * DAY]);
   await page.evaluate(async () => {
     const s = (id) => window.__parallx_workbench__._services.get({ id });
-    await s('IAutonomyPatternMemoryService').remember({ toolName: 'sessions_spawn', parentSessionPattern: 's', argsShapeDigest: 'a' }, 'Page tidy helper');
     await s('ILanguageModelToolsService').getTool('mind_remember').handler({ content: 'Studies in the evening.', confidence: 0.8, kind: 'belief', reason: 'pages' }, { isCancellationRequested: false, onCancellationRequested: () => ({ dispose() {} }) });
   });
   await run('companion.openLearned'); await wait(1800);
   let all = await rows();
-  check('everything it knows is one list, the newest on top, each with the day it was learned', all.length === 7 && all.slice(0, 2).every((r) => r.day === 'Today') && /^Dec 28/.test(all.find((r) => r.text === 'The week starts on Monday')?.day ?? '') && /^\w{3} \d{4}$/.test(all.at(-1).day) && all.at(-1).text.endsWith('never mentioned'), all.map((r) => [r.day, r.text]));
+  check('everything it knows is one list, the newest on top, each with the day it was learned', all.length === 6 && all[0].day === 'Today' && /^Dec 28/.test(all.find((r) => r.text === 'The week starts on Monday')?.day ?? '') && /^\w{3} \d{4}$/.test(all.at(-1).day) && all.at(-1).text.endsWith('never mentioned'), all.map((r) => [r.day, r.text]));
   check('two columns, each on one edge; a line is a line, and nothing written out on it', new Set(all.map((r) => r.x.join())).size === 1 && new Set(all.map((r) => r.h)).size === 1 && all.every((r) => r.dots === '0') && await page.evaluate(() => !/Forget|Revoke|Wrong|%|Seen/.test(document.querySelector('.agents-body').innerText)), all.map((r) => [r.x, r.h, r.dots]));
   await shot('list');
   const long = await spot('Quotes go in'); await page.mouse.move(long.x, long.y); await wait(250);
@@ -70,8 +69,6 @@ try {
   check('Forget on a note puts it away and tells the AI not to rely on it', !await has('Short answers') && !await file('memory/lessons/old.md') && /Short answers, please" wrong/.test(daily), daily.slice(0, 400));
   await dots('Garden Plans'); await pick('Forget');
   check('Forget on what it never mentions takes the Stop back', !await has('Garden Plans') && (await service('listQuiet')).length === 0, await service('listQuiet'));
-  await dots('Page tidy helper'); await pick('Forget');
-  check('Forget on a helper: it asks again', !await has('Page tidy') && await page.evaluate(() => window.__parallx_workbench__._services.get({ id: 'IAutonomyPatternMemoryService' }).list().length) === 0, (await rows()).map((r) => r.text));
 
   const press = async (id) => { const b = await page.evaluate((id) => { const r = Array.from(document.querySelectorAll(`[data-px-id="${id}"]`)).find((e) => e.getClientRects().length)?.getBoundingClientRect(); return r ? { x: r.x + r.width / 2, y: r.y + r.height / 2 } : null; }, id); if (b) await page.mouse.click(b.x, b.y); await wait(500); return !!b; };
   await press('agents.more');

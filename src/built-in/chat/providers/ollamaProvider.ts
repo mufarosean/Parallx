@@ -324,15 +324,6 @@ export class OllamaProvider extends Disposable implements ILanguageModelProvider
 
   /** The context size a model is loaded at (Ollama's /api/ps), or 0. */
   loadedContextLength(modelId: string): number { return this._placements.find((p) => p.modelId === modelId)?.contextLength ?? 0; }
-  /**
-   * Async version that fetches context length if not cached.
-   * Returns the real context length or 0 if no model is loaded.
-   */
-  async getActiveModelContextLengthAsync(): Promise<number> {
-    const loaded = this._loadedModels[0];
-    if (!loaded) { return 0; }
-    return this.getModelContextLength(loaded);
-  }
 
   /**
    * Get context length for a specific model by ID (fetches from Ollama if not cached).
@@ -703,11 +694,6 @@ export class OllamaProvider extends Disposable implements ILanguageModelProvider
   /** Get the last known status. */
   get status(): IProviderStatus {
     return this._lastStatus;
-  }
-
-  /** Get currently loaded model names. */
-  get loadedModels(): readonly string[] {
-    return this._loadedModels;
   }
 
   // ── Internal: Formatting Helpers ──

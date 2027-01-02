@@ -52,7 +52,6 @@ export class FocusTracker extends Disposable {
   private _focusedPartId: string | undefined;
   private _focusedViewId: string | undefined;
   private _lastFocusedPartId: string | undefined;
-  private _lastFocusedViewId: string | undefined;
   private _lastFocusedElement: HTMLElement | undefined;
 
   /** Stack of recently focused part+view pairs, for intelligent restoration. */
@@ -83,10 +82,6 @@ export class FocusTracker extends Disposable {
 
   // ─── Public API ────────────────────────────────────────────────────────
 
-  get focusedPartId(): string | undefined { return this._focusedPartId; }
-  get focusedViewId(): string | undefined { return this._focusedViewId; }
-  get lastFocusedPartId(): string | undefined { return this._lastFocusedPartId; }
-  get lastFocusedViewId(): string | undefined { return this._lastFocusedViewId; }
 
   /**
    * Programmatically move focus to a part.
@@ -225,7 +220,6 @@ export class FocusTracker extends Disposable {
       this._lastFocusedPartId = prevPartId;
     }
     if (viewId !== prevViewId) {
-      this._lastFocusedViewId = prevViewId;
     }
 
     this._focusedPartId = partId;

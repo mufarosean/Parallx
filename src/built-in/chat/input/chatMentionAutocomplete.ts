@@ -516,12 +516,6 @@ export class ChatMentionAutocomplete extends Disposable {
     });
   }
 
-  /** Invalidate cached files (call when workspace changes). */
-  invalidateCache(): void {
-    this._fileCache = undefined;
-    this._fileCachePromise = undefined;
-  }
-
   override dispose(): void {
     this.close();
     super.dispose();

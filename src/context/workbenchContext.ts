@@ -216,24 +216,8 @@ export class WorkbenchContextManager extends Disposable {
     this._workbenchState.set(state);
   }
 
-  setSidebarVisible(visible: boolean): void {
-    this._sidebarVisible.set(visible);
-  }
-
-  setPanelVisible(visible: boolean): void {
-    this._panelVisible.set(visible);
-  }
-
   setPanelMaximized(maximized: boolean): void {
     this._panelMaximized.set(maximized);
-  }
-
-  setAuxiliaryBarVisible(visible: boolean): void {
-    this._auxiliaryBarVisible.set(visible);
-  }
-
-  setStatusBarVisible(visible: boolean): void {
-    this._statusBarVisible.set(visible);
   }
 
   setZenMode(enabled: boolean): void {

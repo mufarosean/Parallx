@@ -303,11 +303,6 @@ export class CanvasEditorProvider {
     );
   }
 
-  /** Get the page-menu handler (called by ribbon ⋯ button). */
-  getPageMenuHandler(pageId: string): (() => void) | undefined {
-    return this._pageMenuHandlers.get(pageId);
-  }
-
   /** Whether a live editor pane exists for this page (panes register their
    *  page-menu handler on init and remove it on dispose). Used to skip the
    *  redundant focus-steal when an AI edit targets an already-open page. */

@@ -21,7 +21,6 @@ import type { OllamaProvider } from '../providers/ollamaProvider.js';
 import { ChatInputPart } from '../input/chatInputPart.js';
 import { chatIcons } from '../chatIcons.js';
 import { ChatListRenderer } from '../rendering/chatListRenderer.js';
-import { renderAgentTaskRail } from '../rendering/chatTaskCards.js';
 import { ChatEngineChip } from './chatEngineChip.js';
 import { ChatTokenStatusBar } from './chatTokenStatusBar.js';
 import { ChatModelPicker } from '../pickers/chatModelPicker.js';
@@ -32,7 +31,6 @@ import { ChatContextWindowPicker } from '../pickers/chatContextWindowPicker.js';
 import { ChatSessionSidebar } from './chatSessionSidebar.js';
 import type {
   IChatSession,
-  IChatWidgetDescriptor,
   IContextPill,
   IChatPendingRequest,
   IChatUserMessage,
@@ -56,10 +54,10 @@ export type { IChatWidgetServices } from '../chatTypes.js';
 /**
  * The core chat widget — message list + input area.
  *
- * Registered with IChatWidgetService and bound to a single session at a time.
+ * Bound to a single session at a time.
  * Layout: flex column with scrollable message region and bottom-pinned input.
  */
-export class ChatWidget extends Disposable implements IChatWidgetDescriptor {
+export class ChatWidget extends Disposable {
 
   // ── Identity ──
 
@@ -81,7 +79,6 @@ export class ChatWidget extends Disposable implements IChatWidgetDescriptor {
   private readonly _root: HTMLElement;
   private readonly _mainArea: HTMLElement;
   private readonly _messageListContainer: HTMLElement;
-  private readonly _taskRailContainer: HTMLElement;
   /** active plan card host (hidden when the session has no plan). */
   private readonly _planCardContainer: HTMLElement;
   /** Signature of the last rendered plan — skips re-render when unchanged. */
@@ -128,7 +125,6 @@ export class ChatWidget extends Disposable implements IChatWidgetDescriptor {
   /** Set when the user sends: the next render must land at the bottom, even if
    *  a full rebuild reset the scroll and the stale _isAtBottom flag says no. */
   private _pinBottomNextRender = false;
-  private readonly _expandedTaskIds = new Set<string>();
   private _visionSyncRequestId = 0;
   private _responsiveLayoutObserver: ResizeObserver | undefined;
 
@@ -179,8 +175,6 @@ export class ChatWidget extends Disposable implements IChatWidgetDescriptor {
     this._messageListContainer = $('div.parallx-chat-message-list');
     this._mainArea.appendChild(this._messageListContainer);
 
-    this._taskRailContainer = $('div.parallx-chat-agent-task-rail-container');
-    this._messageListContainer.appendChild(this._taskRailContainer);
 
     // Pending messages container (between message list and input)
     this._pendingMessagesContainer = $('div.parallx-chat-pending-messages');
@@ -306,14 +300,6 @@ export class ChatWidget extends Disposable implements IChatWidgetDescriptor {
       } else {
         console.warn('[ChatWidget] openMemory service not available — memoryService or editorService may be missing');
       }
-    }) as EventListener));
-
-    this._register(addDisposableListener(this._messageListContainer, 'parallx-agent-task-action' as keyof HTMLElementEventMap, ((e: CustomEvent<{ taskId: string; action: 'continue' | 'stop-after-step' | 'toggle-details' }>) => {
-      void this._handleAgentTaskAction(e.detail);
-    }) as EventListener));
-
-    this._register(addDisposableListener(this._messageListContainer, 'parallx-agent-approval' as keyof HTMLElementEventMap, ((e: CustomEvent<{ taskId: string; requestId: string; resolution: import('../../../agent/agentTypes.js').AgentApprovalResolution }>) => {
-      void this._handleAgentApproval(e.detail);
     }) as EventListener));
 
     this._inputPart = this._register(new ChatInputPart(this._inputAreaContainer, () => {
@@ -462,25 +448,12 @@ export class ChatWidget extends Disposable implements IChatWidgetDescriptor {
       this._updateVisibility();
     }));
 
-    if (this._services.onDidChangeAgentTasks) {
-      this._register(this._services.onDidChangeAgentTasks(() => {
-        this._renderAgentTasks();
-      }));
-    }
-
-    if (this._services.onDidChangeAgentApprovals) {
-      this._register(this._services.onDidChangeAgentApprovals(() => {
-        this._renderAgentTasks();
-      }));
-    }
-
     // ── Initial state ──
 
     // Restore sidebar width from workspace storage (async, updates when ready)
     void this._restoreSidebarWidth();
 
     this._updateVisibility();
-    this._renderAgentTasks();
     void this._syncVisionSupport();
   }
 
@@ -978,34 +951,10 @@ export class ChatWidget extends Disposable implements IChatWidgetDescriptor {
     }
   }
 
-  private async _handleAgentTaskAction(detail: { taskId: string; action: 'continue' | 'stop-after-step' | 'toggle-details' }): Promise<void> {
-    if (detail.action === 'toggle-details') {
-      if (this._expandedTaskIds.has(detail.taskId)) {
-        this._expandedTaskIds.delete(detail.taskId);
-      } else {
-        this._expandedTaskIds.add(detail.taskId);
-      }
-      this._renderAgentTasks();
-      return;
-    }
-
-    if (detail.action === 'continue') {
-      await this._services.continueAgentTask?.(detail.taskId);
-      return;
-    }
-
-    await this._services.stopAgentTaskAfterStep?.(detail.taskId);
-  }
-
-  private async _handleAgentApproval(detail: { taskId: string; requestId: string; resolution: import('../../../agent/agentTypes.js').AgentApprovalResolution }): Promise<void> {
-    await this._services.resolveAgentApproval?.(detail.taskId, detail.requestId, detail.resolution);
-  }
-
   // ── Rendering ──
 
   private _renderMessages(): void {
     if (!this._session) {
-      this._renderAgentTasks();
       this._updateVisibility();
       return;
     }
@@ -1027,7 +976,6 @@ export class ChatWidget extends Disposable implements IChatWidgetDescriptor {
       this._session.requestInProgress,
     );
 
-    this._renderAgentTasks();
     this._renderPlanCard();
 
     this._updateVisibility();
@@ -1045,11 +993,10 @@ export class ChatWidget extends Disposable implements IChatWidgetDescriptor {
     // flash the empty-state hero during the hydration beat.
     const hasMessages = hasSession
       && (this._session!.messages.length > 0 || this._session!.messagesPendingLoad === true);
-    const hasAgentTasks = (this._services.getAgentTasks?.().length ?? 0) > 0;
     const isOnline = this._services.getProviderStatus().available;
 
     // Offline state takes priority
-    if (!isOnline && !hasMessages && !hasAgentTasks) {
+    if (!isOnline && !hasMessages) {
       this._emptyStateEl.style.display = 'none';
       this._offlineStateEl.style.display = '';
       this._inputPart.setEnabled(false);
@@ -1069,21 +1016,12 @@ export class ChatWidget extends Disposable implements IChatWidgetDescriptor {
     }
 
     // Empty state when no messages
-    if (!hasMessages && !hasAgentTasks) {
+    if (!hasMessages) {
       this._emptyStateEl.style.display = '';
       this._inputPart.setEnabled(true);
     } else {
       this._emptyStateEl.style.display = 'none';
       this._inputPart.setEnabled(true);
-    }
-  }
-
-  private _renderAgentTasks(): void {
-    const tasks = this._services.getAgentTasks?.() ?? [];
-    this._taskRailContainer.replaceChildren();
-    this._taskRailContainer.style.display = tasks.length > 0 ? '' : 'none';
-    if (tasks.length > 0) {
-      this._taskRailContainer.appendChild(renderAgentTaskRail(tasks, this._expandedTaskIds));
     }
   }
 

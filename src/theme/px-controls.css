@@ -142,8 +142,7 @@ input[type="radio"] {
 /* ── <kbd> — render keyboard keys as physical keycaps ────────────────────── */
 /* Directly serves the "keys should feel like keys" brief. A tiny raised cap
    with a bottom edge that reads as depth. Used in tooltips, hints, docs. */
-kbd,
-.px-kbd {
+kbd {
   display: inline-flex;
   align-items: center;
   justify-content: center;

@@ -3,22 +3,20 @@ import { buildAgentsSnapshot, liveRunStep } from '../../src/built-in/agents/agen
 import { engineLines } from '../../src/built-in/chat/widgets/chatEngineChip';
 import { placementOf } from '../../src/built-in/chat/providers/ollamaProvider';
 
-const base = { paused: false, tasks: [], approvals: [], jobs: [], rows: [] };
-
 describe('what the app says about the model engine', () => {
   it('background runs show in Running now, with where they stand', () => {
     const s = buildAgentsSnapshot({
-      ...base,
+      paused: false,
       live: [
         { runId: 'b', origin: 'heartbeat', startedAt: 2, engine: 'waiting', behindChat: true },
         { runId: 'a', origin: 'workflow', label: 'Morning Brief', startedAt: 1, engine: 'working', preemptions: 1 },
         { runId: 'c', origin: 'subagent', startedAt: 3 },
       ],
     });
-    expect(s.running.map((r) => [r.name, r.step, r.state, r.action, r.kind])).toEqual([
-      ['Morning Brief', 'Working (paused once for you)', 'working', 'stop', 'run'],
-      ['Heartbeat', 'Waiting for the model, behind your chat', 'waiting', 'stop', 'run'],
-      ['Helper', 'Working', 'working', 'stop', 'run'],
+    expect(s.running.map((r) => [r.name, r.step, r.state])).toEqual([
+      ['Morning Brief', 'Working (paused once for you)', 'working'],
+      ['Heartbeat', 'Waiting for the model, behind your chat', 'waiting'],
+      ['Helper', 'Working', 'working'],
     ]);
   });
 

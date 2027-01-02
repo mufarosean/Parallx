@@ -41,7 +41,7 @@ import {
 
 import { Emitter, type Event } from '../../../platform/events.js';
 
-import type { IAgentApprovalService, IAgentExecutionService, IAgentPolicyService, IAgentSessionService, IAgentTaskStore, IAgentTraceService, ICanonicalMemorySearchService, IDatabaseService, IFileService, IWorkspaceService, IEditorService, IRetrievalService, IIndexingPipelineService, IMemoryService, ITextFileModelManager, ISessionManager, IWorkspaceMemoryService } from '../../../services/serviceTypes.js';
+import type { ICanonicalMemorySearchService, IDatabaseService, IFileService, IWorkspaceService, IEditorService, IRetrievalService, IIndexingPipelineService, IMemoryService, ITextFileModelManager, ISessionManager, IWorkspaceMemoryService } from '../../../services/serviceTypes.js';
 import type { IUnifiedAIConfigService } from '../../../aiSettings/unifiedConfigTypes.js';
 import { chatContextSize, rememberChatContextPick, loadedContextLength } from '../utilities/chatContextDefault.js';
 import type { ILanguageModelsService, IChatService, IChatModeService, ILanguageModelToolsService } from '../../../services/chatTypes.js';
@@ -59,7 +59,6 @@ import type { PermissionService } from '../../../services/permissionService.js';
 import { extractTextContent } from '../tools/builtInTools.js';
 import { tiptapJsonToMarkdown } from '../../canvas/markdownExport.js';
 import { decodeCanvasContent } from '../../canvas/contentSchema.js';
-import { buildChatAgentTaskWidgetServices } from '../utilities/chatAgentTaskWidgetAdapter.js';
 import { buildChatWidgetAttachmentServices, attachableEditorPath } from '../utilities/chatWidgetAttachmentAdapter.js';
 import { buildChatWidgetPickerServices } from '../utilities/chatWidgetPickerAdapter.js';
 import { buildChatWidgetRequestServices } from '../utilities/chatWidgetRequestAdapter.js';
@@ -155,12 +154,6 @@ export interface ChatDataServiceDeps {
   readonly unifiedConfigService?: IUnifiedAIConfigService;
   readonly permissionService?: PermissionService;
   /** Autonomy services used for task and approval UI surfaces. */
-  readonly agentSessionService?: IAgentSessionService;
-  readonly agentApprovalService?: IAgentApprovalService;
-  readonly agentExecutionService?: IAgentExecutionService;
-  readonly agentTraceService?: IAgentTraceService;
-  readonly agentPolicyService?: IAgentPolicyService;
-  readonly agentTaskStore?: IAgentTaskStore;
   /** Open a file in the editor via the standard EditorsBridge resolver (same as explorer). */
   readonly openFileEditor?: (uri: string, options?: { pinned?: boolean }) => Promise<void>;
   /** Open a parallx:// link (canvas block reveal rides the link contract). */
@@ -2116,12 +2109,6 @@ export class ChatDataService {
   }
 
   buildWidgetServices(): IChatWidgetServices {
-    const agentTaskServices = buildChatAgentTaskWidgetServices({
-      agentSessionService: this._d.agentSessionService,
-      agentApprovalService: this._d.agentApprovalService,
-      agentExecutionService: this._d.agentExecutionService,
-      agentTraceService: this._d.agentTraceService,
-    });
     const pickerServices = buildChatWidgetPickerServices({
       getModels: () => this._d.languageModelsService.getModels(),
       getModelInfo: (modelId: string) => this._d.languageModelsService.getModelInfo(modelId),
@@ -2260,7 +2247,6 @@ export class ChatDataService {
       engineStatus: this._buildEngineStatus(),
       ...attachmentServices,
       ...sessionServices,
-      ...agentTaskServices,
       openAiSettings: this._d.openAiSettings,
       setContextLengthOverride: (contextWindow: number) => { // chatContextDefault.ts: the chat's own size, else the workspace default, else the model's
         rememberChatContextPick(contextWindow); (this._d.ollamaProvider as { setContextLengthOverride?: (n: number) => void }).setContextLengthOverride?.(chatContextSize(contextWindow, this._d.unifiedConfigService?.getEffectiveConfig().model.contextWindow));

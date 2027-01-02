@@ -16,7 +16,6 @@ import type {
   IToolResult,
   ToolPermissionLevel,
 } from './chatTypes.js';
-import type { AgentApprovalRequest, AgentTaskDiagnostics, AgentTaskRecord } from '../agent/agentTypes.js';
 
 // ---------------------------------------------------------------------------
 // Runtime state unions
@@ -243,14 +242,4 @@ export interface IChatParticipantRuntime {
     response: IChatResponseStream,
     token: ICancellationToken,
   ): Promise<IChatParticipantResult>;
-}
-
-// ---------------------------------------------------------------------------
-// Agent task view model
-// ---------------------------------------------------------------------------
-
-export interface IChatAgentTaskViewModel {
-  readonly task: AgentTaskRecord;
-  readonly diagnostics?: AgentTaskDiagnostics;
-  readonly pendingApprovals: readonly AgentApprovalRequest[];
 }

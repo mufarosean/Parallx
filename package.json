@@ -25,6 +25,7 @@
     "check": "node scripts/check.mjs",
     "check:all": "node scripts/check.mjs --all",
     "probes": "node scripts/probes.mjs",
+    "sweep": "node scripts/dead-code-sweep.mjs",
     "tokens": "node scripts/token-report.mjs"
   },
   "devDependencies": {

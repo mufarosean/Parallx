@@ -19,7 +19,6 @@ const PANEL_CONSTRAINTS: SizeConstraints = {
  */
 export class PanelPart extends Part {
 
-  private _tabBarSlot: HTMLElement | undefined;
   private _viewContainerSlot: HTMLElement | undefined;
 
   private readonly _onDidChangeActiveTab = this._register(new Emitter<string | undefined>());
@@ -41,7 +40,6 @@ export class PanelPart extends Part {
     );
   }
 
-  get tabBarSlot(): HTMLElement | undefined { return this._tabBarSlot; }
   get viewContainerSlot(): HTMLElement | undefined { return this._viewContainerSlot; }
   get activeTabId(): string | undefined { return this._activeTabId; }
 

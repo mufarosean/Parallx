@@ -20,7 +20,7 @@ import { addDisposableListener } from '../ui/dom.js';
 import { Emitter, Event } from '../platform/events.js';
 import { ServiceCollection } from '../services/serviceCollection.js';
 import { URI } from '../platform/uri.js';
-import { IAgentApprovalService, IAgentTaskStore, ILifecycleService, ICommandService, IContextKeyService, IEditorService, IEditorGroupService, INotificationService, IActivationEventService, IToolErrorService, IToolActivatorService, IToolRegistryService, IToolEnablementService, IWindowService, IFileService, ITextFileModelManager, IThemeService, IKeybindingService, ISessionManager, IAISettingsService, IUnifiedAIConfigService, IWorkspaceTranscriptService, IGlobalStorageService, IWorkspaceStorageService, ISurfaceRouterService, IDiagnosticsService } from '../services/serviceTypes.js';
+import { ILifecycleService, ICommandService, IContextKeyService, IEditorService, IEditorGroupService, INotificationService, IActivationEventService, IToolErrorService, IToolActivatorService, IToolRegistryService, IToolEnablementService, IWindowService, IFileService, ITextFileModelManager, IThemeService, IKeybindingService, ISessionManager, IAISettingsService, IUnifiedAIConfigService, IWorkspaceTranscriptService, IGlobalStorageService, IWorkspaceStorageService, ISurfaceRouterService, IDiagnosticsService } from '../services/serviceTypes.js';
 import { SurfaceRouterService } from '../services/surfaceRouterService.js';
 import { NotificationsSurfacePlugin } from './surfaces/notificationSurface.js';
 import { StatusSurfacePlugin } from './surfaces/statusSurface.js';
@@ -1057,16 +1057,6 @@ export class Workbench extends Layout {
     const lmts = this._services.tryGet(ILanguageModelToolsService);
     if (lmts && 'setStorage' in lmts) {
       await (lmts as any).setStorage(this._globalStorage);
-    }
-
-    const agentTaskStore = this._services.tryGet(IAgentTaskStore);
-    if (agentTaskStore) {
-      await agentTaskStore.setStorage(this._storage);
-    }
-
-    const agentApprovalService = this._services.tryGet(IAgentApprovalService);
-    if (agentApprovalService) {
-      await agentApprovalService.setStorage(this._storage);
     }
   }
 

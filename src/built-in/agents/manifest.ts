@@ -25,7 +25,6 @@ export const AGENTS_MANIFEST: IToolManifest = {
       { id: 'agents.openRoutine', title: 'Agents: Open Routine' },
       { id: 'agents.showLastRun', title: 'Agents: Show Last Run' },
       { id: 'agents.resume', title: 'Agents: Resume' },
-      { id: 'agents.openRun', title: 'Agents: Watch Run' },
       { id: 'agents.showRoutines', title: 'Agents: Show Routines',
         aiInvocable: true, aiDescription: 'Reveal the Agents view on its Routines tab: the heartbeat, scheduled routines and workflows.' },
       { id: 'agents.showHistory', title: 'Agents: Show History',

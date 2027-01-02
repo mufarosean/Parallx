@@ -86,8 +86,7 @@
   background-color: var(--vscode-minimapSlider-hoverBackground, rgba(121, 121, 121, 0.15));
 }
 
-.text-editor-minimap-slider:active,
-.text-editor-minimap--dragging .text-editor-minimap-slider {
+.text-editor-minimap-slider:active {
   background-color: var(--vscode-minimapSlider-activeBackground, rgba(121, 121, 121, 0.25));
 }
 

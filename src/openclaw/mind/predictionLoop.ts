@@ -46,7 +46,6 @@ export interface IObserveResult {
 
 export class PredictionLoop {
   private _pendingId?: string;
-  private _lastBrier = NaN;
 
   private readonly _subject: string;
   private readonly _horizonMs: number;
@@ -64,9 +63,6 @@ export class PredictionLoop {
     this._minHistory = Math.max(1, opts.minHistory ?? 3);
   }
 
-  /** Brier of the most recently resolved prediction (NaN if none). */
-  get lastBrier(): number { return this._lastBrier; }
-
   /**
    * Process one observed item: grade the pending prediction against it, remember
    * any surprise, and issue the next prediction. Best-effort by contract of the
@@ -82,7 +78,6 @@ export class PredictionLoop {
       brier = await this._mind.resolve(this._pendingId, actual);
       this._pendingId = undefined;
       if (brier !== undefined) {
-        this._lastBrier = brier;
         // Surprise drives attention via the accumulator; it is deliberately NOT
         // written to the belief store (the MIND is curated by mind_remember only).
         if (brier >= this._surpriseThreshold) surprised = true;

@@ -665,14 +665,6 @@ export class CanvasMenuRegistry {
     return this._aiChat?.visible ?? false;
   }
 
-  /** `true` if at least one registered menu is visible. */
-  isAnyVisible(): boolean {
-    for (const menu of this._menus.values()) {
-      if (menu.visible) return true;
-    }
-    return false;
-  }
-
   /**
    * `true` if `document.activeElement` is inside any visible menu.
    *
@@ -735,14 +727,6 @@ export class CanvasMenuRegistry {
    */
   getTurnIntoBlocks(): MenuBlockInfo[] {
     return _getTurnIntoBlocks();
-  }
-
-  /**
-   * Look up a block definition by its registry ID (e.g. 'callout', 'details').
-   * Returns undefined when the ID is not registered.
-   */
-  getBlockDefinition(id: string): MenuBlockInfo | undefined {
-    return _BLOCK_REGISTRY.get(id);
   }
 
   /**

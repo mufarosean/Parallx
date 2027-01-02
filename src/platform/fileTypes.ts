@@ -125,17 +125,6 @@ export class FileOperationError extends Error {
     this.uri = uri;
   }
 
-  static isNotFound(err: unknown): boolean {
-    return err instanceof FileOperationError && err.code === FileOperationErrorCode.FILE_NOT_FOUND;
-  }
-
-  static isPermissionDenied(err: unknown): boolean {
-    return err instanceof FileOperationError && err.code === FileOperationErrorCode.FILE_PERMISSION_DENIED;
-  }
-
-  static isExists(err: unknown): boolean {
-    return err instanceof FileOperationError && err.code === FileOperationErrorCode.FILE_EXISTS;
-  }
 }
 
 // ─── File Delete Options ─────────────────────────────────────────────────────

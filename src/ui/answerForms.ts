@@ -16,7 +16,6 @@
 // Dependency rules: src/ui/ depends only on src/platform/.
 
 import { createRegistry } from '../platform/registry.js';
-import type { Event } from '../platform/events.js';
 import type { IDisposable } from '../platform/lifecycle.js';
 import { escapeHtml } from './format.js';
 import { createButton } from './kit.js';
@@ -70,9 +69,6 @@ export interface AnswerForm {
 
 const _forms = createRegistry<AnswerForm>();
 const _names = new Map<string, string>();
-
-/** Fires when a form comes or goes. */
-export const onDidChangeAnswerForms: Event<void> = _forms.onDidChange;
 
 const NAME = /^[a-z][a-z0-9-]{0,30}$/;
 

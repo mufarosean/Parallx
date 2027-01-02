@@ -44,16 +44,6 @@
   border-bottom: 1px solid var(--px-divider);
 }
 
-.px-panel-toolbar-title {
-  font-size: var(--px-text-xs);
-  font-weight: 600;
-  letter-spacing: normal;
-  text-transform: none;
-  color: var(--px-text-muted);
-  user-select: none;
-  white-space: nowrap;
-}
-
 /* A live status string (e.g. "Indexing pages… 12/40"). Truncates before the
    toolbar buttons so it never pushes them off the edge. */
 .px-panel-toolbar-status {

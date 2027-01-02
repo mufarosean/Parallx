@@ -206,28 +206,6 @@ export class StatusBarPart extends Part {
   }
 
   /**
-   * Legacy compat: update an entry by ID (used by workbench before accessor pattern).
-   */
-  updateEntry(id: string, update: Partial<Pick<StatusBarEntry, 'text' | 'tooltip'>>): void {
-    const vm = this._entries.get(id);
-    if (!vm) return;
-    const updated: StatusBarEntry = {
-      ...vm.entry,
-      ...(update.text !== undefined ? { text: update.text } : {}),
-      ...(update.tooltip !== undefined ? { tooltip: update.tooltip } : {}),
-    };
-    vm.entry = updated;
-    this._applyEntryToLabel(vm.label, updated);
-  }
-
-  /**
-   * Remove an entry by ID.
-   */
-  removeEntry(id: string): void {
-    this._removeEntryElement(id);
-  }
-
-  /**
    * Get all current entries (sorted by alignment then priority).
    */
   getEntries(): readonly StatusBarEntry[] {

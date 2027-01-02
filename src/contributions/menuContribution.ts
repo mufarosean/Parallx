@@ -530,13 +530,6 @@ export class MenuContributionProcessor extends Disposable implements IContributi
     return this._menuItems.get(location) ?? [];
   }
 
-  /**
-   * Get all contributed menu items for a tool.
-   */
-  getMenuItemsForTool(toolId: string): readonly IContributedMenuItem[] {
-    return this._toolMenuItems.get(toolId) ?? [];
-  }
-
   // ── Disposal ──
 
   override dispose(): void {

@@ -344,20 +344,6 @@ export class CodeEditor extends Disposable {
     }
   }
 
-  /** Re-resolve the language from a file name. */
-  setFileName(fileName: string): void {
-    const loader = LANGUAGE_LOADERS[extensionOf(fileName)];
-    if (loader) void this._loadLanguage(loader);
-    else this._view.dispatch({ effects: this._language.reconfigure([]) });
-  }
-
-  /** Set the language by id (`python`). */
-  setLanguageId(id: string): void {
-    const loader = LANGUAGE_BY_ID[id];
-    if (loader) void this._loadLanguage(loader);
-    else this._view.dispatch({ effects: this._language.reconfigure([]) });
-  }
-
   // ── Document ──
 
   get value(): string {
@@ -417,25 +403,7 @@ export class CodeEditor extends Disposable {
     return this._view.state.doc.lines;
   }
 
-  get cursorPosition(): { line: number; column: number } {
-    const head = this._view.state.selection.main.head;
-    const line = this._view.state.doc.lineAt(head);
-    return { line: line.number, column: head - line.from + 1 };
-  }
-
   // ── Configuration ──
-
-  setReadOnly(readOnly: boolean): void {
-    this._view.dispatch({ effects: this._readOnly.reconfigure(EditorState.readOnly.of(readOnly)) });
-  }
-
-  setWordWrap(wrap: boolean): void {
-    this._view.dispatch({ effects: this._wrap.reconfigure(wrap ? EditorView.lineWrapping : []) });
-  }
-
-  setIndentSize(size: number): void {
-    this._view.dispatch({ effects: this._indent.reconfigure(indentUnit.of(' '.repeat(size))) });
-  }
 
   focus(): void {
     this._view.focus();

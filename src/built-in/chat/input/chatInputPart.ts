@@ -388,11 +388,6 @@ export class ChatInputPart extends Disposable {
     return commands.some((c) => (c.name.startsWith('/') ? c.name.slice(1) : c.name) === bare);
   }
 
-  /** Invalidate cached workspace files (call on workspace changes). */
-  invalidateMentionCache(): void {
-    this._mentionAutocomplete.invalidateCache();
-  }
-
   /**
    * Show or hide the Configure Tools button based on current mode.
    * All modes now have tools — always show the button.

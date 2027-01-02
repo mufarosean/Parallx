@@ -192,30 +192,6 @@
 }
 .tool-gallery-row > .ui-toggle { flex-shrink: 0; }
 
-.tool-gallery-row-version {
-  color: var(--vscode-descriptionForeground);
-  font-size: var(--px-text-sm);
-}
-
-.tool-gallery-row-badge {
-  color: var(--vscode-textLink-foreground, #569cd6);
-  font-size: var(--px-text-xs);
-  border: 1px solid var(--vscode-textLink-foreground, #569cd6);
-  border-radius: var(--px-radius-sm);
-  padding: 0 3px;
-}
-
-.tool-gallery-row-badge-disabled {
-  color: var(--vscode-descriptionForeground, #888);
-  border-color: var(--vscode-descriptionForeground, #888);
-}
-
-.tool-gallery-row-publisher {
-  color: var(--vscode-descriptionForeground);
-  font-size: var(--px-text-sm);
-  margin-top: 1px;
-}
-
 .tool-gallery-row-desc {
   color: var(--vscode-descriptionForeground);
   font-size: var(--px-text-sm);

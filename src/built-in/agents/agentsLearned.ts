@@ -1,11 +1,10 @@
 // agentsLearned.ts — Learned in Agents: what it knows, a line each.
 //
 // The day it was learned, and the thing in a sentence, the newest on top:
-// what it believes, what it wrote down, his usual times, what it stays quiet
-// about, and the helpers he lets start without asking. Only ⋯ shows on the
-// line in use, and Forget is in it: of something it is quiet about, that it
-// speaks of it again; of a helper, that it asks again; of a note it wrote,
-// that the note is put away and it is told not to rely on it.
+// what it believes, what it wrote down, his usual times, and what it stays
+// quiet about. Only ⋯ shows on the line in use, and Forget is in it: of
+// something it is quiet about, that it speaks of it again; of a note it
+// wrote, that the note is put away and it is told not to rely on it.
 
 import type { IDisposable } from '../../platform/lifecycle.js';
 import { addAppDays, appDateParts, appDateString, isSameAppDay } from '../../services/localTime.js';
@@ -14,7 +13,7 @@ import { minuteWords } from '../../services/companion/companionLearning.js';
 import { showConfirmModal } from '../../api/notificationService.js';
 import { createBlock, createEmptyState, createIconButton, createSurface } from '../../ui/kit.js';
 import { showChoices, type IMenuChoice } from './agentsRunLine.js';
-import { svc, type ParallxApi } from './agentsServices.js';
+import type { ParallxApi } from './agentsServices.js';
 
 interface IMindStatus { available?: boolean; beliefs?: { id: string; content: string; confidence: number; since?: number }[]; audit?: { ok: boolean } }
 interface ILessonRow { slug: string; description: string; sources: { date: string; session?: string }[] }
@@ -93,11 +92,6 @@ export async function readLearned(api: ParallxApi): Promise<{ items: ILearnedIte
       text: `${line(names.get(q.about) ?? q.words ?? q.about)}, ${q.until ? `quiet until ${shortDate(q.until)}` : 'never mentioned'}`,
       more: q.until ? 'You said Not Now each time' : 'You said Stop Telling Me This',
       forget: () => change('companion.speakAgain', { about: q.about }),
-    })),
-    ...(svc.patterns?.list() ?? []).map((p): ILearnedItem => ({
-      key: `allowed:${p.id}`, text: `${line(p.label || p.id)}, starts without asking`, day: Date.parse(p.approvedAt),
-      more: `Used ${p.matchCount} ${p.matchCount === 1 ? 'time' : 'times'}`,
-      forget: async () => svc.patterns?.revoke(p.id),
     })),
   ];
   const when = (i: ILearnedItem): number => (i.day !== undefined && Number.isFinite(i.day) ? i.day : -Infinity);
@@ -193,7 +187,7 @@ export function mountLearned(host: HTMLElement, api: ParallxApi): ILearnedPage {
   const forgetAll = async (): Promise<void> => {
     const ok = await showConfirmModal(document.body, {
       message: 'Forget all of it?', confirmLabel: 'Forget All', danger: true,
-      detail: 'The notes it wrote are archived. It speaks again of what it stays quiet about, and asks again before a helper starts. This can’t be undone.',
+      detail: 'The notes it wrote are archived. It speaks again of what it stays quiet about. This can’t be undone.',
     });
     if (!ok) return;
     let left = 0;

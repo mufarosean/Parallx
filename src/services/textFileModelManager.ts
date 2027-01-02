@@ -66,10 +66,6 @@ export class TextFileModel {
     return this._isDirty;
   }
 
-  get isConflicted(): boolean {
-    return this._isConflicted;
-  }
-
   get mtime(): number {
     return this._mtime;
   }
@@ -89,10 +85,6 @@ export class TextFileModel {
     if (this._refCount <= 0) {
       this.dispose();
     }
-  }
-
-  get refCount(): number {
-    return this._refCount;
   }
 
   // ── Load / Resolve ──

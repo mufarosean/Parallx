@@ -208,8 +208,6 @@ th.canvas-db-col--frozen { z-index: 4; }
 .canvas-db-board__col--over { outline: 2px solid var(--px-accent); }
 .canvas-db-board__head { display: flex; align-items: center; gap: 6px; padding: 2px 2px 8px; }
 .canvas-db-board__count { font-size: var(--px-text-sm); color: var(--px-text-secondary); flex: 1; }
-.canvas-db-board__add { background: none; border: none; color: var(--px-text-secondary); cursor: pointer; font-size: var(--px-text-md); }
-.canvas-db-board__add:hover { color: var(--px-text); }
 .canvas-db-board__cards { display: flex; flex-direction: column; gap: 6px; min-height: 24px; }
 .canvas-db-card {
   background: var(--px-bg-elevated);

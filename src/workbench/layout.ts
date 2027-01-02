@@ -1895,10 +1895,6 @@ export abstract class Layout extends Disposable {
     this._floatingViews.set(view.id, view);
   }
 
-  hasFloatingView(viewId: string): boolean {
-    return this._floatingViews.has(viewId);
-  }
-
   // ── LayoutHost Protocol ──────────────────────────────────────────────────
   // These methods fulfil the LayoutHost interface expected by LayoutService.
   // VS Code reference: IWorkbenchLayoutService.isVisible / setPartHidden.

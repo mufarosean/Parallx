@@ -301,21 +301,6 @@ export class ParallxIgnore {
     return this.isIgnored(normPath, isDirectory);
   }
 
-  /**
-   * Check if a directory name should be skipped during tree walking.
-   * This is a fast-path for the common case of checking just a directory name
-   * (e.g., "node_modules") without needing the full relative path.
-   */
-  isDirectoryIgnored(dirName: string): boolean {
-    return this.isIgnored(dirName, true);
-  }
-
-  /**
-   * Get all pattern strings (for display/debugging).
-   */
-  getPatterns(): readonly string[] {
-    return this._patterns.map((p) => p.raw);
-  }
 }
 
 /**

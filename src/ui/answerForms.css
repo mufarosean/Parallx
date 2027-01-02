@@ -24,12 +24,6 @@
   margin-top: 4px;
 }
 
-.px-af-save .px-button,
-.px-af-worked__nav .px-button {
-  color: var(--px-text-muted);
-  font-size: var(--px-text-xs);
-}
-
 .px-af-worked__nav .px-af-worked__next { color: var(--px-accent-text); }
 
 /* ── chart ── */

@@ -107,15 +107,6 @@ export class ViewManager extends Disposable {
     return [...this._descriptors.values()];
   }
 
-  /**
-   * Get descriptors for a specific container.
-   */
-  getDescriptorsForContainer(containerId: string): readonly IViewDescriptor[] {
-    return [...this._descriptors.values()]
-      .filter(d => d.containerId === containerId)
-      .sort((a, b) => a.order - b.order);
-  }
-
   // ── Creation ──
 
   /**
@@ -190,13 +181,6 @@ export class ViewManager extends Disposable {
     return [...this._views.values()];
   }
 
-  /**
-   * Check if a view has been created.
-   */
-  isCreated(viewId: string): boolean {
-    return this._views.has(viewId);
-  }
-
   // ── Visibility ──
 
   /**
@@ -209,30 +193,6 @@ export class ViewManager extends Disposable {
     view.setVisible(true);
     this._visibleViews.add(viewId);
     this._fireLifecycle(viewId, ViewLifecyclePhase.Visible);
-  }
-
-  /**
-   * Hide a view (without disposing it).
-   */
-  hideView(viewId: string): void {
-    const view = this._views.get(viewId);
-    if (!view) return;
-
-    view.setVisible(false);
-    this._visibleViews.delete(viewId);
-    this._fireLifecycle(viewId, ViewLifecyclePhase.Hidden);
-
-    // If this was the active view, clear active
-    if (this._activeViewId === viewId) {
-      this._setActiveView(undefined);
-    }
-  }
-
-  /**
-   * Get all visible view IDs.
-   */
-  getVisibleViewIds(): readonly string[] {
-    return [...this._visibleViews];
   }
 
   /**

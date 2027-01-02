@@ -12,7 +12,7 @@
 // keeps it, whatever the reader found.
 
 import type { PDFDocumentProxy, PDFPageProxy } from 'pdfjs-dist';
-import { fetchDocumentReading, isBlankPageText, type IDocumentReading, type IReadingPage } from '../../../services/documentReading.js';
+import { isBlankPageText, type IDocumentReading, type IReadingPage } from '../../../services/documentReading.js';
 
 export type { PDFDocumentProxy };
 
@@ -146,7 +146,3 @@ export function applyReadingTextLayer(pdfDoc: PDFDocumentProxy, reading: IDocume
   return byPage.size;
 }
 
-/** The same, for the file a document was opened from: its kept reading is fetched first. */
-export async function applyReadingTextLayerFor(pdfDoc: PDFDocumentProxy, fsPath: string | undefined): Promise<number> {
-  return fsPath ? applyReadingTextLayer(pdfDoc, await fetchDocumentReading(fsPath)) : 0;
-}

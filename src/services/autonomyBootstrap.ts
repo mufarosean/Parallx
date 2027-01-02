@@ -27,13 +27,11 @@ import { IActivityJournalService } from './activityJournalService.js';
 import type { AutonomyLogService } from './autonomyLogService.js';
 import type { WorkflowRun } from './workflows/workflowTypes.js';
 import { AutonomyEventLog, type IAutonomyEventLogFs } from './autonomyEventLog.js';
-import { AutonomyPatternMemoryService, type IAutonomyPatternMemoryFs } from './autonomyPatternMemoryService.js';
 import { AutonomyTaskRailService } from './autonomyTaskRailService.js';
 import {
   IAutonomyEventLog,
   IAutonomyFeatureFlagsService,
   IAutonomyLogService,
-  IAutonomyPatternMemoryService,
   IAutonomyTaskRailService,
   ISettingsRegistryService,
   IWorkspaceStorageService,
@@ -92,25 +90,6 @@ export async function bootstrapAutonomyServices(
     );
     disposables.push(rail);
     services.registerInstance(IAutonomyTaskRailService, rail);
-  }
-
-  // ── Pattern memory — per-workspace "remember this approval" store. ──
-  const patternDir = workspaceFolder
-    ? `${workspaceFolder}/.parallx`
-    : (appPath ? `${appPath}/data` : undefined);
-
-  // (The M61 legacy-global approvals migration window CLOSED in the
-  // Retirement phase: the rename physically consumed the legacy file on
-  // its first run, so the every-boot probe was pure cost.)
-
-  if (patternDir) {
-    const patterns = new AutonomyPatternMemoryService({
-      dataDir: patternDir,
-      fs: fs as IAutonomyPatternMemoryFs | undefined,
-    });
-    void patterns.initialize().catch(() => { /* defaults apply */ });
-    disposables.push(patterns);
-    services.registerInstance(IAutonomyPatternMemoryService, patterns);
   }
 
   // ── Cron scheduler — constructed and HYDRATED here,

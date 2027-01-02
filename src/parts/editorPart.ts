@@ -88,9 +88,6 @@ export class EditorPart extends Part {
 
   // ── Accessors ──
 
-  /** Container for the editor group grid. */
-  get editorGroupContainer(): HTMLElement | undefined { return this._editorGroupContainer; }
-
   /** Watermark element shown when no editors are open. */
   get watermark(): HTMLElement | undefined { return this._watermark; }
 
@@ -739,11 +736,6 @@ export class EditorPart extends Part {
   }
 
   // ── Serialization ──
-
-  serializeGroups(): { groups: ReturnType<EditorGroupView['model']['serialize']>[]; activeGroupId?: string } {
-    const groups = [...this._groups.values()].map(g => g.model.serialize());
-    return { groups, activeGroupId: this._activeGroupId };
-  }
 
   // ── Dispose ──
 

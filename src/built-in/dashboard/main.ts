@@ -180,24 +180,6 @@ export async function activate(api: ParallxApi, context: ToolContext): Promise<v
     }),
   );
 
-  // 4. Expose a public registry surface so widget-contributing tools can find it.
-  //    (Legacy path — new code should use `api.dashboard.registerWidgetType`,
-  //    which works regardless of activation order.)
-  const publicRegistry: DashboardRegistry = {
-    registerWidgetType: <T = Record<string, unknown>>(registration: WidgetTypeRegistration<T>) => {
-      // Validate refresh policy up front so bad widgets fail fast.
-      if (registration.defaultRefreshPolicy) {
-        validateRefreshPolicy(registration.defaultRefreshPolicy);
-      }
-      return _registry!.registerWidgetType(registration);
-    },
-    listWidgetTypes: () => _registry!.listWidgetTypes(),
-  };
-  // Surface via a command for tools that haven't yet been given DI access.
-  context.subscriptions.push(
-    api.commands.registerCommand('dashboard.getRegistry', () => publicRegistry),
-  );
-
   // 4a. The WORKBENCH widget host (one widget system, many hosts): the
   //     workbench seats widget instances as grid citizens; their rows live
   //     on the reserved workbench page so AI delivery, scheduling, and

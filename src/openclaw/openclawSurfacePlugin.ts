@@ -294,11 +294,6 @@ export class SurfaceRouter implements IDisposable {
   // Queue management
   // -----------------------------------------------------------------------
 
-  /** Pending deliveries. */
-  get pendingCount(): number {
-    return this._deliveryQueue.length;
-  }
-
   /** Delivery history (delivered + failed). */
   get deliveryHistory(): readonly ISurfaceDelivery[] {
     return [...this._deliveryHistory];

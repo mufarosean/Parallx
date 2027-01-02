@@ -18,12 +18,6 @@ export type { ViewContainerState } from './viewTypes.js';
 
 type ViewContainerMode = 'tabbed' | 'stacked';
 
-interface TabInfo {
-  readonly viewId: string;
-  readonly name: string;
-  readonly icon?: string;
-}
-
 // ─── ViewContainer ───────────────────────────────────────────────────────────
 
 /**
@@ -501,24 +495,6 @@ export class ViewContainer extends Disposable implements IGridView {
     return this._tabOrder
       .map(id => this._views.get(id))
       .filter((v): v is IView => v !== undefined);
-  }
-
-  /**
-   * Get tab info for display.
-   */
-  getTabs(): readonly TabInfo[] {
-    return this._tabOrder.map(id => {
-      const view = this._views.get(id)!;
-      return { viewId: id, name: view.name, icon: view.icon };
-    });
-  }
-
-  /**
-   * Reorder tabs.
-   */
-  reorderTabs(newOrder: readonly string[]): void {
-    this._tabOrder = [...newOrder];
-    this._rebuildTabBar();
   }
 
   // ── State persistence ──

@@ -44,12 +44,6 @@ function pick(text, pattern) {
   return m || null;
 }
 
-/** Card names as the bank writes them, kept for the row's payee. */
-function cardName(text) {
-  const m = pick(text, String.raw`Account ([A-Za-z][A-Za-z ®]*?) ?${LAST4}`);
-  return m ? m[1].trim() : null;
-}
-
 function summaryLines(segment, dir) {
   const lines = [];
   for (const m of segment.matchAll(new RegExp(String.raw`• ([^•$]+?) ${MONEY}`, 'g'))) {

@@ -38,10 +38,8 @@ export const FLAG_SURFACE_FILESYSTEM_ENABLED = 'autonomy.surface.filesystem.enab
 export const FLAG_CRON_ENABLED = 'autonomy.cron.enabled';
 export const FLAG_SUBAGENT_ENABLED = 'autonomy.subagent.enabled';
 // `paused.global` is the kill switch (default false; trips → no autonomous
-// trigger fires). `patternMemory.enabled` gates the auto-approve-on-pattern
-// memory recorded by AutonomyPatternMemoryService (default true).
+// trigger fires).
 export const FLAG_PAUSED_GLOBAL = 'autonomy.paused.global';
-export const FLAG_PATTERN_MEMORY_ENABLED = 'autonomy.patternMemory.enabled';
 // `indexing.lazyMtime.enabled` (default on) gates the page mtime fast-skip in
 // `IndexingPipelineService._indexAllPages`. `indexing.worker.enabled` (default
 // on) gates the embedding worker offload.
@@ -58,7 +56,6 @@ export type AutonomyFlagId =
   | typeof FLAG_CRON_ENABLED
   | typeof FLAG_SUBAGENT_ENABLED
   | typeof FLAG_PAUSED_GLOBAL
-  | typeof FLAG_PATTERN_MEMORY_ENABLED
   | typeof FLAG_INDEXING_LAZY_MTIME_ENABLED
   | typeof FLAG_INDEXING_WORKER_ENABLED;
 
@@ -78,7 +75,6 @@ export const AUTONOMY_FLAG_DEFAULTS: Readonly<Record<AutonomyFlagId, boolean>> =
   [FLAG_CRON_ENABLED]: false,
   [FLAG_SUBAGENT_ENABLED]: false,
   [FLAG_PAUSED_GLOBAL]: false,
-  [FLAG_PATTERN_MEMORY_ENABLED]: true,
   [FLAG_INDEXING_LAZY_MTIME_ENABLED]: true,
   // embedding worker is now on by default. The worker
   // moves Ollama /api/embed calls off the renderer thread so indexing

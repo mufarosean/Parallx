@@ -222,18 +222,6 @@ export class GridBranchNode extends Disposable {
   }
 
   /**
-   * Get sizes of all children in pixels for layout distribution.
-   */
-  getChildSizes(): number[] {
-    return this._children.map((c) => {
-      if (c.type === GridNodeType.Leaf) {
-        return c.cachedSize;
-      }
-      return c.size;
-    });
-  }
-
-  /**
    * Serialize this branch node.
    */
   serialize(): SerializedBranchNode {

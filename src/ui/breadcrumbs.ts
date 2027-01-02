@@ -121,10 +121,6 @@ export class BreadcrumbsWidget extends Disposable {
     this._domNode.classList.toggle('disabled', !value);
   }
 
-  isDOMFocused(): boolean {
-    return this._domNode.contains(document.activeElement);
-  }
-
   domFocus(): void {
     const idx = this._focusedItemIdx >= 0
       ? this._focusedItemIdx
@@ -164,10 +160,6 @@ export class BreadcrumbsWidget extends Disposable {
   }
 
   // ── Focus ──
-
-  getFocused(): BreadcrumbsItem | undefined {
-    return this._items[this._focusedItemIdx];
-  }
 
   setFocused(item: BreadcrumbsItem | undefined, payload?: unknown): void {
     this._focus(item ? this._items.indexOf(item) : -1, payload);

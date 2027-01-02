@@ -46,19 +46,6 @@ export class UntitledEditorInput extends EditorInput {
     return input;
   }
 
-  /**
-   * Create an untitled editor with content that is NOT marked as dirty.
-   * Useful for read-only viewers (e.g. session memory) that should close
-   * without prompting the user to save.
-   */
-  static createReadonly(content: string, name?: string): UntitledEditorInput {
-    const input = UntitledEditorInput.create();
-    input._content = content;
-    input._hasTyped = false; // Not dirty — close without prompt
-    if (name) { input._customName = name; }
-    return input;
-  }
-
   private constructor(n: number) {
     const id = `untitled-${n}`;
     super(id);

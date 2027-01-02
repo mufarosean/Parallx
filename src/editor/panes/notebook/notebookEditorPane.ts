@@ -28,7 +28,7 @@ import { CodeEditor } from '../../../ui/codeEditor.js';
 import { renderMarkdown } from '../../../ui/renderMarkdown.js';
 import { $ } from '../../../ui/dom.js';
 import { NotebookEditorInput } from './notebookEditorInput.js';
-import { renderOutput, outputToText } from './outputRenderer.js';
+import { renderOutput } from './outputRenderer.js';
 import {
   createEmptyCell,
   clearAllOutputs,
@@ -1364,15 +1364,6 @@ export class NotebookEditorPane extends EditorPane {
   }
 
   // ── Copy support ──
-
-  /** Plain-text form of the whole notebook's outputs, for diagnostics. */
-  outputsAsText(): string {
-    if (!this._document) return '';
-    return this._document.cells
-      .flatMap((cell) => cell.outputs.map(outputToText))
-      .filter(Boolean)
-      .join('\n');
-  }
 
   // ── Lifecycle ──
 

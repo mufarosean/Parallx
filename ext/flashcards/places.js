@@ -168,9 +168,6 @@ function placesOn(api) {
 }
 let registered = false;
 
-/** True when Flashcards' screens are places (the host has the point and they are registered). */
-export function fcPlacesOn(api) { return placesOn(api); }
-
 /** A route's address, for a link or a row (Ctrl+click, its menu). */
 export function fcPlaceAddress(api, route) {
   return placesOn(api) ? api.places.addressOf(FC_PLACES_ID, fcPlaceOfRoute(route)) : '';

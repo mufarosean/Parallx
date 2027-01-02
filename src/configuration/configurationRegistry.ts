@@ -207,13 +207,6 @@ export class ConfigurationRegistry implements IDisposable {
   // ── Queries ──────────────────────────────────────────────────────────
 
   /**
-   * Get the registered schema for a property key.
-   */
-  getPropertySchema(key: string): IConfigurationPropertySchema | undefined {
-    return this._properties.get(key);
-  }
-
-  /**
    * Get the registered default value for a key.
    */
   getDefault(key: string): unknown {
@@ -243,15 +236,6 @@ export class ConfigurationRegistry implements IDisposable {
       result.push(...sections);
     }
     return result;
-  }
-
-  /**
-   * Get all schemas contributed by a specific tool.
-   */
-  getToolSchemas(toolId: string): readonly IConfigurationPropertySchema[] {
-    const sections = this._sectionsByTool.get(toolId);
-    if (!sections) return [];
-    return sections.flatMap(s => [...s.properties]);
   }
 
   /**

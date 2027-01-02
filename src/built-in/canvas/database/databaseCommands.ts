@@ -41,7 +41,6 @@ let active: IDatabasePaneActions | null = null;
 
 /** The pane the commands act on: set when a pane is made or focused, cleared when it goes. */
 export function setActiveDatabasePane(pane: IDatabasePaneActions | null): void { active = pane; }
-export function activeDatabasePane(): IDatabasePaneActions | null { return active; }
 export function clearActiveDatabasePane(pane: IDatabasePaneActions): void { if (active === pane) active = null; }
 
 function anchor(): HTMLElement {

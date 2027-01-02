@@ -9,12 +9,12 @@ import { FindSurface } from './findSurface.js';
 import { setAssistantTimeZone } from '../services/localTime.js';
 import { setChatThinkingView } from '../services/chatThinkingView.js';
 import { ServiceCollection } from '../services/serviceCollection.js';
-import { IAgentApprovalService, IAgentTaskStore, ILifecycleService, ICommandService, IContextKeyService, IToolRegistryService, INotificationService, IActivationEventService, IToolErrorService, IConfigurationService, ICommandContributionService, IKeybindingContributionService, IMenuContributionService, IViewContributionService, IKeybindingService, IFileService, ITextFileModelManager, IDatabaseService, IWorkspaceService, ISessionManager, ISettingsRegistryService, IToolEnablementService, IWorkspaceMemoryService, ICanonicalMemorySearchService } from '../services/serviceTypes.js';
+import { ILifecycleService, ICommandService, IContextKeyService, IToolRegistryService, INotificationService, IActivationEventService, IToolErrorService, IConfigurationService, ICommandContributionService, IKeybindingContributionService, IMenuContributionService, IViewContributionService, IKeybindingService, IFileService, ITextFileModelManager, IDatabaseService, IWorkspaceService, ISessionManager, ISettingsRegistryService, IToolEnablementService, IWorkspaceMemoryService, ICanonicalMemorySearchService } from '../services/serviceTypes.js';
 import { CanonicalMemorySearchService } from '../services/canonicalMemorySearchService.js';
 
 import { isWorkspaceSealed } from '../services/sealedWorkspace.js';
 import { createSecretStorageService } from '../services/secretStorageService.js';
-import { ILanguageModelsService, IChatService, IChatAgentService, IChatModeService, IChatWidgetService, ILanguageModelToolsService } from '../services/chatTypes.js';
+import { ILanguageModelsService, IChatService, IChatAgentService, IChatModeService, ILanguageModelToolsService } from '../services/chatTypes.js';
 import { IEmbeddingService, IChunkingService, IVectorStoreService, IIndexingPipelineService, IRetrievalService, IMemoryService, IAISettingsService, IUnifiedAIConfigService, IDocumentExtractionService, IDiagnosticsService, IObservabilityService, IRuntimeHookRegistry, IMcpClientService, IAutonomyLogService, ISemanticGraphService, IMindMapRefreshOrchestrator } from '../services/serviceTypes.js';
 import { LifecycleService } from './lifecycle.js';
 import { CommandService } from '../services/commandService.js';
@@ -26,7 +26,6 @@ import { LanguageModelsService } from '../services/languageModelsService.js';
 import { ChatService } from '../services/chatService.js';
 import { ChatAgentService } from '../services/chatAgentService.js';
 import { ChatModeService } from '../services/chatModeService.js';
-import { ChatWidgetService } from '../services/chatWidgetService.js';
 import { LanguageModelToolsService } from '../services/languageModelToolsService.js';
 import { BrowserAutomationService } from '../services/browserAutomationService.js';
 import { IBrowserAutomationService } from '../services/browserAutomationTypes.js';
@@ -41,8 +40,6 @@ import { ViewContributionProcessor } from '../contributions/viewContribution.js'
 import { KeybindingService } from '../services/keybindingService.js';
 import { FileService } from '../services/fileService.js';
 import { TextFileModelManager } from '../services/textFileModelManager.js';
-import { AgentTaskStore } from '../services/agentTaskStore.js';
-import { AgentApprovalService } from '../services/agentApprovalService.js';
 import { EmbeddingService } from '../services/embeddingService.js';
 import { ChunkingService } from '../services/chunkingService.js';
 import { VectorStoreService } from '../services/vectorStoreService.js';
@@ -145,11 +142,6 @@ export function registerWorkbenchServices(services: ServiceCollection): void {
   const textFileModelManager = new TextFileModelManager(fileService);
   services.registerInstance(ITextFileModelManager, textFileModelManager);
 
-  // ── Agent task persistence + approvals ──
-  const agentTaskStore = new AgentTaskStore();
-  services.registerInstance(IAgentTaskStore, agentTaskStore);
-  services.registerInstance(IAgentApprovalService, new AgentApprovalService(agentTaskStore));
-
   // Note: IToolActivatorService is registered in the workbench after
   // all dependencies (API factory deps) are available.
 
@@ -250,13 +242,11 @@ export function registerChatServices(
   chatService: ChatService;
   chatAgentService: ChatAgentService;
   chatModeService: ChatModeService;
-  chatWidgetService: ChatWidgetService;
   languageModelToolsService: LanguageModelToolsService;
 } {
   const languageModelsService = new LanguageModelsService();
   const chatAgentService = new ChatAgentService();
   const chatModeService = new ChatModeService();
-  const chatWidgetService = new ChatWidgetService();
   const languageModelToolsService = new LanguageModelToolsService();
   // Sealed workspace (docs/BROWSER.md phase 2): the tools service asks on
   // every enablement check, so the flag applies the moment it flips.
@@ -274,7 +264,6 @@ export function registerChatServices(
   services.registerInstance(IChatService, chatService);
   services.registerInstance(IChatAgentService, chatAgentService);
   services.registerInstance(IChatModeService, chatModeService);
-  services.registerInstance(IChatWidgetService, chatWidgetService);
   services.registerInstance(ILanguageModelToolsService, languageModelToolsService);
 
   // The assistant's browser tools (docs/BROWSER_AGENT_IMPLEMENTATION_CONTRACT.md).
@@ -286,7 +275,7 @@ export function registerChatServices(
     settings: () => (services.has(ISettingsRegistryService) ? services.get(ISettingsRegistryService) : undefined),
   }));
 
-  return { languageModelsService, chatService, chatAgentService, chatModeService, chatWidgetService, languageModelToolsService };
+  return { languageModelsService, chatService, chatAgentService, chatModeService, languageModelToolsService };
 }
 
 /**

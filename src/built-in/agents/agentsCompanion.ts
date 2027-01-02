@@ -17,7 +17,6 @@ import type { INotice } from '../../services/companion/companionNoticing.js';
 import type { IExpectationView, IRecordEntry } from '../../services/companion/companionTypes.js';
 import { buildRuns, type IRunCard } from '../../services/companion/companionRuns.js';
 import { isQuiet, lookWords, plainName, startedBy, type IRunMade } from '../../services/companion/companionSteps.js';
-import type { IRunningItem } from './agentsModel.js';
 import { createRunLine, onEnter, openRun, place, pressable, showChoices, type Act, type IMenuChoice, type IRunLine, type IRunLineHost } from './agentsRunLine.js';
 import type { ParallxApi } from './agentsServices.js';
 
@@ -55,7 +54,6 @@ export interface INeed {
   readonly more?: readonly IMenuChoice[];
 }
 
-export interface ITaskLine { readonly item: IRunningItem; open(): void; readonly more?: IMenuChoice }
 
 export interface ICompanionPageHooks {
   /** Stop a run that is going, by the chat session it runs in. */
@@ -69,8 +67,8 @@ export interface ICompanionPageHooks {
 }
 
 export interface ICompanionPage extends IDisposable {
-  /** What else waits on him, and the tasks that are running. */
-  setAround(around: { needs: readonly INeed[]; tasks: readonly ITaskLine[] }): void;
+  /** What else waits on him. */
+  setNeeds(needs: readonly INeed[]): void;
   /** What the page's own ⋯ offers. */
   choices(): readonly IMenuChoice[];
 }
@@ -111,12 +109,12 @@ export function mountCompanion(host: HTMLElement, api: ParallxApi, hooks: ICompa
   const found = companionOf(api);
   if (!found) {
     createEmptyState(root, { icon: 'activity', headline: 'No Companion', hint: 'The record of what runs in the background is not available in this window.' });
-    return { setAround: () => undefined, choices: () => [], dispose: () => root.remove() };
+    return { setNeeds: () => undefined, choices: () => [], dispose: () => root.remove() };
   }
   const companion: CompanionService = found;
 
   let disposed = false;
-  let around: { needs: readonly INeed[]; tasks: readonly ITaskLine[] } = { needs: [], tasks: [] };
+  let others: readonly INeed[] = [];
   const entries = new Map<number, IRecordEntry>();
   let views: readonly IExpectationView[] = [];
   let notices: readonly INotice[] = [];
@@ -225,15 +223,6 @@ export function mountCompanion(host: HTMLElement, api: ParallxApi, hooks: ICompa
     return el;
   };
 
-  const taskEl = (t: ITaskLine): HTMLElement => {
-    const { item } = t;
-    const paused = item.state === 'paused';
-    return keep(`task:${item.taskId}`, JSON.stringify([item.name, item.step, item.done, item.total, item.state, t.more?.label]), () => ({
-      el: simpleLine(`agents.task.${item.taskId}`, paused ? 'pause' : 'loader-circle', paused ? '' : 'agents-line__mark--running agents-spin', item.name,
-        item.total > 0 ? `${item.done} of ${item.total}` : item.step, paused ? 'Paused' : '', t.open, undefined, t.more),
-    }));
-  };
-
   const heartDay = (key: string, runs: readonly IRunCard[], lineOf: (c: IRunCard, title?: string) => HTMLElement): HTMLElement => {
     const open = openDays.has(key);
     const loud = runs.filter((r) => !isQuiet(r));
@@ -285,11 +274,11 @@ export function mountCompanion(host: HTMLElement, api: ParallxApi, hooks: ICompa
     };
 
     const stuck = runs.filter((r) => !!waiting(r));
-    const needs = [...notices.map(noticeEl), ...around.needs.map(needEl), ...stuck.map((c) => lineOf(c))];
+    const needs = [...notices.map(noticeEl), ...others.map(needEl), ...stuck.map((c) => lineOf(c))];
     place(needsYou.body, needs);
     needsYou.el.hidden = needs.length === 0;
 
-    const going = [...runs.filter((r) => r.state === 'running').map((c) => lineOf(c)), ...around.tasks.map(taskEl)];
+    const going = runs.filter((r) => r.state === 'running').map((c) => lineOf(c));
     place(now.body, going);
     now.el.hidden = going.length === 0;
 
@@ -328,7 +317,7 @@ export function mountCompanion(host: HTMLElement, api: ParallxApi, hooks: ICompa
     })] : []);
 
     for (const [key, line] of [...lines]) if (!used.has(key)) { line.dispose(); lines.delete(key); }
-    const noticeKeys = new Set([...notices.map((n) => `notice:${n.id}`), ...around.needs.map((n) => `need:${n.id}`), ...around.tasks.map((t) => `task:${t.item.taskId}`)]);
+    const noticeKeys = new Set([...notices.map((n) => `notice:${n.id}`), ...others.map((n) => `need:${n.id}`)]);
     for (const [key, h] of [...held]) if (/^(notice|need|task):/.test(key) && !noticeKeys.has(key)) { h.dispose(); held.delete(key); }
 
     if (refocus) { const id = refocus; refocus = undefined; if (!root.contains(document.activeElement)) [...root.querySelectorAll<HTMLElement>('[data-px-id]')].find((e) => e.getAttribute('data-px-id') === id)?.focus(); }
@@ -429,7 +418,7 @@ export function mountCompanion(host: HTMLElement, api: ParallxApi, hooks: ICompa
   const pick = (id: RunFilter, label: string): IMenuChoice => ({ id, label, group: '1_show', checked: filter === id, run: () => { filter = id; shown = SHOWN; draw(); } });
 
   return {
-    setAround(next) { around = next; draw(); },
+    setNeeds(next) { others = next; draw(); },
     choices: () => [
       pick('all', 'All'), pick('heartbeat', 'Heartbeat'), pick('routines', 'Routines'), pick('helpers', 'Helpers'),
       { id: 'clear', label: 'Clear…', group: '2_page', run: () => { void clear(); } },

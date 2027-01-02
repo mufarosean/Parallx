@@ -70,14 +70,6 @@
 .ai-settings-nav__item--active {
   color: var(--vscode-focusBorder, #007fd4);
   font-weight: 600;
-}
-
-/* ── Preset Switcher ──────────────────────────────────────────────────── */
-
-.ai-settings-preset-switcher {
-  flex: 1;
-  padding: 12px 0;
-  overflow-y: auto;
 }/* ── Settings Section ─────────────────────────────────────────────────── */
 
 .ai-settings-section {
@@ -252,28 +244,6 @@
 .ai-settings-key-status {
   font-size: var(--px-text-xs);
   color: var(--vscode-descriptionForeground, #9aa0aa);
-}
-
-/* ── Select dropdown (model picker, etc.) ── */
-
-.ai-settings-select {
-  width: 100%;
-  max-width: 320px;
-  padding: 5px 8px;
-  background: var(--vscode-input-background, #3c3c3c);
-  color: var(--vscode-input-foreground, #ccc);
-  border: 1px solid var(--vscode-widget-border, rgba(255, 255, 255, 0.1));
-  border-radius: var(--px-radius-sm);
-  font-size: var(--px-text-base);
-  font-family: inherit;
-  outline: none;
-  cursor: pointer;
-  appearance: none;
-  -webkit-appearance: none;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 12 12' fill='%23888'%3E%3Cpath d='M3 5l3 3 3-3'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 8px center;
-  padding-right: 28px;
 }/* Per-field reset icon — appears on hover */
 .ai-settings-row__reset {
   background: none;

@@ -143,7 +143,6 @@ export class WorkbenchContributionHandler extends Disposable {
   // ── Accessors for workbench.ts ──
 
   get contributedSidebarContainers(): ReadonlyMap<string, ViewContainer> { return this._contributedSidebarContainers; }
-  get contributedPanelContainers(): ReadonlyMap<string, ViewContainer> { return this._contributedPanelContainers; }
   get contributedAuxBarContainers(): ReadonlyMap<string, ViewContainer> { return this._contributedAuxBarContainers; }
   get activeSidebarContainerId(): string | undefined { return this._activeSidebarContainerId; }
   get sidebarViewsSlot(): HTMLElement | undefined { return this._sidebarViewsSlot; }
@@ -170,20 +169,7 @@ export class WorkbenchContributionHandler extends Disposable {
     this._genericAuxBarContainer = auxBar;
   }
 
-  setActiveSidebarContainerId(id: string | undefined): void {
-    this._activeSidebarContainerId = id;
-  }
-
   // ── Rails ──
-
-  /**
-   * Remember the icon a container carries. The icon moves WITH the
-   * container between ribbons, so the handler has to own the descriptor —
-   * the bars only ever see copies.
-   */
-  registerContainerIcon(id: string, descriptor: ActivityBarIconDescriptor): void {
-    this._containerIcons.set(id, descriptor);
-  }
 
   /** Which rail currently holds this container, if any rail does. */
   railOf(containerId: string): ContainerRail | undefined {
@@ -830,13 +816,6 @@ export class WorkbenchContributionHandler extends Disposable {
     }
 
     console.warn(`[ContributionHandler] showSidebarView: view "${viewId}" not found in any container`);
-  }
-
-  /**
-   * Get the active sidebar container's label (for the default, return active view's name).
-   */
-  get sidebarHeaderLabelElement(): HTMLElement | undefined {
-    return this._sidebarHeaderLabel;
   }
 
   // ── Layout helper ──

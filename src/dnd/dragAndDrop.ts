@@ -123,31 +123,7 @@ export class DragAndDropController extends Disposable {
 
   // ── Keyboard accessibility ──
 
-  /**
-   * Programmatically initiate a "drop" for keyboard users.
-   *
-   * This bypasses the HTML5 DnD API and directly fires a drop result.
-   */
-  performKeyboardDrop(payload: DragPayload, targetPartId: string, position: import('./dndTypes.js').DropPosition): void {
-    const target = this._targets.get(targetPartId);
-    if (!target) return;
-    if (!target.accepts(payload)) return;
-
-    const result: DropResult = { payload, targetPartId, position };
-    this._onDidDropComplete.fire(result);
-  }
-
   // ── Query ──
-
-  /** Get all registered target part IDs. */
-  getTargetIds(): readonly string[] {
-    return [...this._targets.keys()];
-  }
-
-  /** Check if a part is registered as a drop target. */
-  hasTarget(partId: string): boolean {
-    return this._targets.has(partId);
-  }
 
   // ── Cleanup ──
 

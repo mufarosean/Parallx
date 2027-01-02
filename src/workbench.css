@@ -201,7 +201,6 @@ html, body {
 }
 .titlebar-app-icon:hover { color: var(--px-accent-text); }
 
-
 .titlebar-menu-item {
   padding: 0 8px;
   height: 100%;
@@ -230,17 +229,6 @@ html, body {
   outline-offset: -1px;
 }
 
-/* ── Titlebar workspace label (M3 Cap 1.1) ── */
-.titlebar-workspace-label {
-  font-size: var(--px-text-base);
-  color: var(--vscode-titleBar-activeForeground);
-  cursor: pointer;
-  padding: 2px 8px;
-  border-radius: 4px;
-  transition: color var(--px-dur-fast) var(--px-ease), background-color var(--px-dur-fast) var(--px-ease);
-  user-select: none;
-}
-
 /* Sealed workspace chip (docs/BROWSER.md phase 2): sits beside the command
    center; the one place the seal is always visible. */
 .titlebar-seal {
@@ -259,17 +247,6 @@ html, body {
   user-select: none;
 }
 .titlebar-seal svg { width: 11px; height: 11px; }
-
-.titlebar-workspace-label:hover {
-  color: var(--vscode-menu-selectionForeground);
-  background: var(--vscode-toolbar-hoverBackground);
-}
-
-.titlebar-workspace-label:focus {
-  color: var(--vscode-menu-selectionForeground);
-  outline: var(--px-focus-width) solid var(--vscode-focusBorder);
-  outline-offset: -1px;
-}
 
 /* ── Titlebar dropdown menus (M3 Cap 1.2) ──
  *  Titlebar dropdowns use the ContextMenu component (`.context-menu` base
@@ -1929,60 +1906,6 @@ html, body {
 }
 
 /* ── Header (input area) ── */
-.search-header {
-  display: flex;
-  flex-direction: row;
-  align-items: flex-start;
-  padding: 6px 8px 4px;
-  gap: 4px;
-  flex-shrink: 0;
-}
-
-.search-toggle-replace {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 20px;
-  height: 26px;
-  margin-top: 1px;
-  border: none;
-  background: transparent;
-  color: var(--vscode-foreground);
-  cursor: pointer;
-  opacity: 0.6;
-  border-radius: var(--px-radius-sm);
-  flex-shrink: 0;
-  transition: opacity var(--px-dur-fast) var(--px-ease), transform var(--px-dur-base) var(--px-ease);
-}
-
-.search-toggle-replace:hover {
-  opacity: 1;
-  background-color: var(--vscode-toolbar-hoverBackground);
-}
-
-.search-toggle-replace.active {
-  opacity: 1;
-  transform: rotate(90deg);
-}
-
-.search-toggle-replace svg {
-  width: 14px;
-  height: 14px;
-}
-
-.search-input-rows {
-  flex: 1;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.search-input-row {
-  display: flex;
-  align-items: center;
-  gap: 2px;
-}
 
 .search-input {
   flex: 1;
@@ -2005,40 +1928,6 @@ html, body {
 
 .search-input::placeholder {
   color: var(--px-text-faint);
-}
-
-/* ── Option toggles (Aa, Ab|, .*) ── */
-.search-option-toggles {
-  display: flex;
-  gap: 1px;
-  flex-shrink: 0;
-}
-
-.search-option-btn {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  width: 26px;
-  height: var(--px-control-h-sm);
-  border: 1px solid transparent;
-  border-radius: var(--px-radius-sm);
-  background: transparent;
-  color: var(--px-text-secondary);
-  font-size: var(--px-text-base);
-  font-family: var(--parallx-fontFamily-mono);
-  cursor: pointer;
-}
-
-.search-option-btn:hover {
-  opacity: 1;
-  background-color: var(--vscode-toolbar-hoverBackground);
-}
-
-.search-option-btn.active {
-  opacity: 1;
-  border-color: var(--vscode-focusBorder);
-  background-color: var(--vscode-inputOption-activeBackground, rgba(0, 100, 200, 0.2));
-  color: var(--vscode-inputOption-activeForeground, inherit);
 }
 
 /* ── Filters section ── */
@@ -2214,20 +2103,12 @@ html, body {
 }
 
 /* ── Titlebar inactive state (P1.5) ── */
-.part-workbench-parts-titlebar.inactive .titlebar-workspace-label,
 .part-workbench-parts-titlebar.inactive .titlebar-menu-item {
   opacity: 0.6;
 }
 
 .part-workbench-parts-titlebar.inactive .window-control-btn {
   color: var(--vscode-titleBar-inactiveForeground);
-}
-
-/* ── Window controls container no-drag (P2.10) ── */
-.window-controls-container {
-  display: flex;
-  -webkit-app-region: no-drag;
-  z-index: 3000;
 }
 
 /* ══════════════════════════════════════════════════════════════════════════════
@@ -2290,87 +2171,6 @@ html, body {
 }
 
 /* ── Theme Picker ── */
-/* VS Code parity: Ctrl+K Ctrl+T opens a quick-pick for color themes
-   with live preview as the user navigates. */
-
-.theme-picker-overlay {
-  position: fixed;
-  inset: 0;
-  z-index: 1000;
-  display: flex;
-  justify-content: center;
-  background: var(--vscode-widget-shadow, rgba(0, 0, 0, 0.3));
-}
-
-.theme-picker-box {
-  margin-top: 40px;
-  width: 600px;
-  max-height: 420px;
-  background: var(--vscode-quickInput-background);
-  border: 1px solid var(--vscode-menu-border);
-  border-radius: var(--px-radius-md);
-  box-shadow: 0 8px 30px var(--vscode-widget-shadow);
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  align-self: flex-start;
-}
-
-.theme-picker-input {
-  width: 100%;
-  padding: 10px 14px;
-  border: none;
-  outline: none;
-  box-sizing: border-box;
-  background: var(--vscode-input-background);
-  color: var(--vscode-input-foreground);
-  font-family: inherit;
-  font-size: var(--px-text-md);
-  border-bottom: 1px solid var(--vscode-menu-border);
-}
-
-.theme-picker-input::placeholder {
-  color: var(--px-text-faint);
-}
-
-.theme-picker-list {
-  flex: 1;
-  overflow-y: auto;
-  max-height: 360px;
-}
-
-.theme-picker-separator {
-  padding: 4px 14px 2px;
-  font-size: var(--px-text-sm);
-  font-weight: 600;
-  text-transform: none;
-  letter-spacing: normal;
-  color: var(--vscode-descriptionForeground);
-  user-select: none;
-}
-
-.theme-picker-item {
-  display: flex;
-  align-items: center;
-  padding: 6px 14px;
-  cursor: pointer;
-  font-size: var(--px-text-base);
-  color: var(--vscode-quickInput-foreground);
-  transition: background-color var(--px-dur-instant) var(--px-ease);
-}
-
-.theme-picker-item:hover,
-.theme-picker-item--focused {
-  background: var(--vscode-quickInputList-focusBackground);
-  color: var(--vscode-quickInputList-focusForeground, var(--vscode-quickInput-foreground));
-}
-
-.theme-picker-item--current::after {
-  content: '✓';
-  margin-left: auto;
-  font-size: var(--px-text-base);
-  color: var(--vscode-notificationsInfoIcon-foreground);
-}
 
 /* ══════════════════════════════════════════════════════════════════════════════
    Utility Classes

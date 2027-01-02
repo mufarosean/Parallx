@@ -80,11 +80,6 @@ export class EditorGroupModel extends Disposable {
   /** Index of the currently active editor (-1 if empty). */
   get activeIndex(): number { return this._activeIndex; }
 
-  /** The current preview (non-pinned) editor, or undefined. */
-  get previewEditor(): IEditorInput | undefined {
-    return this._previewIndex >= 0 ? this._editors[this._previewIndex]?.input : undefined;
-  }
-
   /** Ordered list of editor inputs. */
   get editors(): readonly IEditorInput[] {
     return this._editors.map(e => e.input);
@@ -96,11 +91,6 @@ export class EditorGroupModel extends Disposable {
   }
 
   // ─── Query ─────────────────────────────────────────────────────────────
-
-  /** Get the editor at a given index. */
-  getEditorAt(index: number): IEditorInput | undefined {
-    return this._editors[index]?.input;
-  }
 
   /** Find the index of an editor by identity. Returns -1 if not found. */
   indexOf(editor: IEditorInput): number {
@@ -342,23 +332,6 @@ export class EditorGroupModel extends Disposable {
     }
 
     this._onDidChange.fire({ kind: EditorGroupChangeKind.EditorSticky, editorIndex: this.indexOf(entry.input), editor: entry.input });
-  }
-
-  unstick(indexOrEditor: number | IEditorInput): void {
-    const idx = typeof indexOrEditor === 'number' ? indexOrEditor : this.indexOf(indexOrEditor);
-    if (idx < 0 || idx >= this._editors.length) return;
-    const entry = this._editors[idx];
-    if (!entry.sticky) return;
-
-    entry.sticky = false;
-
-    // Move right past the end of the remaining sticky range
-    const stickyEnd = this.stickyCount;
-    if (idx < stickyEnd) {
-      this._moveEditor(idx, stickyEnd);
-    }
-
-    this._onDidChange.fire({ kind: EditorGroupChangeKind.EditorUnsticky, editorIndex: this.indexOf(entry.input), editor: entry.input });
   }
 
   // ─── Activate ──────────────────────────────────────────────────────────

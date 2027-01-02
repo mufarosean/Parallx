@@ -57,13 +57,6 @@ export class Emitter<T> implements IDisposable {
   }
 
   /**
-   * Check if there are any listeners.
-   */
-  get hasListeners(): boolean {
-    return this._listeners.size > 0;
-  }
-
-  /**
    * Number of active listeners.
    */
   get listenerCount(): number {

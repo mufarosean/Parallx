@@ -82,13 +82,6 @@ export class ToolsSection extends SettingsSection {
     this._toolServices = toolServices;
   }
 
-  /** Late-bind tool services (if not available at construction time). */
-  setToolServices(services: IToolPickerServices): void {
-    this._toolServices = services;
-    this._renderTree('');
-    this._updateSummary();
-  }
-
   build(): void {
     // ── Summary badge in section header ──
     this._summaryEl = $('span.ai-settings-tools-summary');

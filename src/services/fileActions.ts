@@ -58,10 +58,6 @@ const registry = createRegistry<IFileActionProvider>();
 /** Fires when a provider is registered, replaced or disposed. */
 export const onDidChangeFileActionProviders: Event<void> = registry.onDidChange;
 
-export function listFileActionProviders(): readonly IFileActionProvider[] {
-  return registry.list();
-}
-
 /** Register a provider. The same id again replaces the earlier one (with a warning). */
 export function registerFileActionProvider(provider: IFileActionProvider): IDisposable {
   if (!provider || typeof provider.id !== 'string' || !provider.id.trim()) throw new Error('[fileActions] A provider needs an id.');

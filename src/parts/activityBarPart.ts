@@ -356,13 +356,6 @@ export class ActivityBarPart extends Part {
     }
   }
 
-  /**
-   * Get the current badge for an icon, or `undefined` if none.
-   */
-  getBadge(iconId: string): ActivityBarBadge | undefined {
-    return this._badges.get(iconId);
-  }
-
   // ── Part overrides ──
 
   protected override createContent(container: HTMLElement): void {

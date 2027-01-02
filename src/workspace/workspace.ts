@@ -136,13 +136,6 @@ export class Workspace {
   }
 
   /**
-   * Update icon or colour tag.
-   */
-  setIconOrColor(iconOrColor: string | undefined): void {
-    this._identity = { ...this._identity, iconOrColor };
-  }
-
-  /**
    * Check if two workspace references represent the same workspace.
    */
   equals(other: Workspace): boolean {
@@ -216,13 +209,6 @@ export class Workspace {
       this._onDidChangeState.fire(this.state);
     }
     return true;
-  }
-
-  /**
-   * Reorder folders to match the given URI order.
-   */
-  reorderFolders(_uris: URI[]): void {
-    // Single-folder workspaces — reordering is a no-op
   }
 
   /**

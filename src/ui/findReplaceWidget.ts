@@ -254,12 +254,6 @@ export class FindReplaceWidget extends Disposable {
     this._onDidClose.fire();
   }
 
-  /** Focus the find input (for re-triggering Ctrl+F when already open). */
-  focusFind(): void {
-    this._findInput.focus();
-    this._findInput.select();
-  }
-
   /** Focus the replace input. */
   focusReplace(): void {
     this._replaceInput.focus();

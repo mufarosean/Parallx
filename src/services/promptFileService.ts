@@ -211,14 +211,6 @@ export class PromptFileService extends Disposable {
   }
 
   /**
-   * Set auto-generated TOOLS.md content (from skill manifests).
-   * Used as fallback when no user-provided TOOLS.md exists.
-   */
-  setAutoToolsContent(content: string): void {
-    this._autoToolsContent = content;
-  }
-
-  /**
    * Invalidate the cache and fire change event.
    * Call when file watchers detect .parallx/AGENTS.md, SOUL.md, or TOOLS.md changes.
    */

@@ -1,39 +1,28 @@
 // agentsPresence.ts — agents are visible from anywhere in the app.
 //
-// Three quiet signals, all driven by the same snapshot as the Agents view:
-//   • a status bar entry: a breathing dot and what is running now, or how
-//     many things need your OK, or that agents are paused;
-//   • a count on the Agents icon for approvals waiting on you (a dot while
-//     something runs);
-//   • a toast for each new approval, answerable on the spot, shown only
-//     when the Agents view isn't already in front of you.
+// Two quiet signals:
+//   • a status bar entry: a breathing dot and what is running now, or that
+//     agents are paused;
+//   • a dot on the Agents icon while something runs.
 // Clicking the status entry opens Agents. What the companion tells or asks
 // you waits in the bell (companionBell.ts), and is counted there only.
 
 import { type IDisposable } from '../../platform/lifecycle.js';
 import { $ } from '../../ui/dom.js';
 import type { IAgentsSnapshot } from './agentsModel.js';
-import { answerApproval, onAnyChange, readSnapshot, resolveServices, type ParallxApi } from './agentsServices.js';
+import { onAnyChange, readSnapshot, resolveServices, type ParallxApi } from './agentsServices.js';
 import { ICompanionService, type CompanionService } from '../../services/companion/companionService.js';
 
 /** What the companion has going, for the status line. */
 export interface ICompanionPresence { readonly running?: string }
 
 /** Status text for a snapshot, or null when there is nothing to say. Test seam. */
-export function presenceLine(s: IAgentsSnapshot, companion: ICompanionPresence = {}): { text: string; tone: 'working' | 'needs' | 'paused'; tooltip: string } | null {
-  const needs = s.needsYou.length;
+export function presenceLine(s: IAgentsSnapshot, companion: ICompanionPresence = {}): { text: string; tone: 'working' | 'paused'; tooltip: string } | null {
   const working = s.running.filter((r) => r.state === 'working');
-  if (needs > 0) {
-    return {
-      text: needs === 1 ? `${s.needsYou[0].who} needs your OK` : `${needs} things need your OK`,
-      tone: 'needs',
-      tooltip: 'Open Agents to answer',
-    };
-  }
   if (working.length > 0) {
     const r = working[0];
     const more = working.length > 1 ? ` (+${working.length - 1})` : '';
-    return { text: `${r.name}: ${r.step}${more}`, tone: 'working', tooltip: 'An agent is working. Open Agents to watch or pause it.' };
+    return { text: `${r.name}: ${r.step}${more}`, tone: 'working', tooltip: 'An agent is working. Open Agents to watch it.' };
   }
   // A tool's own run of AI work (it is in no chat session) is running too.
   if (companion.running) return { text: companion.running, tone: 'working', tooltip: 'It is working. Open Companion to watch it.' };
@@ -63,24 +52,9 @@ export function startAgentsPresence(api: ParallxApi): IDisposable {
   item.text = '';
   let shown = false;
 
-  // Approvals already announced (or present at startup) never toast again.
-  const announced = new Set<string>();
-  let first = true;
   let disposed = false;
   let pending = false;
   let changeSub: IDisposable | undefined;
-
-  const toast = (n: IAgentsSnapshot['needsYou'][number]): void => {
-    void api.window.showInformationMessage(
-      `${n.who} wants to ${n.what.charAt(0).toLowerCase()}${n.what.slice(1)}`,
-      { title: 'Allow' }, { title: 'Reject' }, { title: 'Open Agents' },
-    ).then((pick) => {
-      if (!pick) return;
-      if (pick.title === 'Allow') void answerApproval(n.taskId, n.requestId, 'approve-once');
-      else if (pick.title === 'Reject') void answerApproval(n.taskId, n.requestId, 'deny');
-      else open();
-    });
-  };
 
   const paint = (s: IAgentsSnapshot, companion: ICompanionPresence): void => {
     const line = presenceLine(s, companion);
@@ -94,19 +68,11 @@ export function startAgentsPresence(api: ParallxApi): IDisposable {
       item.hide(); shown = false;
     }
 
-    const needs = s.needsYou.length;
     const running = s.running.some((r) => r.state === 'working') || !!companion.running;
     try {
-      api.views.setBadge('agents-container', needs > 0 ? { count: needs } : running ? { dot: true } : undefined);
+      api.views.setBadge('agents-container', running ? { dot: true } : undefined);
     } catch { /* the icon may not exist yet */ }
 
-    const inFront = agentsViewInFront();
-    for (const n of s.needsYou) {
-      if (announced.has(n.requestId)) continue;
-      announced.add(n.requestId);
-      if (!first && !inFront) toast(n);
-    }
-    first = false;
   };
 
   const refresh = (): void => {
@@ -115,13 +81,13 @@ export function startAgentsPresence(api: ParallxApi): IDisposable {
     setTimeout(() => {
       pending = false;
       if (disposed) return;
-      void Promise.all([readSnapshot(api), readCompanion()]).then(([s, c]) => { if (!disposed) paint(s, c); }).catch(() => undefined);
+      paint(readSnapshot(api), readCompanion());
     }, 120);
   };
 
   const companionOf = (): CompanionService | undefined =>
     (api.services.has(ICompanionService) ? api.services.get<CompanionService>(ICompanionService) : undefined);
-  const readCompanion = async (): Promise<ICompanionPresence> => {
+  const readCompanion = (): ICompanionPresence => {
     const companion = companionOf();
     if (!companion) return {};
     const running = companion.liveRuns().find((r) => !r.sessionId && r.label)?.label;

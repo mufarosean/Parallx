@@ -349,12 +349,6 @@ export class PermissionService extends Disposable {
     return this._sessionGrants.has(toolName);
   }
 
-  /** Clear all session grants (e.g. on new session or app restart). */
-  clearSessionGrants(): void {
-    this._sessionGrants.clear();
-    this._onDidChange.fire();
-  }
-
   // ── Persistent Overrides ──
 
   /**
@@ -393,13 +387,6 @@ export class PermissionService extends Disposable {
     const family = commandPrefix(prefix);
     if (!family) return;
     (scope === 'persistent' ? this._commandRules : this._sessionCommandRules).add(family);
-    this._onDidChange.fire();
-  }
-
-  removeCommandRule(prefix: string): void {
-    const family = commandPrefix(prefix);
-    this._commandRules.delete(family);
-    this._sessionCommandRules.delete(family);
     this._onDidChange.fire();
   }
 

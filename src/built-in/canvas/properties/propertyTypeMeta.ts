@@ -39,15 +39,8 @@ export function propertyTypeMeta(type: PropertyType | string): IPropertyTypeMeta
   return PROPERTY_TYPE_META.find((m) => m.type === type) ?? PROPERTY_TYPE_META[0]!;
 }
 
-export function propertyTypeLabel(type: PropertyType | string): string {
-  return propertyTypeMeta(type).label;
-}
-
 /** Types a column can be, for a picker or a tool schema. */
 export const ALL_PROPERTY_TYPES: readonly PropertyType[] = PROPERTY_TYPE_META.map((m) => m.type);
-
-/** Types a user may add from a picker (the computed ones are added with their settings in their own dialogs). */
-export const PICKABLE_PROPERTY_TYPES: readonly PropertyType[] = PROPERTY_TYPE_META.map((m) => m.type);
 
 export type StatusGroup = 'todo' | 'in_progress' | 'complete';
 export const STATUS_GROUPS: readonly { readonly id: StatusGroup; readonly label: string }[] = [

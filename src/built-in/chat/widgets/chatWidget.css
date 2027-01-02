@@ -44,211 +44,6 @@
   background: inherit;
 }
 
-.parallx-chat-agent-task-rail-container {
-  padding: 8px 16px 0;
-}
-
-.parallx-chat-agent-task-rail {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-  margin-bottom: 8px;
-}
-
-.parallx-chat-agent-task-rail-header {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.parallx-chat-agent-task-rail-title {
-  font-size: var(--px-text-sm);
-  font-weight: 700;
-  letter-spacing: normal;
-  text-transform: none;
-  color: var(--vscode-descriptionForeground, #999999);
-}
-
-.parallx-chat-agent-task-rail-subtitle {
-  font-size: var(--px-text-base);
-  color: var(--vscode-descriptionForeground, #999999);
-}
-
-.parallx-chat-agent-task-list {
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.parallx-chat-agent-task-card {
-  border: 1px solid var(--vscode-widget-border, #454545);
-  border-radius: 10px;
-  background: color-mix(in srgb, var(--vscode-editorWidget-background, #252526) 90%, transparent);
-  padding: 12px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.parallx-chat-agent-task-card--awaiting-approval,
-.parallx-chat-agent-task-card--blocked {
-  border-color: var(--vscode-inputValidation-warningBorder, #b89500);
-}
-
-.parallx-chat-agent-task-card--completed {
-  border-color: var(--vscode-testing-iconPassed, #73c991);
-}
-
-.parallx-chat-agent-task-card-header {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.parallx-chat-agent-task-card-title-wrap {
-  min-width: 0;
-}
-
-.parallx-chat-agent-task-card-eyebrow {
-  font-size: var(--px-text-sm);
-  color: var(--vscode-descriptionForeground, #999999);
-  text-transform: none;
-  letter-spacing: normal;
-}
-
-.parallx-chat-agent-task-card-title {
-  font-size: var(--px-text-md);
-  font-weight: 600;
-  color: var(--vscode-foreground, #cccccc);
-}
-
-.parallx-chat-agent-task-status {
-  flex: 0 0 auto;
-  border-radius: var(--px-radius-full);
-  padding: 2px 8px;
-  background: var(--vscode-badge-background, #4d4d4d);
-  color: var(--vscode-badge-foreground, #ffffff);
-  font-size: var(--px-text-sm);
-}
-
-.parallx-chat-agent-task-card-meta,
-.parallx-chat-agent-task-details-summary {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
-}
-
-.parallx-chat-agent-task-pill {
-  border-radius: var(--px-radius-full);
-  padding: 2px 8px;
-  background: var(--vscode-list-hoverBackground, #2a2d2e);
-  color: var(--vscode-foreground, #cccccc);
-  font-size: var(--px-text-sm);
-}
-
-.parallx-chat-agent-task-summary,
-.parallx-chat-agent-task-next-step,
-.parallx-chat-agent-approval-detail,
-.parallx-chat-agent-approval-targets,
-.parallx-chat-agent-task-details-empty,
-.parallx-chat-agent-task-trace-meta {
-  font-size: var(--px-text-base);
-  color: var(--vscode-descriptionForeground, #999999);
-}
-
-.parallx-chat-agent-task-next-step {
-  color: var(--vscode-foreground, #cccccc);
-}
-
-.parallx-chat-agent-task-actions,
-
-
-.parallx-chat-agent-task-button,
-.parallx-chat-agent-approval-button {
-  border: 1px solid var(--vscode-button-border, transparent);
-  border-radius: var(--px-radius-md);
-  background: var(--vscode-button-secondaryBackground, #3a3d41);
-  color: var(--vscode-button-secondaryForeground, #ffffff);
-  cursor: pointer;
-  font-size: var(--px-text-base);
-  padding: 6px 10px;
-}
-
-.parallx-chat-agent-task-button:hover,
-.parallx-chat-agent-approval-button:hover {
-  background: var(--vscode-button-secondaryHoverBackground, #45494e);
-}
-
-.parallx-chat-agent-approval-card {
-  border: 1px solid var(--vscode-widget-border, #454545);
-  border-radius: var(--px-radius-lg);
-  background: color-mix(in srgb, var(--vscode-sideBar-background, #1e1e1e) 85%, transparent);
-  padding: 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.parallx-chat-agent-approval-title,
-.parallx-chat-agent-task-trace-message {
-  font-size: var(--px-text-base);
-  font-weight: 600;
-  color: var(--vscode-foreground, #cccccc);
-}
-
-.parallx-chat-agent-task-details {
-  border-top: 1px solid var(--vscode-widget-border, #454545);
-  padding-top: 10px;
-  display: flex;
-  flex-direction: column;
-  gap: 10px;
-}
-
-.parallx-chat-agent-task-artifacts {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.parallx-chat-agent-task-artifacts-title,
-.parallx-chat-agent-task-artifact-label {
-  font-size: var(--px-text-base);
-  font-weight: 600;
-  color: var(--vscode-foreground, #cccccc);
-}
-
-.parallx-chat-agent-task-artifact-group {
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.parallx-chat-agent-task-artifact-list {
-  margin: 0;
-  padding-left: 18px;
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-
-.parallx-chat-agent-task-artifact-item {
-  font-size: var(--px-text-base);
-  color: var(--vscode-descriptionForeground, #999999);
-}
-
-.parallx-chat-agent-task-trace {
-  margin: 0;
-  padding-left: 18px;
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-}
-
-.parallx-chat-agent-task-trace-item {
-  padding-left: 2px;
-}
-
 /* Scroll-to-bottom button */
 .parallx-chat-scroll-btn {
   position: absolute;
@@ -692,10 +487,8 @@
 
 @media (prefers-reduced-motion: reduce) {
   .parallx-chat-presence-core,
-  .parallx-chat-presence-ring,
   .parallx-chat-presence-label { animation: none; }
   .parallx-chat-presence-core { opacity: 1; transform: none; }
-  .parallx-chat-presence-ring { display: none; }
   .parallx-chat-presence-label { color: var(--px-text-muted, #888); -webkit-text-fill-color: currentColor; }
 }
 
@@ -1511,15 +1304,6 @@
   color: var(--vscode-descriptionForeground, #989898);
 }
 
-.parallx-chat-progress-spinner {
-  width: 14px;
-  height: 14px;
-  border: 2px solid var(--vscode-widget-border, #454545);
-  border-top-color: var(--vscode-progressBar-background, #0e70c0);
-  border-radius: 50%;
-  animation: parallx-chat-spin 0.8s linear infinite;
-}
-
 @keyframes parallx-chat-spin {
   to { transform: rotate(360deg); }
 }
@@ -1899,36 +1683,6 @@
   padding: 1px 0 3px;
 }
 
-/* ── Tool Result (hidden until expanded) ── */
-
-.parallx-chat-tool-invocation-result {
-  margin-top: 4px;
-  padding: 5px 8px;
-  font-size: var(--px-text-sm);
-  background: color-mix(in srgb, var(--vscode-textBlockQuote-background, rgba(127,127,127,0.08)) 60%, transparent);
-  border-left: 2px solid color-mix(in srgb, var(--vscode-testing-iconPassed, #388a34) 50%, transparent);
-  color: var(--vscode-foreground, #cccccc);
-  white-space: pre-wrap;
-  word-break: break-word;
-}
-
-.parallx-chat-tool-invocation-result--error {
-  border-left-color: color-mix(in srgb, var(--vscode-testing-iconFailed, #f14c4c) 50%, transparent);
-}
-
-.parallx-chat-tool-invocation-result-toggle {
-  background: none;
-  border: none;
-  color: var(--vscode-descriptionForeground, #686868);
-  cursor: pointer;
-  font-size: var(--px-text-xs);
-  padding: 1px 0;
-}
-
-.parallx-chat-tool-invocation-result-toggle:hover {
-  color: var(--vscode-textLink-foreground, #3794ff);
-}
-
 /* ── Confirmation Card (Cap 6 Task 6.4, M11 Task 2.1) ── */
 
 /* Tool-approval card. Appended directly to `.parallx-chat-message-list`
@@ -1955,31 +1709,6 @@
 }
 
 /* HARNESS.md 2.1 — intent leads the approval card. */
-.parallx-chat-confirmation-intent {
-  font-size: var(--px-text-sm);
-  color: var(--vscode-foreground);
-  font-style: italic;
-  margin-bottom: 6px;
-}
-
-.parallx-chat-confirmation-args {
-  margin-bottom: 8px;
-}
-
-.parallx-chat-confirmation-args pre {
-  font-family: var(--vscode-editor-font-family);
-  font-size: var(--px-text-sm);
-  line-height: 1.4;
-  color: var(--vscode-descriptionForeground, #9d9d9d);
-  background: var(--vscode-textCodeBlock-background, #1e1e1e);
-  padding: 6px 8px;
-  border-radius: 4px;
-  white-space: pre-wrap;
-  word-break: break-all;
-  margin: 0;
-  max-height: 100px;
-  overflow-y: auto;
-}
 
 .parallx-chat-confirmation-btn {
   padding: 4px 14px;
@@ -1998,26 +1727,6 @@
 
 .parallx-chat-confirmation-btn--accept:hover {
   background: var(--vscode-button-hoverBackground, #1177bb);
-}
-
-.parallx-chat-confirmation-btn--session {
-  background: var(--vscode-button-secondaryBackground, #3a3d41);
-  color: var(--vscode-button-secondaryForeground, #ffffff);
-  border-color: var(--vscode-button-secondaryBackground, #3a3d41);
-}
-
-.parallx-chat-confirmation-btn--session:hover {
-  background: var(--vscode-button-secondaryHoverBackground, #45494e);
-}
-
-.parallx-chat-confirmation-btn--always {
-  background: transparent;
-  color: var(--vscode-foreground, #cccccc);
-  border-color: var(--vscode-input-border, #3c3c3c);
-}
-
-.parallx-chat-confirmation-btn--always:hover {
-  background: var(--vscode-toolbar-hoverBackground, #5a5d5e50);
 }
 
 .parallx-chat-confirmation-btn--reject {
@@ -2042,7 +1751,6 @@
 .parallx-chat-confirmation-result--rejected {
   color: var(--vscode-testing-iconFailed, #f14c4c);
 }
-
 
 /* ── Diff Review Viewer ── */
 
@@ -2267,7 +1975,6 @@
   color: var(--vscode-testing-iconFailed, #f14c4c);
 }
 
-
 /* ═══════════════════════════════════════════════════════════════════════════════
  * View Title Bar Actions
  *
@@ -2307,8 +2014,7 @@
 
 /* Session history is a popout overlay now, not a docked column — there is no
    resize sash to show. Kept in the DOM (toggle bookkeeping) but never visible. */
-.parallx-chat-sidebar-sash,
-.parallx-chat-sidebar-sash--visible {
+.parallx-chat-sidebar-sash {
   display: none !important;
 }
 
@@ -2390,11 +2096,6 @@
 
 .parallx-chat-sidebar-btn:hover {
   background: var(--vscode-toolbar-hoverBackground, #5a5d5e50);
-}
-
-.parallx-chat-sidebar-btn--new {
-  font-size: var(--px-text-xl);
-  font-weight: 600;
 }
 
 /* ── Filter input ── */
@@ -2815,39 +2516,6 @@
   font-size: var(--vscode-font-size, 13px);
 }
 
-.parallx-chat-copy-menu-item {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  padding: 4px 16px 4px 8px;
-  cursor: pointer;
-  color: var(--vscode-menu-foreground, #cccccc);
-  white-space: nowrap;
-}
-
-.parallx-chat-copy-menu-item:hover {
-  background: var(--vscode-menu-selectionBackground, #04395e);
-  color: var(--vscode-menu-selectionForeground, #ffffff);
-}
-
-.parallx-chat-copy-menu-item--disabled {
-  opacity: 0.4;
-  cursor: default;
-  pointer-events: none;
-}
-
-.parallx-chat-copy-menu-item-icon {
-  display: flex;
-  align-items: center;
-  width: 16px;
-  height: 16px;
-}
-
-.parallx-chat-copy-menu-item-icon svg {
-  width: 14px;
-  height: 14px;
-}
-
 /* ── M85: Active plan card (the agent's durable working plan) ──────────── */
 
 .parallx-chat-plan-card-container {
@@ -2989,15 +2657,6 @@
   font-size: var(--px-text-xs);
   color: var(--px-text-muted);
   line-height: var(--px-leading-base);
-}
-
-/* Forced-approval reason (safety gate) on confirmation cards */
-.parallx-chat-confirmation-reason {
-  font-size: var(--px-text-sm);
-  color: var(--px-warning, #d7ba7d);
-  opacity: 0.9;
-  padding: 4px 0 2px;
-  line-height: 1.4;
 }
 
 /* ── M91 archived-run viewer (read-only autonomous transcript) ────────────── */
