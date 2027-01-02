@@ -131,6 +131,8 @@ async function stChatPlanText(plan, args) {
 function stPlanChangeOf(plan, tasks, change, today) {
   const c = change || {};
   let after = null; let words = ''; let button = 'Set Hours'; let same = false;
+  // A new exam date or week lays a plan of Study's again (stPlanLayAgain); a day's own hours move nothing.
+  const relaid = (p) => c.kind !== 'day' && !!p && stCanRelay(p, today) && today < p.exam;
   if (c.kind === 'exam') {
     const exam = stPlanDateOf(c.exam);
     if (!exam) return { problem: 'Give the exam date as a date, for example 2027-04-20.' };
@@ -140,7 +142,7 @@ function stPlanChangeOf(plan, tasks, change, today) {
     same = exam === plan.exam;
     button = 'Set Exam Date';
     const late = (tasks || []).filter((t) => !stDayTaskDone(t) && t.date >= exam).length;
-    words = `The exam would be on ${stHomeDate(exam, { weekday: true, year: true })}; it is on ${stHomeDate(plan.exam, { weekday: true, year: true })} now.${late ? ` ${late} ${late === 1 ? 'task' : 'tasks'} would then be on the exam's day or after it; Replan… moves Study's own.` : ''}`;
+    words = `The exam would be on ${stHomeDate(exam, { weekday: true, year: true })}; it is on ${stHomeDate(plan.exam, { weekday: true, year: true })} now.${late && !relaid(after) ? ` ${late} ${late === 1 ? 'task' : 'tasks'} would then be on the exam's day or after it; Replan… moves Study's own.` : ''}`;
   } else {
     const h = c.hours === '' || c.hours == null ? NaN : Number(c.hours);
     if (!Number.isFinite(h) || h < 0 || h > 24) return { problem: 'Give the hours as a number from 0 to 24.' };
@@ -167,7 +169,7 @@ function stPlanChangeOf(plan, tasks, change, today) {
       if (!(h > 0)) button = 'Take Day Off';
     }
   }
-  const spare = `No task moves. Now: ${stPlanSpareWords(stPlanSpare(plan, tasks, today))} After: ${stPlanSpareWords(stPlanSpare(after, tasks, today))}`;
+  const spare = `${relaid(after) ? 'The plan is laid again for it.' : 'No task moves.'} Now: ${stPlanSpareWords(stPlanSpare(plan, tasks, today))} After: ${stPlanSpareWords(stPlanSpare(after, tasks, today))}`;
   return { problem: '', words: `${words} ${spare}`, button, same };
 }
 
@@ -210,7 +212,8 @@ async function stPlanChange(arg) {
         : c.kind === 'weekday' ? await stPlanSetting({ planId: plan.id, day: c.day, hours: c.hours }, 'weekday')
           : await stPlanSetDay(Number(c.hours) > 0 ? { planId: plan.id, date: c.date, hours: c.hours } : { planId: plan.id, date: c.date, off: true });
     } catch (err) { done = false; void _api.window.showInformationMessage(`The plan could not be changed: ${stSentence(stErrText(err))} Nothing changed.`); }
-    if (done) _api.ui.showUndoToast({ message: ask.done, undo: async () => { await stPlanChangeUndo(plan.id, c, before); } });
+    // Laid again for it, that said so and offers the Undo of both.
+    if (done && done !== 'laid') _api.ui.showUndoToast({ message: ask.done, undo: async () => { await stPlanChangeUndo(plan.id, c, before); } });
     return !!done;
   }
   const a = arg && typeof arg === 'object' ? arg : {};

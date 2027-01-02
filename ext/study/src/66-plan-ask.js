@@ -118,7 +118,29 @@ async function stPlanPinPaper(arg) {
   return r;
 }
 
-/** Change a setting of the plan ({ planId, exam } or { planId, day: 'Mon', hours }): no task moves; the spare hours follow. What cannot be is refused in words. */
+/** The plan being laid again after Plan Settings closed: another dialog about the plan waits for it. */
+let _stPlanLaying = Promise.resolve();
+
+/** Plan Settings closed, and the plan laid again for what was changed there: what a dialog that shows the plan starts from. */
+async function stPlanSettled() {
+  if (_stPlanAsk && _stPlanAsk.kind === 'settings' && _stPlanAsk.was) stPlanAskClose();
+  await _stPlanLaying;
+}
+
+/** Lay the plan again for the exam date or hours he changed from `was`, and say so with Undo. Resolves whether it was. */
+function stPlanLayAgain(planId, was) {
+  _stPlanLaying = _stPlanLaying.then(async () => {
+    const r = await stRecSettingsLay(planId, was);
+    if (!r) return false;
+    const words = [`${r.exam ? `The exam is on ${stHomeDate(r.plan.exam, { weekday: true })}` : 'Your hours are changed'}, and the plan is laid again to ${r.exam ? 'it' : 'them'}.`, stRelayOverWords(r.relay)].filter(Boolean).join(' ');
+    stSay(words);
+    _api.ui.showUndoToast({ message: words, undo: async () => { await stPlanUndo({ planId }); } });
+    return true;
+  }).catch((err) => { if (!stIsStopped(err)) { console.warn('[Study] the plan could not be laid again:', err && err.message); void _api.window.showInformationMessage('The change is saved, but the plan could not be laid again. Press Replan… to try again.'); } return false; });
+  return _stPlanLaying;
+}
+
+/** Change a setting of the plan ({ planId, exam } or { planId, day: 'Mon', hours }): the plan is laid again for it, when Plan Settings closes if it is open. What cannot be is refused in words. Resolves false, true, or 'laid' (the plan was laid again, Undo on screen). */
 async function stPlanSetting(arg, what) {
   const a = arg && typeof arg === 'object' ? arg : {};
   const plan = await stRecPlan(await stPlanIdFor(a));
@@ -127,7 +149,7 @@ async function stPlanSetting(arg, what) {
   let said;
   if (what === 'exam') {
     change = { exam: String(a.exam || '') };
-    said = `The exam is on ${stHomeDate(stPlanDateOf(change.exam) || plan.exam, { weekday: true, year: true })}. No task moved.`;
+    said = `The exam is on ${stHomeDate(stPlanDateOf(change.exam) || plan.exam, { weekday: true, year: true })}.`;
   } else if (what === 'timeoff') {
     // The calendar whose all-day events are time off ('' for none): one of those the calendar offers now.
     const id = String(a.calendarId || '');
@@ -140,14 +162,16 @@ async function stPlanSetting(arg, what) {
     const h = a.hours === '' || a.hours == null ? 0 : Number(a.hours);
     if (i < 0 || !Number.isFinite(h) || h < 0 || h > 24) return stPlanRefuse('Give a day of the week and its hours, from 0 to 24.');
     change = { studyDays: { ...plan.studyDays, [ST_PLAN_WEEKDAYS[i]]: h } };
-    said = `${ST_PLAN_WEEKDAY_NAMES[i]}s have ${stHomeHours(h)}. No task moved.`;
+    said = `${ST_PLAN_WEEKDAY_NAMES[i]}s have ${stHomeHours(h)}.`;
   }
+  const was = what === 'timeoff' ? null : await stRecSettingsKeep(plan.id);
   const problem = await stRecPlanSet(plan.id, change).catch((err) => stSentence(stErrText(err)));
   if (problem) { if (_stPlanAsk && _stPlanAsk.kind === 'settings') _stPlanAsk.why.textContent = problem; return stPlanRefuse(problem); }
-  if (_stPlanAsk && _stPlanAsk.kind === 'settings') _stPlanAsk.changed = true;
+  const open = _stPlanAsk && _stPlanAsk.kind === 'settings' && _stPlanAsk.planId === plan.id ? _stPlanAsk : null;
+  if (open && was) open.was = open.was || was;
   // With Settings open (aria-modal: the page behind is not read), it is said in the dialog's own live region.
   if (_stPlanAsk && _stPlanAsk.kind === 'settings') { _stPlanAsk.why.textContent = ''; _stPlanAsk.say(said); } else stSay(said);
-  return true;
+  return !open && was && (await stPlanLayAgain(plan.id, was)) ? 'laid' : true;
 }
 
 /** The part of a plan a replan was asked for ({ from } or { day, to }, stReplanScoped), from a command's argument; null for all of it. */
@@ -182,6 +206,7 @@ async function stPlanReplan(arg) {
     return moved;
   }
   const planId = await stPlanIdFor(arg);
+  await stPlanSettled();
   const scope = stPlanScopeOf(arg);
   const p = planId ? await stRecReplanPreview(planId, stPlanToday(), scope) : null;
   if (p) p.plan.studied = await stRecStudied(p.plan);
@@ -373,6 +398,7 @@ async function stPlanAddBreak(arg) {
     return id;
   }
   const planId = await stPlanIdFor(arg);
+  await stPlanSettled();
   const plan = planId ? await stRecPlan(planId) : null;
   if (!plan) return 0;
   const filled = arg && typeof arg === 'object' && arg.ask ? stBreakOf(arg) : null;
@@ -510,8 +536,8 @@ async function stPlanRemoveBreak(id) {
  * (a press outside does not close it): the hours of each day of the week,
  * the exam date (the kit's date field), the hours to spare over the whole
  * plan with Replan… when there are none, and the time off with Add Time
- * Off…. Each change is saved as it is made and moves no task; the figures
- * follow the record while it is open.
+ * Off…. Each change is saved as it is made, the figures follow while it is
+ * open, and the plan is laid again when it closes (stPlanLayAgain).
  */
 async function stPlanSettings(arg) {
   const planId = await stPlanIdFor(arg);
@@ -523,9 +549,9 @@ async function stPlanSettings(arg) {
   const ask = { kind: 'settings', planId: plan.id, dialog: null, busy: false, why: null };
   ask.dialog = ui.showDialog({
     id: 'study.plan.settingsDialog', title: 'Plan Settings', form: true,
-    description: 'Each change is saved as you make it. Replan then puts the work on the days again.',
+    description: `Each change is saved as you make it. ${stCanRelay(plan, stPlanToday()) ? 'The plan is laid again when you close this.' : 'Replan then puts the work on the days again.'}`,
     cancelLabel: 'Close',
-    onClose: () => { if (_stPlanAsk === ask) _stPlanAsk = null; for (const d of owned) d.dispose(); },
+    onClose: () => { if (_stPlanAsk === ask) _stPlanAsk = null; for (const d of owned) d.dispose(); if (ask.was) void stPlanLayAgain(ask.planId, ask.was); },
   });
   _stPlanAsk = ask;
   const body = ask.dialog.body;
@@ -597,8 +623,8 @@ async function stPlanSettings(arg) {
     const words = stPlanSpareWords(spare);
     if (spareWords.textContent !== words) spareWords.textContent = words;
     spareWords.classList.toggle('st-home__weekwords--over', stPlanOver(spare));
-    // A plan laid by amounts takes a new date or new hours into every week: Replan… is there once one is changed.
-    const offer = stPlanOver(spare) || (ask.changed && stCanRelay(now, stPlanToday()));
+    // Work over the hours with nothing changed here: Replan…. What he changes here is laid when this closes.
+    const offer = stPlanOver(spare) && !(ask.was && stCanRelay(now, stPlanToday()));
     const hasReplan = !!replanHost.firstChild;
     if (hasReplan && !offer) replanHost.replaceChildren();
     if (!hasReplan && offer) ui.createButton(replanHost, { id: 'study.plan.set.replan', label: 'Replan…', icon: 'refresh-cw', kind: 'ghost', size: 'sm', title: 'See where Study would move its own tasks, then decide. Nothing you placed is moved.', command: 'study.plan.replan', args: [{ planId: now.id }] });
@@ -637,8 +663,8 @@ function registerPlan(context) {
     ['study.plan.breakMenu', (id, key) => { const pane = stPlanPane(key); return pane ? pane.breakMenu(id) : undefined; }],
     ['study.plan.addBreak', (arg) => stPlanAddBreak(arg)],
     ['study.plan.removeBreak', (id) => (Number(id) ? stPlanRemoveBreak(Number(id)) : undefined)],
-    ['study.plan.setExam', (arg) => stPlanSetting(arg, 'exam')],
-    ['study.plan.setWeekday', (arg) => stPlanSetting(arg, 'weekday')],
+    ['study.plan.setExam', async (arg) => !!(await stPlanSetting(arg, 'exam'))],
+    ['study.plan.setWeekday', async (arg) => !!(await stPlanSetting(arg, 'weekday'))],
     ['study.plan.setTimeOff', (arg) => stPlanSetting(arg, 'timeoff')],
     ['study.plan.moveBreakTasks', (arg) => stPlanMoveBreakTasks(arg)],
     ['study.plan.settings', (arg) => stPlanSettings(arg)],

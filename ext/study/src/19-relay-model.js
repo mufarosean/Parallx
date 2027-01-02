@@ -197,7 +197,7 @@ function stRelay(plan, tasks, now, material) {
     return { ...t, date: today };
   });
   const phaseOf = new Map([...plan.phases, ...(plan.parked || [])].map((p) => [p.id, p]));
-  const isFree = (t) => !begun.has(t.id) && !stDayTaskDone(t) && t.placedBy === 'study' && !t.pinned;
+  const isFree = (t) => !begun.has(t.id) && !stDayTaskDone(t) && t.placedBy === 'study' && !t.pinned && !stRelaySitsToday(plan, t, today);
   const workOf = (t) => (phaseOf.get(t.phaseId) || {}).work;
   const drop = list.filter((t) => isFree(t) && (waits.has(t.id) || ST_RELAY_WORKS.includes(workOf(t))));
   // The practice exams' weeks: to come, going on, or put away while there was no time for them.
@@ -269,12 +269,17 @@ function stRelay(plan, tasks, now, material) {
     Quizzes: !open('Quizzes') ? 0 : series.length && series.length !== series[0].to ? series.reduce((a, t) => a + quizMinutes(t.to, t.count), 0) * ST_LAY_WHOLE : (series.length || away('Quizzes')) && whole.problems >= ST_LAY_COVERAGE_FROM ? whole.problems * ST_LAY_MIN.again * ST_LAY_WHOLE : 0,
   };
   const tight = () => stRelay(plan, tasks, now, { ...material, tight: true });
-  const free = stNewPlanStudyDays(left);
+  let free = stNewPlanStudyDays(left);
   const phases = []; const out = []; const waiting = [];
-  const have = free.reduce((a, d) => a + d.hours * 60, 0);
+  let have = free.reduce((a, d) => a + d.hours * 60, 0);
   const want = ST_RELAY_WORKS.filter((w) => minutes[w] > 0 && !give.has(w)).map((work) => ({ work, minutes: minutes[work] }));
   const need = want.reduce((a, w) => a + w.minutes, 0);
   const mixed = want.find((w) => w.work === 'Mixed'); const learn = want.find((w) => w.work === 'Learn');
+  // Only quizzes or hard ones are left, and days to spare: the weeks between the practice exams begin sooner, rather than these days standing half empty.
+  if (examsAgain && want.length && !learn && !mixed && have > need * ST_LAY_STRETCH) {
+    let sum = 0; const cut = free.findIndex((d) => { sum += d.hours * 60; return sum >= need; });
+    if (cut >= 0 && free[cut + 1]) { until = free[cut + 1].date; left.exam = until; free = free.slice(0, cut + 1); have = sum; }
+  }
   let times = 1;
   if (mixed && have > need) { const more = learn ? Math.min(have - need, learn.minutes * (ST_LAY_STRETCH - 1)) : 0; if (learn) learn.minutes += more; const once = mixed.minutes; mixed.minutes += have - need - more; times = Math.max(1, Math.floor(mixed.minutes / once)); }
   // Too few hours: seeing everything again gives way before learning it does, down to a third.
@@ -362,6 +367,8 @@ function stRelay(plan, tasks, now, material) {
   };
 }
 
+/** Is this the practice exam he sits today: it stays his morning, whatever is laid behind it, while the day has its hours. */
+const stRelaySitsToday = (plan, t, today) => t.kind === 'exam' && t.date === today && stDayEffective(plan, today).hours * 60 >= Math.min(ST_LAY_MIN.exam, stLayLongest(plan) * 60) - 5;
 /** The names of the exams these tasks sit, in the exams' own order (`every`), whatever order the tasks are in. */
 function stRelayExamNames(tasks, every) {
   const at = (n) => { const i = (every || []).indexOf(n); return i < 0 ? 1e6 : i; };
@@ -375,7 +382,7 @@ const stRelayMissed = (list, today, gone, campaignDrop, moved, back) => moved.le
 /** stRelay when there is more work than time, or the practice exams' weeks have begun: every day to the exam is laid (stTightLay). */
 function stRelayTight(plan, list, today, { units: known, loose, waits, begun, moved, phaseOf, exams: every = [] }) {
   const works = [...ST_RELAY_WORKS, 'Practice Exams'];
-  const drop = list.filter((t) => !begun.has(t.id) && !stDayTaskDone(t) && t.placedBy === 'study' && !t.pinned && (waits.has(t.id) || works.includes((phaseOf.get(t.phaseId) || {}).work)));
+  const drop = list.filter((t) => !begun.has(t.id) && !stDayTaskDone(t) && t.placedBy === 'study' && !t.pinned && !stRelaySitsToday(plan, t, today) && (waits.has(t.id) || works.includes((phaseOf.get(t.phaseId) || {}).work)));
   const gone = new Set(drop.map((t) => t.id));
   const { campaigns, campaignDrop, campaignAdd } = stRelayCampaigns(plan, list, today);
   const larger = new Map(campaigns.map((c) => [c.id, c.minutes]));

@@ -90,6 +90,30 @@ async function stRecBreakAdd(planId, draft, { moves = false, today = stPlanToday
   return breakId;
 }
 
+/** What a plan is laid by, as it is kept: its exam date and its week (stRecSettingsLay). */
+async function stRecSettingsKeep(planId) {
+  const r = await db.get('SELECT exam_date, study_days_json, hours_week FROM st_plans WHERE id = ?', [Number(planId) || 0]);
+  return r ? { exam: r.exam_date, studyDays: r.study_days_json, hoursWeek: r.hours_week } : null;
+}
+
+/**
+ * The plan laid again after its exam date or its week changed from `was`
+ * (stRecSettingsKeep); Undo puts the settings back with it. Resolves { exam
+ * (true when the date is another), relay, tasks, plan }, or null when nothing
+ * changed or Study did not lay the plan.
+ */
+async function stRecSettingsLay(planId, was, today = stPlanToday()) {
+  const now = await stRecSettingsKeep(planId);
+  if (!now || !was || (now.exam === was.exam && now.studyDays === was.studyDays)) return null;
+  const plan = await stRecPlan(planId);
+  if (!stCanRelay(plan, today) || today >= plan.exam) return null;
+  const tasks = await stRecTasksBetween(plan.id);
+  const relay = stRelay(plan, tasks, today, await stRelayMaterial(plan));
+  const exam = now.exam !== was.exam;
+  await stRecRelayApply(plan, relay, today, { label: exam ? 'Exam Date' : 'Hours', was });
+  return { exam, relay, tasks, plan };
+}
+
 /** The plan laid again around a break (`b`: one to add, or one it has), when it can be and Study has work on those days; null else, and its tasks are moved (stBreakMoves). */
 async function stBreakRelay(plan, tasks, b, today) {
   // Study's own work on those days, or a campaign's.
@@ -316,7 +340,7 @@ async function stRecReplanApply(planId, today = stPlanToday(), scope = null) {
 }
 
 /** A plan laid again (stRelay), written together with the whole of what it was, for Undo. Returns how many tasks were laid. */
-async function stRecRelayApply(plan, r, today, { label = `Replan of ${stHomeDate(today)}`, breakId = 0 } = {}) {
+async function stRecRelayApply(plan, r, today, { label = `Replan of ${stHomeDate(today)}`, breakId = 0, was = null } = {}) {
   const at = stNow() || 1;
   const rowsOf = async (table, ids) => (ids.length ? db.all(`SELECT * FROM ${table} WHERE id IN (${stPlaceholders(ids)})`, ids) : []);
   const before = { drop: await rowsOf('st_tasks', r.drop), moved: await rowsOf('st_tasks', r.moved.map((m) => m.id)), campaigns: await rowsOf('st_tasks', r.campaigns.map((c) => c.id)), phases: await rowsOf('st_plan_phases', r.phases.filter((p) => p.id).map((p) => p.id)) };
@@ -341,7 +365,7 @@ async function stRecRelayApply(plan, r, today, { label = `Replan of ${stHomeDate
     {
       sql: `INSERT OR REPLACE INTO st_plan_undo (plan_id, label, snapshot_json, at) VALUES (?, ?, json_set(?,
         '$.laid', json((SELECT json_group_array(id) FROM st_tasks WHERE plan_id = ? AND id > ?)), '$.added', json((SELECT json_group_array(id) FROM st_plan_phases WHERE plan_id = ? AND id > ?))), ?)`,
-      params: [plan.id, label, JSON.stringify({ relay: before, ...(breakId ? { breakId } : {}) }), plan.id, last, plan.id, lastPhase, at],
+      params: [plan.id, label, JSON.stringify({ relay: before, ...(breakId ? { breakId } : {}), ...(was ? { was } : {}) }), plan.id, last, plan.id, lastPhase, at],
     },
   ]);
   await stRecKeptRead();
@@ -413,6 +437,8 @@ async function stRecRelayUndo(id, snap) {
     ...moved.map((r) => ({ sql: 'UPDATE st_tasks SET date = ? WHERE id = ? AND done_at = 0', params: [r.date, r.id] })),
     ...campaigns.map((r) => ({ sql: 'UPDATE st_tasks SET target_count = ?, title = ?, minutes_planned = ? WHERE id = ? AND done_at = 0', params: [r.target_count, r.title, r.minutes_planned, r.id] })),
     ...(Number(snap.breakId) ? [{ sql: 'DELETE FROM st_plan_breaks WHERE id = ? AND plan_id = ?', params: [Number(snap.breakId), id] }] : []),
+    // The settings it was laid for go back with it.
+    ...(snap.was ? [{ sql: 'UPDATE st_plans SET exam_date = ?, study_days_json = ?, hours_week = ? WHERE id = ?', params: [snap.was.exam, snap.was.studyDays, snap.was.hoursWeek, id] }] : []),
     { sql: 'DELETE FROM st_plan_undo WHERE plan_id = ?', params: [id] },
   ]);
   await stRecKeptRead();

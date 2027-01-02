@@ -11,7 +11,7 @@ afterEach(() => { vi.useRealTimers(); });
 
 async function world({ papers = 2, exams = 3, exam = '2027-04-05', week = { Mon: 2, Tue: 2, Wed: 2, Thu: 2, Sat: 5, Sun: 4 } as Any, pages = 30, problems = 20 } = {}) {
   at('2027-01-04');
-  const h = studyHarness(['__testables', 'stRecPlanCarry', 'stRecPlanTakeBack', 'stRecReplanPreview', 'stRecSoFar', 'stRecAllTasks', 'stPaperStanding', 'stRecCampaignSave', 'stRecBreakAdd', 'stRecBreakRemove', 'stRecPlan', 'stRecReadPart', 'stRecReadJoin']);
+  const h = studyHarness(['__testables', 'stRecPlanCarry', 'stRecPlanTakeBack', 'stRecReplanPreview', 'stRecSoFar', 'stRecAllTasks', 'stPaperStanding', 'stRecCampaignSave', 'stRecBreakAdd', 'stRecBreakRemove', 'stRecPlan', 'stRecPlanSet', 'stRecSettingsKeep', 'stRecSettingsLay', 'stRecReplanUndo', 'stRecReadPart', 'stRecReadJoin']);
   const S: Any = h.S; const X: Any = { ...S, ...S.__testables };
   h.sql.exec("INSERT INTO st_banks (id, name, kind, imported_at) VALUES (5, 'E', 'provider', 1); INSERT INTO st_subjects (id, name, bank_id, created_at) VALUES (1, 'Exam 7', 5, 1)");
   for (let i = 1; i <= papers; i++) {
@@ -125,5 +125,45 @@ describe('work that waits', () => {
     // Over: all of it waits, none is left on a day gone by, and Replan again changes nothing.
     at('2027-02-10'); await X.stRecReplanApply(id, '2027-02-10');
     expect(waits()).toEqual([{ n: all }]); await X.stRecReplanApply(id, '2027-02-10'); expect(waits()).toEqual([{ n: all }]);
+  });
+});
+
+describe('the exam put off a few days', () => {
+  const plus = (d: string, n: number) => new Date(Date.parse(`${d}T12:00:00Z`) + n * 864e5).toISOString().slice(0, 10);
+  /** Everything done as planned until `when`, then the exam `by` days later. */
+  const putOff = async (when: string, by: number) => {
+    const w = await world({ exam: '2027-04-27' }); const { X, h, id } = w;
+    for (const t of h.all("SELECT id, date, minutes_planned AS m FROM st_tasks WHERE date > '' AND date < ? ORDER BY date, ord", when)) { at(t.date); await X.stRecTaskTick(t.id, { today: t.date, minutes: t.m }); }
+    at(when); const state = () => h.all('SELECT * FROM st_tasks ORDER BY id').map((t: Any) => `${t.date} ${t.title} ${t.minutes_planned} ${t.done_at}`).sort().join(); const before = state();
+    const was = await X.stRecSettingsKeep(id); const exam = plus('2027-04-27', by);
+    expect(await X.stRecPlanSet(id, { exam })).toBe(''); expect(await X.stRecSettingsLay(id, was, when)).toMatchObject({ exam: true });
+    return { ...w, exam, state, before };
+  };
+  it('weeks before: the last practice exam is in the week before the exam, every day on the way has work, and Undo brings back the date too', async () => {
+    const { X, h, id, exam, sits, state, before } = await putOff('2027-04-15', 7);
+    expect(sits().filter((t: Any) => !t.done).map((t: Any) => t.date)).toEqual(['2027-04-24', '2027-05-01']);
+    const plan = await X.stRecPlan(id);
+    for (let d = '2027-04-15'; d < exam; d = plus(d, 1)) if (X.stDayEffective(plan, d).hours) expect([d, h.one('SELECT COUNT(*) AS n FROM st_tasks WHERE date = ?', d).n > 0]).toEqual([d, true]);
+    await X.stRecReplanUndo(id);
+    expect([state(), (await X.stRecPlan(id)).exam]).toEqual([before, '2027-04-27']);
+  });
+  it.each([['2027-04-26', 4], ['2027-04-27', 7], ['2027-04-28', 7]])('on %s, a day from the exam or past it: the days to the new one are laid', async (when, by) => {
+    const { X, h, id, exam } = await putOff(when, by); const plan = await X.stRecPlan(id);
+    for (let d = when; d < exam; d = plus(d, 1)) if (X.stDayEffective(plan, d).hours) expect([d, h.one('SELECT COUNT(*) AS n FROM st_tasks WHERE date = ? AND done_at = 0', d).n > 0]).toEqual([d, true]);
+  });
+  it('the practice exam of that very day stays his morning', async () => {
+    const { h } = await putOff('2027-04-24', 5);
+    expect(h.one("SELECT date FROM st_tasks WHERE kind = 'exam' AND done_at = 0").date).toBe('2027-04-24');
+  });
+  it.each([['2027-04-15', 11], ['2027-04-15', 13], ['2027-04-20', 13]])('fallen behind since March too: on %s, %i days later, no practice exam is on the eve', async (when, by) => {
+    const { X, h, id } = await world({ papers: 6, exam: '2027-04-27' });
+    for (const t of h.all("SELECT id, date, minutes_planned AS m FROM st_tasks WHERE date > '' AND date < '2027-02-10' ORDER BY date, ord")) { at(t.date); await X.stRecTaskTick(t.id, { today: t.date, minutes: t.m }); }
+    at(when); const was = await X.stRecSettingsKeep(id); const exam = plus('2027-04-27', by); await X.stRecPlanSet(id, { exam }); await X.stRecSettingsLay(id, was, when);
+    const sits = h.all("SELECT date FROM st_tasks WHERE kind = 'exam' AND date > ''").map((t: Any) => t.date); expect(sits.length).toBeGreaterThan(0);
+    expect(sits.filter((d: string) => d >= plus(exam, -1))).toEqual([]);
+  });
+  it('with one quiz left before the exam weeks, they begin sooner: no week of nothing but what is due again', async () => {
+    const { h } = await putOff('2027-04-05', 7);
+    const hard = h.all("SELECT DISTINCT date FROM st_tasks WHERE kind = 'hard' AND date BETWEEN '2027-04-06' AND '2027-04-12'"); expect(hard.length).toBeGreaterThan(0);
   });
 });

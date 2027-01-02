@@ -6824,7 +6824,9 @@ function stLayPhaseTasks(phase, days, { units = [], exams = [], loose = 0, longe
     const end = days[days.length - 1].date; const first = days[0].date;
     const span = stPlanDaysBetween(first, end) + 1;
     exams.forEach((name, j) => {
-      const from = stPlanAddDays(first, Math.floor((j * span) / n)); const to = stPlanAddDays(first, Math.floor(((j + 1) * span) / n) - 1);
+      // More weeks than exams (the date moved later): counted back from two days before the exam, so the last one is never long before it nor on its eve.
+      const over = span >= 7 * n + 2; const from = over ? stPlanAddDays(end, -1 - 7 * (n - j)) : stPlanAddDays(first, Math.floor((j * span) / n));
+      const to = over ? stPlanAddDays(from, 6) : stPlanAddDays(first, Math.floor(((j + 1) * span) / n) - 1);
       const free = fits.filter((d) => !sat.has(d.date));
       const near = free.filter((d) => d.date >= from && d.date <= to); const early = near.filter((d) => d.date < stPlanAddDays(end, -1));
       const pick = (early.length ? early : near.length ? near : free).reduce((a, d) => (!a || d.hours > a.hours ? d : a), null);
@@ -7313,7 +7315,7 @@ function stRelay(plan, tasks, now, material) {
     return { ...t, date: today };
   });
   const phaseOf = new Map([...plan.phases, ...(plan.parked || [])].map((p) => [p.id, p]));
-  const isFree = (t) => !begun.has(t.id) && !stDayTaskDone(t) && t.placedBy === 'study' && !t.pinned;
+  const isFree = (t) => !begun.has(t.id) && !stDayTaskDone(t) && t.placedBy === 'study' && !t.pinned && !stRelaySitsToday(plan, t, today);
   const workOf = (t) => (phaseOf.get(t.phaseId) || {}).work;
   const drop = list.filter((t) => isFree(t) && (waits.has(t.id) || ST_RELAY_WORKS.includes(workOf(t))));
   // The practice exams' weeks: to come, going on, or put away while there was no time for them.
@@ -7385,12 +7387,17 @@ function stRelay(plan, tasks, now, material) {
     Quizzes: !open('Quizzes') ? 0 : series.length && series.length !== series[0].to ? series.reduce((a, t) => a + quizMinutes(t.to, t.count), 0) * ST_LAY_WHOLE : (series.length || away('Quizzes')) && whole.problems >= ST_LAY_COVERAGE_FROM ? whole.problems * ST_LAY_MIN.again * ST_LAY_WHOLE : 0,
   };
   const tight = () => stRelay(plan, tasks, now, { ...material, tight: true });
-  const free = stNewPlanStudyDays(left);
+  let free = stNewPlanStudyDays(left);
   const phases = []; const out = []; const waiting = [];
-  const have = free.reduce((a, d) => a + d.hours * 60, 0);
+  let have = free.reduce((a, d) => a + d.hours * 60, 0);
   const want = ST_RELAY_WORKS.filter((w) => minutes[w] > 0 && !give.has(w)).map((work) => ({ work, minutes: minutes[work] }));
   const need = want.reduce((a, w) => a + w.minutes, 0);
   const mixed = want.find((w) => w.work === 'Mixed'); const learn = want.find((w) => w.work === 'Learn');
+  // Only quizzes or hard ones are left, and days to spare: the weeks between the practice exams begin sooner, rather than these days standing half empty.
+  if (examsAgain && want.length && !learn && !mixed && have > need * ST_LAY_STRETCH) {
+    let sum = 0; const cut = free.findIndex((d) => { sum += d.hours * 60; return sum >= need; });
+    if (cut >= 0 && free[cut + 1]) { until = free[cut + 1].date; left.exam = until; free = free.slice(0, cut + 1); have = sum; }
+  }
   let times = 1;
   if (mixed && have > need) { const more = learn ? Math.min(have - need, learn.minutes * (ST_LAY_STRETCH - 1)) : 0; if (learn) learn.minutes += more; const once = mixed.minutes; mixed.minutes += have - need - more; times = Math.max(1, Math.floor(mixed.minutes / once)); }
   // Too few hours: seeing everything again gives way before learning it does, down to a third.
@@ -7478,6 +7485,8 @@ function stRelay(plan, tasks, now, material) {
   };
 }
 
+/** Is this the practice exam he sits today: it stays his morning, whatever is laid behind it, while the day has its hours. */
+const stRelaySitsToday = (plan, t, today) => t.kind === 'exam' && t.date === today && stDayEffective(plan, today).hours * 60 >= Math.min(ST_LAY_MIN.exam, stLayLongest(plan) * 60) - 5;
 /** The names of the exams these tasks sit, in the exams' own order (`every`), whatever order the tasks are in. */
 function stRelayExamNames(tasks, every) {
   const at = (n) => { const i = (every || []).indexOf(n); return i < 0 ? 1e6 : i; };
@@ -7491,7 +7500,7 @@ const stRelayMissed = (list, today, gone, campaignDrop, moved, back) => moved.le
 /** stRelay when there is more work than time, or the practice exams' weeks have begun: every day to the exam is laid (stTightLay). */
 function stRelayTight(plan, list, today, { units: known, loose, waits, begun, moved, phaseOf, exams: every = [] }) {
   const works = [...ST_RELAY_WORKS, 'Practice Exams'];
-  const drop = list.filter((t) => !begun.has(t.id) && !stDayTaskDone(t) && t.placedBy === 'study' && !t.pinned && (waits.has(t.id) || works.includes((phaseOf.get(t.phaseId) || {}).work)));
+  const drop = list.filter((t) => !begun.has(t.id) && !stDayTaskDone(t) && t.placedBy === 'study' && !t.pinned && !stRelaySitsToday(plan, t, today) && (waits.has(t.id) || works.includes((phaseOf.get(t.phaseId) || {}).work)));
   const gone = new Set(drop.map((t) => t.id));
   const { campaigns, campaignDrop, campaignAdd } = stRelayCampaigns(plan, list, today);
   const larger = new Map(campaigns.map((c) => [c.id, c.minutes]));
@@ -7752,7 +7761,9 @@ function stTightLay(days, units, exams, material) {
   // Where he has put a reading late, its paper takes days on from there.
   while (at > 0 && at < days.length - k && stTightHurried(stRelayLearn(units, days.slice(0, at)), days.slice(0, at))) { sum += days[at].hours * 60; at += 1; }
   // The exams want days that hold one behind the papers; when those are all before, they stand among them.
-  const short = sum * ST_TIGHT_PACE < need || days.slice(at).filter((d) => d.hours * 60 >= sit - 5).length < k;
+  // Or only on the exam's eve: a practice exam there when a day before it holds one is no help.
+  const clear = (l) => l.filter((d) => d.hours * 60 >= sit - 5 && d.date < stPlanAddDays(days[days.length - 1].date, -1)).length;
+  const short = (at > 0 && clear(days.slice(at)) < k && clear(days) >= k) || sum * ST_TIGHT_PACE < need || days.slice(at).filter((d) => d.hours * 60 >= sit - 5).length < k;
   const runs = []; let first = days.slice(0, at); let then = days.slice(at);
   if (short) {
     // Short of time: the exams have a day each in the last weeks, and every other day is the papers'.
@@ -9900,6 +9911,30 @@ async function stRecBreakAdd(planId, draft, { moves = false, today = stPlanToday
   return breakId;
 }
 
+/** What a plan is laid by, as it is kept: its exam date and its week (stRecSettingsLay). */
+async function stRecSettingsKeep(planId) {
+  const r = await db.get('SELECT exam_date, study_days_json, hours_week FROM st_plans WHERE id = ?', [Number(planId) || 0]);
+  return r ? { exam: r.exam_date, studyDays: r.study_days_json, hoursWeek: r.hours_week } : null;
+}
+
+/**
+ * The plan laid again after its exam date or its week changed from `was`
+ * (stRecSettingsKeep); Undo puts the settings back with it. Resolves { exam
+ * (true when the date is another), relay, tasks, plan }, or null when nothing
+ * changed or Study did not lay the plan.
+ */
+async function stRecSettingsLay(planId, was, today = stPlanToday()) {
+  const now = await stRecSettingsKeep(planId);
+  if (!now || !was || (now.exam === was.exam && now.studyDays === was.studyDays)) return null;
+  const plan = await stRecPlan(planId);
+  if (!stCanRelay(plan, today) || today >= plan.exam) return null;
+  const tasks = await stRecTasksBetween(plan.id);
+  const relay = stRelay(plan, tasks, today, await stRelayMaterial(plan));
+  const exam = now.exam !== was.exam;
+  await stRecRelayApply(plan, relay, today, { label: exam ? 'Exam Date' : 'Hours', was });
+  return { exam, relay, tasks, plan };
+}
+
 /** The plan laid again around a break (`b`: one to add, or one it has), when it can be and Study has work on those days; null else, and its tasks are moved (stBreakMoves). */
 async function stBreakRelay(plan, tasks, b, today) {
   // Study's own work on those days, or a campaign's.
@@ -10126,7 +10161,7 @@ async function stRecReplanApply(planId, today = stPlanToday(), scope = null) {
 }
 
 /** A plan laid again (stRelay), written together with the whole of what it was, for Undo. Returns how many tasks were laid. */
-async function stRecRelayApply(plan, r, today, { label = `Replan of ${stHomeDate(today)}`, breakId = 0 } = {}) {
+async function stRecRelayApply(plan, r, today, { label = `Replan of ${stHomeDate(today)}`, breakId = 0, was = null } = {}) {
   const at = stNow() || 1;
   const rowsOf = async (table, ids) => (ids.length ? db.all(`SELECT * FROM ${table} WHERE id IN (${stPlaceholders(ids)})`, ids) : []);
   const before = { drop: await rowsOf('st_tasks', r.drop), moved: await rowsOf('st_tasks', r.moved.map((m) => m.id)), campaigns: await rowsOf('st_tasks', r.campaigns.map((c) => c.id)), phases: await rowsOf('st_plan_phases', r.phases.filter((p) => p.id).map((p) => p.id)) };
@@ -10151,7 +10186,7 @@ async function stRecRelayApply(plan, r, today, { label = `Replan of ${stHomeDate
     {
       sql: `INSERT OR REPLACE INTO st_plan_undo (plan_id, label, snapshot_json, at) VALUES (?, ?, json_set(?,
         '$.laid', json((SELECT json_group_array(id) FROM st_tasks WHERE plan_id = ? AND id > ?)), '$.added', json((SELECT json_group_array(id) FROM st_plan_phases WHERE plan_id = ? AND id > ?))), ?)`,
-      params: [plan.id, label, JSON.stringify({ relay: before, ...(breakId ? { breakId } : {}) }), plan.id, last, plan.id, lastPhase, at],
+      params: [plan.id, label, JSON.stringify({ relay: before, ...(breakId ? { breakId } : {}), ...(was ? { was } : {}) }), plan.id, last, plan.id, lastPhase, at],
     },
   ]);
   await stRecKeptRead();
@@ -10223,6 +10258,8 @@ async function stRecRelayUndo(id, snap) {
     ...moved.map((r) => ({ sql: 'UPDATE st_tasks SET date = ? WHERE id = ? AND done_at = 0', params: [r.date, r.id] })),
     ...campaigns.map((r) => ({ sql: 'UPDATE st_tasks SET target_count = ?, title = ?, minutes_planned = ? WHERE id = ? AND done_at = 0', params: [r.target_count, r.title, r.minutes_planned, r.id] })),
     ...(Number(snap.breakId) ? [{ sql: 'DELETE FROM st_plan_breaks WHERE id = ? AND plan_id = ?', params: [Number(snap.breakId), id] }] : []),
+    // The settings it was laid for go back with it.
+    ...(snap.was ? [{ sql: 'UPDATE st_plans SET exam_date = ?, study_days_json = ?, hours_week = ? WHERE id = ?', params: [snap.was.exam, snap.was.studyDays, snap.was.hoursWeek, id] }] : []),
     { sql: 'DELETE FROM st_plan_undo WHERE plan_id = ?', params: [id] },
   ]);
   await stRecKeptRead();
@@ -26109,7 +26146,29 @@ async function stPlanPinPaper(arg) {
   return r;
 }
 
-/** Change a setting of the plan ({ planId, exam } or { planId, day: 'Mon', hours }): no task moves; the spare hours follow. What cannot be is refused in words. */
+/** The plan being laid again after Plan Settings closed: another dialog about the plan waits for it. */
+let _stPlanLaying = Promise.resolve();
+
+/** Plan Settings closed, and the plan laid again for what was changed there: what a dialog that shows the plan starts from. */
+async function stPlanSettled() {
+  if (_stPlanAsk && _stPlanAsk.kind === 'settings' && _stPlanAsk.was) stPlanAskClose();
+  await _stPlanLaying;
+}
+
+/** Lay the plan again for the exam date or hours he changed from `was`, and say so with Undo. Resolves whether it was. */
+function stPlanLayAgain(planId, was) {
+  _stPlanLaying = _stPlanLaying.then(async () => {
+    const r = await stRecSettingsLay(planId, was);
+    if (!r) return false;
+    const words = [`${r.exam ? `The exam is on ${stHomeDate(r.plan.exam, { weekday: true })}` : 'Your hours are changed'}, and the plan is laid again to ${r.exam ? 'it' : 'them'}.`, stRelayOverWords(r.relay)].filter(Boolean).join(' ');
+    stSay(words);
+    _api.ui.showUndoToast({ message: words, undo: async () => { await stPlanUndo({ planId }); } });
+    return true;
+  }).catch((err) => { if (!stIsStopped(err)) { console.warn('[Study] the plan could not be laid again:', err && err.message); void _api.window.showInformationMessage('The change is saved, but the plan could not be laid again. Press Replan… to try again.'); } return false; });
+  return _stPlanLaying;
+}
+
+/** Change a setting of the plan ({ planId, exam } or { planId, day: 'Mon', hours }): the plan is laid again for it, when Plan Settings closes if it is open. What cannot be is refused in words. Resolves false, true, or 'laid' (the plan was laid again, Undo on screen). */
 async function stPlanSetting(arg, what) {
   const a = arg && typeof arg === 'object' ? arg : {};
   const plan = await stRecPlan(await stPlanIdFor(a));
@@ -26118,7 +26177,7 @@ async function stPlanSetting(arg, what) {
   let said;
   if (what === 'exam') {
     change = { exam: String(a.exam || '') };
-    said = `The exam is on ${stHomeDate(stPlanDateOf(change.exam) || plan.exam, { weekday: true, year: true })}. No task moved.`;
+    said = `The exam is on ${stHomeDate(stPlanDateOf(change.exam) || plan.exam, { weekday: true, year: true })}.`;
   } else if (what === 'timeoff') {
     // The calendar whose all-day events are time off ('' for none): one of those the calendar offers now.
     const id = String(a.calendarId || '');
@@ -26131,14 +26190,16 @@ async function stPlanSetting(arg, what) {
     const h = a.hours === '' || a.hours == null ? 0 : Number(a.hours);
     if (i < 0 || !Number.isFinite(h) || h < 0 || h > 24) return stPlanRefuse('Give a day of the week and its hours, from 0 to 24.');
     change = { studyDays: { ...plan.studyDays, [ST_PLAN_WEEKDAYS[i]]: h } };
-    said = `${ST_PLAN_WEEKDAY_NAMES[i]}s have ${stHomeHours(h)}. No task moved.`;
+    said = `${ST_PLAN_WEEKDAY_NAMES[i]}s have ${stHomeHours(h)}.`;
   }
+  const was = what === 'timeoff' ? null : await stRecSettingsKeep(plan.id);
   const problem = await stRecPlanSet(plan.id, change).catch((err) => stSentence(stErrText(err)));
   if (problem) { if (_stPlanAsk && _stPlanAsk.kind === 'settings') _stPlanAsk.why.textContent = problem; return stPlanRefuse(problem); }
-  if (_stPlanAsk && _stPlanAsk.kind === 'settings') _stPlanAsk.changed = true;
+  const open = _stPlanAsk && _stPlanAsk.kind === 'settings' && _stPlanAsk.planId === plan.id ? _stPlanAsk : null;
+  if (open && was) open.was = open.was || was;
   // With Settings open (aria-modal: the page behind is not read), it is said in the dialog's own live region.
   if (_stPlanAsk && _stPlanAsk.kind === 'settings') { _stPlanAsk.why.textContent = ''; _stPlanAsk.say(said); } else stSay(said);
-  return true;
+  return !open && was && (await stPlanLayAgain(plan.id, was)) ? 'laid' : true;
 }
 
 /** The part of a plan a replan was asked for ({ from } or { day, to }, stReplanScoped), from a command's argument; null for all of it. */
@@ -26173,6 +26234,7 @@ async function stPlanReplan(arg) {
     return moved;
   }
   const planId = await stPlanIdFor(arg);
+  await stPlanSettled();
   const scope = stPlanScopeOf(arg);
   const p = planId ? await stRecReplanPreview(planId, stPlanToday(), scope) : null;
   if (p) p.plan.studied = await stRecStudied(p.plan);
@@ -26364,6 +26426,7 @@ async function stPlanAddBreak(arg) {
     return id;
   }
   const planId = await stPlanIdFor(arg);
+  await stPlanSettled();
   const plan = planId ? await stRecPlan(planId) : null;
   if (!plan) return 0;
   const filled = arg && typeof arg === 'object' && arg.ask ? stBreakOf(arg) : null;
@@ -26501,8 +26564,8 @@ async function stPlanRemoveBreak(id) {
  * (a press outside does not close it): the hours of each day of the week,
  * the exam date (the kit's date field), the hours to spare over the whole
  * plan with Replan… when there are none, and the time off with Add Time
- * Off…. Each change is saved as it is made and moves no task; the figures
- * follow the record while it is open.
+ * Off…. Each change is saved as it is made, the figures follow while it is
+ * open, and the plan is laid again when it closes (stPlanLayAgain).
  */
 async function stPlanSettings(arg) {
   const planId = await stPlanIdFor(arg);
@@ -26514,9 +26577,9 @@ async function stPlanSettings(arg) {
   const ask = { kind: 'settings', planId: plan.id, dialog: null, busy: false, why: null };
   ask.dialog = ui.showDialog({
     id: 'study.plan.settingsDialog', title: 'Plan Settings', form: true,
-    description: 'Each change is saved as you make it. Replan then puts the work on the days again.',
+    description: `Each change is saved as you make it. ${stCanRelay(plan, stPlanToday()) ? 'The plan is laid again when you close this.' : 'Replan then puts the work on the days again.'}`,
     cancelLabel: 'Close',
-    onClose: () => { if (_stPlanAsk === ask) _stPlanAsk = null; for (const d of owned) d.dispose(); },
+    onClose: () => { if (_stPlanAsk === ask) _stPlanAsk = null; for (const d of owned) d.dispose(); if (ask.was) void stPlanLayAgain(ask.planId, ask.was); },
   });
   _stPlanAsk = ask;
   const body = ask.dialog.body;
@@ -26588,8 +26651,8 @@ async function stPlanSettings(arg) {
     const words = stPlanSpareWords(spare);
     if (spareWords.textContent !== words) spareWords.textContent = words;
     spareWords.classList.toggle('st-home__weekwords--over', stPlanOver(spare));
-    // A plan laid by amounts takes a new date or new hours into every week: Replan… is there once one is changed.
-    const offer = stPlanOver(spare) || (ask.changed && stCanRelay(now, stPlanToday()));
+    // Work over the hours with nothing changed here: Replan…. What he changes here is laid when this closes.
+    const offer = stPlanOver(spare) && !(ask.was && stCanRelay(now, stPlanToday()));
     const hasReplan = !!replanHost.firstChild;
     if (hasReplan && !offer) replanHost.replaceChildren();
     if (!hasReplan && offer) ui.createButton(replanHost, { id: 'study.plan.set.replan', label: 'Replan…', icon: 'refresh-cw', kind: 'ghost', size: 'sm', title: 'See where Study would move its own tasks, then decide. Nothing you placed is moved.', command: 'study.plan.replan', args: [{ planId: now.id }] });
@@ -26628,8 +26691,8 @@ function registerPlan(context) {
     ['study.plan.breakMenu', (id, key) => { const pane = stPlanPane(key); return pane ? pane.breakMenu(id) : undefined; }],
     ['study.plan.addBreak', (arg) => stPlanAddBreak(arg)],
     ['study.plan.removeBreak', (id) => (Number(id) ? stPlanRemoveBreak(Number(id)) : undefined)],
-    ['study.plan.setExam', (arg) => stPlanSetting(arg, 'exam')],
-    ['study.plan.setWeekday', (arg) => stPlanSetting(arg, 'weekday')],
+    ['study.plan.setExam', async (arg) => !!(await stPlanSetting(arg, 'exam'))],
+    ['study.plan.setWeekday', async (arg) => !!(await stPlanSetting(arg, 'weekday'))],
     ['study.plan.setTimeOff', (arg) => stPlanSetting(arg, 'timeoff')],
     ['study.plan.moveBreakTasks', (arg) => stPlanMoveBreakTasks(arg)],
     ['study.plan.settings', (arg) => stPlanSettings(arg)],
@@ -30093,6 +30156,8 @@ async function stChatPlanText(plan, args) {
 function stPlanChangeOf(plan, tasks, change, today) {
   const c = change || {};
   let after = null; let words = ''; let button = 'Set Hours'; let same = false;
+  // A new exam date or week lays a plan of Study's again (stPlanLayAgain); a day's own hours move nothing.
+  const relaid = (p) => c.kind !== 'day' && !!p && stCanRelay(p, today) && today < p.exam;
   if (c.kind === 'exam') {
     const exam = stPlanDateOf(c.exam);
     if (!exam) return { problem: 'Give the exam date as a date, for example 2027-04-20.' };
@@ -30102,7 +30167,7 @@ function stPlanChangeOf(plan, tasks, change, today) {
     same = exam === plan.exam;
     button = 'Set Exam Date';
     const late = (tasks || []).filter((t) => !stDayTaskDone(t) && t.date >= exam).length;
-    words = `The exam would be on ${stHomeDate(exam, { weekday: true, year: true })}; it is on ${stHomeDate(plan.exam, { weekday: true, year: true })} now.${late ? ` ${late} ${late === 1 ? 'task' : 'tasks'} would then be on the exam's day or after it; Replan… moves Study's own.` : ''}`;
+    words = `The exam would be on ${stHomeDate(exam, { weekday: true, year: true })}; it is on ${stHomeDate(plan.exam, { weekday: true, year: true })} now.${late && !relaid(after) ? ` ${late} ${late === 1 ? 'task' : 'tasks'} would then be on the exam's day or after it; Replan… moves Study's own.` : ''}`;
   } else {
     const h = c.hours === '' || c.hours == null ? NaN : Number(c.hours);
     if (!Number.isFinite(h) || h < 0 || h > 24) return { problem: 'Give the hours as a number from 0 to 24.' };
@@ -30129,7 +30194,7 @@ function stPlanChangeOf(plan, tasks, change, today) {
       if (!(h > 0)) button = 'Take Day Off';
     }
   }
-  const spare = `No task moves. Now: ${stPlanSpareWords(stPlanSpare(plan, tasks, today))} After: ${stPlanSpareWords(stPlanSpare(after, tasks, today))}`;
+  const spare = `${relaid(after) ? 'The plan is laid again for it.' : 'No task moves.'} Now: ${stPlanSpareWords(stPlanSpare(plan, tasks, today))} After: ${stPlanSpareWords(stPlanSpare(after, tasks, today))}`;
   return { problem: '', words: `${words} ${spare}`, button, same };
 }
 
@@ -30172,7 +30237,8 @@ async function stPlanChange(arg) {
         : c.kind === 'weekday' ? await stPlanSetting({ planId: plan.id, day: c.day, hours: c.hours }, 'weekday')
           : await stPlanSetDay(Number(c.hours) > 0 ? { planId: plan.id, date: c.date, hours: c.hours } : { planId: plan.id, date: c.date, off: true });
     } catch (err) { done = false; void _api.window.showInformationMessage(`The plan could not be changed: ${stSentence(stErrText(err))} Nothing changed.`); }
-    if (done) _api.ui.showUndoToast({ message: ask.done, undo: async () => { await stPlanChangeUndo(plan.id, c, before); } });
+    // Laid again for it, that said so and offers the Undo of both.
+    if (done && done !== 'laid') _api.ui.showUndoToast({ message: ask.done, undo: async () => { await stPlanChangeUndo(plan.id, c, before); } });
     return !!done;
   }
   const a = arg && typeof arg === 'object' ? arg : {};
@@ -31261,7 +31327,7 @@ export const __testables = {
   stTaskView, stTaskMoveDays, stTaskRows, stRecordPage, stNewPlanWeekOf, stCmdNewPlan, stPlanSetDay, stPlanPinPaper, stPlanReplan, stPlanAddBreak, stPlanLoad, stPlanFirstShown, stPlanStrip, stPlanPane, renderPlan, registerPlan,
   // 61-page-parts, 64-new-plan, 66-plan, 66-plan-ask: the second round (one header, a refusal said, New Plan's preview, the plan's settings)
   ST_VIEWS, stSay, stPageParts, stViewNav, stStudyHead, stPageEmpty, stHomeNoneWords, stNewPlanPreview, stNewPlanOrdered, stNewPlanFormOf, stPlanWeekRows, stPlanWeekFill, stPlanSpareWords, stPlanSetting, stPlanUndo, stPlanRemoveBreak, stPlanBreakPreview, stHomeMoveTask, registerCompanion,
-  stRecDayOffToggle, stRecPlanCreate, stRecBreakAdd, stRecBreakRemove, stRecBreakKeep, stRecBreakRestore, stRecPlanSet, stPlanSettingsProblem, stProgressReady, stRecPinPaper, stRecReplanPreview, stRecReplanApply, stRecUndoOf, stRecReplanUndo,
+  stRecDayOffToggle, stRecPlanCreate, stRecBreakAdd, stRecBreakRemove, stRecBreakKeep, stRecBreakRestore, stRecPlanSet, stRecSettingsKeep, stRecSettingsLay, stPlanSettingsProblem, stProgressReady, stRecPinPaper, stRecReplanPreview, stRecReplanApply, stRecUndoOf, stRecReplanUndo,
   // 18-home-model, 61-paper-card, 61-home: Home, drawn from the record
   stHomeDate, stHomeDayName, stHomeHours, stHomeNum, stHomePaperOfDay, stHomePapersOfDay, stHomeHeadLine, stHomeWeekHours, stHomeWeeks, stHomeStrip, stHomeRows, stHomeStartKind, stHomeSoFar,
   stHomeDraftTask, stHomeCardModel, stHomePlanSettled, stHomeCanOpen, stHomeHas, stHomeUnitsOf, stHomeOpenTaskNow, stHomeRemoveTask, stHomeMinutesWords, stWorkHolders, stWorkCanOpen, stWorkOpen, stPaperOpenTool, _stProgressProviders, stLandsOnHome, stIsStudyEditor, stPaperGroups, stPaperDoors, stPaperCardData, stPaperOpen, stPaperCard, stOpenHome,

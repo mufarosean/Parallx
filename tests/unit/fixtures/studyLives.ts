@@ -9,7 +9,7 @@ import { studyHarness } from './studyDoor';
 type Any = any;
 
 const DOORS = ['__testables', 'stRecReplanPreview', 'stRecReplanApply', 'stRecReplanUndo', 'stRecMoveRework', 'stRecMovePreview', 'stRecTaskMove', 'stRecTaskTick', 'stRecTaskUntick', 'stRecTaskRemove',
-  'stRecTaskAdd', 'stRecBreakAdd', 'stRecBreakRemove', 'stRecPlanSet', 'stRecDaySet', 'stRecDayOffToggle', 'stRecCampaignSave', 'stRecPhaseRemove', 'stRecPlanCarry', 'stNewPlanMake', 'stRecPlan', 'stRecTask',
+  'stRecTaskAdd', 'stRecBreakAdd', 'stRecBreakRemove', 'stRecPlanSet', 'stRecSettingsKeep', 'stRecSettingsLay', 'stRecDaySet', 'stRecDayOffToggle', 'stRecCampaignSave', 'stRecPhaseRemove', 'stRecPlanCarry', 'stNewPlanMake', 'stRecPlan', 'stRecTask',
   'stHomeLoad', 'stPlanLoad', 'stProgressLoad', 'stTaskQuizOpen', 'stTaskQuizHas', 'stBankRows', 'stDayEffective', 'stPlanAddDays', 'stListSessionItems', 'stAnswerItem', 'stIsQuizTask', 'stQuizOfKey'];
 
 /** The same numbers for the same seed. */
@@ -141,7 +141,11 @@ export async function studyLife(seed: number, setClock: (date: string) => void, 
       else if (k < 0.54) await undoable(`rework ${t.title} to ${to}`, async () => { const task = await S.stRecTask(t.id); await S.stRecMovePreview(task, to, day); return S.stRecMoveRework(task, to, day); }, { his: [t.id] }, () => S.stRecReplanUndo(plan));
       else if (k < 0.62) { const a = days(day, int(0, 20)); await act('break', () => S.stRecBreakAdd(plan, { name: 'Trip', start: a, end: days(a, pick([0, 2, 6, 13, 27])) }, { moves: true, today: day })); }
       else if (k < 0.65) { const b = h.one('SELECT id FROM st_plan_breaks WHERE plan_id = ? LIMIT 1', plan); if (b) await act('remove break', () => S.stRecBreakRemove(b.id)); }
-      else if (k < 0.71) { const e = days(day, pick([1, 3, 8, 20, 45, 90])); await act(`exam on ${e}`, async () => { if (!(await S.stRecPlanSet(plan, { exam: e }))) exam = e; }); if (r() < 0.8) await replan(); }
+      else if (k < 0.64) {
+        // The testing centre opens a later day: the exam moves four days to two weeks on, and the plan follows; sometimes taken back.
+        const was = exam; const to = days(exam, int(4, 14)); const kept = await S.stRecSettingsKeep(plan);
+        await undoable(`exam put off to ${to}`, async () => { if (await S.stRecPlanSet(plan, { exam: to })) return null; exam = to; return S.stRecSettingsLay(plan, kept, day); }, { laid: true }, async (v: Any) => { if (!v) return false; const n = await S.stRecReplanUndo(plan); if (n) exam = was; return n; });
+      } else if (k < 0.71) { const e = days(day, pick([1, 3, 8, 20, 45, 90])); await act(`exam on ${e}`, async () => { if (!(await S.stRecPlanSet(plan, { exam: e }))) exam = e; }); if (r() < 0.8) await replan(); }
       else if (k < 0.77) { await act('other hours', () => S.stRecPlanSet(plan, { studyDays: week() })); if (r() < 0.7) await replan(); }
       else if (k < 0.82) await act(`day off ${to}`, () => S.stRecDayOffToggle(plan, to));
       else if (k < 0.85) await act(`hours of ${to}`, () => S.stRecDaySet(plan, to, { hours: pick([0.25, 1, 4, 8]) }));

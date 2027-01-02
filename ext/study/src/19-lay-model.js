@@ -357,7 +357,9 @@ function stLayPhaseTasks(phase, days, { units = [], exams = [], loose = 0, longe
     const end = days[days.length - 1].date; const first = days[0].date;
     const span = stPlanDaysBetween(first, end) + 1;
     exams.forEach((name, j) => {
-      const from = stPlanAddDays(first, Math.floor((j * span) / n)); const to = stPlanAddDays(first, Math.floor(((j + 1) * span) / n) - 1);
+      // More weeks than exams (the date moved later): counted back from two days before the exam, so the last one is never long before it nor on its eve.
+      const over = span >= 7 * n + 2; const from = over ? stPlanAddDays(end, -1 - 7 * (n - j)) : stPlanAddDays(first, Math.floor((j * span) / n));
+      const to = over ? stPlanAddDays(from, 6) : stPlanAddDays(first, Math.floor(((j + 1) * span) / n) - 1);
       const free = fits.filter((d) => !sat.has(d.date));
       const near = free.filter((d) => d.date >= from && d.date <= to); const early = near.filter((d) => d.date < stPlanAddDays(end, -1));
       const pick = (early.length ? early : near.length ? near : free).reduce((a, d) => (!a || d.hours > a.hours ? d : a), null);

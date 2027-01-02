@@ -905,11 +905,11 @@ describe('Fix round: the day shown, Enter, Settings said', () => {
     expect(spare.getAttribute('role')).toBe('status');
     const was = text(spare);
     await s.exec('study.plan.setWeekday', { planId: 1, day: 'Fri', hours: 2 });
-    await waitFor(() => text(d.querySelector('.st-sr[role="status"]')) === 'Fridays have 2 h. No task moved.', 'the change said in the dialog');
+    await waitFor(() => text(d.querySelector('.st-sr[role="status"]')) === 'Fridays have 2 h.', 'the change said in the dialog');
     await waitFor(() => text(d.querySelector('.st-plan__sparewords')) !== was, 'the spare hours followed');
     expect(d.querySelector('.st-plan__sparewords')).toBe(spare);
     await s.exec('study.plan.setExam', { planId: 1, exam: '2027-01-25' });
-    await waitFor(() => /^The exam is on .*No task moved\.$/.test(text(d.querySelector('.st-sr[role="status"]'))), 'the exam change said in the dialog');
+    await waitFor(() => /^The exam is on .*2027\.$/.test(text(d.querySelector('.st-sr[role="status"]'))), 'the exam change said in the dialog');
     expect(d.querySelector('.st-plan__sparewords')).toBe(spare);
   });
 });

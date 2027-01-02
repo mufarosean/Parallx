@@ -133,7 +133,9 @@ function stTightLay(days, units, exams, material) {
   // Where he has put a reading late, its paper takes days on from there.
   while (at > 0 && at < days.length - k && stTightHurried(stRelayLearn(units, days.slice(0, at)), days.slice(0, at))) { sum += days[at].hours * 60; at += 1; }
   // The exams want days that hold one behind the papers; when those are all before, they stand among them.
-  const short = sum * ST_TIGHT_PACE < need || days.slice(at).filter((d) => d.hours * 60 >= sit - 5).length < k;
+  // Or only on the exam's eve: a practice exam there when a day before it holds one is no help.
+  const clear = (l) => l.filter((d) => d.hours * 60 >= sit - 5 && d.date < stPlanAddDays(days[days.length - 1].date, -1)).length;
+  const short = (at > 0 && clear(days.slice(at)) < k && clear(days) >= k) || sum * ST_TIGHT_PACE < need || days.slice(at).filter((d) => d.hours * 60 >= sit - 5).length < k;
   const runs = []; let first = days.slice(0, at); let then = days.slice(at);
   if (short) {
     // Short of time: the exams have a day each in the last weeks, and every other day is the papers'.
