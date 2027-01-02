@@ -6,6 +6,7 @@
  */
 import { describe, expect, it } from 'vitest';
 import { studyHarness } from './fixtures/studyDoor';
+import { usual } from './fixtures/studyUsual';
 
 type Any = any;
 const week = { Mon: 2, Tue: 2, Wed: 2, Thu: 2, Sat: 5, Sun: 4 };
@@ -21,7 +22,7 @@ async function world() {
     await X.stAddProblems(Array.from({ length: 8 + i * 2 }, (_, k) => ({ title: `P${i}.${k}`, workbook: '{}', paperId: i, source: 'rf' })));
   }
   for (let i = 1; i <= 3; i++) await X.stAddProblems([{ title: `E${i}`, workbook: '{}', paperId: 0, source: 'exam', group: `pe${i}`, groupLabel: `Practice Exam ${i}` }]);
-  const id = await X.stNewPlanMake({ subjectId: 1, name: 'Spring', start: '2027-01-04', exam: '2027-04-05', studyDays: week, timeOff: [{ name: 'Trip', start: '2027-01-29', end: '2027-02-01' }] });
+  const id = await X.stNewPlanMake({ subjectId: 1, name: 'Spring', start: '2027-01-04', exam: '2027-04-05', studyDays: week, timeOff: [{ name: 'Trip', start: '2027-01-29', end: '2027-02-01' }], phases: usual('2027-01-04', '2027-04-05') });
   h.sql.exec("UPDATE st_tasks SET done_at = 1, done_on = date WHERE date < '2027-01-05'");
   return { h, X, id, asked, say: (a: string) => { answer = a; } };
 }
@@ -36,7 +37,7 @@ describe('moving a task and reworking the plan round it', () => {
     const sum = (k: string) => h.one(`SELECT SUM(${k === 'read' ? 'target_to - target_from + 1' : 'target_count'}) AS n FROM st_tasks WHERE kind = '${k}'`).n;
     const totals = { read: sum('read'), problems: sum('problems') };
     const exams = h.all("SELECT date, title FROM st_tasks WHERE kind = 'exam' ORDER BY title");
-    const learnEnd = phasesBefore.find((p: Any) => p.work === 'Learn').end_date;
+    const learnEnd = phasesBefore.find((p: Any) => p.name === 'Learn').end_date;
     const reads = before.filter((t: Any) => t.kind === 'read' && !t.done_at);
     expect(reads.length).toBeGreaterThan(12);
     let moved = 0; let local = 0;
@@ -54,7 +55,7 @@ describe('moving a task and reworking the plan round it', () => {
       expect(open.find((r: Any) => r.id === t.id).date, at).toBe(to);
       for (const r of open) if (r.kind === 'read' && r.paper_id === t.paper_id && r.target_from > t.target_to) expect(r.date >= to, `${at}: ${r.title} on ${r.date}`).toBe(true);
       // No practice on a paper before any of it is read.
-      for (const r of open) if (['problems', 'questions'].includes(r.kind)) expect(r.date >= now.filter((x: Any) => x.kind === 'read' && x.paper_id === r.paper_id).map((x: Any) => x.date).sort()[0], `${at}: ${r.title}`).toBe(true);
+      for (const r of open) if (['problems', 'questions'].includes(r.kind) && r.paper_id) expect(r.date >= now.filter((x: Any) => x.kind === 'read' && x.paper_id === r.paper_id).map((x: Any) => x.date).sort()[0], `${at}: ${r.title}`).toBe(true);
       expect(h.all("SELECT date, title FROM st_tasks WHERE kind = 'exam' ORDER BY title"), at).toEqual(exams);
       // Every other day is inside its hours, none is a day off.
       const by2 = new Map<string, number>(); for (const r of open) if (r.kind !== 'exam') by2.set(r.date, (by2.get(r.date) ?? 0) + r.minutes_planned);
@@ -62,7 +63,7 @@ describe('moving a task and reworking the plan round it', () => {
       // The phases follow one another, and each holds its own tasks.
       const ph = h.all('SELECT * FROM st_plan_phases ORDER BY start_date'); const own = new Map(ph.map((p: Any) => [p.id, p]));
       for (let k = 1; k < ph.length; k++) expect(ph[k].start_date > ph[k - 1].end_date, `${at}: ${ph[k].name}`).toBe(true);
-      for (const r of open) if (r.placed_by === 'study') { const p: Any = own.get(r.phase_id); expect(r.date >= p.start_date && r.date <= p.end_date, `${at}: ${r.title} on ${r.date}`).toBe(true); }
+      for (const r of open) if (r.placed_by === 'study') { const p: Any = own.get(r.phase_id); expect(r.date >= p.start_date, `${at}: ${r.title} on ${r.date}`).toBe(true); }
       // Days before both of them, and every phase but the learning's own stretch, are as they were.
       const first = to < t.date ? to : t.date; const same = (l: Any[]) => l.filter((r: Any) => r.date < first).map((r: Any) => [r.id, r.date, r.title]);
       if (ph.every((p: Any, k: number) => p.end_date === phasesBefore.find((x: Any) => x.id === p.id).end_date || k > 9)) { expect(same(now), at).toEqual(same(before)); local += 1; }
@@ -78,19 +79,16 @@ describe('moving a task and reworking the plan round it', () => {
     expect(local / moved).toBeGreaterThan(0.8);
   });
 
-  it('holds a reading sent past the learning: the papers are learned after it, before the exams, whose weeks stay', async () => {
+  it('holds a reading sent past its phase: nothing of its paper is lost, the phases and the exams stay where he put them', async () => {
     const { h, X, id } = await world();
-    const learn = h.one("SELECT end_date AS e FROM st_plan_phases WHERE work = 'Learn'").e;
+    const phases = h.all('SELECT * FROM st_plan_phases ORDER BY id'); const exams = h.all("SELECT date, title FROM st_tasks WHERE kind = 'exam' ORDER BY title"); const learn = phases.find((p: Any) => p.name === 'Learn').end_date;
+    const pages = () => h.one("SELECT SUM(target_to - target_from + 1) AS n FROM st_tasks WHERE paper_id = 4 AND kind = 'read'").n; const all = pages();
     const t = await X.stRecTask(h.one("SELECT id FROM st_tasks WHERE kind = 'read' AND paper_id = 4 AND done_at = 0 ORDER BY date LIMIT 1").id);
     let to = X.stPlanAddDays(learn, 4); while (!hours(X, await X.stRecPlan(id), to)) to = X.stPlanAddDays(to, 1);
     await X.stRecMoveRework(t, to, today);
-    const ph = (w: string) => h.one('SELECT start_date AS s, end_date AS e FROM st_plan_phases WHERE work = ?', w);
-    const rest = h.all("SELECT date FROM st_tasks WHERE paper_id = 4 AND kind IN ('read', 'problems') AND id <> ?", t.id);
-    expect(rest.length).toBeGreaterThan(0);
-    for (const r of rest) expect(r.date >= to).toBe(true);
-    expect(ph('Learn').e >= to).toBe(true);
-    expect(ph('Learn').e < ph('Practice Exams').s).toBe(true);
-    expect(h.one("SELECT COUNT(*) AS n FROM st_tasks WHERE kind = 'quiz'").n).toBeGreaterThan(0);
+    expect(pages()).toBe(all); expect(h.one('SELECT date FROM st_tasks WHERE id = ?', t.id).date).toBe(to);
+    for (const r of h.all("SELECT date FROM st_tasks WHERE paper_id = 4 AND kind = 'read' AND target_from > ?", t.to)) expect(!r.date || r.date >= to).toBe(true);
+    expect(h.all('SELECT * FROM st_plan_phases ORDER BY id')).toEqual(phases); expect(h.all("SELECT date, title FROM st_tasks WHERE kind = 'exam' ORDER BY title")).toEqual(exams);
   });
 
   it('an exam moved within its weeks leaves the other exams alone; the practice between them is laid round it', async () => {
@@ -106,18 +104,13 @@ describe('moving a task and reworking the plan round it', () => {
 });
 
 describe('the smallest change that holds', () => {
-  it('mixed practice and a coverage quiz moved within their phase change places with what is there', async () => {
-    const { h, X, id } = await world();
-    const plan = await X.stRecPlan(id);
-    for (const kind of ['mixed', 'quiz']) {
-      const days = h.all('SELECT id, date FROM st_tasks WHERE kind = ? ORDER BY date', kind).filter((t: Any) => hours(X, plan, t.date) === 120);
-      const [a, b] = [days[1], days[2]];
-      const before = h.all('SELECT id, date FROM st_tasks WHERE id NOT IN (?, ?) ORDER BY id', a.id, b.id);
-      await X.stRecMoveRework(await X.stRecTask(a.id), b.date, today);
-      expect(h.all('SELECT id, date FROM st_tasks WHERE id IN (?, ?) ORDER BY id', a.id, b.id).map((t: Any) => t.date).sort(), kind).toEqual([a.date, b.date].sort());
-      expect(h.one('SELECT date FROM st_tasks WHERE id = ?', a.id).date, kind).toBe(b.date);
-      const moved = h.all('SELECT id, date FROM st_tasks WHERE id NOT IN (?, ?) ORDER BY id', a.id, b.id).filter((t: Any, i: number) => t.date !== before[i].date);
-      for (const t of moved) expect([a.date, b.date], kind).toContain(t.date);
+  it('mixed practice and a coverage quiz moved within their phase change only the days between, and nothing is lost', async () => {
+    const { h, X, id } = await world(); const plan = await X.stRecPlan(id);
+    for (const kind of ["kind = 'problems' AND paper_id = 0", "kind = 'quiz'"]) {
+      const all = h.all(`SELECT id, date FROM st_tasks WHERE ${kind} AND date > '' ORDER BY date`); expect([kind, all.length > 1]).toEqual([kind, true]); const a = all[1]; let to = X.stPlanAddDays(a.date, 1); while (!hours(X, plan, to)) to = X.stPlanAddDays(to, 1);
+      const out = () => h.all('SELECT id, date, title FROM st_tasks WHERE date < ? OR date > ? ORDER BY id', a.date, X.stPlanAddDays(to, 7)); const n = () => h.one(`SELECT SUM(target_count) AS n FROM st_tasks WHERE ${kind}`).n; const before = [out(), n()];
+      await X.stRecMoveRework(await X.stRecTask(a.id), to, today);
+      expect(h.one('SELECT date FROM st_tasks WHERE id = ?', a.id).date, kind).toBe(to); expect([out(), n()], kind).toEqual(before);
     }
   });
 

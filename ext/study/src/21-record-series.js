@@ -41,11 +41,11 @@ async function stRecTasksPutBack(kept) {
 async function stRecReadPart(taskId, page) {
   const was = await db.get('SELECT * FROM st_tasks WHERE id = ?', [Number(taskId) || 0]);
   if (!was || was.kind !== 'read' || !(was.target_from > 0) || page < was.target_from || page >= was.target_to) return null;
-  const words = stLayNameOf({ title: was.title }); const each = (Number(was.minutes_planned) || 0) / (was.target_to - was.target_from + 1);
-  const title = (from, to) => stPlanTaskWords('Read', words, { from, to }, false); const at = stNow();
+  const words = stPhaseNameOf({ kind: 'read', title: was.title }); const what = was.target_tag || 'read'; const each = (Number(was.minutes_planned) || 0) / (was.target_to - was.target_from + 1);
+  const title = (from, to) => stPhaseReadWords(what, words, { from, to }); const at = stNow();
   await db.runAll([
     { sql: 'UPDATE st_tasks SET target_to = ?, title = ?, minutes_planned = ?, updated_at = ? WHERE id = ?', params: [page, title(was.target_from, page), stLayMinutes(each * (page - was.target_from + 1)), at, was.id] },
-    { sql: 'INSERT INTO st_tasks (plan_id, date, paper_id, kind, title, target_from, target_to, target_count, minutes_planned, ord, placed_by, pinned, phase_id, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?)', params: [was.plan_id, was.date, was.paper_id, 'read', title(page + 1, was.target_to), page + 1, was.target_to, stLayMinutes(each * (was.target_to - page)), was.ord, was.placed_by, was.pinned, was.phase_id, at] },
+    { sql: 'INSERT INTO st_tasks (plan_id, date, paper_id, kind, title, target_from, target_to, target_count, minutes_planned, ord, placed_by, pinned, phase_id, target_tag, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?, ?, ?, ?, ?)', params: [was.plan_id, was.date, was.paper_id, 'read', title(page + 1, was.target_to), page + 1, was.target_to, stLayMinutes(each * (was.target_to - page)), was.ord, was.placed_by, was.pinned, was.phase_id, was.target_tag || '', at] },
   ]);
   const rest = Number((await db.get('SELECT MAX(id) AS n FROM st_tasks WHERE plan_id = ? AND target_from = ? AND paper_id = ?', [was.plan_id, page + 1, was.paper_id])).n);
   stRecordChanged('tasks');

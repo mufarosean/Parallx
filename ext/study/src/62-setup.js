@@ -1,15 +1,14 @@
 // ═══════════════════════════════════════════════════════════════════════════
-// SECTION 62s: SETTING UP A SUBJECT — one form: its folder, its dates and
-// hours, what was found for each paper, and Create
+// SECTION 62s: SETTING UP A SUBJECT — one form: its folder, what was found
+// for each paper, and Create
 // ═══════════════════════════════════════════════════════════════════════════
 //
-// New Subject… asks what only he knows (the folder, the days, the hours) and
-// finds the rest: the papers the files name (or the syllabus lists, once his
+// New Subject… asks for the folder and finds the rest: the papers the files name (or the syllabus lists, once his
 // model has read it), each paper's guide, source and notes page, the
 // workbooks of problems, the practice exams, his database of questions. Only a
 // file it cannot place is asked about. Create makes the subject, brings the
-// problems and questions in, and lays the plan; with no exam date there is no
-// plan yet. Nothing he has is written to.
+// problems and questions in; all the material is there before a plan is made,
+// and the plan's own form (64-new-plan.js) opens next. Nothing he has is written to.
 
 /** Everything a folder holds for a subject, read now: { folder, files, papers, placed, notes: Map(paper name -> page id), exams, workbooks }. */
 async function stSetupRead(folder, known, moves = [], syllabus = null, dirs = {}) {
@@ -96,7 +95,7 @@ async function stSetupAsk(filled = {}) {
   const form = block(body, 'st-ask__form');
   const row = (label) => { const r = block(form, 'st-camp__row'); block(r, 'st-ask__label', { tag: 'span', text: label, attrs: { 'aria-hidden': 'true' } }); return block(r, 'st-camp__cell'); };
 
-  const [folders, everything, known, databases, last] = await Promise.all([stWorkspaceFolders(), stWorkspaceFilesUnder([''], 6, 4000), stSetupKnown(), stSetupDatabases(), db.get("SELECT study_days_json FROM st_plans WHERE study_days_json <> '{}' ORDER BY created_at DESC, id DESC LIMIT 1")]);
+  const [folders, everything, known, databases] = await Promise.all([stWorkspaceFolders(), stWorkspaceFilesUnder([''], 6, 4000), stSetupKnown(), stSetupDatabases()]);
   if (_stSetup !== ask) return false;
   const first = String(filled.folder || '') || stSetupFolderOf(everything);
   if (first && !folders.includes(first)) folders.push(first);
@@ -117,8 +116,6 @@ async function stSetupAsk(filled = {}) {
   ask.inputs.name = name.element.matches('input') ? name.element : name.element.querySelector('input');
   ask.inputs.name.addEventListener('input', () => { ask.named = true; });
   ask.named = !!filled.name;
-  // His week as he last had it, until he changes it.
-  stPlanFields(ask, form, block, row, { studyDays: last ? stParseJson(last.study_days_json, {}) : {}, ...filled });
   if (databases.length) {
     ask.questions = stSetupQuestionsOf(databases);
     const pick = () => { ask.mapping = (databases.find((d) => d.id === ask.questions) || {}).mapping || null; };
@@ -203,34 +200,9 @@ async function stSetupAsk(filled = {}) {
     }
   }
   stAskEnter(ask, 'study.newSubject');
-  (first ? ask.inputs.exam : folderSel.element.querySelector('button') || folderSel.element).focus();
+  (first ? ask.inputs.name : folderSel.element.querySelector('button') || folderSel.element).focus();
   await read();
   return true;
-}
-
-/** The dates, hours and time off of a plan, as rows of the form (what stNewPlanFormOf reads). */
-function stPlanFields(ask, form, block, row, had) {
-  const ui = _api.ui;
-  const today = stPlanToday();
-  const dates = row('Dates');
-  const next = stPlanAddDays(today, (8 - (new Date(`${today}T12:00:00Z`).getUTCDay() || 7)) % 7);
-  for (const [key, label, value, placeholder, prefill] of [['start', 'First day', stPlanDateOf(had.start) || next, 'First day', next], ['exam', 'Exam date', stPlanDateOf(had.exam), 'Exam date', stPlanAddDays(today, 120)]]) {
-    if (key === 'exam') block(dates, 'st-ask__to', { tag: 'span', text: 'to', attrs: { 'aria-hidden': 'true' } });
-    ask.fields[key] = ui.createDateField(dates, { id: `study.newPlan.${key}`, label, value, placeholder, prefill, onChange: () => { ask.why.textContent = ''; } });
-    ask.inputs[key] = ask.fields[key].element;
-  }
-  ask.addOff = ui.createButton(dates, { id: 'study.newPlan.addOff', label: 'Time Off', icon: 'plus', kind: 'ghost', size: 'sm', title: 'A first and a last day with no study.', command: 'study.newSubject', args: ['addOff'] });
-  ask.offList = block(form, 'st-ask__offs st-setup__offs');
-  ask.offNone = block(form, 'st-ask__none'); ask.offNone.hidden = true;
-  const hours = block(row('Hours'), 'st-setup__days', { attrs: { role: 'group', 'aria-label': 'Hours on each day of the week' } });
-  const week = stNewPlanWeekOf(had);
-  ST_PLAN_WEEKDAYS.forEach((d, i) => {
-    const cell = block(hours, 'st-ask__dayfield');
-    block(cell, 'st-ask__label', { tag: 'span', text: d, attrs: { 'aria-hidden': 'true' } });
-    ask.days[d] = ui.createNumberField(cell, { id: `study.newPlan.hours.${d}`, label: `${ST_PLAN_WEEKDAY_NAMES[i]} hours`, min: 0, max: 24, step: 0.5, ...(week[d] ? { value: week[d] } : {}), onChange: () => {} });
-  });
-  ask.inputs.week = ask.days.Mon.input;
-  for (const b of stNewPlanTimeOff(had.timeOff)) stNewPlanOffRow(ask, b);
 }
 
 /** The papers he already has in Study, the newest subject's first: their names, sections, order and notes pages are used again. */
@@ -291,7 +263,7 @@ function stSetupTable(ask, host, block, f, counts) {
   });
 }
 
-/** Create: the subject with its papers, files, notes, problems and questions; then its plan, when it has an exam date. */
+/** Create: the subject with its papers, files, notes, problems and questions. The plan's form opens after it. */
 async function stSetupCreate() {
   const ask = _stSetup;
   if (!ask || ask.busy) return null;
@@ -299,16 +271,16 @@ async function stSetupCreate() {
   if (ask.reading || !ask.found) return refuse('The folder is still being read.', '');
   const title = String(ask.fields.name.value || '').replace(/\s+/g, ' ').trim();
   if (!title) return refuse('Give it a name.', 'name');
-  const form = stNewPlanFormOf({ ...ask, order: [] });
-  if (form.exam) { const p = stNewPlanProblem({ ...form, name: title }); if (p.words) { stAskRefuse(ask, p); return null; } }
   ask.busy = true;
   const step = (words) => { if (_stSetup === ask) { ask.why.textContent = ''; ask.progress(words); } };
   const told = [];
   try {
-    const id = await stSetupMake({ title, folder: ask.folder, found: ask.found, order: ask.order, syllabusPath: ask.syllabusPath || '', questions: ask.questions, mapping: ask.mapping, plan: form.exam ? form : null }, step, (words) => told.push(words));
+    const id = await stSetupMake({ title, folder: ask.folder, found: ask.found, order: ask.order, syllabusPath: ask.syllabusPath || '', questions: ask.questions, mapping: ask.mapping }, step, (words) => told.push(words));
     stSetupClose();
     await stOpenHome();
     if (told.length) void _api.window.showInformationMessage(told.join(' '));
+    // The material is in: its plan is next, when he has one to make.
+    void stCmdNewPlan(id);
     return id;
   } catch (err) {
     ask.busy = false;
@@ -319,11 +291,11 @@ async function stSetupCreate() {
 }
 
 /**
- * Make a subject from what was found, and its plan. Returns the subject's id.
+ * Make a subject from what was found. Returns the subject's id.
  * Once the subject is there nothing takes it back: a file that cannot be read
  * is left out and told (`say`), and the rest goes on.
  */
-async function stSetupMake({ title, folder, found, order, syllabusPath, questions, mapping, plan }, step = () => {}, say = () => {}) {
+async function stSetupMake({ title, folder, found, order, syllabusPath, questions, mapping }, step = () => {}, say = () => {}) {
   const at = (p) => { const i = (order || []).indexOf(p.name); return i < 0 ? 1e6 : i; };
   const papers = found.papers.map((p, i) => ({ p, i })).sort((a, b) => at(a.p) - at(b.p) || a.i - b.i).map((x) => x.p);
   const sections = papers.map((p) => ({ title: p.section || '', papers: [p] }));
@@ -341,9 +313,8 @@ async function stSetupMake({ title, folder, found, order, syllabusPath, question
   }
   // A guide's pages are what its reading is measured by: they are read before the plan is laid.
   const files = await stRecFilesOfSubject(subject.id);
-  step('Laying the plan…');
+  step('Counting the pages…');
   const rest = (what) => (err) => { if (stIsStopped(err)) throw err; say(`${what}: ${stSentence(stErrText(err))}`); };
   await stSubjectGuidePages(subject.id, made.flatMap((p) => (files.get(p.id) || []).filter((f) => f.kind === 'guide' && stMaterialExt(f.path) === 'pdf' && !f.pages).map((f) => ({ paperId: p.id, path: f.path })))).catch(rest('The pages of the guides'));
-  if (plan) await stNewPlanMake({ ...plan, subjectId: subject.id, name: title }).catch(rest('The plan'));
   return subject.id;
 }

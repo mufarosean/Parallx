@@ -4,6 +4,7 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { studyHarness } from './fixtures/studyDoor';
+import { cook, usual } from './fixtures/studyUsual';
 
 type Any = any;
 const at = (d: string) => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date(`${d}T12:00:00`)); };
@@ -11,7 +12,7 @@ afterEach(() => { vi.useRealTimers(); });
 
 async function world({ papers = 2, exams = 3, exam = '2027-04-05', week = { Mon: 2, Tue: 2, Wed: 2, Thu: 2, Sat: 5, Sun: 4 } as Any, pages = 30, problems = 20 } = {}) {
   at('2027-01-04');
-  const h = studyHarness(['__testables', 'stRecPlanCarry', 'stRecPlanTakeBack', 'stRecReplanPreview', 'stRecSoFar', 'stRecAllTasks', 'stPaperStanding', 'stRecCampaignSave', 'stRecBreakAdd', 'stRecBreakRemove', 'stRecPlan', 'stRecPlanSet', 'stRecSettingsKeep', 'stRecSettingsLay', 'stRecReplanUndo', 'stRecReadPart', 'stRecReadJoin']);
+  const h = studyHarness(['__testables', 'stRecPlanCarry', 'stRecPlanTakeBack', 'stRecReplanPreview', 'stRecSoFar', 'stRecAllTasks', 'stPaperStanding', 'stRecPhasesSet', 'stRecBreakAdd', 'stRecBreakRemove', 'stRecPlan', 'stRecPlanSet', 'stRecSettingsKeep', 'stRecSettingsLay', 'stRecReplanUndo', 'stRecReadPart', 'stRecReadJoin']);
   const S: Any = h.S; const X: Any = { ...S, ...S.__testables };
   h.sql.exec("INSERT INTO st_banks (id, name, kind, imported_at) VALUES (5, 'E', 'provider', 1); INSERT INTO st_subjects (id, name, bank_id, created_at) VALUES (1, 'Exam 7', 5, 1)");
   for (let i = 1; i <= papers; i++) {
@@ -19,7 +20,7 @@ async function world({ papers = 2, exams = 3, exam = '2027-04-05', week = { Mon:
     await X.stAddProblems(Array.from({ length: problems }, (_, k) => ({ title: `P${i}.${k}`, workbook: '{}', paperId: i, source: 'rf' })));
   }
   for (let i = 1; i <= exams; i++) await X.stAddProblems([{ title: `E${i}`, workbook: '{}', paperId: 0, source: 'exam', group: `pe${i}`, groupLabel: `Practice Exam ${i}` }]);
-  const make = (o: Any = {}) => X.stNewPlanMake({ subjectId: 1, name: 'Spring', start: '2027-01-04', exam, studyDays: week, timeOff: [], ...o });
+  const make = (o: Any = {}) => X.stNewPlanMake({ subjectId: 1, name: 'Spring', start: '2027-01-04', exam, studyDays: week, timeOff: [], phases: usual('2027-01-04', o.exam || exam), ...o });
   const id = await make();
   const sits = () => h.all("SELECT title, date, done_at > 0 AS done FROM st_tasks WHERE kind = 'exam' ORDER BY title");
   return { h, X, id, make, sits };
@@ -51,7 +52,7 @@ describe('practice exams', () => {
   });
   it('all sat early leave the days after them their practice', async () => {
     const { X, h, id } = await world({ exam: '2027-04-20' });
-    const from = h.one("SELECT start_date AS d FROM st_plan_phases WHERE work = 'Practice Exams'").d;
+    const from = h.one("SELECT start_date AS d FROM st_plan_phases WHERE name = 'Practice Exams'").d;
     h.sql.exec(`UPDATE st_tasks SET done_at = 1, done_on = date WHERE kind = 'exam' OR date < '${from}'`);
     const day = X.stPlanAddDays(from, 1); at(day); await X.stRecReplanApply(id, day);
     expect(h.one('SELECT COUNT(*) AS n FROM st_tasks WHERE done_at = 0 AND date > ?', day).n).toBeGreaterThan(3);
@@ -63,7 +64,7 @@ describe('what is his', () => {
     const { X, h, id, make } = await world();
     const t = h.one("SELECT id FROM st_tasks WHERE kind = 'read' ORDER BY id LIMIT 1").id;
     await X.stRecTaskMove(t, '2027-03-10');
-    await X.stRecCampaignSave(id, { name: 'Cook', start: '2027-01-10', end: '2027-02-20', pick: { kind: 'problem', from: '', paperId: 0 }, perDay: 3 }, '2027-01-04');
+    await cook(X, id, { start: '2027-01-10', end: '2027-02-20', perDay: 3 }, '2027-01-04');
     const was = h.all('SELECT * FROM st_tasks WHERE plan_id = ? ORDER BY id', id);
     const next = await make({ name: 'Again', exam: '2027-02-01' });
     const carried = await X.stRecPlanCarry(id, next);
@@ -80,7 +81,7 @@ describe('what is his', () => {
   });
   it('a reading done short of its end keeps the pages not reached, on the day and through a Replan; taken back, it is whole', async () => {
     const { X, h, id } = await world();
-    const t = h.one("SELECT * FROM st_tasks WHERE kind = 'read' ORDER BY date, ord LIMIT 1"); const pages = () => h.one("SELECT SUM(target_to - target_from + 1) AS n FROM st_tasks WHERE kind = 'read'").n;
+    const t = h.one("SELECT * FROM st_tasks WHERE kind = 'read' AND target_to - target_from > 3 ORDER BY date, ord LIMIT 1"); const pages = () => h.one("SELECT SUM(target_to - target_from + 1) AS n FROM st_tasks WHERE kind = 'read'").n;
     const all = pages(); const was = h.all('SELECT id, title, target_to, minutes_planned FROM st_tasks ORDER BY id');
     const part = await X.stRecReadPart(t.id, t.target_from + 2);
     expect(h.one('SELECT title, target_from AS a, target_to AS b, date FROM st_tasks WHERE id = ?', part.rest)).toMatchObject({ a: t.target_from + 3, b: t.target_to, date: t.date });
@@ -92,13 +93,13 @@ describe('what is his', () => {
     expect(pages()).toBe(all);
     expect(await X.stRecReadPart(t.id, t.target_to)).toBeNull();
   });
-  it('the weeks gone by keep the phase they had', async () => {
+  it('the phases stay on the days he gave them, whatever is behind', async () => {
     const { X, h, id } = await world();
-    const mixed = h.one("SELECT start_date AS s FROM st_plan_phases WHERE work = 'Mixed'").s; const day = X.stPlanAddDays(mixed, 9);
+    const mixed = h.one("SELECT start_date AS s FROM st_plan_phases WHERE name = 'Mixed'").s; const day = X.stPlanAddDays(mixed, 9);
     at(day); await X.stRecReplanApply(id, day);
-    const on = async (d: string) => X.stRecPlan(id).then((p: Any) => p.phases.find((x: Any) => x.start <= d && x.end >= d).work);
+    const on = async (d: string) => X.stRecPlan(id).then((p: Any) => p.phases.find((x: Any) => x.start <= d && x.end >= d).name);
     expect(await on(X.stPlanAddDays(mixed, 2))).toBe('Mixed');
-    expect(await on(day)).toBe('Learn');
+    expect(await on(day)).toBe('Mixed');
   });
 });
 
@@ -110,21 +111,17 @@ describe('work that waits', () => {
     expect(X.stPaperStanding(waits.p, await X.stRecAllTasks(id)).state).not.toBe('done');
     expect((await X.stRecSoFar(id)).papersDone).toBeLessThan(h.one('SELECT COUNT(DISTINCT paper_id) AS n FROM st_tasks WHERE paper_id > 0').n);
   });
-  it('a campaign missed goes through what is left of its pool, and what its days cannot hold waits', async () => {
+  it('a phase of problems missed goes through what is left of its pool, and what its days cannot hold waits', async () => {
     const { X, h, id } = await world({ problems: 30 });
-    await X.stRecCampaignSave(id, { name: 'Cook', start: '2027-01-11', end: '2027-02-07', pick: { kind: 'problem', from: '', paperId: 0 }, perDay: 4 }, '2027-01-04');
-    const count = () => h.one("SELECT SUM(target_count) AS n FROM st_tasks WHERE kind = 'campaign'").n;
+    const me = async () => (await X.stRecPlan(id)).phases.find((p: Any) => p.name === 'Cook').id; await cook(X, id, { start: '2027-01-11', end: '2027-02-07' }, '2027-01-04'); const phase = await me();
+    const count = () => h.one("SELECT SUM(target_count) AS n FROM st_tasks WHERE phase_id = ?", phase).n;
     const all = count(); expect(all).toBe(60);
-    at('2027-01-24'); await X.stRecReplanApply(id, '2027-01-24');
-    expect(count()).toBe(all);
-    at('2027-02-06'); await X.stRecReplanApply(id, '2027-02-06');
-    // What its last days cannot hold waits, as one task with no day; nothing of it is dropped.
-    const most = () => h.one("SELECT MAX(minutes_planned) AS m FROM st_tasks WHERE kind = 'campaign' AND date > ''").m;
-    const waits = () => h.all("SELECT target_count AS n FROM st_tasks WHERE kind = 'campaign' AND date = ''");
-    expect(most()).toBeLessThanOrEqual(300); expect(count()).toBe(all); expect(waits()).toHaveLength(1);
-    // Over: all of it waits, none is left on a day gone by, and Replan again changes nothing.
-    at('2027-02-10'); await X.stRecReplanApply(id, '2027-02-10');
-    expect(waits()).toEqual([{ n: all }]); await X.stRecReplanApply(id, '2027-02-10'); expect(waits()).toEqual([{ n: all }]);
+    at('2027-01-24'); await X.stRecReplanApply(id, '2027-01-24'); expect(count()).toBe(all);
+    at('2027-02-06'); await X.stRecReplanApply(id, '2027-02-06'); expect(count()).toBe(all);
+    // Over: none of it is left on a day gone by, it goes to days with time to spare or waits, and Replan again changes nothing.
+    const rows = () => h.all('SELECT date, target_count AS n FROM st_tasks WHERE phase_id = ? ORDER BY date, ord', phase);
+    at('2027-02-10'); await X.stRecReplanApply(id, '2027-02-10'); expect(count()).toBe(all); const was = rows(); expect(was.every((t: Any) => !t.date || t.date >= '2027-02-10')).toBe(true);
+    await X.stRecReplanApply(id, '2027-02-10'); expect(rows()).toEqual(was);
   });
 });
 

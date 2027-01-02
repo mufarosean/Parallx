@@ -24,7 +24,7 @@ async function stBankRows(subjectId) {
         (SELECT a.correct FROM st_answers a WHERE a.question_id = q.id ORDER BY a.at DESC, a.id DESC LIMIT 1) AS said, (SELECT MAX(a.at) FROM st_answers a WHERE a.question_id = q.id) AS said_at
       FROM st_questions q LEFT JOIN st_banks b ON b.id = q.bank_id
       WHERE q.bank_id > 0 AND (q.bank_id = ? OR b.kind IN ('file', 'report')) AND q.format <> 'sheet' AND q.hidden = 0 AND q.answer <> '' ORDER BY q.id`, [Number(subject.bank_id) || 0]),
-    db.all("SELECT q.id, q.stem, q.paper_id, q.marked, s.source, s.source_label, s.recipe, s.grp, s.grp_label, s.points, s.sheet_name, s.kind FROM st_questions q JOIN st_sheets s ON s.question_id = q.id WHERE q.format = 'sheet' AND q.hidden = 0 ORDER BY s.grp, q.id"),
+    db.all("SELECT q.id, q.stem, q.paper_id, q.marked, q.source_uri, s.source, s.source_label, s.recipe, s.grp, s.grp_label, s.points, s.sheet_name, s.kind FROM st_questions q JOIN st_sheets s ON s.question_id = q.id WHERE q.format = 'sheet' AND q.hidden = 0 ORDER BY s.grp, q.id"),
     db.all('SELECT question_id, rating, completed, updated_at, worked_at, set_aside_at FROM st_sheet_work ORDER BY updated_at'),
     db.all('SELECT question_id, tag FROM st_question_tags ORDER BY tag'),
   ]);
@@ -51,7 +51,7 @@ async function stBankRows(subjectId) {
       // Its own paper, the same paper of another subject, else the paper its workbook's group names.
       const paperId = paperOf(r.paper_id) || others.get(Number(r.paper_id)) || (r.source === 'exam' ? 0 : byLabel(r.grp_label));
       return { ...base(r), paperId, kind: 'problem', state: w ? RATED[w.rating] || 'rest' : 'rest', at: w ? Number(w.updated_at) || 0 : 0,
-        started: started.has(r.id), source: r.source || '', sourceLabel: r.source_label || '', recipe: r.recipe || '', exam: r.source === 'exam' ? r.grp_label || r.grp || 'Practice Exam' : '', points: r.points, order: r.sheet_name || '' };
+        started: started.has(r.id), source: r.source || '', sourceLabel: r.source_label || '', book: stUnitStem(String(r.source_uri || '').split(/[\\/]/).pop() || ''), recipe: r.recipe || '', exam: r.source === 'exam' ? r.grp_label || r.grp || 'Practice Exam' : '', points: r.points, order: r.sheet_name || '' };
     }),
   ];
 }

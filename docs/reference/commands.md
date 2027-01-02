@@ -410,7 +410,7 @@ Every command the app and its tools register, with the tool that owns it (`core`
 | `study.papers.openFile` | Open a File of the Whole Exam | study | Study |  |  |
 | `study.plan.addBreak` | Add Break… | study | Study |  |  |
 | `study.plan.breakMenu` | Show a Break's Actions | study | Study |  |  |
-| `study.plan.campaign` | Add Campaign… | study | Study |  |  |
+| `study.plan.catchUp` | Keep a Day for Catching Up | study | Study |  |  |
 | `study.plan.change` | Change a Setting of the Plan… | study | Study |  |  |
 | `study.plan.changeHours` | Change the Hours of a Day… | study | Study |  |  |
 | `study.plan.dayMenu` | Show the Actions of a Day of the Plan | study | Study |  |  |
@@ -419,6 +419,7 @@ Every command the app and its tools register, with the tool that owns it (`core`
 | `study.plan.pinPaper` | Put a Paper on a Day… | study | Study |  |  |
 | `study.plan.removeBreak` | Remove a Break from the Plan | study | Study |  |  |
 | `study.plan.replan` | Replan… | study | Study |  |  |
+| `study.plan.saveFile` | Save Plan File… | study | Study |  |  |
 | `study.plan.setDay` | Set a Day's Hours or Take It Off | study | Study |  |  |
 | `study.plan.setExam` | Set the Exam Date of a Plan | study | Study |  |  |
 | `study.plan.setTimeOff` | Read Time Off from a Calendar | study | Study |  |  |

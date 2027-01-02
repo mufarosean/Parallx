@@ -84,7 +84,7 @@ export async function activate(api, context) {
   registerSubjects(owned, token);
   registerPlans(owned, token);
   registerPlan(owned);
-  registerCampaign(owned);
+  registerPhases(owned);
   registerTaskQuizzes(owned);
   registerRecordImport(owned, token);
   registerTakeOver(owned, token);
@@ -308,6 +308,7 @@ export const __testables = {
   // 29-plan-carry: a plan of before, in canvas databases, followed until the record has it
   stListPlans, stPlanColumns, stPlanSyncNow, stPlanFlush, stPlanEnqueue, stPlansOfSubject, registerPlans, stPlansReset, stPlanToday, stOpenPlan,
   // 18-day-model, 21-record, 21-record-import: Study's own record of papers, plans, days and tasks
+  ST_PHASE_WORK, stPhaseRuleOf, stPhaseLoad, stPhaseLay, stPhaseRelay, stPhaseDates, stPhaseNeed, stPhaseSplit, stPhaseNameOf, stPhasesCan, stPhaseWaitWords, stPhaseFilter, stPhaseLineOf, stPhaseHas, stPhaseRefills, stPhaseRows, stPhaseCountOf, stPhaseDoWords, stPhaseChoices, stPhaseProblem, stPlanFileRead, stPlanFileWrite, stRecPhasesSet, stRecPlanEdit, stRecCatchUp, stPlanLayNow, stSuggestPhases, stFormPlan, stCarrySkips,
   ST_TASK_KINDS, stDayMonday, stDayWeekOf, stDayWeeks, stDayPhaseOn, stDayDaysToGo, stDayBreakOn, stDayRuleHours, stDayEffective, stDayWeek, stDayMinutesOf, stDayTaskDone,
   stDayHoursThisWeek, stDayOrdered, stDayReorder, stDayOrdAfter, stDayCarried, stDayClosed, stDayNextStudyDay, stDayPlanHours, stDaySoFar, stDayTaskFromWords, stDayWordsOfId, stDayRuleFromBlocks,
   ST_REC_TASKS, stRecordChanged, onRecordChanged, stRecPapers, stRecPaper, stRecPaperByName, stRecPaperUpsert, stRecPapersRemovedExcept, stRecRekeyClocks, stAttachQuestionsTo, stPapersItemMenuItems, stPapersWholeName, stRecQuestionsFollow, stCmdAttachQuestions, stRecPaperFiles, stRecPaperFilesSet, stRecFileReached,
@@ -317,11 +318,10 @@ export const __testables = {
   stRecordImport, stRecImportUpgradeOp, stRecordImportSoon, registerRecordImport, stRecordImportReset, stRecFilesOfSubject,
   // 13-replan-model, 21-record: Plan's rules (the week's line, Replan and its Undo, a break, a paper on a day, New Plan)
   stIsPick, stHomeAddTask, stPickWords, stPickOfWords, stRepeatDays, stRepeatChoices, stHomeAddOn, stHomeRemoveSeries, stTodaySize,
-  stWeekLine, stWeekLineWords, stPlanOver, stReplanOverWords, stDayDoneMinutesIn, stHoursFigure, stPlanSpare, stPlanWeeks, stDayRefusal, stTaskMine, stReplanOrder, stReplanPlace, stReplanLeftWords, stBreakMoves, stBreakStayWords, stNewPlanTimeOff, stNewPlanDropped, stNewPlanDroppedWords,
-  stXpOf, stXpTurned, stXpFullDays, stXpRow, ST_XP, stXpLogged, stXpCents, ST_REWARDS, stRewardFacts, stRewardsEarned, stRecXp, stStudiedByDay, stStudiedIn, stRecStudied,
+  stWeekLine, stWeekLineWords, stPlanOver, stReplanOverWords, stDayDoneMinutesIn, stHoursFigure, stPlanSpare, stPlanWeeks, stDayRefusal, stTaskMine, stReplanOrder, stReplanPlace, stReplanLeftWords, stBreakMoves, stBreakStayWords, stNewPlanTimeOff,   stXpOf, stXpTurned, stXpFullDays, stXpRow, ST_XP, stXpLogged, stXpCents, ST_REWARDS, stRewardFacts, stRewardsEarned, stRecXp, stStudiedByDay, stStudiedIn, stRecStudied,
   stProgressWeeks, stProgressPapers, stProgressToolPapers, stProgressQuizzes, stProgressLoad, stCmdCashOut, stCmdQuizDue,
   stReplanMovable, stReplan, stReplanScoped, stPlanDayOfWords, stPlanChangeOf, stReplanSnapshot, stReplanRestores, stReplanLines, stBreakOf, stBreakProblem, stBreakSpanWords, stPinPaperPicks,
-  stNewPlanWeek, stNewPlanProblem, stNewPlanStudyDays, stRelay, stCanRelay, stRecWaiting, stTightCut, stTightLay, stTightPhases, stLayFit, stLayDue, stHomeUnitsOf, stCloseDoneQuizzes, stRework, stRelayParts, stRelayLearn, stRecMovePreview, stRecMoveRework, stHomeMoveTask, stMaterialKindIn, stSetupDirsOf, stSubjectFoldersSet, stSetupInOrder, stRenameQuiz, stRecPlanBefore, stRecPlanCarry, stRecPlanTakeBack, stLayCounts, stLayPhases, stLayTasks, stLayPaper, stLayCampaign, stCampaignCover, stCampaignPerDay, stCampaignFilter, stTaskQuizOf, stRecCampaignSave, stCampaignCuts, stRecPhaseRemove, stRecPhaseRename, stCmdCampaign, stTaskQuizOpen, stTaskQuizDone, stTaskAutoTitle, stNewPlanMaterial, stNewPlanMake, stSetupPaperOf, stSetupPapers, stSetupNameOf, stSetupIsNotes, stSetupOrder, stSetupFolderOf, stSetupQuestionsOf, stSetupRead, stSetupMake, stSetupCounts, stQuizOnDay, stPlanTaskLists,
+  stNewPlanWeek, stNewPlanProblem, stNewPlanStudyDays, stRecWaiting, stHomeUnitsOf, stCloseDoneQuizzes, stRecMovePreview, stRecMoveRework, stHomeMoveTask, stMaterialKindIn, stSetupDirsOf, stSubjectFoldersSet, stSetupInOrder, stRenameQuiz, stRecPlanBefore, stRecPlanCarry, stRecPlanTakeBack, stTaskQuizOf, stRecPhaseRemove, stTaskQuizOpen, stTaskQuizDone, stTaskAutoTitle, stNewPlanMaterial, stNewPlanMake, stSetupPaperOf, stSetupPapers, stSetupNameOf, stSetupIsNotes, stSetupOrder, stSetupFolderOf, stSetupQuestionsOf, stSetupRead, stSetupMake, stSetupCounts, stQuizOnDay, stPlanTaskLists,
   // 61-task-rows, 64-new-plan, 66-plan: the day's rows Home and Plan share, New Plan, Plan
   stTaskView, stTaskMoveDays, stTaskRows, stRecordPage, stNewPlanWeekOf, stCmdNewPlan, stPlanSetDay, stPlanPinPaper, stPlanReplan, stPlanAddBreak, stPlanLoad, stPlanFirstShown, stPlanStrip, stPlanPane, renderPlan, registerPlan,
   // 61-page-parts, 64-new-plan, 66-plan, 66-plan-ask: the second round (one header, a refusal said, New Plan's preview, the plan's settings)

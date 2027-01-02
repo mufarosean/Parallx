@@ -64,7 +64,7 @@ it('a file placed after the papers were ordered leaves them in order: his own, e
 });
 
 describe('Create', () => {
-  it('makes the papers in his order with their files and notes, and the plan; nothing of his is written to', async () => {
+  it('makes the papers in his order with their files and notes, and no plan: that is his next step; nothing of his is written to', async () => {
     const h = studyHarness(['__testables']);
     const X: Any = h.S.__testables;
     X.__setApi({ ...h.api, editors: { openEditor: async () => undefined, openEditors: [] }, records: { list: () => [] } });
@@ -74,31 +74,27 @@ describe('Create', () => {
     expect(placed.loose.map((x: Any) => x.name)).toEqual(['Appendix.pdf']);
     const id = await X.stSetupMake({
       title: 'Exam 7', folder: 'Exam 7', found: { files, papers, placed, notes: new Map([['Mack (1994)', 'page-9']]) }, order: ['Mack (1994)', 'Clark (2003)'], syllabusPath: '', questions: '', mapping: null,
-      plan: { start: '2027-01-04', exam: '2027-04-27', studyDays: { Mon: 2, Sat: 4 }, timeOff: [{ start: '2027-02-01', end: '2027-02-07' }], paperOrder: [] },
     });
     const rows = h.all('SELECT id, name, notes_page_id FROM st_papers WHERE subject_id = ? ORDER BY ord', id);
     expect(rows.map((r: Any) => [r.name, r.notes_page_id])).toEqual([['Mack (1994)', 'page-9'], ['Clark (2003)', '']]);
     expect(h.all('SELECT kind, label FROM st_paper_files WHERE paper_id = ? ORDER BY kind', rows[0].id)).toEqual([{ kind: 'guide', label: 'Mack 1994 guide.pdf' }, { kind: 'source', label: 'mack_1994.pdf' }]);
-    expect(h.one('SELECT name, start_date, exam_date FROM st_plans WHERE subject_id = ?', id)).toEqual({ name: 'Exam 7', start_date: '2027-01-04', exam_date: '2027-04-27' });
-    expect(h.one("SELECT COUNT(*) AS n FROM st_tasks WHERE kind = 'exam'").n).toBe(1);
-    expect(h.one("SELECT COUNT(*) AS n FROM st_tasks WHERE date BETWEEN '2027-02-01' AND '2027-02-07'").n).toBe(0);
+    expect(h.one('SELECT COUNT(*) AS n FROM st_plans').n).toBe(0);
     expect(h.writes).toEqual([]);
   });
 
-  it('a workbook with no problems in it is left out and told; the subject and its plan are made all the same', async () => {
+  it('a workbook with no problems in it is left out and told; the subject is made all the same', async () => {
     for (const sheets of [{ available: true, readFile: async () => ({ sheets: [], history: [] }) }, { available: false }]) {
       const h = studyHarness(['__testables']); const X: Any = h.S.__testables; const told: string[] = [];
       X.__setApi({ ...h.api, sheets, editors: { openEditor: async () => undefined, openEditors: [] }, records: { list: () => [] } });
       const files = ['Exam 9/Mack 1994 guide.pdf', 'Exam 9/Problems Workbook.xlsx'].map(f);
       const papers = X.stSetupPapers(files);
-      const id = await X.stSetupMake({ title: 'Exam 9', folder: 'Exam 9', found: { files, papers, placed: X.stMaterialsPlace(files, papers), notes: new Map() }, order: [], questions: '', mapping: null,
-        plan: { start: '2027-01-04', exam: '2027-04-27', studyDays: { Mon: 2 }, timeOff: [], paperOrder: [] } }, () => {}, (w: string) => told.push(w));
-      expect(h.one('SELECT COUNT(*) AS n FROM st_plans WHERE subject_id = ?', id).n).toBe(1);
+      const id = await X.stSetupMake({ title: 'Exam 9', folder: 'Exam 9', found: { files, papers, placed: X.stMaterialsPlace(files, papers), notes: new Map() }, order: [], questions: '', mapping: null }, () => {}, (w: string) => told.push(w));
+      expect(h.one('SELECT name FROM st_subjects WHERE id = ?', id)).toEqual({ name: 'Exam 9' });
       expect(told.join()).toMatch(/^Problems Workbook\.xlsx: /);
     }
   });
 
-  it('with no exam date, a subject and no plan', async () => {
+  it('with nothing in its folder, a subject', async () => {
     const h = studyHarness(['__testables']);
     const X: Any = h.S.__testables;
     const id = await X.stSetupMake({ title: 'GLMs', folder: '', found: { files: [], papers: [], placed: X.stMaterialsPlace([], []), notes: new Map() }, order: [], questions: '', mapping: null, plan: null });

@@ -50,7 +50,7 @@ describe('where a date is in the plan', () => {
 
 describe('what a day comes to', () => {
   it('is the week rule, none in a break, none outside the plan', () => {
-    expect(stDayEffective(plan(), '2027-01-07')).toEqual({ date: '2027-01-07', hours: 3, off: false, paperId: 0, pinned: false, set: false, breakName: '', inPlan: true });
+    expect(stDayEffective(plan(), '2027-01-07')).toEqual({ date: '2027-01-07', hours: 3, off: false, paperId: 0, pinned: false, set: false, breakName: '', inPlan: true, catchUp: false });
     expect(stDayEffective(plan(), '2027-01-08').off).toBe(true); // a Friday
     expect(stDayEffective(plan(), '2027-01-14')).toMatchObject({ hours: 0, off: true, breakName: 'Trip' });
     expect(stDayEffective(plan(), '2027-01-05')).toMatchObject({ hours: 0, inPlan: false }); // the day before the start

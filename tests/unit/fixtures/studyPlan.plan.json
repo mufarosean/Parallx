@@ -1,0 +1,264 @@
+{
+  "studyPlan": 1,
+  "name": "Spring 2027",
+  "start": "2027-01-04",
+  "exam": "2027-04-20",
+  "use": "Standard",
+  "hours": {
+    "Floor": [
+      {
+        "from": "2027-01-04",
+        "Mon": 2,
+        "Tue": 2,
+        "Wed": 2,
+        "Thu": 2,
+        "Sat": 3,
+        "Sun": 3
+      },
+      {
+        "from": "2027-01-14",
+        "Mon": 4,
+        "Tue": 4,
+        "Wed": 4,
+        "Thu": 4,
+        "Sat": 3,
+        "Sun": 3
+      },
+      {
+        "from": "2027-02-15",
+        "Mon": 5,
+        "Tue": 5,
+        "Wed": 5,
+        "Thu": 5,
+        "Sat": 3,
+        "Sun": 3
+      },
+      {
+        "from": "2027-04-05",
+        "Mon": 7,
+        "Tue": 7,
+        "Wed": 7,
+        "Thu": 7,
+        "Fri": 4,
+        "Sat": 3,
+        "Sun": 3
+      },
+      {
+        "from": "2027-04-12",
+        "Mon": 6,
+        "Tue": 6,
+        "Wed": 6,
+        "Thu": 6,
+        "Fri": 6,
+        "Sat": 6,
+        "Sun": 4
+      }
+    ],
+    "Standard": [
+      {
+        "from": "2027-01-04",
+        "Mon": 3,
+        "Tue": 3,
+        "Wed": 3,
+        "Thu": 3,
+        "Sat": 4,
+        "Sun": 4
+      },
+      {
+        "from": "2027-01-14",
+        "Mon": 5,
+        "Tue": 5,
+        "Wed": 5,
+        "Thu": 5,
+        "Sat": 4,
+        "Sun": 4
+      },
+      {
+        "from": "2027-02-15",
+        "Mon": 6,
+        "Tue": 6,
+        "Wed": 6,
+        "Thu": 6,
+        "Sat": 4,
+        "Sun": 4
+      },
+      {
+        "from": "2027-04-05",
+        "Mon": 8,
+        "Tue": 8,
+        "Wed": 8,
+        "Thu": 8,
+        "Fri": 4,
+        "Sat": 4,
+        "Sun": 4
+      },
+      {
+        "from": "2027-04-12",
+        "Mon": 8,
+        "Tue": 8,
+        "Wed": 8,
+        "Thu": 8,
+        "Fri": 8,
+        "Sat": 8,
+        "Sun": 4
+      }
+    ],
+    "Stretch": [
+      {
+        "from": "2027-01-04",
+        "Mon": 4,
+        "Tue": 4,
+        "Wed": 4,
+        "Thu": 4,
+        "Sat": 5,
+        "Sun": 5
+      },
+      {
+        "from": "2027-01-14",
+        "Mon": 6,
+        "Tue": 6,
+        "Wed": 6,
+        "Thu": 6,
+        "Sat": 5,
+        "Sun": 5
+      },
+      {
+        "from": "2027-04-05",
+        "Mon": 10,
+        "Tue": 10,
+        "Wed": 10,
+        "Thu": 10,
+        "Fri": 6,
+        "Sat": 5,
+        "Sun": 5
+      },
+      {
+        "from": "2027-04-12",
+        "Mon": 8,
+        "Tue": 8,
+        "Wed": 8,
+        "Thu": 8,
+        "Fri": 8,
+        "Sat": 8,
+        "Sun": 8
+      }
+    ]
+  },
+  "timeOff": [
+    {
+      "name": "Rest weekend",
+      "from": "2027-01-29",
+      "to": "2027-01-31"
+    },
+    {
+      "name": "Rest weekend",
+      "from": "2027-02-19",
+      "to": "2027-02-21"
+    },
+    {
+      "name": "Rest weekend",
+      "from": "2027-03-19",
+      "to": "2027-03-21"
+    },
+    {
+      "name": "Rest day",
+      "from": "2027-04-03",
+      "to": "2027-04-03"
+    },
+    {
+      "name": "Light review",
+      "from": "2027-04-19",
+      "to": "2027-04-19"
+    }
+  ],
+  "catchUp": [
+    "2027-01-28",
+    "2027-02-18",
+    "2027-03-18",
+    "2027-04-01"
+  ],
+  "minutes": {
+    "page": 8,
+    "problem": 15,
+    "question": 3
+  },
+  "phases": [
+    {
+      "name": "Read only",
+      "from": "2027-01-04",
+      "to": "2027-01-17",
+      "how": "paper by paper",
+      "work": [
+        "read"
+      ]
+    },
+    {
+      "name": "Read and notes",
+      "from": "2027-01-18",
+      "to": "2027-01-31",
+      "how": "paper by paper",
+      "work": [
+        {
+          "do": "notes",
+          "minutes": 10
+        }
+      ]
+    },
+    {
+      "name": "Read, with the cookbook",
+      "from": "2027-02-01",
+      "to": "2027-02-21",
+      "how": "paper by paper",
+      "work": [
+        {
+          "do": "read",
+          "minutes": 4
+        },
+        {
+          "do": "problems",
+          "from": "cookbook"
+        }
+      ]
+    },
+    {
+      "name": "Every problem, mixed",
+      "from": "2027-02-22",
+      "to": "2027-03-21",
+      "how": "mixed",
+      "work": [
+        "questions",
+        {
+          "do": "problems",
+          "from": "workbook"
+        }
+      ]
+    },
+    {
+      "name": "Hard ones and the sources",
+      "from": "2027-03-22",
+      "to": "2027-04-04",
+      "how": "mixed",
+      "work": [
+        {
+          "do": "problems",
+          "from": "hard"
+        },
+        {
+          "do": "source",
+          "minutes": 45
+        }
+      ]
+    },
+    {
+      "name": "Practice exams and mixed quizzes",
+      "from": "2027-04-05",
+      "to": "2027-04-18",
+      "how": "mixed",
+      "work": [
+        "exams",
+        "quizzes",
+        "due"
+      ]
+    }
+  ]
+}

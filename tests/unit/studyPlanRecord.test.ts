@@ -27,15 +27,14 @@ describe('New Plan in the record', () => {
   it('makes the plan, its phases and its tasks together, Study\'s and not pinned, and no canvas page', async () => {
     const { T, all, one, writes } = record();
     const plan = { subjectId: 1, name: '  Summer   Sitting ', start: '2027-03-01', exam: '2027-03-15', studyDays: { ...WEEK, Sun: 0 }, paperOrder: [11, 12] };
-    const shape = { start: plan.start, exam: plan.exam, studyDays: WEEK, breaks: [], days: new Map() };
     const units = [{ id: 11, name: 'Mack (1994)', pages: 30 }, { id: 12, name: 'Venter (1998)', pages: 7 }];
-    const phases = T.stLayPhases(shape, T.stLayCounts({ units, exams: [] }));
-    const tasks = T.stLayTasks(shape, phases, { units, exams: [] }).tasks;
+    const phases = [{ name: 'My reading', start: plan.start, end: '2027-03-14', rule: { do: [{ what: 'read' }], how: 'paper' } }];
+    const { tasks } = T.stNewPlanPreview({ ...plan, studyDays: WEEK, timeOff: [], phases }, { units, rows: [], exams: [] }, plan.start);
     const id = await T.stRecPlanCreate(plan, phases, tasks);
     expect(one('SELECT subject_id, name, page_id, plan_db, week_db, phases_db, days_db, start_date, exam_date, hours_week, study_days_json, paper_order_json FROM st_plans WHERE id = ?', id)).toEqual({ subject_id: 1, name: 'Summer Sitting', page_id: '', plan_db: '', week_db: '', phases_db: '', days_db: '', start_date: '2027-03-01', exam_date: '2027-03-15', hours_week: 13, study_days_json: JSON.stringify(WEEK), paper_order_json: '[11,12]' });
     expect(one('SELECT imported_at > 0 AS kept FROM st_plans WHERE id = ?', id).kept).toBe(1);
-    const ph = all('SELECT id, name, work, start_date, end_date, ord FROM st_plan_phases WHERE plan_id = ? ORDER BY ord', id);
-    expect(ph.map((p: any) => p.work)).toEqual(['Learn']);
+    const ph = all('SELECT id, name, rule_json, start_date, end_date, ord FROM st_plan_phases WHERE plan_id = ? ORDER BY ord', id);
+    expect(ph.map((p: any) => [p.name, JSON.parse(p.rule_json).do])).toEqual([['My reading', [{ what: 'read' }]]]);
     const rows = all('SELECT date, kind, paper_id, target_from, target_to, minutes_planned, ord, placed_by, pinned, phase_id FROM st_tasks WHERE plan_id = ? ORDER BY date, ord', id);
     expect(rows.length).toBe(tasks.length);
     expect(rows.every((t: any) => t.placed_by === 'study' && t.pinned === 0)).toBe(true);

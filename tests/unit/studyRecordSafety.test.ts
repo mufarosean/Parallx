@@ -6,6 +6,7 @@
  */
 import { describe, expect, it, vi } from 'vitest';
 import { studyHarness } from './fixtures/studyDoor';
+import { cook, usual } from './fixtures/studyUsual';
 
 type Any = any;
 
@@ -27,7 +28,7 @@ const add = (X: Any, n: number, more: Any = {}) => X.stAddProblems(Array.from({ 
 async function planned(exams = 0) {
   const w = world(); await add(w.X, 40);
   for (let i = 1; i <= exams; i++) await add(w.X, 1, { title: `E${i}`, paperId: 0, source: 'exam', group: `pe${i}`, groupLabel: `Practice Exam ${i}` });
-  const id = await w.X.stNewPlanMake({ subjectId: 1, name: 'Spring', start: '2027-01-04', exam: '2027-03-01', studyDays: week, timeOff: [] });
+  const id = await w.X.stNewPlanMake({ subjectId: 1, name: 'Spring', start: '2027-01-04', exam: '2027-03-01', studyDays: week, timeOff: [], phases: usual('2027-01-04', '2027-03-01') });
   return { ...w, id };
 }
 const today = '2027-01-08';
@@ -124,7 +125,7 @@ describe('Replan', () => {
   it('with hardly a study day left before the exams no paper loses anything and no day is asked more than it has; the repeats give way, and come back with time', async () => {
     for (const back of [0, 1, 2]) {
       const { h, X, id } = await planned(2);
-      const exams = h.one("SELECT start_date AS d FROM st_plan_phases WHERE work = 'Practice Exams'").d;
+      const exams = h.one("SELECT start_date AS d FROM st_plan_phases WHERE name = 'Practice Exams'").d;
       const day = X.stPlanAddDays(exams, -Math.max(1, back));
       if (!back) await X.stRecDaySet(id, day, { hours: 0, off: true });
       // The series may be sized anew for the days there are: whole, each quiz once.
@@ -151,7 +152,7 @@ describe('Replan', () => {
     expect(numbers()).toBe(true);
   });
 
-  it('keeps the cards of a paper with nothing else left, never asks for a page he has read, and keeps a quiz begun but not rated', async () => {
+  it('never asks for a page he has read, and keeps a quiz begun but not rated', async () => {
     const { h, X, id } = await planned();
     const reads = h.all("SELECT id, date, target_from AS f, target_to AS t FROM st_tasks WHERE kind = 'read' ORDER BY date");
     await X.stRecTaskTick(reads[1].id, { today: reads[1].date });
@@ -163,49 +164,41 @@ describe('Replan', () => {
     for (const r of h.all("SELECT title, target_from AS f, target_to AS t FROM st_tasks WHERE kind = 'read' AND done_at = 0")) expect(r.t < reads[1].f || r.f > reads[1].t, r.title).toBe(true);
     expect(await X.stRecTask(t.id)).toBeTruthy();
     expect([...(await X.stWaitingQuizzes())]).not.toContain(quiz.id);
-
-    const w = await planned();
-    const learn = w.h.one("SELECT id, end_date AS e FROM st_plan_phases WHERE work = 'Learn'");
-    w.h.sql.exec(`UPDATE st_tasks SET done_at = 1, done_on = date WHERE phase_id = ${learn.id}; INSERT INTO st_tasks (plan_id, date, paper_id, kind, title, minutes_planned, ord, placed_by, pinned, phase_id, updated_at) VALUES (${w.id}, '${learn.e}', 1, 'cards', 'Cards on Mack1', 20, 9, 'study', 0, ${learn.id}, 1)`);
-    await w.X.stRecReplanApply(w.id, w.X.stPlanAddDays(learn.e, 1));
-    expect(w.h.one("SELECT COUNT(*) AS n FROM st_tasks WHERE kind = 'cards' AND done_at = 0").n).toBe(1);
   });
 });
 
-describe('a campaign and a new plan', () => {
-  const cook = { name: 'Cook', start: '2027-02-01', end: '2027-02-14', pick: { kind: 'problem', from: '', paperId: 0 }, perDay: 4 };
-
+describe('a phase added, and a new plan', () => {
   it('added over the coverage quizzes, crowds no day: what it displaces is laid round it', async () => {
     const { h, X, id } = await planned(2);
     const q = h.one("SELECT MIN(date) AS a, MAX(date) AS b FROM st_tasks WHERE kind = 'quiz'");
-    const r = await X.stRecCampaignSave(id, { ...cook, start: q.a, end: q.b, perDay: 6 }, '2027-01-03');
+    const r = await cook(X, id, { start: q.a, end: q.b, perDay: 6 }, '2027-01-04'); expect(r.problem).toBeUndefined();
     const worst = h.one("SELECT MAX(m) AS m FROM (SELECT SUM(minutes_planned) AS m FROM st_tasks WHERE kind <> 'exam' GROUP BY date)").m;
     expect(worst).toBeLessThanOrEqual(4 * 60 + 5);
     expect(h.all("SELECT id FROM st_tasks WHERE kind = 'quiz'").length).toBeGreaterThan(0);
-    await r.undo();
+    await X.stRecReplanUndo(id);
     expect(h.one("SELECT MIN(date) AS a, MAX(date) AS b FROM st_tasks WHERE kind = 'quiz'")).toEqual(q);
   });
 
-  it('changing a campaign adds no second part to a day whose part is ticked, and takes no quiz he has begun', async () => {
+  it('changing a phase asks for nothing of it that is ticked, and takes no quiz he has begun', async () => {
     const { h, X, id } = await planned();
-    const t = await X.stRecTask(h.one("SELECT id FROM st_tasks WHERE kind = 'mixed' AND date = '2027-02-02'").id);
+    const t = await X.stRecTask(h.one("SELECT id FROM st_tasks WHERE kind = 'problems' AND paper_id = 0 AND date > '2027-01-20' ORDER BY date LIMIT 1").id);
     await X.stTaskQuizOpen(t, await X.stRecPlan(id));
     h.sql.exec(`UPDATE st_session_items SET answered_at = 5 WHERE session_id = ${(await X.stQuizOfKey(`task:${t.id}`)).id} AND ord < 2`);
-    const c = await X.stRecCampaignSave(id, { ...cook, perDay: 8 }, today);
+    const dates = { start: '2027-02-01', end: '2027-02-14' }; await cook(X, id, { ...dates, perDay: 8 }, today); const c = h.one("SELECT id FROM st_plan_phases WHERE name = 'Cook'").id;
     expect(await X.stRecTask(t.id)).toBeTruthy();
-    await X.stRecTaskTick(h.one("SELECT id FROM st_tasks WHERE kind = 'campaign' ORDER BY date LIMIT 1").id, { today: '2027-02-01' });
-    await X.stRecCampaignSave(id, { ...cook, id: c.id, name: 'Cookbook' }, '2027-02-01');
-    expect(h.one("SELECT COUNT(*) AS n FROM st_tasks WHERE kind = 'campaign' AND date = '2027-02-01'").n).toBe(1);
+    await X.stRecTaskTick(h.one("SELECT id FROM st_tasks WHERE phase_id = ? ORDER BY date LIMIT 1", c).id, { today: '2027-02-01' });
+    await cook(X, id, { ...dates, id: c, name: 'Cookbook', perDay: 4 }, '2027-02-01');
+    expect(h.one('SELECT SUM(target_count) AS n FROM st_tasks WHERE phase_id = ?', c).n).toBe(40);
   });
 
-  it('a new plan lays only what is not learned, and brings his quizzes, days and campaigns; taken back, all is as it was', async () => {
+  it('a new plan lays only what is not learned, and brings his quizzes, days and phases; taken back, all is as it was', async () => {
     const { h, X, id } = await planned();
     h.sql.exec("UPDATE st_tasks SET done_at = 1, done_on = date WHERE kind = 'read' AND date <= '2027-01-06'");
     const read = h.one("SELECT MAX(target_to) AS p FROM st_tasks WHERE kind = 'read' AND done_at > 0").p;
     const chosen = (await X.stBankRows(1)).slice(30, 33);
     const own = await X.stQuizOnDay({ planId: id, date: '2027-02-20', subjectId: 1, name: 'My three', rows: chosen });
     await X.stRecDaySet(id, '2027-02-13', { hours: 3, off: false });
-    await X.stRecCampaignSave(id, cook, today);
+    await cook(X, id, { start: '2027-02-01', end: '2027-02-14', perDay: 4 }, today);
     const all = () => h.all('SELECT * FROM st_tasks ORDER BY id').map((r: Any) => ({ ...r, updated_at: 0 }));
     const before = all();
     const next = await X.stNewPlanMake({ ...(await X.stRecPlanBefore(1, today)), subjectId: 1 });
@@ -216,7 +209,7 @@ describe('a campaign and a new plan', () => {
     const quiz = await X.stQuizOfKey(`task:${own}`);
     expect(h.all('SELECT question_id AS q FROM st_session_items WHERE session_id = ? ORDER BY ord', quiz.id).map((r: Any) => r.q)).toEqual(chosen.map((r: Any) => r.id));
     expect(h.one('SELECT hours FROM st_plan_days WHERE plan_id = ?', next).hours).toBe(3);
-    expect(h.one("SELECT COUNT(*) AS n FROM st_tasks WHERE plan_id = ? AND kind = 'campaign'", next).n).toBeGreaterThan(0);
+    expect(h.one("SELECT COUNT(*) AS n FROM st_tasks t JOIN st_plan_phases p ON p.id = t.phase_id WHERE t.plan_id = ? AND p.name = 'Cook'", next).n).toBeGreaterThan(0);
     expect(await X.stRecPlanTakeBack(next, carried)).toBe(true);
     expect(all()).toEqual(before);
   });

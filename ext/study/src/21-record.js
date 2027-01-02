@@ -251,18 +251,19 @@ async function stRecPlan(planId) {
     db.all('SELECT * FROM st_plan_days WHERE plan_id = ?', [id]),
     db.get("SELECT COUNT(*) AS n FROM st_tasks WHERE plan_id = ? AND date = '' AND done_at = 0 AND placed_by = 'study'", [id]),
   ]);
-  const phase = (p) => ({ id: p.id, name: p.name, work: p.work || '', start: p.start_date, end: p.end_date, items: stRecNum(p.items), ord: stRecNum(p.ord), pick: p.pick_json ? stParseJson(p.pick_json, null) : null, perDay: stRecNum(p.per_day) });
+  const phase = (p) => ({ id: p.id, name: p.name, work: p.work || '', start: p.start_date, end: p.end_date, items: stRecNum(p.items), ord: stRecNum(p.ord), pick: p.pick_json ? stParseJson(p.pick_json, null) : null, perDay: stRecNum(p.per_day),
+    rule: p.rule_json ? stPhaseRuleOf(stParseJson(p.rule_json, null)) : null, skips: p.skips_json ? stParseJson(p.skips_json, []) || [] : [] });
   return {
     id: r.id, subjectId: r.subject_id, name: r.name, start: r.start_date || '', exam: r.exam_date || '', hoursWeek: stRecNum(r.hours_week),
     studyDays: stParseJson(r.study_days_json, {}) || {}, paperOrder: stParseJson(r.paper_order_json, []) || [], timeoffSource: r.timeoff_source || '',
     importedAt: stRecNum(r.imported_at), createdAt: stRecNum(r.created_at),
-    phases: phases.filter((p) => p.start_date).map(phase),
-    // Kinds of work there was no time for: back on the plan when there is (19-tight-model.js).
-    parked: phases.filter((p) => !p.start_date).map(phase), waits: stRecNum(waits && waits.n),
+    // Hours that change from a day on, versions of his hours and the one he is on, and his pace.
+    hoursFrom: stHoursFromOf(stParseJson(r.hours_from_json, [])), versions: stVersionsOf(stParseJson(r.versions_json, [])), version: r.version || '', pace: stPaceOf(stParseJson(r.pace_json, null)),
+    phases: phases.filter((p) => p.start_date).map(phase), waits: stRecNum(waits && waits.n),
     // His breaks, then the all-day events of the calendar he chose, as last read (71-calendar.js): never written to the record.
     breaks: [...breaks.map((b) => ({ id: b.id, name: b.name || '', start: b.start_date, end: b.end_date, source: b.source || 'user', sourceRef: b.source_ref || '' })),
       ...stCalBreaksOf(r.timeoff_source || '', r.start_date || '', r.exam_date || '')],
-    days: new Map(days.map((d) => [d.date, { hours: d.hours === null || d.hours === undefined ? null : stRecNum(d.hours), off: !!d.off, paperId: stRecNum(d.paper_id), pinned: !!d.pinned }])),
+    days: new Map(days.map((d) => [d.date, { hours: d.hours === null || d.hours === undefined ? null : stRecNum(d.hours), off: !!d.off, paperId: stRecNum(d.paper_id), pinned: !!d.pinned, catchUp: !!d.catch_up }])),
   };
 }
 
@@ -539,6 +540,33 @@ async function stRecTaskMoveBy(id, by) {
   return stRecTaskReorder(id, at);
 }
 
+/** A waiting task put on `date`, in two: what the day holds of it (an hour at least, on a day off too) and what goes on waiting. */
+function stRecSplitOf(plan, t, date) {
+  if (t.date || t.placedBy !== 'study') return [null, null];
+  return stPhaseSplit({ ...t, minutes: t.minutesPlanned }, Math.max(60, stDayEffective(plan, date).hours * 60), plan.phases.find((p) => p.id === t.phaseId) || { rule: null });
+}
+
+/**
+ * Work that had no day can be more than one holds: the day he puts it on
+ * takes what its hours hold, and the rest goes on waiting in a row of its
+ * own (`legacy_key` split:<id>, so that taking the move back makes them one
+ * again). The statements; none when the day holds it all.
+ */
+async function stRecSplitOps(t, date) {
+  const plan = t.date ? null : await stRecPlan(t.planId);
+  if (!plan) return [];
+  const [now, rest] = stRecSplitOf(plan, t, date);
+  if (!now || !rest) return [];
+  const row = await db.get('SELECT * FROM st_tasks WHERE id = ?', [t.id]);
+  const as = (x) => ({ title: x.title, target_from: x.from || 0, target_to: x.to || 0, target_count: x.count || 0, minutes_planned: stLayMinutes(x.minutes) });
+  const other = { ...row, ...as(rest), legacy_key: `split:${t.id}` }; delete other.id;
+  const k = Object.keys(other); const mine = as(now);
+  return [
+    { sql: `INSERT INTO st_tasks (${k.join(', ')}) VALUES (${stPlaceholders(k)})`, params: k.map((x) => other[x]) },
+    { sql: `UPDATE st_tasks SET ${Object.keys(mine).map((x) => `${x} = ?`).join(', ')} WHERE id = ?`, params: [...Object.values(mine), t.id] },
+  ];
+}
+
 /**
  * Move a task to another day, last in it. He placed it: placed_by 'user',
  * pinned, and the day it came from kept in carried_from (the first day it
@@ -549,17 +577,24 @@ async function stRecTaskMove(id, toDate) {
   const to = stPlanDateOf(toDate);
   if (!t || !to || to === t.date) return t || null;
   const origin = t.carriedFrom || t.date;
-  await db.run(
-    "UPDATE st_tasks SET date = ?, placed_by = 'user', pinned = 1, carried_from = ?, ord = (SELECT COALESCE(MAX(ord), 0) + 1 FROM st_tasks WHERE plan_id = ? AND date = ?), updated_at = ? WHERE id = ?",
-    [to, origin === to ? '' : origin, t.planId, to, stNow(), t.id],
-  );
+  const split = await stRecSplitOps(t, to);
+  await db.runAll([...split, {
+    sql: "UPDATE st_tasks SET date = ?, placed_by = 'user', pinned = 1, carried_from = ?, ord = (SELECT COALESCE(MAX(ord), 0) + 1 FROM st_tasks WHERE plan_id = ? AND date = ?), updated_at = ? WHERE id = ?",
+    params: [to, origin === to ? '' : origin, t.planId, to, stNow(), t.id],
+  }]);
   stRecordChanged('tasks');
   return stRecTask(t.id);
 }
 
 /** Undo of a move: the task on the day, in the place and with the marks (who placed it, pinned, carried from) of `was`, its st_tasks row before; what he changed since stays. */
 async function stRecTaskMoveBack(was) {
-  await db.run('UPDATE st_tasks SET date = ?, ord = ?, placed_by = ?, pinned = ?, carried_from = ?, updated_at = ? WHERE id = ?', [was.date, was.ord, was.placed_by, was.pinned, was.carried_from, stNow(), was.id]);
+  const rest = await db.get('SELECT id FROM st_tasks WHERE legacy_key = ? AND plan_id = ? AND done_at = 0', [`split:${was.id}`, was.plan_id]);
+  const whole = rest ? ['title', 'target_from', 'target_to', 'target_count', 'minutes_planned'] : [];
+  const cols = ['date', 'ord', 'placed_by', 'pinned', 'carried_from', ...whole];
+  await db.runAll([
+    ...(rest ? [{ sql: 'DELETE FROM st_tasks WHERE id = ?', params: [rest.id] }] : []),
+    { sql: `UPDATE st_tasks SET ${cols.map((c) => `${c} = ?`).join(', ')}, updated_at = ? WHERE id = ?`, params: [...cols.map((c) => was[c]), stNow(), was.id] },
+  ]);
   stRecordChanged('tasks');
 }
 
@@ -569,6 +604,7 @@ async function stRecTaskRemove(id) {
   if (!t) return false;
   const sid = await stRecSubjectOfPlan(t.planId);
   await db.runAll([
+    ...(await stPhaseSkipOps(t)),
     { sql: 'DELETE FROM st_tasks WHERE id = ?', params: [t.id] },
     { sql: 'DELETE FROM st_work_log WHERE subject_id = ? AND source = ? AND slot = ? AND his = 0', params: [sid, ST_REC_TASKS, `task:${t.id}`] },
   ]);
@@ -605,7 +641,7 @@ async function stRecTaskRestore(kept) {
   const res = await db.run(`INSERT INTO st_tasks (${cols.join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`, cols.map((k) => row[k]));
   const id = row.id || Number(res.lastInsertRowid);
   const slot = `task:${id}`;
-  const ops = [];
+  const ops = await stPhaseSkipOps(stRecTaskOf(kept.task), true);
   for (const l of kept.log || []) {
     const { id: _was, ...rest } = { ...l, slot };
     const lc = Object.keys(rest);

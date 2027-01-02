@@ -47,8 +47,12 @@ function stBankFilter(rows, f = {}, now = 0) {
     && (!f.starred || r.starred)
     && (!f.tag || r.tags.includes(f.tag))
     && (!f.source || r.source === f.source)
+    && (!f.book || stBankBookIs(r.book, f.book))
     && (!words.length || words.every((w) => stSubjectFold(`${r.title} ${r.tags.join(' ')} ${r.recipe || ''}`).includes(w))));
 }
+
+/** Is a problem of the workbook named: the whole name of its file, or a word of it ("cookbook" in a plan's file). */
+const stBankBookIs = (book, name) => { const fold = (x) => stSubjectFold(String(x || '').replace(/\.[a-z]+$/i, '')); return !!book && (fold(book) === fold(name) || fold(book).split(/[^a-z0-9]+/).includes(fold(name))); };
 
 /** A small steady number from words, so an order is the same each time it is asked for. */
 function stBankHash(s) {

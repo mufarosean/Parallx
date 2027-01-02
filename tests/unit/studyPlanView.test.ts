@@ -173,7 +173,7 @@ describe('Plan', () => {
     expect(button(host, 'Add Task')).not.toBeNull();
     pageMore(host)!.click();
     await waitFor(() => menuItems().length, 'the menu');
-    expect(menuItems().map(text)).toEqual(['Replan…', 'Add Campaign…', 'Add Time Off…', 'Plan Settings…', 'New Plan…']);
+    expect(menuItems().map(text)).toEqual(['Replan…', 'Add Phase…', 'Add Time Off…', 'Plan Settings…', 'Save Plan File…', 'New Plan…']);
   });
 
   it('shows one day at a time under its week: today to begin with, another when it is pressed, in a region named for it', async () => {
@@ -433,8 +433,8 @@ describe('New Plan…', () => {
     expect(['Name', 'Monday hours', 'Tuesday hours', 'Wednesday hours', 'Thursday hours', 'Friday hours', 'Saturday hours', 'Sunday hours'].map((l) => !!field(d, l))).toEqual(Array(8).fill(true));
     expect(dateField(d, 'Exam date')!.getAttribute('aria-label')).toBe('Exam date, none chosen');
     // The date's words follow the machine's locale; that a day is chosen, and its year, do not.
-    expect(dateField(d, 'Start date')!.getAttribute('aria-label')).not.toContain('none chosen');
-    expect(dateField(d, 'Start date')!.getAttribute('aria-label')).toContain('2027');
+    expect(dateField(d, 'First day')!.getAttribute('aria-label')).not.toContain('none chosen');
+    expect(dateField(d, 'First day')!.getAttribute('aria-label')).toContain('2027');
     typeIn(field(d, 'Name')!, 'Summer Sitting');
     typeDate(dateField(d, 'Exam date')!, TODAY);
     for (const [label, hours] of [['Monday', '2'], ['Tuesday', '2'], ['Saturday', '3']]) typeIn(field(d, `${label} hours`)!, hours);
@@ -445,6 +445,9 @@ describe('New Plan…', () => {
     expect(s.all('SELECT id FROM st_plans')).toEqual([]);
     const writes = s.writes.length;
     typeDate(dateField(d, 'Exam date')!, '2027-02-15');
+    // No phase is made for him: with none it is said, and Suggest gives some to begin from.
+    button(d, 'Create')!.click(); await waitFor(() => /^Add a phase/.test(text(d.querySelector('[role="alert"]'))), 'no phase'); expect(s.all('SELECT id FROM st_plans')).toEqual([]);
+    button(d, 'Suggest')!.click(); await waitFor(() => field(d, 'Phase 1'), 'phases');
     button(d, 'Create')!.click();
     // The plan's row is written first, its phases and tasks together after it.
     await waitFor(() => s.all('SELECT id FROM st_plan_phases').length > 0, 'the plan and its phases');
@@ -455,10 +458,9 @@ describe('New Plan…', () => {
     expect(s.writes.slice(writes)).toEqual([]);
     // Its phases run one after another from the start to the day before the exam.
     const phases = s.all('SELECT name, start_date, end_date FROM st_plan_phases WHERE plan_id = ? ORDER BY ord', made.id);
-    expect(phases.map((p) => p.name)).toEqual(['Learn the papers']);
     expect([phases[0].start_date, phases[phases.length - 1].end_date]).toEqual([TODAY, '2027-02-14']);
     // The first paper's guide is read once, in order; every task is Study's, on a day with hours.
-    const reads = s.all("SELECT date, target_from, target_to FROM st_tasks WHERE plan_id = ? AND kind = 'read' AND paper_id = 7 ORDER BY date, ord", made.id);
+    const reads = s.all("SELECT date, target_from, target_to FROM st_tasks WHERE plan_id = ? AND kind = 'read' AND target_tag = '' AND paper_id = 7 ORDER BY date, ord", made.id);
     let next = 1;
     for (const r of reads) { expect(r.target_from).toBe(next); next = r.target_to + 1; }
     expect(next).toBe(31);
@@ -648,29 +650,23 @@ describe('Round two: one header, his own told apart, refusals and moves said', (
     expect(text(host.querySelector('.st-plan__day'))).toContain('The exam.');
   });
 
-  it('Plan\'s settings change the exam and the hours of a weekday without moving a task; the spare hours follow, with Replan… when there are none', async () => {
+  it('Plan Settings changes nothing until Save; then the exam, the hours and the phases are as the form says, in one step that Undo takes back', async () => {
     const s = await study();
-    const host = await s.mount('plan', 1);
-    const before = s.tasks();
-    // Plan Settings… is a form dialog; the whole plan's spare hours are in it.
+    const host = await s.mount('plan', 1); const before = s.tasks(); const phases = () => s.all('SELECT name, start_date, end_date FROM st_plan_phases ORDER BY ord');
     await choose(pageMore(host), 'Plan Settings…');
-    const settings = await waitFor(dialog, 'Plan Settings');
-    expect(dateField(settings, 'Exam date')).not.toBeNull();
-    expect(field(settings, 'Friday hours')).not.toBeNull();
-    const spare = () => text(settings.querySelector('.st-plan__spare'));
-    await waitFor(() => spare().includes('to spare'), 'the spare hours');
-    expect(await s.exec('study.plan.setWeekday', { planId: 1, day: 'Fri', hours: 2 })).toBe(true);
-    expect(JSON.parse(s.one('SELECT study_days_json FROM st_plans WHERE id = 1').study_days_json)).toEqual({ Mon: 3, Tue: 3, Wed: 3, Thu: 3, Fri: 2 });
-    await waitFor(() => field(settings, 'Friday hours')!.value === '2', 'Friday shown with its hours');
+    const d = await waitFor(dialog, 'Plan Settings');
     expect(await s.exec('study.plan.setExam', { planId: 1, exam: '2027-01-02' })).toBe(false);
     expect(s.messages[s.messages.length - 1]).toContain('must be after the plan starts');
-    expect(await s.exec('study.plan.setExam', { planId: 1, exam: '2027-01-08' })).toBe(true);
-    expect(s.one('SELECT exam_date FROM st_plans WHERE id = 1').exam_date).toBe('2027-01-08');
-    expect(s.tasks()).toEqual(before);
-    // Today and Thursday (6 h) are left; ten more hours of work today puts the plan over.
-    await s.T.stRecTaskAdd(1, TODAY, { title: 'Long mock', kind: 'other', minutes: 600 });
-    await waitFor(() => / h over: the work not ticked/.test(spare()), 'the plan over');
-    expect(button(settings, 'Replan…')).not.toBeNull();
+    typeIn(field(d, 'Friday hours')!, '2'); await tick(200);
+    expect(JSON.parse(s.one('SELECT study_days_json FROM st_plans WHERE id = 1').study_days_json)).toEqual({ Mon: 3, Tue: 3, Wed: 3, Thu: 3 }); expect(s.tasks()).toEqual(before);
+    // The two he has are there by name; one of his own is added.
+    expect(field(d, 'Phase 1')!.value).toBe('First Pass'); button(d, 'Phase')!.click(); await waitFor(() => field(d, 'Phase 3'), 'a third phase'); button(d, 'Save')!.click();
+    await waitFor(() => text(d.querySelector('[role="alert"]')), 'the refusal'); expect(dialog()).toBe(d); expect(s.tasks()).toEqual(before);
+    typeIn(field(d, 'Phase 3')!, 'Cookbook'); typeDate(dateField(d, 'Phase 3: first day')!, '2027-01-28'); typeDate(dateField(d, 'Phase 3: last day')!, '2027-01-31');
+    s.setPick((items: Any[]) => items.filter((i) => i.id === 'read|')); button(d, 'Work in Phase 3: none yet')!.click(); await waitFor(() => button(d, 'Work in Phase 3: Guides'), 'its work'); button(d, 'Save')!.click();
+    await waitFor(() => !dialog(), 'the plan saved');
+    expect(JSON.parse(s.one('SELECT study_days_json FROM st_plans WHERE id = 1').study_days_json)).toEqual({ Mon: 3, Tue: 3, Wed: 3, Thu: 3, Fri: 2 }); expect(phases().map((p) => p.name)).toEqual(['First Pass', 'Problem Drill', 'Cookbook']);
+    await s.toasts[s.toasts.length - 1].undo(); expect(phases().map((p) => p.name)).toEqual(['First Pass', 'Problem Drill']); expect(s.tasks()).toEqual(before);
   });
 
   it('Plan Settings shows a day of the week with no hours as 0, not an empty box', async () => {
@@ -793,12 +789,12 @@ describe('Round two: New Plan\'s form', () => {
     await s.S.stNewPlanAsk({ id: 1, name: 'Exam 7' });
     const d = await waitFor(dialog, 'the dialog');
     typeDate(dateField(d, 'Exam date')!, '2027-01-11');
-    typeIn(field(d, 'Thursday hours')!, '2');
+    typeIn(field(d, 'Thursday hours')!, '2'); await tick(200); button(d, 'Suggest')!.click();
     // The plan as it would be made: its weeks, and its hours to spare.
     await waitFor(() => d.querySelector('.st-ask__previewweeks .st-plan__weekhead'), 'the preview');
     expect(text(d.querySelector('.st-ask__previewwords'))).toMatch(/h to study|more than the plan/);
     // Time off over the only study day before the exam: refused in words, nothing made.
-    button(d, 'Add Time Off')!.click();
+    button(d, 'Time Off')!.click();
     typeDate(dateField(d, 'First day off')!, '2027-01-07');
     typeDate(dateField(d, 'Last day off')!, '2027-01-07');
     button(d, 'Create')!.click();
@@ -890,27 +886,10 @@ describe('Fix round: the day shown, Enter, Settings said', () => {
     expect(s.all('SELECT id FROM st_plans')).toEqual([]);
     expect(dialog()).toBe(d);
     typeIn(field(d, 'Tuesday hours')!, '2');
-    enter(field(d, 'Tuesday hours')!);
+    enter(field(d, 'Tuesday hours')!); await tick(200); button(d, 'Suggest')!.click(); await waitFor(() => field(d, 'Phase 1'), 'phases');
     enter(field(d, 'Name')!);
     await waitFor(() => s.all('SELECT id FROM st_plans').length === 1, 'the plan made from the name field');
     expect(JSON.parse(s.one('SELECT study_days_json FROM st_plans').study_days_json)).toMatchObject({ Mon: 2, Tue: 2 });
-  });
-
-  it('Plan Settings says each change inside its dialog, and its spare line is one standing region updated in place', async () => {
-    const s = await study();
-    const host = await s.mount('plan', 1);
-    await choose(pageMore(host), 'Plan Settings…');
-    const d = await waitFor(dialog, 'Plan Settings');
-    const spare = await waitFor(() => d.querySelector<HTMLElement>('.st-plan__sparewords'), 'the spare line');
-    expect(spare.getAttribute('role')).toBe('status');
-    const was = text(spare);
-    await s.exec('study.plan.setWeekday', { planId: 1, day: 'Fri', hours: 2 });
-    await waitFor(() => text(d.querySelector('.st-sr[role="status"]')) === 'Fridays have 2 h.', 'the change said in the dialog');
-    await waitFor(() => text(d.querySelector('.st-plan__sparewords')) !== was, 'the spare hours followed');
-    expect(d.querySelector('.st-plan__sparewords')).toBe(spare);
-    await s.exec('study.plan.setExam', { planId: 1, exam: '2027-01-25' });
-    await waitFor(() => /^The exam is on .*2027\.$/.test(text(d.querySelector('.st-sr[role="status"]'))), 'the exam change said in the dialog');
-    expect(d.querySelector('.st-plan__sparewords')).toBe(spare);
   });
 });
 

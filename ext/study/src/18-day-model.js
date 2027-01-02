@@ -52,9 +52,8 @@ function stDayWeeks(start, exam, phases = []) {
 /** The phase a date is in (the earliest starting one that holds it), or null. */
 function stDayPhaseOn(phases, date) {
   const inside = (phases || []).filter((p) => p && p.start && p.end && p.start <= date && date <= p.end);
-  // A campaign running that day is what the day is for.
-  const camp = inside.find((p) => p.pick); if (camp) return camp;
-  inside.sort((a, b) => (a.start < b.start ? -1 : a.start > b.start ? 1 : (Number(a.ord) || 0) - (Number(b.ord) || 0)));
+  // The shorter of two is what the day is for: one he put inside a longer one.
+  inside.sort((a, b) => (stPlanDaysBetween(a.start, a.end) - stPlanDaysBetween(b.start, b.end)) || (a.start < b.start ? -1 : a.start > b.start ? 1 : (Number(a.ord) || 0) - (Number(b.ord) || 0)));
   return inside[0] || null;
 }
 
@@ -69,9 +68,30 @@ function stDayBreakOn(breaks, date) {
   return (breaks || []).find((b) => b && b.start && b.end && b.start <= date && date <= b.end) || null;
 }
 
+/** Hours that change from a day on, as they are kept: [{ from, week }] in order, one a day. */
+function stHoursFromOf(raw) {
+  const by = new Map();
+  for (const h of Array.isArray(raw) ? raw : []) { const from = stPlanDateOf(h && h.from); if (from) by.set(from, { from, week: stNewPlanWeek((h && (h.week || h)) || {}) }); }
+  return [...by.values()].sort((a, b) => (a.from < b.from ? -1 : 1));
+}
+/** Versions of a plan's hours, as they are kept: [{ name, studyDays, hoursFrom }], each name once. */
+function stVersionsOf(raw) {
+  const out = [];
+  for (const v of Array.isArray(raw) ? raw : []) { const name = String((v && v.name) || '').replace(/\s+/g, ' ').trim(); if (name && !out.some((x) => x.name === name)) out.push({ name, studyDays: stNewPlanWeek(v.studyDays || {}), hoursFrom: stHoursFromOf(v.hoursFrom) }); }
+  return out;
+}
+/** His pace: the minutes a page, a problem and a question take him; what he has not said is left out. */
+function stPaceOf(raw) {
+  const out = {};
+  for (const k of ['page', 'problem', 'question']) { const n = Number(raw && raw[k]); if (n > 0 && n <= 240) out[k] = Math.round(n * 10) / 10; }
+  return out;
+}
+
 /** The week rule's hours for a date: what its weekday is given. */
-function stDayRuleHours(studyDays, date) {
-  return stPlanHours((studyDays || {})[stPlanWeekday(date)]);
+function stDayRuleHours(studyDays, date, hoursFrom = []) {
+  // The week he changed to last before this day; its first one until then.
+  const from = (hoursFrom || []).filter((h) => h.from && h.from <= date).sort((a, b) => (a.from < b.from ? 1 : -1))[0];
+  return stPlanHours(((from ? from.week : studyDays) || {})[stPlanWeekday(date)]);
 }
 
 /**
@@ -88,9 +108,9 @@ function stDayEffective(plan, date) {
   const inPlan = !!(p.start && p.exam && p.start <= date && date < p.exam);
   const brk = inPlan ? stDayBreakOn(p.breaks, date) : null;
   const own = p.days && typeof p.days.get === 'function' ? p.days.get(date) || null : null;
-  let hours = inPlan && !brk ? stDayRuleHours(p.studyDays, date) : 0;
+  let hours = inPlan && !brk ? stDayRuleHours(p.studyDays, date, p.hoursFrom) : 0;
   if (own && inPlan) hours = own.off ? 0 : own.hours === null || own.hours === undefined ? hours : stPlanHours(own.hours);
-  return { date, hours, off: !(hours > 0), paperId: own ? Number(own.paperId) || 0 : 0, pinned: !!(own && own.pinned), set: !!own, breakName: brk && !(own && hours > 0) ? String(brk.name || '') : '', inPlan };
+  return { date, hours, off: !(hours > 0), paperId: own ? Number(own.paperId) || 0 : 0, pinned: !!(own && own.pinned), set: !!own && !(own.catchUp && !own.off && !own.paperId && (own.hours === null || own.hours === undefined)), breakName: brk && !(own && hours > 0) ? String(brk.name || '') : '', inPlan, catchUp: !!(own && own.catchUp && hours > 0) };
 }
 
 /** The seven days, Monday to Sunday, of the week a date is in. */

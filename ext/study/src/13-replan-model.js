@@ -463,27 +463,6 @@ function stNewPlanProblem(form) {
   return { words: '', field: '' };
 }
 
-/**
- * The kinds of work the subject holds that a plan gives no phase (its days
- * ran out before them): their names as phases, in order ([] when every kind
- * has days).
- */
-function stNewPlanDropped(counts, phases) {
-  const have = new Set((phases || []).map((p) => p.work));
-  if ((phases || []).length === 1 && !phases[0].work) return [];
-  // The hard ones are on the days between the practice exams.
-  if (have.has('Practice Exams')) have.add('Hard Ones');
-  return ST_LAY_WORKS.filter((p) => p.need(counts || {}) > 0 && !have.has(p.work)).map((p) => p.name);
-}
-
-/** The kinds of work a short plan gives no days, in words ('' when none). */
-function stNewPlanDroppedWords(names) {
-  const n = (names || []).length;
-  if (!n) return '';
-  const list = n === 1 ? names[0] : `${names.slice(0, -1).join(', ')} and ${names[n - 1]}`;
-  return `The plan is too short for all the work: ${list} ${n === 1 ? 'gets' : 'get'} no days. Give it more days, or more hours on the days it has.`;
-}
-
 /** The days of a plan that have hours, in order: [{ date, hours }]. */
 function stNewPlanStudyDays(plan) {
   const out = [];

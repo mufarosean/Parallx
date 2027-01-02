@@ -11,9 +11,10 @@
 /**
  * New Plan: a plan made in the record, with its phases, its time off and the
  * tasks laid on its days. `plan` is { subjectId, name, start, exam,
- * studyDays, paperOrder, breaks ([{ name, start, end }]: his time off) },
- * `phases` [{ name, work, items, start, end }] in order, `tasks` what
- * stLayTasks gives. No canvas page or database is made. The tasks are
+ * studyDays, hoursFrom, versions, version, pace, catchUp (days), paperOrder,
+ * breaks ([{ name, start, end }]: his time off) },
+ * `phases` [{ name, start, end, rule, skips }] in order, `tasks` what
+ * stPhaseLay gives. No canvas page or database is made. The tasks are
  * Study's (not pinned), so Replan may move them. The plan and all of it are
  * written together; returns the plan's id.
  */
@@ -26,22 +27,23 @@ async function stRecPlanCreate(plan, phases = [], tasks = []) {
   for (const d of ST_PLAN_WEEKDAYS) { const h = stPlanHours((plan.studyDays || {})[d]); if (h > 0) week[d] = h; }
   const at = stNow() || 1;
   const res = await db.run(
-    'INSERT INTO st_plans (subject_id, name, created_at, start_date, exam_date, hours_week, study_days_json, paper_order_json, imported_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)',
-    [sid, name, at, start, exam, stPlanRound(Object.values(week).reduce((a, b) => a + b, 0)), stJsonCol(week, '{}'), stJsonCol((plan.paperOrder || []).map(Number).filter(Boolean), '[]'), at],
+    'INSERT INTO st_plans (subject_id, name, created_at, start_date, exam_date, hours_week, study_days_json, paper_order_json, imported_at, hours_from_json, versions_json, version, pace_json) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+    [sid, name, at, start, exam, stPlanRound(Object.values(week).reduce((a, b) => a + b, 0)), stJsonCol(week, '{}'), stJsonCol((plan.paperOrder || []).map(Number).filter(Boolean), '[]'), at, ...stPlanHoursCols(plan)],
   );
   const id = Number(res.lastInsertRowid);
   const ops = [
     ...(plan.breaks || []).map(stBreakOf).filter((b) => b.start && b.end && b.start <= b.end).map((b) => ({ sql: "INSERT INTO st_plan_breaks (plan_id, name, start_date, end_date, source, source_ref) VALUES (?, ?, ?, ?, 'user', '')", params: [id, b.name, b.start, b.end] })),
-    ...phases.map((p, i) => ({ sql: 'INSERT INTO st_plan_phases (plan_id, name, work, start_date, end_date, items, ord) VALUES (?, ?, ?, ?, ?, ?, ?)', params: [id, String(p.name || 'Study'), String(p.work || ''), p.start, p.end, Math.max(0, Math.floor(stRecNum(p.items))), i] })),
+    ...(plan.catchUp || []).filter((d) => d >= start && d < exam).map((d) => ({ sql: 'INSERT OR IGNORE INTO st_plan_days (plan_id, date, hours, off, paper_id, pinned, catch_up) VALUES (?, ?, NULL, 0, 0, 0, 1)', params: [id, d] })),
+    ...stPhaseTails(phases, exam).map((p, i) => ({ sql: 'INSERT INTO st_plan_phases (plan_id, name, work, start_date, end_date, items, ord, rule_json, skips_json) VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?)', params: [id, String(p.name || 'Study'), String(p.work || ''), p.start, p.end, i, p.rule ? stJsonCol(stPhaseRuleOf(p.rule), '') : '', (p.skips || []).length ? JSON.stringify(p.skips) : ''] })),
     ...tasks.map((t) => ({
-      sql: "INSERT INTO st_tasks (plan_id, date, paper_id, kind, title, target_from, target_to, target_count, minutes_planned, ord, placed_by, pinned, phase_id, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'study', 0, COALESCE((SELECT id FROM st_plan_phases WHERE plan_id = ? AND ord = ?), 0), ?)",
-      params: [id, t.date, Number(t.paperId) || 0, stRecKind(t.kind), String(t.title || ''), Math.floor(stRecNum(t.from)), Math.floor(stRecNum(t.to)), Math.floor(stRecNum(t.count)), stRecMinutes(t.minutes), stRecNum(t.ord), id, Number(t.phase) || 0, at],
+      sql: "INSERT INTO st_tasks (plan_id, date, paper_id, kind, title, target_from, target_to, target_count, minutes_planned, ord, placed_by, pinned, phase_id, updated_at, target_tag) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'study', 0, COALESCE((SELECT id FROM st_plan_phases WHERE plan_id = ? AND ord = ?), 0), ?, ?)",
+      params: [id, t.date, Number(t.paperId) || 0, stRecKind(t.kind), String(t.title || ''), Math.floor(stRecNum(t.from)), Math.floor(stRecNum(t.to)), Math.floor(stRecNum(t.count)), stRecMinutes(t.minutes), stRecNum(t.ord), id, Number(t.phase) || 0, at, String(t.tag || '')],
     })),
     { sql: "INSERT OR REPLACE INTO st_import (key, state, note, at) VALUES (?, 'done', '', ?)", params: [`plan:${id}`, at] },
   ];
   try { await db.runAll(ops); } catch (err) {
     // Half a plan is no plan: what was written of it goes.
-    await db.runAll([...['st_tasks', 'st_plan_phases', 'st_plan_breaks'].map((t) => ({ sql: `DELETE FROM ${t} WHERE plan_id = ?`, params: [id] })), { sql: 'DELETE FROM st_plans WHERE id = ?', params: [id] }]).catch(() => {});
+    await db.runAll([...['st_tasks', 'st_plan_phases', 'st_plan_breaks', 'st_plan_days'].map((t) => ({ sql: `DELETE FROM ${t} WHERE plan_id = ?`, params: [id] })), { sql: 'DELETE FROM st_plans WHERE id = ?', params: [id] }]).catch(() => {});
     throw err;
   }
   await stRecKeptRead();
@@ -90,37 +92,48 @@ async function stRecBreakAdd(planId, draft, { moves = false, today = stPlanToday
   return breakId;
 }
 
-/** What a plan is laid by, as it is kept: its exam date and its week (stRecSettingsLay). */
-async function stRecSettingsKeep(planId) {
-  const r = await db.get('SELECT exam_date, study_days_json, hours_week FROM st_plans WHERE id = ?', [Number(planId) || 0]);
-  return r ? { exam: r.exam_date, studyDays: r.study_days_json, hoursWeek: r.hours_week } : null;
-}
+/** What a plan is laid by, before its exam date or hours are changed (stRecSettingsLay): all of it, for Undo. */
+const ST_SETTING_COLS = ['exam_date', 'study_days_json', 'hours_from_json', 'versions_json', 'version'];
+const stRecSettingsKeep = (planId) => stPlanKeep(Number(planId) || 0, true);
 
 /**
- * The plan laid again after its exam date or its week changed from `was`
- * (stRecSettingsKeep); Undo puts the settings back with it. Resolves { exam
- * (true when the date is another), relay, tasks, plan }, or null when nothing
- * changed or Study did not lay the plan.
+ * The plan laid again after its exam date or its hours changed from `was`
+ * (stRecSettingsKeep); Undo puts all of it back. Resolves { exam (true when
+ * the date is another), relay, tasks, plan }, or null when nothing changed or
+ * there are no phases to lay.
  */
 async function stRecSettingsLay(planId, was, today = stPlanToday()) {
-  const now = await stRecSettingsKeep(planId);
-  if (!now || !was || (now.exam === was.exam && now.studyDays === was.studyDays)) return null;
+  const now = await db.get('SELECT * FROM st_plans WHERE id = ?', [Number(planId) || 0]); const old = was && was.plan && was.plan[0];
+  if (!now || !old || ST_SETTING_COLS.every((k) => now[k] === old[k])) return null;
   const plan = await stRecPlan(planId);
-  if (!stCanRelay(plan, today) || today >= plan.exam) return null;
+  if (!stPhasesCan(plan, today)) return null;
   const tasks = await stRecTasksBetween(plan.id);
-  const relay = stRelay(plan, tasks, today, await stRelayMaterial(plan));
-  const exam = now.exam !== was.exam;
-  await stRecRelayApply(plan, relay, today, { label: exam ? 'Exam Date' : 'Hours', was });
+  const relay = stPhaseRelay(plan, tasks, today, await stRelayMaterial(plan));
+  const exam = now.exam_date !== old.exam_date;
+  await stRecRelayApply(plan, relay, today);
+  await stPlanUndoKeep(plan.id, exam ? 'Exam Date' : 'Hours', was);
   return { exam, relay, tasks, plan };
 }
 
-/** The plan laid again around a break (`b`: one to add, or one it has), when it can be and Study has work on those days; null else, and its tasks are moved (stBreakMoves). */
+/**
+ * Another exam date: the phase that runs up to the exam (its rule's `tail`)
+ * still does, so the days an exam put off gives are not left empty, and so
+ * does time off that ends the day before it. What is before them stays. The
+ * statements.
+ */
+function stExamMoveOps(plan, exam) {
+  const by = stPlanDaysBetween(plan.exam, exam); const out = [];
+  if (!by) return out;
+  for (const p of plan.phases) if (p.rule && p.rule.tail) { const end = stPlanAddDays(exam, -p.rule.tail); out.push({ sql: 'UPDATE st_plan_phases SET end_date = ? WHERE id = ?', params: [end > p.start ? end : p.start, p.id] }); }
+  for (const b of plan.breaks) if (b.source === 'user' && b.end === stPlanAddDays(plan.exam, -1) && stPlanAddDays(b.start, by) >= plan.start) out.push({ sql: 'UPDATE st_plan_breaks SET start_date = ?, end_date = ? WHERE id = ?', params: [stPlanAddDays(b.start, by), stPlanAddDays(b.end, by), b.id] });
+  return out;
+}
+
+/** The plan laid again around a break (`b`: one to add, or one it has), when it has phases and Study has work on those days; null else, and its tasks are moved (stBreakMoves). */
 async function stBreakRelay(plan, tasks, b, today) {
-  // Study's own work on those days, or a campaign's.
-  const on = tasks.some((t) => t.kind === 'campaign' && !stDayTaskDone(t) && t.date >= b.start && t.date <= b.end && t.date >= today);
-  if (!stCanRelay(plan, today) || (!on && !stBreakMoves(plan, tasks, b, today).moves.length)) return null;
+  if (!stPhasesCan(plan, today) || !stBreakMoves(plan, tasks, b, today).moves.length) return null;
   const at = plan.breaks.some((x) => String(x.id) === String(b.id)) ? plan : { ...plan, breaks: [...plan.breaks, b] };
-  return stRelay(at, tasks, today, await stRelayMaterial(plan));
+  return stPhaseRelay(at, tasks, today, await stRelayMaterial(plan));
 }
 
 /** A break as it is kept, to put back after Remove (stRecBreakRestore); null when there is none. */
@@ -212,13 +225,56 @@ async function stRecPlanSet(planId, change = {}) {
   if ('studyDays' in change) {
     // The days gone by had the hours they had: the new week is for the days to come.
     const today = stPlanToday(); const old = [];
-    for (let d = plan.start; d < today && d < plan.exam; d = stPlanAddDays(d, 1)) if (!plan.days.has(d)) old.push({ sql: 'INSERT OR IGNORE INTO st_plan_days (plan_id, date, hours, off, paper_id, pinned) VALUES (?, ?, ?, 0, 0, 0)', params: [plan.id, d, stDayEffective(plan, d).hours] });
+    old.push(...stPastHoursOps(plan, today));
     if (old.length) await db.runAll(old);
   }
-  await db.run(`UPDATE st_plans SET ${set.join(', ')} WHERE id = ?`, [...params, plan.id]);
+  await db.runAll([...('exam' in change ? stExamMoveOps(plan, stPlanDateOf(String(change.exam))) : []), { sql: `UPDATE st_plans SET ${set.join(', ')} WHERE id = ?`, params: [...params, plan.id] }]);
   await stRecKeptRead();
   stRecordChanged('plan');
   return '';
+}
+
+/** The days gone by keep the hours they had, whatever the week is from now on: the statements. */
+function stPastHoursOps(plan, today) {
+  const out = [];
+  for (let d = plan.start; d < today && d < plan.exam; d = stPlanAddDays(d, 1)) { const own = plan.days.get(d); if (!own || (own.hours === null && !own.off)) out.push({ sql: 'INSERT INTO st_plan_days (plan_id, date, hours, off, paper_id, pinned) VALUES (?, ?, ?, 0, 0, 0) ON CONFLICT(plan_id, date) DO UPDATE SET hours = excluded.hours', params: [plan.id, d, stDayEffective(plan, d).hours] }); }
+  return out;
+}
+
+/** A plan's hours that change, its versions and his pace as their columns take them: [hours_from_json, versions_json, version, pace_json]. */
+function stPlanHoursCols(p) {
+  const from = stHoursFromOf(p.hoursFrom); const versions = stVersionsOf(p.versions); const pace = stPaceOf(p.pace);
+  return [from.length ? JSON.stringify(from) : '', versions.length ? JSON.stringify(versions) : '', versions.some((v) => v.name === p.version) ? p.version : '', Object.keys(pace).length ? JSON.stringify(pace) : ''];
+}
+
+/**
+ * A whole plan as his form has it, in place of what it was: { name, exam,
+ * start (until it has begun), studyDays, hoursFrom, versions, version, pace,
+ * timeOff, catchUp, paperOrder, timeoffSource, phases }. It is laid again,
+ * and one Undo puts all of it back. Returns { tasks, waiting }, or { problem }.
+ */
+async function stRecPlanEdit(planId, f, today = stPlanToday()) {
+  const plan = await stRecPlan(planId);
+  if (!plan) return { problem: { words: 'That plan is not in Study.', field: '', at: -1 } };
+  const start = today < plan.start || !(await db.get('SELECT id FROM st_tasks WHERE plan_id = ? AND done_at > 0 LIMIT 1', [plan.id])) ? f.start || plan.start : plan.start;
+  const next = { ...plan, start, exam: f.exam };
+  for (const [i, d] of f.phases.entries()) { const p = stPhaseProblem(next, { ...d, bare: plan.phases.some((x) => x.id === Number(d.id) && !x.rule) }); if (p.words) return { problem: { ...p, at: i } }; }
+  const kept = await stPlanKeep(plan.id, true); const week = stNewPlanWeek(f.studyDays); const hours = stPlanHoursCols(f);
+  const changed = JSON.stringify([week, hours[0]]) !== JSON.stringify([stNewPlanWeek(plan.studyDays), stPlanHoursCols(plan)[0]]);
+  await db.runAll([
+    ...(changed ? stPastHoursOps(plan, today) : []),
+    { sql: 'UPDATE st_plans SET name = ?, start_date = ?, exam_date = ?, hours_week = ?, study_days_json = ?, paper_order_json = ?, timeoff_source = ?, hours_from_json = ?, versions_json = ?, version = ?, pace_json = ? WHERE id = ?',
+      params: [String(f.name || plan.name).replace(/\s+/g, ' ').trim(), start, f.exam, stPlanRound(Object.values(week).reduce((a, b) => a + b, 0)), stJsonCol(week, '{}'), stJsonCol((f.paperOrder || plan.paperOrder).map(Number).filter(Boolean), '[]'), f.timeoffSource ?? plan.timeoffSource, ...hours, plan.id] },
+    { sql: "DELETE FROM st_plan_breaks WHERE plan_id = ? AND source = 'user'", params: [plan.id] },
+    ...(f.timeOff || []).map(stBreakOf).filter((b) => b.start && b.end && b.start <= b.end).map((b) => ({ sql: "INSERT INTO st_plan_breaks (plan_id, name, start_date, end_date, source, source_ref) VALUES (?, ?, ?, ?, 'user', '')", params: [plan.id, b.name, b.start, b.end] })),
+    { sql: 'UPDATE st_plan_days SET catch_up = 0 WHERE plan_id = ? AND date >= ?', params: [plan.id, today] },
+    ...(f.catchUp || []).filter((d) => d >= start && d < f.exam).map((d) => ({ sql: 'INSERT INTO st_plan_days (plan_id, date, hours, off, paper_id, pinned, catch_up) VALUES (?, ?, NULL, 0, 0, 0, 1) ON CONFLICT(plan_id, date) DO UPDATE SET catch_up = 1', params: [plan.id, d] })),
+    { sql: 'DELETE FROM st_plan_days WHERE plan_id = ? AND hours IS NULL AND off = 0 AND paper_id = 0 AND pinned = 0 AND catch_up = 0', params: [plan.id] },
+  ]);
+  const r = await stRecPhasesSet(plan.id, f.phases, { today });
+  await stPlanUndoKeep(plan.id, 'Plan Settings', kept);
+  stRecordChanged('breaks');
+  return r;
 }
 
 /**
@@ -254,32 +310,28 @@ async function stRecPinPaper(planId, date, paperId, today = stPlanToday()) {
 async function stRecPlanBefore(subjectId, today = stPlanToday()) {
   const p = await stRecPlanOfSubject(subjectId, today);
   if (!p || p.exam <= today) return null;
-  return { id: p.id, name: p.name, exam: p.exam, studyDays: p.studyDays, paperOrder: p.paperOrder, timeoffSource: p.timeoffSource, days: p.days, start: today, timeOff: (p.breaks || []).filter((b) => b.end >= today && !b.calendar).map((b) => ({ name: b.name, start: b.start < today ? today : b.start, end: b.end })) };
+  return { id: p.id, name: p.name, exam: p.exam, studyDays: p.studyDays, hoursFrom: p.hoursFrom, versions: p.versions, version: p.version, pace: p.pace, phases: p.phases.filter((x) => x.rule && x.end >= today).map((x) => ({ name: x.name, start: x.start < today ? today : x.start, end: x.end, rule: x.rule })), catchUp: [...p.days].filter(([d, x]) => x.catchUp && d >= today).map(([d]) => d), paperOrder: p.paperOrder, timeoffSource: p.timeoffSource, days: p.days, start: today, timeOff: (p.breaks || []).filter((b) => b.end >= today && !b.calendar).map((b) => ({ name: b.name, start: b.start < today ? today : b.start, end: b.end })) };
 }
 
 /**
  * What is his in the plan before goes on in the new one: the tasks he placed
- * (their quizzes with them), the hours he set on single days, his campaigns
- * still ahead, and the calendar read as time off. Returns what taking the new
+ * (their quizzes with them), the hours he set on single days, and the calendar
+ * read as time off. What he has done of a phase of the same name is not asked
+ * for again (stCarrySkips). Returns what taking the new
  * plan back needs (stRecPlanTakeBack).
  */
 async function stRecPlanCarry(fromId, toId) {
   const to = await stRecPlan(toId); const from = await stRecPlan(fromId);
   if (!to || !from) return null;
-  const mine = await db.all("SELECT * FROM st_tasks WHERE plan_id = ? AND done_at = 0 AND placed_by = 'user' AND kind <> 'campaign'", [from.id]);
+  const mine = await db.all("SELECT * FROM st_tasks WHERE plan_id = ? AND done_at = 0 AND placed_by = 'user'", [from.id]);
   const days = (await db.all('SELECT * FROM st_plan_days WHERE plan_id = ? AND date >= ? AND date < ?', [from.id, to.start, to.exam])).map((r) => { const c = { ...r, plan_id: to.id }; delete c.id; return c; });
   await db.runAll([
     { sql: 'UPDATE st_plans SET timeoff_source = ? WHERE id = ?', params: [from.timeoffSource || '', to.id] },
     ...mine.map((r) => ({ sql: 'UPDATE st_tasks SET plan_id = ?, phase_id = 0 WHERE id = ?', params: [to.id, r.id] })),
-    // One on a day past the new exam has no day any more; a paper's work is Study's to lay again.
-    { sql: "UPDATE st_tasks SET placed_by = 'study', pinned = 0 WHERE plan_id = ? AND done_at = 0 AND date >= ? AND paper_id > 0 AND kind IN ('read', 'questions', 'problems', 'cards')", params: [to.id, to.exam] },
+    // One on a day past the new exam has no day any more.
     { sql: "UPDATE st_tasks SET date = '' WHERE plan_id = ? AND done_at = 0 AND date >= ?", params: [to.id, to.exam] },
     ...days.map((r) => { const k = Object.keys(r); return { sql: `INSERT OR REPLACE INTO st_plan_days (${k.join(', ')}) VALUES (${stPlaceholders(k)})`, params: k.map((x) => r[x]) }; }),
   ]);
-  const last = stPlanAddDays(to.exam, -1);
-  for (const p of from.phases.filter((x) => x.pick && x.end >= to.start && x.start <= last)) {
-    await stRecCampaignSave(to.id, { name: p.name, start: p.start < to.start ? to.start : p.start, end: p.end > last ? last : p.end, pick: p.pick, perDay: p.perDay, gone: stRecNum((await db.get("SELECT SUM(target_count) AS n FROM st_tasks WHERE phase_id = ? AND kind = 'campaign' AND done_at > 0", [p.id])).n) }, to.start);
-  }
   await stRecKeptRead();
   stRecordChanged('plan');
   return { from: from.id, tasks: mine };
@@ -298,9 +350,19 @@ async function stRecPlanTakeBack(planId, carried = null) {
   return true;
 }
 
-/** What stRelay lays a plan from: its papers and problems as they are now, and its tasks whose quiz is going on. */
+/** What he has ticked of a subject's running plan, by the name of its phase: what a new plan's phase of that name does not ask for again. */
+async function stCarrySkips(subjectId, today = stPlanToday()) {
+  const p = await stRecPlanOfSubject(subjectId, today); const out = new Map();
+  if (!p || p.exam <= today) return out;
+  const names = new Map(p.phases.map((x) => [x.id, stSubjectFold(x.name)]));
+  for (const t of await stRecTasksBetween(p.id)) { const n = names.get(t.phaseId); if (n && (stDayTaskDone(t) || t.placedBy === 'user')) out.set(n, [...(out.get(n) || []), { kind: t.kind, paperId: t.paperId, from: t.from, to: t.to, count: t.count, tag: t.tag, title: t.title }]); }
+  for (const x of p.phases) if (x.skips.length) { const n = stSubjectFold(x.name); out.set(n, [...(out.get(n) || []), ...x.skips]); }
+  return out;
+}
+
+/** What a plan's phases are laid from: its papers, problems and questions as they are now, and its tasks whose quiz is going on. */
 async function stRelayMaterial(plan) {
-  return { ...(await stNewPlanMaterial(plan.subjectId, plan.paperOrder)), begun: await stBegunTasks(), waiting: await stRecWaiting(plan.id) };
+  return { ...(await stNewPlanMaterial(plan.subjectId, plan.paperOrder)), begun: await stBegunTasks() };
 }
 
 /** The tasks whose quiz is going on: something answered in it, or work on one of its sheets. */
@@ -313,8 +375,8 @@ async function stRecReplanPreview(planId, today = stPlanToday(), scope = null) {
   const plan = await stRecPlan(planId);
   if (!plan) return null;
   const tasks = await stRecTasksBetween(plan.id);
-  // The whole plan, when it learns its papers by amounts: what is left is laid again (19-relay-model.js).
-  if (!scope && stCanRelay(plan, today)) return { plan, tasks, moves: [], left: [], relay: stRelay(plan, tasks, today, await stRelayMaterial(plan)) };
+  // The whole plan, when it has phases: each is worked out again from what is left of it (19-phase-model.js).
+  if (!scope && stPhasesCan(plan, today)) return { plan, tasks, moves: [], left: [], relay: stPhaseRelay(plan, [...tasks, ...(await stRecWaiting(plan.id))], today, await stRelayMaterial(plan)) };
   return { plan, tasks, ...stReplanScoped(plan, tasks, today, scope) };
 }
 
@@ -339,33 +401,23 @@ async function stRecReplanApply(planId, today = stPlanToday(), scope = null) {
   return p.moves.length;
 }
 
-/** A plan laid again (stRelay), written together with the whole of what it was, for Undo. Returns how many tasks were laid. */
-async function stRecRelayApply(plan, r, today, { label = `Replan of ${stHomeDate(today)}`, breakId = 0, was = null } = {}) {
+/** A plan laid again (stPhaseRelay), written together with the whole of what it was, for Undo. Returns how many tasks were laid. */
+async function stRecRelayApply(plan, r, today, { label = `Replan of ${stHomeDate(today)}`, breakId = 0 } = {}) {
   const at = stNow() || 1;
-  const rowsOf = async (table, ids) => (ids.length ? db.all(`SELECT * FROM ${table} WHERE id IN (${stPlaceholders(ids)})`, ids) : []);
-  const before = { drop: await rowsOf('st_tasks', r.drop), moved: await rowsOf('st_tasks', r.moved.map((m) => m.id)), campaigns: await rowsOf('st_tasks', r.campaigns.map((c) => c.id)), phases: await rowsOf('st_plan_phases', r.phases.filter((p) => p.id).map((p) => p.id)) };
+  const waits = r.near ? [] : (await stRecWaiting(plan.id)).filter((t) => t.placedBy === 'study').map((t) => t.id); const gone = [...new Set([...r.drop, ...waits])];
+  const rowsOf = async (ids) => (ids.length ? db.all(`SELECT * FROM st_tasks WHERE id IN (${stPlaceholders(ids)})`, ids) : []);
+  const before = { drop: await rowsOf(gone), moved: await rowsOf(r.moved.map((m) => m.id)) };
   const last = Number((await db.get('SELECT COALESCE(MAX(id), 0) AS n FROM st_tasks')).n) || 0;
-  const from = r.drop.length ? [{ sql: `DELETE FROM st_tasks WHERE done_at = 0 AND id IN (${stPlaceholders(r.drop)})`, params: r.drop }] : [];
-  const lastPhase = Number((await db.get('SELECT COALESCE(MAX(id), 0) AS n FROM st_plan_phases')).n) || 0;
-  // A new part of a phase: its tasks name it by a number of their own until it is written.
-  const parts = r.phases.filter((p) => p.key); const key = new Map(parts.map((p, i) => [p.key, -1 - i]));
   // All of it at once, with what Undo needs: the app gone in the middle leaves the plan as it was.
   await db.runAll([
-    ...from,
-    ...r.phases.filter((p) => p.id).map((p) => (p.gone ? { sql: 'DELETE FROM st_plan_phases WHERE id = ?', params: [p.id] } : { sql: 'UPDATE st_plan_phases SET start_date = ?, end_date = ? WHERE id = ?', params: [p.start, p.end, p.id] })),
-    ...r.campaigns.map((c) => ({ sql: 'UPDATE st_tasks SET target_count = ?, title = ?, minutes_planned = ?, updated_at = ? WHERE id = ?', params: [c.count, c.title, c.minutes, at, c.id] })),
+    ...(gone.length ? [{ sql: `DELETE FROM st_tasks WHERE done_at = 0 AND id IN (${stPlaceholders(gone)})`, params: gone }] : []),
     ...r.moved.map((m) => ({ sql: 'UPDATE st_tasks SET date = ?, updated_at = ? WHERE id = ?', params: [m.to, at, m.id] })),
-    ...r.tasks.map((t) => stRecTaskInsert(plan.id, t.date, { ...t, phaseId: key.get(t.phaseId) || t.phaseId }, t.by || 'study')),
+    ...[...r.tasks, ...r.waiting].map((t) => stRecTaskInsert(plan.id, t.date, t, 'study')),
     // A reading comes before the practice on its paper that he had put on the day.
-    { sql: "UPDATE st_tasks SET ord = (SELECT MIN(x.ord) - 1 FROM st_tasks x WHERE x.plan_id = st_tasks.plan_id AND x.date = st_tasks.date) WHERE plan_id = ? AND id > ? AND kind = 'read' AND date > '' AND EXISTS (SELECT 1 FROM st_tasks x WHERE x.plan_id = st_tasks.plan_id AND x.date = st_tasks.date AND x.id <= ? AND x.done_at = 0 AND x.paper_id = st_tasks.paper_id AND x.kind IN ('problems', 'questions') AND x.ord < st_tasks.ord)", params: [plan.id, last, last] },
-    ...parts.flatMap((p) => [
-      { sql: 'INSERT INTO st_plan_phases (plan_id, name, work, start_date, end_date, items, ord) VALUES (?, ?, ?, ?, ?, 0, (SELECT COALESCE(MAX(ord), 0) + 1 FROM st_plan_phases WHERE plan_id = ?))', params: [plan.id, p.name, p.work, p.start, p.end, plan.id] },
-      { sql: 'UPDATE st_tasks SET phase_id = (SELECT MAX(id) FROM st_plan_phases) WHERE plan_id = ? AND phase_id = ?', params: [plan.id, key.get(p.key)] },
-    ]),
+    { sql: "UPDATE st_tasks SET ord = (SELECT MIN(x.ord) - 1 FROM st_tasks x WHERE x.plan_id = st_tasks.plan_id AND x.date = st_tasks.date) WHERE plan_id = ? AND id > ? AND kind = 'read' AND date > '' AND EXISTS (SELECT 1 FROM st_tasks x WHERE x.plan_id = st_tasks.plan_id AND x.date = st_tasks.date AND x.id <= ? AND x.done_at = 0 AND x.paper_id = st_tasks.paper_id AND x.kind IN ('questions', 'problems') AND x.ord < st_tasks.ord)", params: [plan.id, last, last] },
     {
-      sql: `INSERT OR REPLACE INTO st_plan_undo (plan_id, label, snapshot_json, at) VALUES (?, ?, json_set(?,
-        '$.laid', json((SELECT json_group_array(id) FROM st_tasks WHERE plan_id = ? AND id > ?)), '$.added', json((SELECT json_group_array(id) FROM st_plan_phases WHERE plan_id = ? AND id > ?))), ?)`,
-      params: [plan.id, label, JSON.stringify({ relay: before, ...(breakId ? { breakId } : {}), ...(was ? { was } : {}) }), plan.id, last, plan.id, lastPhase, at],
+      sql: `INSERT OR REPLACE INTO st_plan_undo (plan_id, label, snapshot_json, at) VALUES (?, ?, json_set(?, '$.laid', json((SELECT json_group_array(id) FROM st_tasks WHERE plan_id = ? AND id > ?))), ?)`,
+      params: [plan.id, label, JSON.stringify({ relay: before, ...(breakId ? { breakId } : {}) }), plan.id, last, at],
     },
   ]);
   await stRecKeptRead();
@@ -376,39 +428,39 @@ async function stRecRelayApply(plan, r, today, { label = `Replan of ${stHomeDate
 /**
  * What moving a task to `date` and laying the rest again round it would do:
  * { plan, moves (how many other tasks change day or size), until (the last
- * day that changes, '' when the whole plan is laid again), learned (then, the
- * last day a paper is learned on), over (minutes more than the hours) }; null when nothing else has to change, or the plan cannot be laid
- * again. Nothing is written.
+ * day that changes), waiting (how many have no day) }; null when nothing else
+ * has to change. Nothing is written.
  */
 async function stRecMovePreview(task, date, today = stPlanToday()) {
   const plan = await stRecPlan(task.planId);
   if (!plan) return null;
-  const now = await stRecTasksBetween(plan.id);
-  const tasks = now.map((t) => (t.id === task.id ? { ...t, date, placedBy: 'user', pinned: true } : t));
-  if (!stCanRelay(plan, today)) {
+  const now = await stRecTasksBetween(plan.id); const waits = await stRecWaiting(plan.id);
+  const [part, rest] = stRecSplitOf(plan, task, date);
+  const mine = { ...task, ...(part && rest ? { ...part, minutesPlanned: stLayMinutes(part.minutes) } : {}), date, placedBy: 'user', pinned: true };
+  const tasks = now.some((t) => t.id === task.id) ? now.map((t) => (t.id === task.id ? mine : t)) : [...now, mine];
+  if (!stPhasesCan(plan, today)) {
     const r = stReplanScoped(plan, tasks, today);
-    return r.moves.length ? { plan, moves: r.moves.length, until: '', learned: '', over: 0 } : null;
+    return r.moves.length ? { plan, moves: r.moves.length, until: '', waiting: 0 } : null;
   }
-  const r = stRework(plan, now, task, date, today, await stRelayMaterial(plan));
+  const r = stPhaseRelayNear(plan, [...tasks, ...waits.filter((t) => t.id !== task.id), ...(part && rest ? [{ ...task, ...rest, id: 0, minutesPlanned: rest.minutes }] : [])], today, await stRelayMaterial(plan), [task.date, date]);
   // Tasks that come back just as they were are no change.
   const key = (t) => [t.date, t.kind, Number(t.paperId) || 0, Number(t.from) || 0, Number(t.to) || 0, Number(t.count) || 0].join('|');
   const was = new Map();
-  for (const t of [...now, ...(await stRecWaiting(plan.id))]) if (r.drop.includes(t.id)) was.set(key(t), (was.get(key(t)) || 0) + 1);
-  let moves = r.moved.length;
-  for (const t of r.tasks) { const n = was.get(key(t)) || 0; if (n) was.set(key(t), n - 1); else moves += 1; }
-  const learn = r.tasks.filter((t) => t.date && Number(t.paperId) > 0 && ['read', 'questions', 'problems', 'cards'].includes(t.kind)).map((t) => t.date).sort().pop() || '';
-  return moves ? { plan, moves, until: r.until, learned: r.until ? '' : learn, over: r.over, waiting: (r.waiting || []).length } : null;
+  for (const t of [...now, ...waits]) if (r.drop.includes(t.id)) was.set(key(t), (was.get(key(t)) || 0) + 1);
+  let moves = r.moved.length; const changed = [];
+  for (const t of r.tasks) { const n = was.get(key(t)) || 0; if (n) was.set(key(t), n - 1); else { moves += 1; changed.push(t.date); } }
+  for (const [k, n] of was) if (n) changed.push(k.split('|')[0]);
+  return moves ? { plan, moves, until: changed.sort().pop() || '', waiting: r.waiting.length } : null;
 }
 
 /** Move a task and lay the rest again round it. One Undo takes back both. Returns how many tasks were laid. */
 async function stRecMoveRework(task, date, today = stPlanToday()) {
   const plan = await stRecPlan(task.planId);
-  const relay = stCanRelay(plan, today) ? stRework(plan, await stRecTasksBetween(plan.id), task, date, today, await stRelayMaterial(plan)) : null;
   const { task: was } = await stRecTaskKeep(task.id);
   const older = await db.get('SELECT snapshot_json FROM st_plan_undo WHERE plan_id = ?', [task.planId]);
   await stRecTaskMove(task.id, date);
   let n = 0;
-  try { n = relay ? await stRecRelayApply(plan, relay, today) : await stRecReplanApply(task.planId, today); } catch (err) { await stRecTaskMoveBack(was); throw err; }
+  try { n = stPhasesCan(plan, today) ? await stRecRelayApply(plan, stPhaseRelayNear(plan, await stRecAllTasks(plan.id), today, await stRelayMaterial(plan), [task.date, date]), today) : await stRecReplanApply(task.planId, today); } catch (err) { await stRecTaskMoveBack(was); throw err; }
   const row = await db.get('SELECT snapshot_json FROM st_plan_undo WHERE plan_id = ?', [task.planId]);
   const snap = row && (!older || older.snapshot_json !== row.snapshot_json) ? stParseJson(row.snapshot_json, null) : null;
   if (snap) await db.run('UPDATE st_plan_undo SET label = ?, snapshot_json = ? WHERE plan_id = ?', [`Move of ${task.title}`, JSON.stringify({ ...snap, task: was, to: date }), task.planId]);
@@ -420,25 +472,20 @@ async function stRelayUntouched(snap) {
   const ids = snap.laid || [];
   if (!ids.length) return true;
   const begun = new Set(await stBegunTasks());
-  const rows = await db.all(`SELECT id FROM st_tasks WHERE id IN (${stPlaceholders(ids)}) AND done_at = 0 AND ((placed_by = 'study' AND pinned = 0) OR kind = 'campaign')`, ids);
+  const rows = await db.all(`SELECT id FROM st_tasks WHERE id IN (${stPlaceholders(ids)}) AND done_at = 0 AND placed_by = 'study' AND pinned = 0`, ids);
   return rows.length === ids.length && !rows.some((r) => begun.has(r.id));
 }
 
 /** Undo of a plan laid again: what was laid goes, what it replaced comes back as it was, and all he added or unticked since stays. Null when he has gone on with it. */
 async function stRecRelayUndo(id, snap) {
   if (!(await stRelayUntouched(snap))) return null;
-  const { drop, moved, campaigns, phases } = snap.relay;
+  const { drop, moved } = snap.relay;
   const put = (table, r) => { const k = Object.keys(r); return { sql: `INSERT OR IGNORE INTO ${table} (${k.join(', ')}) VALUES (${stPlaceholders(k)})`, params: k.map((x) => r[x]) }; };
   await db.runAll([
     ...(snap.laid.length ? [{ sql: `DELETE FROM st_tasks WHERE id IN (${stPlaceholders(snap.laid)})`, params: snap.laid }] : []),
-    ...((snap.added || []).length ? [{ sql: `DELETE FROM st_plan_phases WHERE id IN (${stPlaceholders(snap.added)})`, params: snap.added }] : []),
-    ...phases.flatMap((r) => [put('st_plan_phases', r), { sql: 'UPDATE st_plan_phases SET start_date = ?, end_date = ? WHERE id = ?', params: [r.start_date, r.end_date, r.id] }]),
     ...drop.map((r) => put('st_tasks', r)),
     ...moved.map((r) => ({ sql: 'UPDATE st_tasks SET date = ? WHERE id = ? AND done_at = 0', params: [r.date, r.id] })),
-    ...campaigns.map((r) => ({ sql: 'UPDATE st_tasks SET target_count = ?, title = ?, minutes_planned = ? WHERE id = ? AND done_at = 0', params: [r.target_count, r.title, r.minutes_planned, r.id] })),
     ...(Number(snap.breakId) ? [{ sql: 'DELETE FROM st_plan_breaks WHERE id = ? AND plan_id = ?', params: [Number(snap.breakId), id] }] : []),
-    // The settings it was laid for go back with it.
-    ...(snap.was ? [{ sql: 'UPDATE st_plans SET exam_date = ?, study_days_json = ?, hours_week = ? WHERE id = ?', params: [snap.was.exam, snap.was.studyDays, snap.was.hoursWeek, id] }] : []),
     { sql: 'DELETE FROM st_plan_undo WHERE plan_id = ?', params: [id] },
   ]);
   await stRecKeptRead();
@@ -452,7 +499,7 @@ async function stRecUndoOf(planId) {
   const r = await db.get('SELECT label, snapshot_json, at FROM st_plan_undo WHERE plan_id = ?', [Number(planId) || 0]);
   if (!r) return null;
   const snap = stParseJson(r.snapshot_json, null);
-  if (snap && snap.relay && !(await stRelayUntouched(snap))) return null;
+  if (snap && (snap.relay || snap.whole) && !(await stRelayUntouched(snap))) return null;
   return { label: r.label || 'Replan', at: stRecNum(r.at), tasks: snap && Array.isArray(snap.tasks) ? snap.tasks.length : (snap && snap.laid && snap.laid.length) || 0 };
 }
 
@@ -480,7 +527,7 @@ async function stRecReplanUndoNow(planId) {
   if (!r) return null;
   const snap = stParseJson(r.snapshot_json, null);
   if (snap && snap.relay) return stRecRelayUndo(id, snap);
-  if (snap && snap.whole) { await stCampaignPutBack(snap.whole); if (Number(snap.breakId)) { await db.run('DELETE FROM st_plan_breaks WHERE id = ? AND plan_id = ?', [Number(snap.breakId), id]); stRecordChanged('breaks'); } await db.run('DELETE FROM st_plan_undo WHERE plan_id = ?', [id]); return snap.laid || 0; }
+  if (snap && snap.whole) { if (!(await stRelayUntouched(snap))) return null; await stPlanPutBack(snap.whole, snap.open); await db.run('DELETE FROM st_plan_undo WHERE plan_id = ?', [id]); return snap.whole.tasks.length || 1; }
   const back = stReplanRestores(snap, await stRecTasksBetween(id));
   const at = stNow();
   await db.runAll([

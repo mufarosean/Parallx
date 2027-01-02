@@ -211,6 +211,7 @@ async function renderPlan(host, route, ctx) {
       { label: 'Change Hours…', icon: 'clock', onSelect: () => run('study.plan.changeHours', about) },
       { label: 'Choose Paper…', icon: 'file-text', onSelect: () => run('study.plan.pinPaper', about) },
       // Its tasks stay on it until he moves them; chosen again, the day has its hours back.
+      ...(!off && date >= today ? [{ label: 'Catch-Up Day', icon: 'life-buoy', ...(stDayEffective(data.plan, date).catchUp ? { checked: true } : {}), onSelect: () => run('study.plan.catchUp', { ...about, on: !stDayEffective(data.plan, date).catchUp }) }] : []),
       { label: 'Day Off', icon: 'calendar-off', ...(off ? { checked: true } : {}), onSelect: () => run('study.plan.setDay', { ...about, off: !off }) },
     ]);
     return true;
@@ -242,11 +243,12 @@ async function renderPlan(host, route, ctx) {
       view: 'plan', plan: data.plan, subject: data.subject, today,
       more: [
         { label: 'Replan…', icon: 'refresh-cw', tooltip: 'See where Study would move its own tasks, then decide. Nothing you placed is moved.', onSelect: () => run('study.plan.replan', about) },
-        { label: 'Add Campaign…', icon: 'flag', onSelect: () => run('study.plan.campaign', { ...about, date: shown }) },
+        { label: 'Add Phase…', icon: 'flag', onSelect: () => run('study.plan.settings', { ...about, addPhase: true }) },
         { label: 'Add Time Off…', icon: 'calendar-off', onSelect: () => run('study.plan.addBreak', { ...about, date: shown }) },
         { label: 'Plan Settings…', icon: 'settings', onSelect: () => run('study.plan.settings', about) },
         ...(data.undo ? [{ label: /^Replan/.test(data.undo.label) ? 'Undo Last Replan' : `Undo ${data.undo.label}`, icon: 'undo-2', tooltip: `${data.undo.label} moved ${data.undo.tasks} ${data.undo.tasks === 1 ? 'task' : 'tasks'}.`, onSelect: () => run('study.plan.undo', about) }] : []),
         { separator: true },
+        { label: 'Save Plan File…', icon: 'file-down', onSelect: () => run('study.plan.saveFile', about) },
         { label: 'New Plan…', icon: 'calendar-plus', onSelect: () => run('study.newPlan', data.subject.id) },
         ...data.others.map((o) => ({ label: `Show ${o.name}`, icon: 'calendar', onSelect: () => run('study.openPlan', { planId: o.id }) })),
       ],
@@ -285,7 +287,7 @@ async function renderPlan(host, route, ctx) {
     if (held) { const b = weeksHost.querySelector(`[data-px-id="${held}"]`) || (secs.get(weekOf(today)) || secs.values().next().value).name; b.focus({ preventScroll: true }); }
   };
 
-  /** A week's phases, each by its name: a press opens its menu (a campaign changed, a phase renamed or removed). */
+  /** A week's phases, each by its name: a press opens its menu (Change…, Remove). */
   const drawPhases = (hostEl, w) => {
     const held = hostEl.contains(document.activeElement) ? document.activeElement.getAttribute('data-px-id') : '';
     hostEl.replaceChildren();

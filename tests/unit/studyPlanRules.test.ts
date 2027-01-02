@@ -165,19 +165,6 @@ describe('New Plan', () => {
     expect(T.stNewPlanProblem({ ...good, timeOff: [{ start: '2027-01-12' }] }).field).toBe('timeoff:0');
     expect(T.stNewPlanTimeOff([{ start: '2027-01-12', end: '2027-01-13' }, { start: '' }])).toEqual([{ name: 'Time off', start: '2027-01-12', end: '2027-01-13' }]);
   });
-
-  it('says which kinds of work a short plan gives no days', () => {
-    const short = plan({ exam: '2027-01-06' });
-    const counts = { pages: 100, questions: 10, problems: 20, hard: 5, exams: 2, bare: 0 };
-    const phases = T.stLayPhases(short, counts);
-    const dropped = T.stNewPlanDropped(counts, phases);
-    expect(dropped.length).toBeGreaterThan(0);
-    // Learning, everything mixed, the practice exams: the hard ones are on the days between those.
-    expect(phases.length + dropped.length).toBe(3);
-    expect(T.stNewPlanDroppedWords(['Every problem, mixed', 'Practice exams'])).toBe('The plan is too short for all the work: Every problem, mixed and Practice exams get no days. Give it more days, or more hours on the days it has.');
-    expect(T.stNewPlanDropped(counts, T.stLayPhases(plan(), counts))).toEqual([]);
-    expect(T.stNewPlanDroppedWords([])).toBe('');
-  });
 });
 
 describe('Plan\'s weeks', () => {
@@ -255,7 +242,7 @@ describe('a day his: the strip says what he set, and the day with nothing on it 
 
 describe('New Plan\'s preview', () => {
   const material = { units: [{ id: 7, name: 'Mack (1994)', pages: 30, problems: 0, hard: 0 }, { id: 8, name: 'Clark (2003)', pages: 20, problems: 0, hard: 0 }], exams: [] };
-  const form = (more: Record<string, unknown> = {}) => ({ subjectId: 1, name: 'Spring', start: '2027-01-04', exam: '2027-02-01', studyDays: { Mon: 2, Thu: 2 }, timeOff: [], paperOrder: [], ...more });
+  const form = (more: Record<string, unknown> = {}) => ({ subjectId: 1, name: 'Spring', start: '2027-01-04', exam: '2027-02-01', studyDays: { Mon: 2, Thu: 2 }, timeOff: [], paperOrder: [], phases: [{ id: 0, name: 'Reading', start: (more.start as string) || '2027-01-04', end: '2027-01-21', rule: { do: [{ what: 'read' }], how: 'paper' } }], ...more });
 
   it('takes the papers in the order he chose, the rest after in their own', () => {
     expect(T.stNewPlanOrdered(material, [8]).units.map((u: any) => u.id)).toEqual([8, 7]);
@@ -269,9 +256,9 @@ describe('New Plan\'s preview', () => {
     expect(v.plan.breaks).toEqual([{ name: 'Time off', start: '2027-01-11', end: '2027-01-14' }]);
     expect(v.tasks.some((t: any) => t.date >= '2027-01-11' && t.date <= '2027-01-14')).toBe(false);
     expect(v.weeks.map((w: any) => w.n)).toEqual([1, 2, 3, 4, 5]);
-    expect(v.weeks[0].phases[0]).toBe(v.phases[0].name);
+    expect(v.weeks[0].phases[0]).toBe('Reading');
     expect(v.weeks[4].phases).toContain(`Exam on ${T.stHomeDate(v.plan.exam)}`);
-    expect(v.words).toMatch(/^\d+(\.\d+)? h to study, \d+(\.\d+)? h of them to spare\.|^The work is/);
+    expect(v.words).toMatch(/^\d+(\.\d+)? h to study, \d+(\.\d+)? h of them to spare\./);
   });
 
   it('says its hours in hours and minutes, never in decimals, and lists every week to the exam\'s, the last part-week too', () => {

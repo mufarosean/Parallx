@@ -97,7 +97,7 @@ async function stChatPlanText(plan, args) {
     `Time off: ${plan.breaks.length ? plan.breaks.map((b) => `${b.name || 'Time off'}, ${stBreakSpanWords(b.start, b.end)}`).join('; ') : 'none'}.`,
   ];
   const waits = tasks.filter((t) => !t.date && !stDayTaskDone(t));
-  if (waits.length) out.push(`${stTightWords(waits)} They are: ${waits.slice(0, 20).map((t) => t.title).join('; ')}${waits.length > 20 ? `; and ${waits.length - 20} more` : ''}.`);
+  if (waits.length) out.push(`${stPhaseWaitWords(waits)} They are: ${waits.slice(0, 20).map((t) => t.title).join('; ')}${waits.length > 20 ? `; and ${waits.length - 20} more` : ''}.`);
   if (undo) out.push(`Undo can still put back: ${undo.label} (${undo.tasks} ${undo.tasks === 1 ? 'task' : 'tasks'}).`);
   if (all.length > 1) out.push(`Other plans: ${all.filter((p) => p.id !== plan.id).map((p) => p.name).join(', ')}.`);
   out.push(`Days ${from} to ${to} (a task is Study's, which Replan may move, or his, which nothing moves):`);
@@ -132,7 +132,7 @@ function stPlanChangeOf(plan, tasks, change, today) {
   const c = change || {};
   let after = null; let words = ''; let button = 'Set Hours'; let same = false;
   // A new exam date or week lays a plan of Study's again (stPlanLayAgain); a day's own hours move nothing.
-  const relaid = (p) => c.kind !== 'day' && !!p && stCanRelay(p, today) && today < p.exam;
+  const relaid = (p) => c.kind !== 'day' && !!p && stPhasesCan(p, today) && today < p.exam;
   if (c.kind === 'exam') {
     const exam = stPlanDateOf(c.exam);
     if (!exam) return { problem: 'Give the exam date as a date, for example 2027-04-20.' };
@@ -278,7 +278,7 @@ async function stChatPlanAsk(plan, a, action, today, day) {
     const scope = from ? { from } : null;
     const p = await stRecReplanPreview(plan.id, today, scope);
     await stPlanReplan({ planId: plan.id, from: 'chat', ...(from ? { fromDate: from } : {}) });
-    if (p.relay) return { content: `Replan is open in Study for him to check: what is left of the plan is laid again over the days ahead${p.relay.missed ? `, with ${stLayN(p.relay.missed, 'task')} he missed` : ''}, every day inside its hours. ${stRelayOverWords(p.relay)} What he placed, pinned or ticked stays. ${stChatShown('Replan')} Undo puts the plan back after.`.replace(/  +/g, ' ') };
+    if (p.relay) return { content: `Replan is open in Study for him to check: what is left of each of his phases is laid again over its days${p.relay.missed ? `, with ${stLayN(p.relay.missed, 'task')} he missed` : ''}, every day inside its hours. ${stPhaseWaitWords(p.relay.waiting)} What he placed, pinned or ticked stays. ${stChatShown('Replan')} Undo puts the plan back after.`.replace(/  +/g, ' ') };
     const n = p.moves.length;
     if (!n) return { content: `Replan is open in Study, and it has nothing to move${from ? ` from ${stChatDate(from)} on` : ''}: every task Study placed is on a day with room for it, and what he placed stays his.${p.noHours ? ` ${stReplanLeftWords(p)}` : ''}` };
     return { content: `Replan is open in Study for him to check. It would move ${n} of Study's own ${n === 1 ? 'task' : 'tasks'}${from ? `, of ${stChatDate(from)} and after,` : ''} to days with room, in plan order; nothing he placed, pinned or ticked moves. ${stChatShown('Replan')} Undo puts them back after.\n${stChatMoves(p.moves)}` };
@@ -309,7 +309,7 @@ async function stChatPlanAsk(plan, a, action, today, day) {
     const relay = await stBreakRelay(plan, before, stBreakOf(draft), today);
     await stPlanAddBreak({ planId: plan.id, ask: true, from: 'chat', ...draft });
     const n = r.moves.length;
-    return { content: `Add Time Off is open in Study for him to check: ${stBreakOf(draft).name}, ${stBreakSpanWords(s.date, end)} (${s.date} to ${end}). Those days would have no hours${relay ? `, and the plan is laid again around them${relay.waiting && relay.waiting.length || relay.over >= 60 ? `. ${stRelayOverWords(relay).replace(/\.$/, '')}` : ''}` : n ? `, and ${n} of Study's own ${n === 1 ? 'task' : 'tasks'} on them would go to days with room` : '; no task of Study\'s is on them'}. ${stBreakStayWords(r.stay)} ${stChatShown('Add')}${n ? ` Undo takes the time off away and puts them back.\n${stChatMoves(r.moves)}` : ''}`.replace(/\s+\n/g, '\n').replace(/ {2,}/g, ' ') };
+    return { content: `Add Time Off is open in Study for him to check: ${stBreakOf(draft).name}, ${stBreakSpanWords(s.date, end)} (${s.date} to ${end}). Those days would have no hours${relay ? `, and the plan is laid again around them${relay.waiting.length ? `. ${stPhaseWaitWords(relay.waiting).replace(/\.$/, '')}` : ''}` : n ? `, and ${n} of Study's own ${n === 1 ? 'task' : 'tasks'} on them would go to days with room` : '; no task of Study\'s is on them'}. ${stBreakStayWords(r.stay)} ${stChatShown('Add')}${n ? ` Undo takes the time off away and puts them back.\n${stChatMoves(r.moves)}` : ''}`.replace(/\s+\n/g, '\n').replace(/ {2,}/g, ' ') };
   }
   if (action === 'day_hours' || action === 'weekday_hours' || action === 'exam_date') {
     let ask;
@@ -342,22 +342,25 @@ async function stChatPlanNewAsk(a, s) {
   const off = Array.isArray(a.time_off) ? a.time_off : [];
   const unread = off.find((r) => !stPlanDayOfWords(r && r.start, today) || !stPlanDayOfWords(r && (r.end || r.start), today));
   if (unread) return { content: `Could not read the time off ${JSON.stringify(unread)}: give its first and last day as YYYY-MM-DD. Today is ${stChatDate(today)}. Nothing was opened.`, isError: true };
+  // His phases as he said them, in the words of a plan file.
+  const said = stPlanFileRead(JSON.stringify({ phases: Array.isArray(a.phases) ? a.phases : [], catchUp: a.catch_up || [], start: a.start }), await stRecPapers(s.id));
+  const phased = said.form ? { phases: said.form.phases.map((p) => ({ ...p, id: 0 })), catchUp: said.form.catchUp } : {};
   const form = {
     subjectId: s.id, name: String(a.name || '').trim() || s.name,
     exam: stPlanDayOfWords(a.exam, today), start: a.start == null || a.start === '' ? today : stPlanDayOfWords(a.start, today),
-    studyDays: stChatWeek(a.hours), paperOrder: [],
+    studyDays: stChatWeek(a.hours), paperOrder: [], ...phased,
     timeOff: off.map((r) => ({ name: 'Time off', start: stPlanDayOfWords(r && r.start, today), end: stPlanDayOfWords(r && (r.end || r.start), today) })),
   };
   const problem = stNewPlanProblem(form).words;
   if (problem) return { content: `${problem} Today is ${stChatDate(today)}. Ask him for what is missing, then call this again; nothing was opened.`, isError: true };
   await stProgressReady(5000).catch(() => false);
-  const v = stNewPlanPreview(form, await stNewPlanMaterial(s.id).catch(() => ({ units: [], exams: [] })));
-  await stCmdNewPlan({ subject: s.id, ask: true, from: 'chat', name: form.name, exam: form.exam, start: form.start, studyDays: form.studyDays, timeOff: form.timeOff });
+  const v = stNewPlanPreview(form, await stNewPlanMaterial(s.id).catch(() => ({ units: [], rows: [], exams: [] })));
+  await stCmdNewPlan({ subject: s.id, ask: true, from: 'chat', name: form.name, exam: form.exam, start: form.start, studyDays: form.studyDays, timeOff: form.timeOff, ...phased });
   const weeks = v.weeks.length;
   const has = (await stRecPlans()).filter((p) => Number(p.subjectId) === Number(s.id) && p.exam >= today);
   return { content: [
     `New Plan is open in Study for ${s.name}, filled in for him to check: "${form.name}", from ${stChatDate(form.start)} to the exam on ${stChatDate(form.exam)}; hours ${stChatWeekWords(form.studyDays)}; time off ${v.plan.breaks.length ? v.plan.breaks.map((b) => stBreakSpanWords(b.start, b.end)).join('; ') : 'none'}.`,
-    `As it would be made: ${weeks} ${weeks === 1 ? 'week' : 'weeks'}${v.phases.length ? `, in phases ${v.phases.filter((p) => p.end).map((p) => `${p.name} (to ${stHomeDate(p.end)})`).join(', ')}` : ''}. ${v.words}`,
+    `As it would be made: ${weeks} ${weeks === 1 ? 'week' : 'weeks'}${v.phases.length ? `, in phases ${v.phases.map((p) => `${p.name} (to ${stHomeDate(p.end)})`).join(', ')}` : ', with no phases yet: he adds them in the form, or tell them to you'}. ${v.words}${said.notes.length ? ` ${said.notes.join(' ')}` : ''}`,
     has.length ? `${s.name} already has a plan (${has.map((p) => p.name).join(', ')}); this would be another.` : '',
     'Nothing is made yet: he can change any field, set the order of the papers, and it is made only when he presses Create in the dialog. Tell him to check it.',
   ].filter(Boolean).join('\n') };
@@ -415,8 +418,8 @@ function registerPlanChat(context) {
 
   context.subscriptions.push(_api.chat.registerTool('study_plan_new', {
     description:
-      'Start a new study plan from what the user described: opens New Plan in Study for one of his subjects with the exam date, start, hours on each day of the week and time off filled in, '
-      + 'and the plan drawn under it as it would be made. Study lays the subject\'s guides, problems and practice exams on the days itself. Nothing is made until he presses Create. '
+      'Start a new study plan from what the user described: opens New Plan in Study for one of his subjects with the exam date, start, hours on each day of the week and time off filled in, and his phases, '
+      + 'and the plan drawn under it as it would be made. The phases are his: pass the ones he named, with their dates and work, and never invent any. Nothing is made until he presses Create. '
       + 'Ask him for the exam date and the hours if he did not give them; do not guess them.',
     parameters: {
       type: 'object',
@@ -426,6 +429,11 @@ function registerPlanChat(context) {
         start: { type: 'string', description: 'The day he starts, as YYYY-MM-DD or "today" or "tomorrow". Default today.' },
         hours: { type: 'object', description: 'Hours of study on each day of the week, such as {"Mon":2,"Tue":2,"Sat":4}. A day left out has none.', properties: Object.fromEntries(ST_PLAN_WEEKDAYS.map((d) => [d, { type: 'number' }])) },
         time_off: { type: 'array', description: 'Days with no study: trips, holidays.', items: { type: 'object', properties: { start: { type: 'string', description: 'First day, YYYY-MM-DD.' }, end: { type: 'string', description: 'Last day, YYYY-MM-DD.' } }, required: ['start'] } },
+        phases: { type: 'array', description: 'His phases in order, only as he described them.', items: { type: 'object', properties: {
+          name: { type: 'string' }, from: { type: 'string', description: 'First day, YYYY-MM-DD.' }, to: { type: 'string', description: 'Last day, YYYY-MM-DD.' }, how: { type: 'string', enum: ['paper by paper', 'mixed'] },
+          work: { type: 'array', description: `What he works on: ${ST_PHASE_WORK.map((w) => `"${w.what}" (${w.label.toLowerCase()})`).join(', ')}. For a part of the problems or questions, an object such as {"do":"problems","from":"cookbook"}; from is a workbook's name, "hard", "new", "starred" or "tag: name".`, items: {} },
+        }, required: ['name', 'from', 'to', 'work'] } },
+        catch_up: { type: 'array', description: 'Study days kept empty for catching up, each YYYY-MM-DD.', items: { type: 'string' } },
         name: { type: 'string', description: 'The plan\'s name. Default the subject\'s name.' },
       },
       required: ['exam', 'hours'],
