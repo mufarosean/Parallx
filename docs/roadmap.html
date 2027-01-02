@@ -100,8 +100,8 @@ textarea { width: 100%; min-height: 44px; font: 14px/1.4 var(--body); color: var
     <section>
       <h2>Now</h2>
       <div class="now-card" style="margin-bottom:12px">
-        <div class="row"><h3>Agents, view by view</h3><span class="chip now">Routines built, yours to try</span></div>
-        <p class="note">Your word, 2 Jan: "Build 1A and 2A". Companion is built: a run is one line and opens to its steps in the AI’s own sentences, the one that had trouble already open with the reason. Three tabs: Companion, Routines, Learned. Companion and Routines are built; Learned is next, drawn first. <a href="https://claude.ai/artifact/1HmaSCRafEhasNhQbGGrVC">See the drawing</a></p>
+        <div class="row"><h3>Agents, view by view</h3><span class="chip now">Learned drawn, yours to pick</span></div>
+        <p class="note">Your word, 2 Jan: "Build 1A and 2A". Companion is built: a run is one line and opens to its steps in the AI’s own sentences, the one that had trouble already open with the reason. Three tabs: Companion, Routines, Learned. Companion and Routines are built; Learned is drawn. <a href="https://claude.ai/artifact/9mDpPhiU6sAC7jii3tUekn">See the drawing</a></p>
       </div>
       <div class="now-card" style="margin-bottom:12px">
         <div class="row"><h3>Atelier, page by page</h3><span class="chip now">Clip editor is built</span></div>
@@ -256,6 +256,8 @@ const QUEUE = [
   { id: 'canvas-claim', t: 'Canvas 7C: check a claim against your readings', time: '1 h to test, 2 to 3 h to build', note: 'The test needs your computer and your model. Built only if it reads well enough.' },
 ];
 const DECISIONS = [
+  { id: 'learned-list', t: 'Learned: what it remembers', why: 'In the drawing, under Your Picks.', opts: [['1a', '1A: one list, with Forget', true], ['1b', '1B: two lists, as today']] },
+  { id: 'learned-undo', t: 'Learned: Undo on what is left alone', why: 'Stop Telling Me This cannot be taken back today.', opts: [['2a', '2A: with Undo', true], ['2b', '2B: only shown']] },
   { id: 'goals-build', t: 'Goals: build it as drawn?', why: 'A year\u2019s goals inside Habits, kept up to date by your habits. Walk through the page \u201cA goal, start to finish\u201d.', opts: [['drawn', 'Build it as drawn', true], ['change', 'Change something first (say what)']] },
   { id: 'study-plan-three', t: 'Your exam plan: the 14 hours, the week off, the phase lengths', why: 'Only you know your dates. The record is from November; write what holds now, or leave it and Claude keeps the plan as it is.', opts: [] },
 ];
