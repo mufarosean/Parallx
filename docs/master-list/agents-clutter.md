@@ -104,8 +104,12 @@ Brief run: the raw first line of what each tool sent back.
 
 Mock-up: https://claude.ai/artifact/1HmaSCRafEhasNhQbGGrVC
 
-- **A routine is one line:** its name, when it runs, its switch; the heartbeat is one of
-  them. Run and ⋯ show on the line in use; a right-click opens the same menu (Edit…,
+- **Drawn again the same day,** his words: "almost, I think the alignment needs to be
+  fixed, the name, cadence, each should seem almost like columns instead of ending at
+  different lengths."
+- **A routine is one line in columns:** name, days, time, switch, each on its own edge
+  (in a narrow panel the days and time stand under the name, aligned too); the heartbeat
+  is one of them. That it asks first, or which tool made it, is the line's tooltip. Run and ⋯ show on the line in use; a right-click opens the same menu (Edit…,
   Steps…, Tell Me, Last Run, Delete…).
 - **New** is a menu: Blank Routine…, Blank Steps…, Morning Report, Weekly Review Nudge,
   Tidy Memory. Scheduled Agent Task goes: it is a blank routine.
