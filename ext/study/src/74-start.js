@@ -143,8 +143,13 @@ function stBarDraw(s) {
   if (hadFocus) (s.paused ? s.els.resume : s.els.pause).focus();
 }
 
+/** The closing of the tab Done leaves behind, while it goes on. */
+let _stBarClosing = null;
+
 /** Start on a task: its material opens, with the Study bar over it. Resolves whether the material opened. */
 async function stBarSession(taskId, token = stActivation()) {
+  // The tab of the one just done is closing: the same file opened now would close with it.
+  await _stBarClosing;
   const task = await stRecTask(taskId);
   if (!task || !stIsCurrent(token)) return false;
   // One session at a time: the one running stops where it is.
@@ -264,7 +269,7 @@ function stBarHearEditor(s) {
   s.page = page;
   stBarDraw(s);
   if (stBarReached(s.task, s.seenBefore, page)) { void stBarEnd('done', s, { byItself: true }); return; }
-  if (s.task.to && page < s.task.to) s.seenBefore = true;
+  if (stBarSeenBefore(s.task, page)) s.seenBefore = true;
   // The page reached is kept as he goes, a few seconds after he stops turning.
   clearTimeout(s.keepTimer);
   s.keepTimer = setTimeout(() => { void stBarKeepPage(s); }, 3000);
@@ -367,7 +372,7 @@ function registerStart(context, token = stActivation()) {
       if (!done) return false;
       await stOpenHome(planId);
       // The file Start opened is done with; one he had open already stays.
-      if (s && s.own && stBarEditors().some((e) => e && e.id === s.editorId && !e.isActive)) await Promise.resolve(_api.editors.closeEditor(s.editorId)).catch(() => {});
+      if (s && s.own && stBarEditors().some((e) => e && e.id === s.editorId && !e.isActive)) { _stBarClosing = Promise.resolve(_api.editors.closeEditor(s.editorId)).catch(() => {}); await _stBarClosing; }
       return true;
     }],
   ]) context.subscriptions.push(_api.commands.registerCommand(name, handler));

@@ -34,6 +34,12 @@ function stBarReached(task, seenBefore, page) {
   return last > 0 && !!seenBefore && at >= last;
 }
 
+/** Is this one of a reading's own pages before its last. A file passes its first page on the way to the one it opens at: that one is not read. */
+function stBarSeenBefore(task, page) {
+  const at = Math.floor(Number(page) || 0);
+  return at >= (Math.floor(Number(task.from) || 0) || 1) && at < (Math.floor(Number(task.to) || 0));
+}
+
 /**
  * The page a reading opens at: the page reached on its file when it lies
  * within the task's pages (past its first, before its last), so Start again

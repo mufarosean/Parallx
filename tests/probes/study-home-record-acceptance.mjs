@@ -1088,7 +1088,7 @@ function planTask(words) {
   let m = /^Read (.+?)(?:, (?:pages (\d+) to (\d+)|p\. (\d+)))?(?:, continued)?$/.exec(words);
   if (m) {
     const from = Number(m[2] || m[4] || 0); const to = Number(m[3] || m[4] || 0);
-    return { words, kind: 'read', paper: m[1], from, to, keys: ['read', from && to && from !== to ? `pages${from}to${to}` : from ? `${from}` : fold(m[1])] };
+    return { words, kind: 'read', paper: m[1], from, to, keys: ['read', fold(m[1]), from && to && from !== to ? `pages${from}to${to}` : from ? `${from}` : fold(m[1])] };
   }
   m = /^Notes on (.+?)(?:, (?:pages (\d+) to (\d+)|p\. (\d+)))?(?:, continued)?$/.exec(words);
   if (m) return { words, kind: 'notes', paper: m[1], from: Number(m[2] || m[4] || 0), to: Number(m[3] || m[4] || 0), keys: ['notes', m[2] ? `pages${m[2]}to${m[3]}` : fold(m[1])] };

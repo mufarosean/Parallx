@@ -24,7 +24,7 @@ import { join } from 'node:path';
 
 const NAMES = [
   '__testables', 'stSubjectsReset', 'stBarSession', 'stBarBegin', 'stBarEnd', 'stBarPause', 'stBarReset', 'stRecTask', 'stRecTaskUntick', '_stBar',
-  'stBarClockWords', 'stBarReached', 'stBarCounted', 'stBarItems', 'stBarProgressWords', 'stBarTimerWords',
+  'stBarClockWords', 'stBarReached', 'stBarSeenBefore', 'stBarCounted', 'stBarItems', 'stBarProgressWords', 'stBarTimerWords',
   'stRecTaskTick', 'stRecHoursThisWeek', 'stWorkSync', 'stActivation', 'stWorkReset',
   'stBarBucket', 'stReadingTargets', 'stReadingFilesRead', 'stBarPausedOverReading',
 ];
@@ -128,6 +128,12 @@ describe('the pure part', () => {
     expect(T.stBarReached(t, true, 16)).toBe(false);
     expect(T.stBarReached(t, false, 17)).toBe(false);
     expect(T.stBarReached({ kind: 'read', to: 0 }, true, 5)).toBe(false);
+    // A file passes page 1 on its way to the page it opens at: a one-page reading is never read by opening it.
+    expect(T.stBarSeenBefore({ from: 24, to: 24 }, 1)).toBe(false);
+    expect(T.stBarSeenBefore({ from: 21, to: 23 }, 1)).toBe(false);
+    expect(T.stBarSeenBefore({ from: 21, to: 23 }, 22)).toBe(true);
+    expect(T.stBarSeenBefore({ from: 21, to: 23 }, 23)).toBe(false);
+    expect(T.stBarSeenBefore({ from: 0, to: 9 }, 1)).toBe(true);
     expect(T.stBarReached({ kind: 'notes', to: 17 }, true, 17)).toBe(false);
   });
   it('finishes work in items at its count, and work with no count never by itself', () => {
