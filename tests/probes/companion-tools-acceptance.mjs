@@ -923,11 +923,17 @@ try {
     await clickButton(/^(Dismiss|Close|OK)$/, 1500); // the sync's own message, if it is still up
 
     console.log('  -- set-up --');
-    const count = (r) => { try { return JSON.parse(r.content).count; } catch { return r.content.slice(0, 160); } };
+    const count = (r) => { try { const j = JSON.parse(r.content); return j.count ?? j.total; } catch { return r.content.slice(0, 160); } };
+    // What the model read waits for a look (Budget's Review) and counts once it is accepted; a bill is found in what counts, at the next sync.
+    const waiting = sqlite(path.join(scn.workspace, '.parallx/extensions/budget/data.db'), "SELECT id FROM transactions WHERE status = 'review'") ?? [];
+    for (const r of waiting) await tool('budget_resolveReview', { id: r.id });
+    await until(async () => (sqlite(path.join(scn.workspace, '.parallx/extensions/budget/data.db'), "SELECT id FROM transactions WHERE status = 'review'") ?? [1]).length === 0, 10_000);
+    await tool('budget_runSync', {});
+    // Its search is over what counts, so it is asked after.
     const found = count(await tool('budget_search', { query: MERCHANT }));
     const foundOnce = count(await tool('budget_search', { query: 'ZORBMART' }));
     billRow = sqlite(path.join(scn.workspace, '.parallx/extensions/budget/data.db'), 'SELECT display_name AS name, cadence, next_due_date AS nextDue FROM recurring_series WHERE cancelled = 0');
-    check('R set-up: Budget\'s own sync recorded five transactions from the six emails (its own search: four at PROBEFLIX, one at ZORBMART) and detected the bill (its database: one monthly series, next due 28 days after the last charge)', found === 4 && foundOnce === 1 && Array.isArray(billRow) && billRow.length === 1 && billRow[0].name === MERCHANT && billRow[0].cadence === 'monthly' && billRow[0].nextDue === NEXT_BILL_DAY, { found, foundOnce, billRow, expected: NEXT_BILL_DAY });
+    check('R set-up: Budget\'s own sync recorded five transactions from the six emails (its own search: four at PROBEFLIX, one at ZORBMART), each waiting in Review, and once they were accepted it detected the bill (its database: one monthly series, next due 28 days after the last charge)', found === 4 && foundOnce === 1 && waiting.length === RECORDED && Array.isArray(billRow) && billRow.length === 1 && billRow[0].name === MERCHANT && billRow[0].cadence === 'monthly' && billRow[0].nextDue === NEXT_BILL_DAY, { found, foundOnce, waiting: waiting.length, billRow, expected: NEXT_BILL_DAY });
     console.log('  -- new behaviour --');
 
     // Twice.

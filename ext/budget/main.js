@@ -3605,7 +3605,11 @@ async function budgetSync(api, opts = {}) {
       // The bank's own templates are read by rule, never by the model; the
       // ledger is built from every reading once the emails are in.
       const reading = readBankEmail(msg, isoLocalDate(msg.receivedAt));
-      if (reading) { await recordRuleReading(db, msg, reading, msg.body || null); readByRule++; continue; }
+      if (reading) {
+        await recordRuleReading(db, msg, reading, msg.body || null); readByRule++;
+        _emitSync({ kind: 'progress', runId, stage: 'classified', detail: { processed: processedCount, total: totalMessages, subject: msg.subject || '', from: msg.from || '', taken: reading.kind === 'event' ? 'a transaction' : reading.kind === 'summary' ? 'a balance' : 'something else (not a transaction or a balance)' } });
+        continue;
+      }
       _emitSync({
         kind: 'progress',
         runId,

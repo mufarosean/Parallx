@@ -74,6 +74,8 @@ describe('bank rules read each Chase template without the model', () => {
   it('knows the bank emails that cannot move money, without the model', () => {
     expect(readBankEmail({ from: 'Chase <offers@mcmap.chase.com>', subject: 'A new card for you', body: 'Card ending in 1111' }, '2026-10-01')).toMatchObject({ rule: 'offer', kind: 'notice' });
     expect(readBankEmail({ from: 'Chase <no.reply.alerts@chase.com>', subject: 'Earn more', body: 'Get a $200 bonus.' }, '2026-10-01')).toMatchObject({ rule: 'names_no_account', kind: 'notice' });
+    // One that names the card without the "in" can move money: it is the model's to read, never dropped.
+    expect(readBankEmail({ from: 'Chase <alerts@chase.com>', subject: 'Your charge', body: 'Your Visa card ending 4242 was charged $15.99 at Probeflix.' }, '2026-10-01')).toBeNull();
     expect(readBankEmail({ from: 'Chase <no.reply.alerts@chase.com>', subject: 'Your card had a charge', body: 'A charge of $19.99 on your card ending in 4945.' }, '2026-10-01')).toBeNull();
     expect(readBankEmail({ from: 'Other Bank <alerts@otherbank.com>', subject: 'Earn more', body: 'Get a bonus.' }, '2026-10-01')).toBeNull();
   });

@@ -210,8 +210,8 @@ export function readBankEmail(msg, localDay) {
 const BANK_SENDER = /@(?:[a-z0-9-]+\.)*chase\.com\b/i;
 /** Its addresses that send offers, never account activity. */
 const OFFER_SENDER = /@mcmap\.chase\.com\b/i;
-/** An account of the user's, as the bank writes one: (...9821), ending in 9821, ...9821. */
-const NAMES_AN_ACCOUNT = /\((?:\.\.\.|…)\d{4}\)|ending in:? ?\(?(?:\.\.\.|…)?\d{4}|\.\.\.\d{4}/i;
+/** An account of the user's, as the bank writes one: (...9821), ending in 9821, ending 9821, ...9821. */
+const NAMES_AN_ACCOUNT = /\((?:\.\.\.|…)\d{4}\)|ending(?: in)?:? ?\(?(?:\.\.\.|…)?\d{4}|\.\.\.\d{4}/i;
 
 /**
  * An email from the bank that no rule reads but that cannot move money in the
