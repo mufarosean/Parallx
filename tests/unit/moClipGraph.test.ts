@@ -28,7 +28,7 @@ function loadPure(): Record<string, any> {
   // The region uses the parts' own module (clip-parts.js); Split is that module's, on the range when there are no parts.
   const parts = readFileSync(resolve(__dirname, '../../ext/media-organizer/clip-parts.js'), 'utf8').replace(/^export /gm, '');
   const split = 'const splitOf = (segs, a, b, t) => moPartsSplit(segs.length ? segs : [{ in: a, out: b }], t)?.parts ?? null;\n';
-  return new Function(parts + src.slice(a, b) + split + `\nreturn { ${names.join(', ')} };`)();
+  return new Function('const MO_EXACT = "flags=exact";' + parts + src.slice(a, b) + split + `\nreturn { ${names.join(', ')} };`)();
 }
 const P = loadPure();
 
@@ -42,9 +42,9 @@ describe('looks', () => {
   });
 
   it('a look’s table is read in RGB: it goes there and back with the matrix the player reads, marked for what plays it next', () => {
-    const back = 'scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,setparams=colorspace=bt709';
-    expect(P.moClipFilterVf({ lut: '/t/l.cube' }, 'smpte170m')).toBe(`scale=in_color_matrix=smpte170m,format=gbrp,lut3d=file='/t/l.cube',${back}`);
-    expect(P.moClipFilterVf({ preset: 1, name: 'Mine', look: {}, lut: 'C:\\a b\\l.cube' })).toBe(`scale=in_color_matrix=bt709,format=gbrp,lut3d=file='C\\:/a b/l.cube',${back}`);
+    const back = 'scale=out_color_matrix=bt709:out_range=tv:flags=exact,format=yuv420p,setparams=colorspace=bt709';
+    expect(P.moClipFilterVf({ lut: '/t/l.cube' }, 'smpte170m')).toBe(`scale=in_color_matrix=smpte170m:flags=exact,format=gbrp,lut3d=file='/t/l.cube',${back}`);
+    expect(P.moClipFilterVf({ preset: 1, name: 'Mine', look: {}, lut: 'C:\\a b\\l.cube' })).toBe(`scale=in_color_matrix=bt709:flags=exact,format=gbrp,lut3d=file='C\\:/a b/l.cube',${back}`);
     expect(P.moClipFilterVf({ preset: 1, name: 'Mine', look: {} })).toBe('');
     expect(P.moClipFilterVf('none')).toBe('');
   });

@@ -10,25 +10,34 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 // @ts-expect-error a plain extension module
-import { CLIP_LUT_SIZE, moClipLookList, moClipTableLook, moCubeText, moIsClipLook, moLatticePixels } from '../../ext/media-organizer/clip-looks.js';
+import { CLIP_LUT_SIZE, moClipLookList, moClipNeedsFrames, moClipReach, moCubeText, moIsClipLook, moLatticePixels } from '../../ext/media-organizer/clip-looks.js';
 
 const main = readFileSync(resolve(__dirname, '../../ext/media-organizer/main.js'), 'utf8');
 
 describe('a photo look as a table of colours', () => {
-  it('keeps light and colour, and leaves out every slider that needs a pixel’s neighbours or its place', () => {
-    const look = { exposure: 0.2, warmth: 0.1, bw: true, curve: { rgb: [[0, 0.1], [1, 1]] }, clarity: 0.4, vignette: -0.3, vignetteMid: 0.2, grain: 0.2, sharpen: 0.5, noise: 0.1 };
-    expect(moClipTableLook(look)).toEqual({ exposure: 0.2, warmth: 0.1, bw: true, curve: look.curve });
-    expect(look.clarity).toBe(0.4);
-    expect(moClipTableLook(undefined)).toEqual({});
+  it('holds light and colour; what asks a pixel’s neighbours or its place is drawn frame by frame', () => {
+    expect(moClipNeedsFrames({ exposure: 0.2, warmth: 0.1, bw: true, curve: { rgb: [[0, 0.1], [1, 1]] }, vignetteMid: 0.2, grainSize: 1, sharpenRadius: 2 })).toBe(false);
+    for (const key of ['clarity', 'vignette', 'grain', 'sharpen', 'noise']) expect(moClipNeedsFrames({ exposure: 0.2, [key]: -0.3 })).toBe(true);
+    expect([moClipNeedsFrames(undefined), moClipNeedsFrames(null)]).toEqual([false, false]);
   });
 
-  it('knows every slider of the editor’s Effects and Detail sections: a new one there must be left out too', () => {
+  it('knows every slider of the editor’s Effects and Detail sections: a new one there must be drawn too', () => {
+    // A slider with a parent (the vignette's midpoint) does nothing by itself.
     const keys = ['MO_EDIT_EFFECTS', 'MO_EDIT_DETAIL'].flatMap((name) => {
       const at = main.indexOf(`const ${name} = [`);
-      return [...main.slice(at, main.indexOf(';\n', at)).matchAll(/\['(\w+)', '[A-Z]/g)].map((m) => m[1]);
+      return [...main.slice(at, main.indexOf(';\n', at)).matchAll(/\['(\w+)', '[A-Z][^\]]*\]/g)].map((m) => ({ key: m[1], parent: /'(\w+)'\]$/.exec(m[0])![1] }));
     });
     expect(keys.length).toBeGreaterThanOrEqual(12);
-    expect(moClipTableLook(Object.fromEntries(keys.map((k) => [k, 1])))).toEqual({});
+    const own = keys.filter((k) => !keys.some((x) => x.key === k.parent));
+    expect(own.length).toBe(8);
+    for (const { key } of own) expect([key, moClipNeedsFrames({ [key]: 1 })]).toEqual([key, true]);
+  });
+
+  it('a neighbourhood is as wide as on the stage, whatever the size of the picture', () => {
+    expect(moClipReach(1280, 1, 1280, 720)).toBe(1); // the stage itself
+    expect(moClipReach(640, 1, 1280, 720)).toBe(0.5); // exported at half the size
+    expect(moClipReach(608, 0.475, 1280, 720)).toBeCloseTo(1); // cropped, not made smaller
+    expect(moClipReach(3840, 1, 3840, 2160)).toBe(2); // 4K: the stage takes 1920 of it
   });
 
   it('every point of the lattice is a whole level of an 8-bit picture', () => {

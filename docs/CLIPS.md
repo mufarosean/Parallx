@@ -58,7 +58,7 @@ drawing and his words: `docs/master-list/atelier-page-by-page.md`.
 
 - **Toolbar**: the name (its tooltip has size, frame rate and length); Undo and Redo
   (Ctrl+Z, Ctrl+Shift+Z: every settled edit is a snapshot); Queue with its count once a
-  clip waits; ⋯ (Queue, Start Over, Save as Preset…, Keyboard Shortcuts); Export and its arrow. While
+  clip waits; ⋯ (Queue, Start Over, Save Queue…, Keyboard Shortcuts); Export and its arrow. While
   a clip renders, Export is Cancel with the progress.
 - **Stage**: the video alone. The crop's frame, handles and size show on the Crop tab;
   on the others the crop is the finished picture, the rest dark, and it moves with its
@@ -110,14 +110,22 @@ which ffmpeg's `lut3d` reads at export; the file goes when the export ends
 (`moWithClipLook`). The player shows each frame through the same engine, so the two
 agree (checked on exported MP4s and GIFs). Until then the built-in looks were a CSS
 filter on the stage and an ffmpeg chain in the file, and differed by about as much as
-the look changes the picture. A table maps a colour to a colour, so clarity, texture,
-dehaze, sharpening, noise, grain and vignette are left out of both. The clip keeps a
-saved look itself: changing or deleting the preset leaves a clip, a queued clip and a
-project as they were.
+the look changes the picture. The clip keeps a saved look itself: changing or deleting
+the preset leaves a clip, a queued clip and a project as they were.
+
+A table maps a colour to a colour, so clarity, texture, dehaze, sharpening, noise, grain
+and a vignette have no place in one. An export with any of them (`moClipNeedsFrames`)
+assembles the film first, then puts every frame through the engine that draws the stage
+(`clip-frames.js`), 12 at a time: ffmpeg writes the frames as pictures, the engine draws
+them, ffmpeg keeps them as a part. It is slower: about 45 ms a frame at 720p for the
+files alone, and the drawing on top. The neighbourhood controls are as wide as on the
+stage whatever the file's size (`reach`), a vignette is the crop's, grain is new in every
+frame, and Before and After and the end card are laid on the drawn film, as they are.
 
 The table is read in RGB, with the matrix the player reads (`moShownMatrix`), and marks
 the file BT.709. ffmpeg on its own came back as BT.601, unmarked: greens and yellows
-shifted.
+shifted. Its quick conversion also rounds a level or two dark each way, so every look and
+Save Frame uses its exact one (`MO_EXACT`).
 
 ### The kept parts (2027-01-02, `clip-parts.js`)
 
@@ -229,6 +237,7 @@ extracted verbatim by the unit test and by the ffmpeg probe.
 | Real ffmpeg graphs | `node tests/probes/clip-graph-probe.mjs` | 28/28 (incl. segments at 1×, 2×, 8× and 32× with crop, blur, a 1.5 s hold, before and after and an end card: length exact, sound throughout, held frames identical (PSNR 70 dB); before and after on a tall picture; and a sequence of 640×360 sound, 360×640 silent and 1280×720 60 fps parts: even size, sound throughout, length = sum) |
 | Editor on screen | `node tests/probes/ui-screenshot-probe.mjs <out> clip` | split, cut, bring back, undo; blur, follow, pixelate; text dragged; a real MP4 export and a cancelled one (partial file removed); narrow sheet and tiny pane; 20 shots reviewed |
 | The editor as drawn, and saved looks | `npm run probes -- atelier-clip` | lanes in use, panels, crop brightness inside and outside, blur and text rows by keys, a saved look on the stage and in the exported file, a deleted preset |
+| Looks drawn frame by frame | `npm run probes -- atelier-clip-effects` | stage against file, whole, cropped and at half the size; grain, a GIF, the end card, Cancel |
 | The timeline, worked by hand | `npm run probes -- atelier-timeline` | edges over each other and back, gaps, I and O, speeds, ease, order, playing, text, undo, then random steps; each export read back frame by frame (`SEED`, `STEPS`) |
 | One tab a video | `npm run probes -- atelier-clip-tabs` | opened twice, In and Out from the player, the app started again, a video that is gone |
 | What is seen is what is saved | `npm run probes -- atelier-clip-true` | every look on the stage, and in GIFs; a GIF with a part left out; speed and length; Save Frame with look and blur; an edit kept, Start Over |

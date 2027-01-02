@@ -38,7 +38,7 @@ function loadPure() {
     'moAudioFxAf', 'moParseDetectLog', 'moDeadAirSegments', 'moSmartZoomKeys', 'moBoxTrackToKeys', 'moStageOutputDims', 'moEndCardInputs', 'moSegmentsGraph',
     'moSequenceGraph'];
   const parts = fsSync.readFileSync(path.join(ROOT, 'ext', 'media-organizer', 'clip-parts.js'), 'utf8').replace(/^export /gm, '');
-  return new Function(parts + region + `\nreturn { ${names.join(', ')} };`)();
+  return new Function("const MO_EXACT = 'flags=accurate_rnd+full_chroma_int+full_chroma_inp';" + parts + region + `\nreturn { ${names.join(', ')} };`)();
 }
 
 function ff(args, { timeoutMs = 120_000, capture = 'stderr' } = {}) {

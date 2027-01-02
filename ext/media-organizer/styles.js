@@ -567,6 +567,11 @@ export const MO_CSS_MORE = `
 .mo-edit-ptile:hover { color: var(--px-text); }
 .mo-edit-ptile.is-on { color: var(--px-text); }
 .mo-edit-ptile.is-on .mo-edit-ptile-im { outline: 2px solid var(--px-accent); outline-offset: 1px; }
+.mo-edit-pcell { position: relative; min-width: 0; display: flex; flex-direction: column; }
+/* What can be done with a preset of his: on its picture, while it is pointed at, held by the keys, or under a finger. */
+.mo-edit-pmore { position: absolute; top: 5px; right: 5px; width: 22px; height: 20px; display: inline-flex; align-items: center; justify-content: center; padding: 0; border: 0; border-radius: var(--px-radius-sm); background: color-mix(in srgb, var(--px-bg-elevated) 88%, transparent); color: var(--px-text); cursor: pointer; opacity: 0; }
+.mo-edit-pcell:hover .mo-edit-pmore, .mo-edit-pcell:focus-within .mo-edit-pmore, [data-input-modality="touch"] .mo-edit-pmore { opacity: 1; }
+.mo-edit-panel-foot { flex: none; padding: var(--px-space-2) var(--px-space-3); border-top: 1px solid var(--px-border); }
 .mo-edit-ptile-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 /* Panel */
 .mo-edit-panel { flex: 0 0 var(--px-edit-panel-w); width: var(--px-edit-panel-w); display: flex; flex-direction: column; min-height: 0; border-left: 1px solid var(--px-border); background: var(--px-bg); }

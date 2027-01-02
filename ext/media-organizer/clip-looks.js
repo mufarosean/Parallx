@@ -1,13 +1,13 @@
 // clip-looks.js — the presets saved in the image editor, as looks for a clip
 // (docs/CLIPS.md; his words: docs/master-list/atelier-page-by-page.md).
 //
-// A saved look is a photo edit. Its light and colour are the same sum for every
-// pixel, so they fit in a table: every colour of a lattice goes through the
-// image editor's own engine once, and the answers are the .cube file ffmpeg's
-// lut3d reads. The player shows each frame through that same engine with the
-// same settings, so the preview and the file agree. What needs a pixel's
-// neighbours or its place (texture, clarity, dehaze, sharpening, noise, grain,
-// vignette) has no place in a table and is left out of both.
+// A saved look is a photo edit. The player shows each frame through the image
+// editor's own engine with it, and the file has to be the same sum. Light and
+// colour are one sum for every pixel, so they fit in a table: every colour of a
+// lattice goes through the engine once, and the answers are the .cube file
+// ffmpeg's lut3d reads. What needs a pixel's neighbours or its place (texture,
+// clarity, dehaze, sharpening, noise, grain, vignette) fits in no table: an
+// export with it puts every frame through the engine (clip-frames.js).
 //
 // A clip keeps the look itself, not only the preset's number, so changing or
 // deleting the preset later does not change a clip. The engine and the recipe
@@ -20,14 +20,18 @@ import { moEl } from './dom.js';
 /** The lattice's side. 52 steps the 256 levels in fives, so every point of it is a whole level. */
 export const CLIP_LUT_SIZE = 52;
 
-const NOT_IN_A_TABLE = ['texture', 'clarity', 'dehaze', 'vignette', 'vignetteMid', 'vignetteFeather', 'grain', 'grainSize', 'sharpen', 'sharpenRadius', 'noise', 'noiseColour'];
+const NOT_IN_A_TABLE = ['texture', 'clarity', 'dehaze', 'vignette', 'grain', 'sharpen', 'noise', 'noiseColour'];
 
-/** The part of a photo look a clip can have: its light and colour. */
-export function moClipTableLook(look) {
-  const out = { ...(look || {}) };
-  for (const key of NOT_IN_A_TABLE) delete out[key];
-  return out;
-}
+/** ffmpeg's exact way between a film's colours and RGB: its quick one comes out a level or two dark each time. */
+export const MO_EXACT = 'flags=bicubic+accurate_rnd+full_chroma_int+full_chroma_inp';
+
+/** Whether a look asks a pixel's neighbours or its place, so no table of colours holds it. */
+export const moClipNeedsFrames = (look) => NOT_IN_A_TABLE.some((key) => Math.abs(Number(look && look[key]) || 0) > 5e-4);
+
+/** The stage takes frames this long at most; the neighbourhood controls are as wide as they are on such a frame, whatever the size. */
+export const CLIP_STAGE_LONG = 1920;
+/** How many of a picture's pixels are one of the stage's, when `width` of them show `share` of the video's `videoW` by `videoH`. */
+export const moClipReach = (width, share, videoW, videoH) => width / (share * videoW * Math.min(1, CLIP_STAGE_LONG / Math.max(videoW, videoH)));
 
 /** The lattice as a picture, size² wide and size high: red runs along x, green down, blue in blocks along x. */
 export function moLatticePixels(size) {
@@ -65,7 +69,9 @@ export function moClipLookList(presets, current) {
 
 // ── The engine at work ──
 
-const params = (deps, look, w, h) => ({ ...deps.engineLook(moClipTableLook(look)), m: [1, 0, 0, 0, 1, 0], outSize: [w, h], opaque: true });
+/** What the engine draws a whole picture of w by h with. */
+export const moClipLookParams = (deps, look, w, h) => ({ ...deps.engineLook(look || {}), m: [1, 0, 0, 0, 1, 0], outSize: [w, h], opaque: true });
+const params = moClipLookParams;
 
 /** The look as a .cube file's text. */
 export function moClipLookCube(deps, look) {
@@ -83,8 +89,10 @@ export function moClipLookCube(deps, look) {
 /**
  * The player's picture in a saved look: a canvas over the video, in its place
  * and shape, drawn again for every frame shown. `set(null)` takes it away.
+ * scene() -> { crop ({ x, y, w, h } of the video, or null), out ([w, h] of the
+ * file) }: a vignette is the crop's and grain is the file's, as in the file.
  */
-export function moClipLookView(deps, video) {
+export function moClipLookView(deps, video, scene) {
   const canvas = moEl('canvas', 'mo-clip-preview mo-ce-lookview', { 'aria-hidden': 'true' });
   canvas.style.display = 'none';
   const frame = moEl('canvas');
@@ -94,6 +102,7 @@ export function moClipLookView(deps, video) {
     const vw = video.videoWidth, vh = video.videoHeight;
     if (!vw || !vh || video.readyState < 2) return false;
     const k = Math.min(1, long / Math.max(vw, vh));
+    frame.reach = moClipReach(vw * k, 1, vw, vh);
     frame.width = Math.max(1, Math.round(vw * k)); frame.height = Math.max(1, Math.round(vh * k));
     frame.getContext('2d').drawImage(video, 0, 0, frame.width, frame.height);
     return !!eng() && eng().setSource(frame) !== false;
@@ -101,8 +110,10 @@ export function moClipLookView(deps, video) {
   const draw = () => {
     if (!look || gone) return;
     try {
-      if (!grab(1920)) return;
-      engine.draw(params(deps, look, frame.width, frame.height), frame.width, frame.height);
+      if (!grab(CLIP_STAGE_LONG)) return;
+      const { crop, out } = scene(), c = crop || { x: 0, y: 0, w: 1, h: 1 };
+      engine.draw({ ...params(deps, look, ...out), reach: frame.reach, seed: Math.round(video.currentTime * 30) % 997, outside: crop ? 2 : 0,
+        view: [1 / c.w, 0, -c.x / c.w, 0, 1 / c.h, -c.y / c.h], m: [c.w, 0, c.x, 0, c.h, c.y] }, frame.width, frame.height);
       canvas.style.display = '';
     } catch (err) { console.warn('[media-organizer] the look could not be drawn', err); canvas.style.display = 'none'; }
   };
@@ -119,6 +130,8 @@ export function moClipLookView(deps, video) {
       canvas.style.display = 'none';
       if (waiting) { video.cancelVideoFrameCallback(waiting); waiting = 0; }
     },
+    /** The crop or the file's size is another one. */
+    redraw() { if (look && moClipNeedsFrames(look) && video.paused) draw(); },
     /** The frame shown as the video has it, its long side `long` at most: ImageData, or null while there is none. */
     plain(long) {
       if (!video.videoWidth || video.readyState < 2) return null;
@@ -134,7 +147,7 @@ export function moClipLookView(deps, video) {
       const out = moEl('canvas'); out.width = w; out.height = h;
       const ctx = out.getContext('2d');
       const urls = looks.map((l) => {
-        ctx.putImageData(new ImageData(new Uint8ClampedArray(engine.sample(params(deps, l, w, h), w, h)), w, h), 0, 0);
+        ctx.putImageData(new ImageData(new Uint8ClampedArray(engine.sample({ ...params(deps, l, w, h), reach: frame.reach }, w, h)), w, h), 0, 0);
         return out.toDataURL('image/jpeg', 0.75);
       });
       return urls;

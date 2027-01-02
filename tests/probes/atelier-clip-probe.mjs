@@ -237,7 +237,7 @@ try {
   // ── More, and the export popover ──
   await press('more', 300);
   const menu = await page.locator('.context-menu .context-menu-item').allTextContents();
-  check('More has the queue, Start Over, the queue’s preset and the keys', menu.length === 4 && ['Queue', 'Start Over', 'Save as Preset…', 'Keyboard Shortcuts'].every((w, i) => menu[i].includes(w)), menu);
+  check('More has the queue, Start Over, the queue’s preset and the keys', menu.length === 4 && ['Queue', 'Start Over', 'Save Queue…', 'Keyboard Shortcuts'].every((w, i) => menu[i].includes(w)), menu);
   await page.keyboard.press('Escape'); await wait(200);
   await press('export');
   const pop = await page.evaluate(() => {

@@ -61,7 +61,7 @@
 //
 
 import { moDeclare, moEl, moList, moSlug, moSurface, moTree, setSceneUi } from './dom.js';
-import { MO_SPEED_MAX, MO_SPEED_MIN, moPartAt, moPartPace, moPartsEdge, moPartsFrom, moPartsMark, moPartsMomentAt, moPartsOnly, moPartsPlayAt, moPartsRestore, moPartsSeconds, moPartsSlide, moPartsSound, moPartsSplit, moPartsStayAt, moSpeedFrom, moSpeedParse, moSpeedPos, moSpeedStep, moSpeedText } from './clip-parts.js'; import { moClipChoices, moClipEditLoad, moClipEditMoved, moClipEditSave, moClipEditsActivate, moClipRange, moClipRangeSeconds, moFrameEdits, moFrameEditsFit, moFrameEditsTo, moFrameParts, moFrameVf } from './clip-edits.js'; import { moClipLookCube, moClipLookList, moClipLookView, moClipTableLook, moIsClipLook } from './clip-looks.js'; import { moRenderTagReview, moTagReviewActivate } from './tag-review.js'; import { mapBounded, qMarks, sqlChunks } from './batches.js'; import { readTagRequest } from './tag-tool.js';
+import { MO_SPEED_MAX, MO_SPEED_MIN, moPartAt, moPartPace, moPartsEdge, moPartsFrom, moPartsMark, moPartsMomentAt, moPartsOnly, moPartsPlayAt, moPartsRestore, moPartsSeconds, moPartsSlide, moPartsSound, moPartsSplit, moPartsStayAt, moSpeedFrom, moSpeedParse, moSpeedPos, moSpeedStep, moSpeedText } from './clip-parts.js'; import { moClipChoices, moClipEditLoad, moClipEditMoved, moClipEditSave, moClipEditsActivate, moClipRange, moClipRangeSeconds, moFrameEdits, moFrameEditsFit, moFrameEditsTo, moFrameParts, moFrameVf } from './clip-edits.js'; import { moClipDrawFrames } from './clip-frames.js'; import { MO_EXACT, moClipLookCube, moClipLookList, moClipLookParams, moClipLookView, moClipNeedsFrames, moClipReach, moIsClipLook } from './clip-looks.js'; import { moRenderTagReview, moTagReviewActivate } from './tag-review.js'; import { mapBounded, qMarks, sqlChunks } from './batches.js'; import { readTagRequest } from './tag-tool.js';
 import { moBoxKeys, moReorderKeys, moSliderKeys, moViewKeys } from './keys.js';
 import { carryItems } from './drag-items.js';
 import { moEditGenerate, moEditGenerateActivate } from './edit-generate.js'; import { MO_PLACES_ID, MO_PLACE_TYPE, moOpenInstance, moOpenItem, moOpenPlace, moPlaceName, moPlaceOfInstance, moPlacesActivate, moRowOfPlace } from './atelier-places.js'; import { moGenerateActivate } from './generate-engine.js'; import { moEnhanceVideoActivate, moEnhanceVideoFromLibrary, moEnhanceVideoSweep } from './enhance-video.js'; import { MO_CSS_MORE } from './styles.js'; import { MO_ENGINE_BLUR_FS, MO_ENGINE_COPY_VS, MO_ENGINE_FS, MO_ENGINE_MASSES_FS, MO_PLAN_VS } from './engine-shaders.js'; import { MO_COMMON_PAINTS, moHexRgb, moOklab, moPalette } from './colour.js'; import { moCopyTags, moPasteTags, moTagClip } from './tag-clipboard.js'; import { moFindFolderAlbum, moMergeDuplicateFolderAlbums } from './folder-albums.js'; import { moPickPhoto, moPlansListActivate, moRenderPlansList } from './plans-list.js'; import { moColourHost, moColourPlanOpened } from './colour-study-host.js'; import { moPlanColours, moPlanColoursActivate, moPlanStages } from './plan-colours.js'; import { moBoardActivate, moRenderBoard } from './board.js'; import { moBoardContext, moBoardMenuItems } from './board-data.js'; import { moCoverSource } from './cover-source.js'; import { moEnhanceActivate, moEnhanceCard, moEnhanceReady, moEnhanceRun, moEnhanceRunMany, moEnhanceStop } from './enhance-engine.js'; import { moUpscaleBatch } from './upscale-batch.js'; import { moPlanVariations, moPlanVariationsActivate } from './plan-variations.js'; import { moPlanMassesPixels, moPlanStudy, moPlanStudyActivate } from './plan-study.js'; import { moPlanShell, moPlanShellActivate } from './plan-shell.js'; import { moPlanCompose, moPlanComposeActivate } from './plan-compose.js'; import { moPlanPhoto, moPlanPhotoActivate } from './plan-photo.js'; import { moDeepCrop, moDeepFromPpm, moDeepWithBoxes, moPpm16Begin, moPpm16Put } from './raw-deep.js'; import { moEditMasks, moEditMasksActivate, moMaskEnsure, moMaskImageLoader, moMaskImagesReady, moMaskOnImages, moMaskPasses, moMasksNormalize } from './edit-masks.js'; import { moPngField } from './edit-select.js'; import { moPlanIsolate, moPlanIsolateActivate, moPlanIsolateNormalize } from './plan-isolate.js'; import { moFolderMenu, moIsExcluded, moLoadExcluded, moPathWithin, moUnexclude } from './folder-rows.js'; import { moArrangeMenu, moItemKind, moKindsOf } from './item-menu.js'; import { moDuplicateCount, moDuplicatesActivate, moOpenDuplicates, moRenderDuplicates, moTrashCopyOps } from './duplicates.js';
@@ -18368,7 +18368,7 @@ async function _moExtractFrame(api, opts) {
   if (opts.vf) filters.push(opts.vf);
   // To RGB with the video's own matrix: a JPEG or WebP made straight from HD video is read back with another, and greens shift.
   const meta = opts.vf ? null : await extractVideoMeta(opts.videoPath);
-  filters.push(`scale=in_color_matrix=${opts.vf ? 'bt709' : moShownMatrix(meta && meta.colorSpace, (meta && meta.height) || 0)},format=gbrp`);
+  filters.push(`scale=in_color_matrix=${opts.vf ? 'bt709' : moShownMatrix(meta && meta.colorSpace, (meta && meta.height) || 0)}:${MO_EXACT},format=gbrp`);
 
   // Format-specific encoder args. Quality maps as follows:
   //   jpg : ffmpeg -q:v 2..31 (lower = better) — invert the user's 1..100.
@@ -19818,7 +19818,7 @@ function moShownMatrix(space, height) {
  */
 function moClipFilterVf(look, matrix = 'bt709') {
   if (!look || !look.lut) return '';
-  return `scale=in_color_matrix=${matrix},format=gbrp,lut3d=file='${moFfEscapePath(look.lut)}',scale=out_color_matrix=bt709:out_range=tv,format=yuv420p,setparams=colorspace=bt709`;
+  return `scale=in_color_matrix=${matrix}:${MO_EXACT},format=gbrp,lut3d=file='${moFfEscapePath(look.lut)}',scale=out_color_matrix=bt709:out_range=tv:${MO_EXACT},format=yuv420p,setparams=colorspace=bt709`;
 }
 
 // ── Clip post-processing builders (pure) ───────────────────────────────────
@@ -20910,6 +20910,36 @@ async function moWithClipLook(api, filter, videoPath, height, work) {
   }
 }
 
+/** How many frames a film has: counted, since its length is rounded. */
+async function moCountFrames(path) {
+  const r = await window.parallxElectron.terminal.exec(`${shellInvoke(_toolPaths.ffprobe)} -v error -select_streams v:0 -count_packets -show_entries stream=nb_read_packets -of csv=p=0 ${shellQuote(path)}`, { timeout: 120000 });
+  const n = parseInt(String(r.stdout || ''), 10);
+  if (!(n > 0)) throw new Error('The film’s frames could not be counted.');
+  return n;
+}
+
+/** The assembled film `o.input` with `look` on every frame: the engine and the sizes are the stage's (clip-looks.js). */
+async function moDrawClipLook(opts, look, o) {
+  const meta = await extractVideoMeta(opts.videoPath), fs = window.parallxElectron.fs;
+  const vw = opts.srcW || (meta && meta.width) || o.w, vh = opts.srcH || (meta && meta.height) || o.h;
+  const keys = opts.crop && Array.isArray(opts.cropKeys) && opts.cropKeys.length ? opts.cropKeys : null;
+  const share = (t) => { const at = keys && moCropKeysAt(keys, moPartsMomentAt(o.parts, t), opts.crop.w, opts.crop.h); return (at && Number.isFinite(at.w) ? at.w : opts.crop ? opts.crop.w : 1) || 1; };
+  const drawn = moClipLookParams(MO_CLIP_LOOK_DEPS, look, o.w, o.h);
+  const engine = moImageEngine(document.createElement('canvas'));
+  if (!engine) throw new Error('This look needs the graphics card, which is not available.');
+  try {
+    await moClipDrawFrames({
+      engine, input: o.input, output: o.output, dir: o.dir, sep: o.sep, fps: opts.fps, w: o.w, h: o.h, frames: await moCountFrames(o.input), onProgress: o.onProgress,
+      matrix: moShownMatrix(meta && meta.colorSpace, (meta && meta.height) || vh),
+      params: (t, frame) => ({ ...drawn, reach: moClipReach(o.w, share(t), vw, vh), seed: frame % 997 }),
+      ffmpeg: (args) => moExecFFArgs(args, 1800000, opts.cancel),
+      url: moMediaStreamUrl, stamp: Date.now().toString(36),
+      write: async (path, bytes) => { const res = await fs.writeFile(path, bytes); if (res && res.error) throw new Error(res.error.message || 'A frame could not be written.'); },
+      cancelled: () => !!(opts.cancel && opts.cancel.cancelled),
+    });
+  } finally { engine.dispose(); }
+}
+
 // The export front door. A plain single range with no regions, captions on
 // the output timeline only, and no end card goes straight to moExportClip
 // (unchanged behaviour). Anything else is ASSEMBLED first: the kept
@@ -20918,7 +20948,9 @@ async function moWithClipLook(api, filter, videoPath, height, work) {
 // exported through the same moExportClip path — so mp4/webm/gif, target
 // size and hardware encoders all keep working unchanged.
 async function moExportClipPipeline(api, opts) {
-  if (moClipLookOf(opts.filter) && !opts.filter.lut) {
+  // A look of light and colour is a table ffmpeg reads; one that asks more is drawn into the assembled film, frame by frame.
+  const look = moClipLookOf(opts.filter), drawn = look && !opts.filter.lut && moClipNeedsFrames(look) ? look : null;
+  if (look && !drawn && !opts.filter.lut) {
     return moWithClipLook(api, opts.filter, opts.videoPath, opts.srcH, (filter, srcMatrix) => moExportClipPipeline(api, { ...opts, filter, srcMatrix }));
   }
   const segs = (Array.isArray(opts.segments) ? opts.segments : [])
@@ -20927,7 +20959,7 @@ async function moExportClipPipeline(api, opts) {
   const hasBlur = Array.isArray(opts.blurRegions) && opts.blurRegions.some((r) => r && r.w > 0.005 && r.h > 0.005);
   const hasCard = !!(opts.endCard && opts.endCard.enabled);
   const hasFinish = (Number(opts.holdEnd) || 0) > 0 || !!(opts.beforeAfter && opts.beforeAfter.enabled);
-  if (segs.length < 2 && !hasBlur && !hasCard && !hasFinish) {
+  if (segs.length < 2 && !hasBlur && !hasCard && !hasFinish && !drawn) {
     const single = segs.length === 1 ? segs[0] : { in: opts.inPoint, out: opts.outPoint };
     return moExportClip(api, { ...opts, inPoint: single.in, outPoint: single.out, speed: (opts.speed || 1) * moSegSpeed(single), segments: null });
   }
@@ -20938,27 +20970,36 @@ async function moExportClipPipeline(api, opts) {
   await window.parallxElectron.fs.mkdir(workDir);
   const temp = workDir + sep + 'assembled.mp4';
   const segList = segs.length ? segs : [{ in: opts.inPoint, out: opts.outPoint }];
+  if (drawn && segList.length === 1 && !hasFinish && !hasCard && !opts.frameEdits) { // only the frames that play are drawn
+    segList[0] = { ...segList[0], speed: moSegSpeed(segList[0]) * (opts.speed || 1) };
+    opts = { ...opts, speed: 1 };
+  }
+  const shareA = drawn ? 0.2 : 0.5, shareB = drawn ? 0.65 : 0; // of the progress: assembling, drawing
   // Audio rides through the assembly unless the FINAL export would strip it
   // anyway (GIF, mute, reverse, speed) — then the temp is video-only.
   const finalStripsAudio = opts.format === 'gif' || opts.mute === true || opts.reverse || (opts.speed || 1) > 4;
-  const progressA = (pct) => { if (opts.onProgress) opts.onProgress({ pct: pct * 0.5, encodedSec: 0, totalSec: 0, etaMs: null }); };
-  const run = async (withAudio) => {
-    const g = moSegmentsGraph({
+  const progressA = (pct) => { if (opts.onProgress) opts.onProgress({ pct: pct * shareA, encodedSec: 0, totalSec: 0, etaMs: null }); };
+  // With a look drawn frame by frame, before and after and the end card are laid on the drawn film, so they are as with any look.
+  const later = drawn && (hasCard || !!(opts.beforeAfter && opts.beforeAfter.enabled));
+  const run = async (withAudio, on) => {
+    const g = moSegmentsGraph(on ? {
+      segments: [{ in: 0, out: on.seconds }], fps: opts.fps, srcW: on.w, srcH: on.h, scalePct: 100, filter: 'none', withAudio, endCard: opts.endCard, fontFile: opts.fontFile || '', beforeAfter: opts.beforeAfter,
+    } : {
       segments: segList,
       fps: opts.fps, srcW: opts.srcW || 0, srcH: opts.srcH || 0, scalePct: opts.scalePct || 100,
-      filter: opts.filter, srcMatrix: opts.srcMatrix, blurRegions: opts.blurRegions, withAudio,
-      crop: opts.crop, cropKeys: opts.cropKeys, endCard: opts.endCard, fontFile: opts.fontFile || '',
-      holdEnd: opts.holdEnd, beforeAfter: opts.beforeAfter,
+      filter: drawn ? 'none' : opts.filter, srcMatrix: opts.srcMatrix, blurRegions: opts.blurRegions, withAudio,
+      crop: opts.crop, cropKeys: opts.cropKeys, endCard: later ? null : opts.endCard, fontFile: opts.fontFile || '',
+      holdEnd: opts.holdEnd, beforeAfter: later ? null : opts.beforeAfter,
     });
     const argv = [
       '-hide_banner', '-loglevel', 'error', '-y',
-      '-i', opts.videoPath, ...g.extraInputs,
+      '-i', on ? on.film : opts.videoPath, ...g.extraInputs,
       '-filter_complex', g.filterComplex,
       '-map', g.mapV, ...(g.mapA ? ['-map', g.mapA] : []),
-      '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '12', '-pix_fmt', 'yuv420p',
+      '-c:v', 'libx264', '-preset', 'veryfast', '-crf', drawn ? '3' : '12', '-pix_fmt', 'yuv420p', // sharpening would show what compression took
       ...(g.mapA ? ['-c:a', 'aac', '-b:a', '192k'] : ['-an']),
       '-movflags', '+faststart', '-progress', 'pipe:1', '-nostats',
-      temp,
+      on ? on.output : temp,
     ];
     let buf = '', stderrTail = '';
     const r = await moFfStream(opts.cancel, 
@@ -20971,7 +21012,7 @@ async function moExportClipPipeline(api, opts) {
             const line = buf.slice(0, nl).trim(); buf = buf.slice(nl + 1);
             if (line.startsWith('out_time_us=')) {
               const us = parseInt(line.slice(12), 10);
-              if (Number.isFinite(us)) progressA(Math.max(0, Math.min(1, (us / 1e6) / Math.max(0.05, g.durationSec))));
+              if (Number.isFinite(us) && !on) progressA(Math.max(0, Math.min(1, (us / 1e6) / Math.max(0.05, g.durationSec))));
             }
           }
         },
@@ -20981,22 +21022,36 @@ async function moExportClipPipeline(api, opts) {
     return { r, g, stderrTail };
   };
   try {
-    let { r, g, stderrTail } = await run(!finalStripsAudio);
+    let sound = !finalStripsAudio;
+    let { r, g, stderrTail } = await run(sound);
     if (r.exitCode !== 0 && !finalStripsAudio && /matches no streams|Stream specifier|does not contain any stream/i.test(stderrTail)) {
       // The source has no audio track — assemble video-only.
+      sound = false;
       ({ r, g, stderrTail } = await run(false));
     }
     if (r.exitCode !== 0) throw new Error('assemble: ' + (stderrTail || `exit ${r.exitCode}`));
+    let film = temp;
+    if (drawn) {
+      film = workDir + sep + 'drawn.mp4';
+      await moDrawClipLook(opts, drawn, { input: temp, output: film, dir: workDir, sep, parts: segList, w: g.dims.w, h: g.dims.h, 
+        onProgress: (pct) => { if (opts.onProgress) opts.onProgress({ pct: shareA + shareB * pct, encodedSec: 0, totalSec: 0, etaMs: null }); } });
+      if (later) {
+        const whole = workDir + sep + 'whole.mp4';
+        ({ r, g, stderrTail } = await run(sound, { film, output: whole, seconds: g.durationSec, w: g.dims.w, h: g.dims.h }));
+        if (r.exitCode !== 0) throw new Error('assemble: ' + (stderrTail || `exit ${r.exitCode}`));
+        film = whole;
+      }
+    }
     const result = await moExportClip(api, {
       ...opts,
-      videoPath: temp, inPoint: 0, outPoint: g.durationSec,
+      videoPath: film, inPoint: 0, outPoint: g.durationSec,
       // Geometry and look are baked into the temp; the final pass must not
       // apply them twice. Captions stay: they live on the output timeline.
       crop: null, cropKeys: null, filter: 'none', scalePct: 100, blurRegions: null, endCard: null, segments: null,
       holdEnd: 0, beforeAfter: null,
       srcW: g.dims.w, srcH: g.dims.h,
       onProgress: opts.onProgress
-        ? (p) => opts.onProgress({ ...p, pct: 0.5 + 0.5 * Math.max(0, Math.min(1, p.pct)) })
+        ? (p) => opts.onProgress({ ...p, pct: shareA + shareB + (1 - shareA - shareB) * Math.max(0, Math.min(1, p.pct)) })
         : undefined,
     });
     return result;
@@ -21167,7 +21222,7 @@ function moBuildClipEditor(api, container, instanceId, videoPath, duration, init
     showContextMenu(r.left, r.bottom + 4, [
       { label: 'Queue', icon: 'list-video', handler: () => setQueueOpen(true) },
       { label: 'Start Over', icon: 'rotate-ccw', disabled: !isEdited(takeEditSnapshot()), title: 'The whole clip with nothing done to it; Undo brings the edit back', handler: () => { loadSnapshot(untouched); status.textContent = 'Nothing done to the clip. Undo brings the edit back.'; } },
-      { label: 'Save as Preset…', icon: 'bookmark-plus', disabled: clipQueue.length === 0, title: clipQueue.length ? 'Save the queued clips as a named preset' : 'Queue a clip first: a preset holds the queued clips', handler: () => saveQueuePreset() },
+      { label: 'Save Queue…', icon: 'bookmark-plus', disabled: clipQueue.length === 0, title: clipQueue.length ? 'Keep the queued clips and their settings, to use on another video' : 'Queue a clip first', handler: () => saveQueuePreset() },
       { separator: true },
       { label: 'Keyboard Shortcuts', icon: 'keyboard', key: '?', handler: () => toggleKeysSheet(true) },
     ]);
@@ -21722,7 +21777,7 @@ function moBuildClipEditor(api, container, instanceId, videoPath, duration, init
   }
   // Light and colour, as in the image editor: its panel on a look of the clip's own (below).
   const adjust = { recipe: moEditDefaultRecipe(), made: '', curveChannel: 'rgb', mixColour: 'red', hist: null, pickWb: false, curveSel: 0, curveDirty: false };
-  const clipKit = moEditPanelKit({ api, root: overlay, state: adjust, id: 'media-organizer.clipEditor', tableOnly: true,
+  const clipKit = moEditPanelKit({ api, root: overlay, state: adjust, id: 'media-organizer.clipEditor',
     afterChange: () => { commitAdjust(); renderAdjust(); }, afterSlide: () => { commitAdjust(); syncAdjustSoon(); }, requestRender: () => lookView.set(adjustedLook()), renderPanel: () => renderAdjust(),
     autoTone: () => { Object.assign(adjust.recipe, moEditAutoTone(adjust.hist)); commitAdjust(); renderAdjust(); }, togglePickWb: () => { adjust.pickWb = !adjust.pickWb; renderAdjust(); } });
   const speedRow = clipKit.sliderRow({
@@ -21777,7 +21832,7 @@ function moBuildClipEditor(api, container, instanceId, videoPath, duration, init
   const filterSel = moSelect(MO_CLIP_FILTERS.map((f) => [f.id, f.label]), 'none');
   let savedLook = null;
   const clipLook = () => savedLook || filterSel.value;
-  const lookView = moClipLookView(MO_CLIP_LOOK_DEPS, preview);
+  const lookView = moClipLookView(MO_CLIP_LOOK_DEPS, preview, () => ({ crop: cropEnabled ? { ...cropNorm } : null, out: outSize() }));
   preview.after(lookView.canvas);
   function setClipLook(look) {
     savedLook = look && typeof look === 'object' ? { preset: look.preset, name: look.name, look: look.look } : null;
@@ -21792,7 +21847,7 @@ function moBuildClipEditor(api, container, instanceId, videoPath, duration, init
   };
   const yoursGroup = moEl('div', 'mo-ce-group');
   const yoursGrid = moEl('div', 'mo-ce-looks');
-  yoursGroup.append(moEl('div', 'mo-ce-group-title', { textContent: 'Yours', title: 'The presets saved in the image editor: their light and colour. Clarity, sharpening, grain and vignette stay with photos.' }), yoursGrid);
+  yoursGroup.append(moEl('div', 'mo-ce-group-title', { textContent: 'Yours', title: 'The presets saved here and in the image editor' }), yoursGrid);
   const looksGroup = moEl('div', 'mo-ce-group');
   const looksTitle = moEl('div', 'mo-ce-group-title', { textContent: 'Looks' });
   const looksGrid = moEl('div', 'mo-ce-looks');
@@ -21825,7 +21880,7 @@ function moBuildClipEditor(api, container, instanceId, videoPath, duration, init
     if (shut.includes('colour')) { r.bw = false; r.mixer = rest.mixer; r.grading = rest.grading; }
     if (shut.includes('mixer')) r.mixer = rest.mixer;
     if (shut.includes('grading')) r.grading = rest.grading;
-    return moClipTableLook(moEditPickLook(r));
+    return moEditPickLook(r);
   }
   const lookText = () => JSON.stringify(moClipLookOf(clipLook()) || null);
   function commitAdjust() {
@@ -23480,10 +23535,10 @@ function moBuildClipEditor(api, container, instanceId, videoPath, duration, init
     const crop = cropEnabled ? { x: cropNorm.x, y: cropNorm.y, w: cropNorm.w, h: cropNorm.h } : null;
     const still = { outPath, format, quality: 92, scalePct: 100 };
     const shownText = captionsFrom(clipTime(t)).filter((c) => c.t0 <= 0);
-    if (!blurRegions.length && !shownText.length) {
+    if (!blurRegions.length && !shownText.length && !moClipNeedsFrames(moClipLookOf(clipLook()))) {
       return moWithClipLook(api, clipLook(), videoPath, preview.videoHeight, (filter, srcMatrix) => _moExtractFrame(api, { ...still, videoPath, timestampSec: t, crop, vf: moClipFilterVf(filter, srcMatrix) }));
     }
-    // Blur and text need the export's own chain: a moment of the clip, then its first frame.
+    // Blur, text and a look drawn frame by frame need the export's own chain: a moment of the clip, then its first frame.
     const temp = `${getThumbDir(api)}${_isWindows ? '\\' : '/'}.cliprender-${Date.now()}-still.mp4`;
     const t0 = Math.max(0, Math.min(duration - 0.1, t));
     try {
@@ -24056,6 +24111,7 @@ function moBuildClipEditor(api, container, instanceId, videoPath, duration, init
     return { dx: (sw - dw) / 2, dy: (sh - dh) / 2, dw, dh };
   }
   function applyCropRect() {
+    lookView.redraw(); // a vignette is the crop's
     if (!cropEnabled) {
       cropOverlay.style.display = 'none';
       try { updateTrackPointUi(); } catch { /* not built yet */ }
@@ -25047,7 +25103,7 @@ function moBuildClipEditor(api, container, instanceId, videoPath, duration, init
   // \u2014 in/out times can therefore exceed the source duration; we clamp at
   // load. Save uses whatever is currently in the queue.
   const presetsRow = moEl('div', 'mo-clip-presets-row');
-  presetsRow.appendChild(moEl('span', 'mo-ce-group-title', { textContent: 'Presets' }));
+  presetsRow.appendChild(moEl('span', 'mo-ce-group-title', { textContent: 'Saved queues' }));
   const presetsHost = moEl('div');
   presetsHost.style.display = 'flex';
   presetsHost.style.gap = '4px';
@@ -25072,19 +25128,19 @@ function moBuildClipEditor(api, container, instanceId, videoPath, duration, init
   function renderPresets() {
     presetsHost.innerHTML = '';
     if (presets.length === 0) {
-      presetsHost.appendChild(moEl('span', 'mo-clip-queue-empty', { textContent: 'No saved presets yet.' }));
+      presetsHost.appendChild(moEl('span', 'mo-clip-queue-empty', { textContent: 'None yet' }));
       return;
     }
     for (const p of presets) {
-      const chip = moEl('button', 'mo-clip-preset-chip', { title: `Apply preset "${p.name}": ${p.clips.length} clip${p.clips.length === 1 ? '' : 's'}` });
+      const chip = moEl('button', 'mo-clip-preset-chip', { title: `Add “${p.name}” to the queue: ${p.clips.length} clip${p.clips.length === 1 ? '' : 's'}` });
       chip.appendChild(document.createTextNode(p.name + ' '));
       const sub = moEl('span', null, { textContent: `\u00b7 ${p.clips.length}` });
       sub.style.opacity = '0.6';
       chip.appendChild(sub);
-      const x = moEl('span', 'mo-clip-preset-chip-x', { textContent: ' \u2715', title: 'Delete preset' });
+      const x = moEl('span', 'mo-clip-preset-chip-x', { textContent: ' \u2715', title: 'Delete this saved queue' });
       x.addEventListener('click', async (e) => {
         e.stopPropagation();
-        const ok = await api.window.showWarningMessage(`Delete preset "${p.name}"?`, { title: 'Delete' }, { title: 'Cancel' });
+        const ok = await api.window.showWarningMessage(`Delete the saved queue “${p.name}”?`, { title: 'Delete' }, { title: 'Cancel' });
         if (!ok || ok.title !== 'Delete') return;
         presets = presets.filter(pp => pp !== p);
         await savePresetsToStore();
@@ -25111,19 +25167,19 @@ function moBuildClipEditor(api, container, instanceId, videoPath, duration, init
         updateExportLabel();
         updateAddBtnLabel();
         updateQueueTotal();
-        status.textContent = `Applied preset "${p.name}" (+${clipQueue.length - before} clip${(clipQueue.length - before) === 1 ? '' : 's'}).`;
+        status.textContent = `Added “${p.name}” (+${clipQueue.length - before} clip${(clipQueue.length - before) === 1 ? '' : 's'}).`;
       });
       presetsHost.appendChild(chip);
     }
   }
   async function saveQueuePreset() {
     if (clipQueue.length === 0) {
-      api.window.showWarningMessage('Add at least one clip to the queue before saving a preset.');
+      api.window.showWarningMessage('Add a clip to the queue first.');
       return;
     }
     const name = await api.window.showInputBox({
-      prompt: 'Name this preset',
-      placeHolder: 'e.g. social-bundle, intro-outro\u2026',
+      prompt: 'Name this queue',
+      placeHolder: 'Queue name',
     });
     if (!name) return;
     const trimmed = String(name).trim();
@@ -25136,15 +25192,15 @@ function moBuildClipEditor(api, container, instanceId, videoPath, duration, init
     });
     const existing = presets.findIndex(p => p.name === trimmed);
     if (existing >= 0) {
-      const ok = await api.window.showWarningMessage(`Overwrite preset "${trimmed}"?`, { title: 'Overwrite' }, { title: 'Cancel' });
-      if (!ok || ok.title !== 'Overwrite') return;
+      const ok = await api.window.showWarningMessage(`Replace the saved queue “${trimmed}”?`, { title: 'Replace' }, { title: 'Cancel' });
+      if (!ok || ok.title !== 'Replace') return;
       presets[existing] = { name: trimmed, clips: stored };
     } else {
       presets.push({ name: trimmed, clips: stored });
     }
     await savePresetsToStore();
     renderPresets();
-    status.textContent = `Saved preset "${trimmed}".`;
+    status.textContent = `Saved the queue “${trimmed}”.`;
   }
   loadPresetsFromStore().then(renderPresets);
   const secQueue = addSection('queue');
@@ -25479,7 +25535,7 @@ function moBuildClipEditor(api, container, instanceId, videoPath, duration, init
   inInput.addEventListener('input', updateEstimate);
   outInput.addEventListener('input', updateEstimate);
   fpsSel.addEventListener('change', updateEstimate);
-  sizeInput.addEventListener('input', updateEstimate);
+  sizeInput.addEventListener('input', () => { updateEstimate(); lookView.redraw(); }); // grain is the file's pixels
   speedSel.addEventListener('change', updateEstimate);
   fmtSel.addEventListener('change', updateEstimate);
   crfInput.addEventListener('input', updateEstimate);
@@ -26975,7 +27031,7 @@ async function moPurgeOrphanEnhance(api) {
     const res = await window.parallxElectron.fs.readdir(base);
     if (!res || res.error || !Array.isArray(res.entries)) return;
     const sep = _isWindows ? '\\' : '/';
-    const left = res.entries.filter((e) => e && e.type === 'directory' && /^\.enhance-[a-z0-9]+$/.test(e.name)).map((e) => base + sep + e.name);
+    const left = res.entries.filter((e) => e && e.type === 'directory' && /^\.(enhance-[a-z0-9]+|(clipasm|seqasm)-\d+)$/.test(e.name)).map((e) => base + sep + e.name);
     if (left.length) await moDisposeTemp(api, left);
     await moEnhanceVideoSweep(base, sep, (dirs) => moDisposeTemp(api, dirs)); // finished video runs; a stopped one is kept
   } catch (err) { console.warn('[media-organizer] could not sweep Enhance work folders:', err && err.message); }
@@ -31101,7 +31157,7 @@ function moImageEngine(canvas) {
   gl.enableVertexAttribArray(0);
   gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
   const U = {};
-  for (const n of ['u_img', 'u_blurS', 'u_blurL', 'u_curve', 'u_v0', 'u_v1', 'u_m0', 'u_m1', 'u_texel', 'u_outSize',
+  for (const n of ['u_img', 'u_blurS', 'u_blurL', 'u_curve', 'u_v0', 'u_v1', 'u_m0', 'u_m1', 'u_texel', 'u_grainSeed', 'u_outSize',
     'u_grey', 'u_levels', 'u_notan', 'u_split', 'u_paletteN', 'u_palette', 'u_opaque', 'u_outside',
     'u_curveOn', 'u_mixOn', 'u_gradeOn', 'u_clipSrc', 'u_valueMode', 'u_underOn', 'u_under', 'u_mix',
     'u_mask', 'u_prev', 'u_squint', 'u_squintOn', 'u_matte', 'u_matteOn', 'u_maskOn', 'u_tintOnly', 'u_blurAmt', 'u_mk0', 'u_mk1', 'u_passSize', 'u_gShadow', 'u_gMid', 'u_gHigh', 'u_gLum', 'u_gBlend', 'u_gBalance',
@@ -31156,10 +31212,8 @@ function moImageEngine(canvas) {
   // until the blur is a couple of pixels there, then blurred once; kept until the squint or the source changes.
   let squint = null, squintSigma = 0;
   function dropSquint() { release(squint); squint = null; squintSigma = 0; }
-  const squintCopy = (sigma) => {
-    if (!srcW || !(sigma > 0.05)) return null;
-    if (squint && Math.abs(squintSigma - sigma) < 0.01) return squint;
-    dropSquint();
+  /** The source blurred by a Gaussian of `sigma` of its pixels, as a target of its own. */
+  const gaussOf = (sigma) => {
     const steps = [];
     let from = tex, w = srcW, h = srcH, k = 1;
     while (sigma / k > 2 && Math.min(w, h) > 8) {
@@ -31171,11 +31225,22 @@ function moImageEngine(canvas) {
     pass(from, a, st / w, 0); pass(a.tex, b, 0, st / h);
     release(a); for (const t of steps) release(t);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-    squint = b; squintSigma = sigma;
+    return b;
+  };
+  const squintCopy = (sigma) => {
+    if (!srcW || !(sigma > 0.05)) return null;
+    if (squint && Math.abs(squintSigma - sigma) < 0.01) return squint;
+    dropSquint();
+    squint = gaussOf(sigma); squintSigma = sigma;
     return squint;
   };
-  const ensureBlur = () => {
+  let blurReach = 0;
+  const ensureBlur = (reach) => {
+    if (blurS && blurReach !== reach) { release(blurS); release(blurL); blurS = null; blurL = null; }
     if (blurS || !srcW) return;
+    blurReach = reach;
+    // With a reach the two blurs are so wide whatever the source's size: as wide as the halved copies below on a source of 1.
+    if (reach) { blurS = gaussOf(Math.max(0.06, 7 * reach)); blurL = gaussOf(Math.max(0.06, 28 * reach)); return; }
     const levels = [];
     let from = tex; let w = srcW; let h = srcH;
     for (let i = 0; i < 4; i++) {
@@ -31218,7 +31283,9 @@ function moImageEngine(canvas) {
     const v = p.view || MO_ENGINE_IDENTITY; const m = p.m || MO_ENGINE_IDENTITY;
     gl.uniform3f(U.u_v0, v[0], v[1], v[2]); gl.uniform3f(U.u_v1, v[3], v[4], v[5]);
     gl.uniform3f(U.u_m0, m[0], m[1], m[2]); gl.uniform3f(U.u_m1, m[3], m[4], m[5]);
-    gl.uniform2f(U.u_texel, 1 / Math.max(1, srcW), 1 / Math.max(1, srcH));
+    // p.reach: how many of the source's pixels one step of a neighbourhood control is (a clip's stage, its thumbnails and its file differ in size); 1 for a photo.
+    gl.uniform2f(U.u_texel, (p.reach || 1) / Math.max(1, srcW), (p.reach || 1) / Math.max(1, srcH));
+    gl.uniform1f(U.u_grainSeed, Number(p.seed) || 0);
     const out = p.outSize || [W, H];
     gl.uniform2f(U.u_outSize, out[0], out[1]);
     const look = p.look || {};
@@ -31226,7 +31293,7 @@ function moImageEngine(canvas) {
     gl.uniform1f(U.u_grey, p.grey ? 1 : 0); gl.uniform1f(U.u_levels, Number(p.levels) || 0); gl.uniform1f(U.u_notan, Number(p.notan) || 0);
     gl.uniform1f(U.u_split, typeof p.split === 'number' ? p.split : -1);
     gl.uniform1f(U.u_opaque, p.opaque ? 1 : 0);
-    gl.uniform1f(U.u_outside, p.outside ? 1 : 0); gl.uniform1f(U.u_clipSrc, p.clipSource ? 1 : 0);
+    gl.uniform1f(U.u_outside, p.outside === 2 ? 2 : p.outside ? 1 : 0); gl.uniform1f(U.u_clipSrc, p.clipSource ? 1 : 0);
     gl.uniform1f(U.u_valueMode, p.valueMode ? 1 : 0); gl.uniform1f(U.u_underOn, p.under ? 1 : 0);
     const ul = p.under || [0, 0, 0]; gl.uniform3f(U.u_under, ul[0], ul[1], ul[2]);
     const sw = Array.isArray(p.palette) ? p.palette : [];
@@ -31265,7 +31332,7 @@ function moImageEngine(canvas) {
   };
   const prepare = (p) => {
     const needs = (look) => !!look && !!(Number(look.texture) || Number(look.clarity) || Number(look.dehaze) || Number(look.blurAmount));
-    if (needs(p.look) || (p.masks || []).some((m) => needs(m.look))) ensureBlur();
+    if (needs(p.look) || (p.masks || []).some((m) => needs(m.look))) ensureBlur(p.reach || 0);
     if (p.squint > 0) squintCopy(p.squint * Math.max(srcW, srcH)); // p.squint: the blur's size as a share of the photo's long side
     if (p.curve) setCurve(p.curve);
   };
@@ -31719,7 +31786,7 @@ function renderPlanEditor(container, api, planId) {
       presets: {
         list: async () => [{ name: 'None', look: moEditPickLook(moEditDefaultRecipe()), builtIn: true }, ...MO_EDIT_PRESETS.map(([, name, look]) => ({ name, look, builtIn: true })), ...(await moEditPresetsLoad())],
         apply: (r, look) => { const a = moEditApplyLook(r, look); for (const [k] of MO_EDIT_SLIDERS) r[k] = a[k]; Object.assign(r, { bw: a.bw, curve: a.curve, mixer: a.mixer, grading: a.grading, off: a.off }); },
-        save: async (name, r) => { const pos = await db.get('SELECT COALESCE(MAX(position), -1) + 1 AS p FROM mo_edit_presets'); await db.run('INSERT INTO mo_edit_presets (name, look_json, position) VALUES (?, ?, ?)', [name.slice(0, 60), JSON.stringify(moEditPickLook(r)), pos ? pos.p : 0]); document.dispatchEvent(new CustomEvent('mo:edit-presets-changed')); },
+        save: (name, r) => moEditPresetAdd(name, moEditPickLook(r)),
         isRest: (r) => moEditLookIsRest(r),
         /** The recipe with a preset's look on it, and what tells one look from another. */
         applied: (r, look) => moEditApplyLook(r, look),
@@ -35058,7 +35125,6 @@ function moEditPanelKit(k) {
     const gradeRest = moEditGradingIsRest(r.grading);
     gradingBlock(openSection(panelBody, 'grading', 'Colour Grading', { dot: !gradeRest, eye: eye('grading', isOff('grading') ? 'Show Colour Grading' : 'See Without Colour Grading', gradeRest),
       reset: { disabled: gradeRest, run: () => { r.grading = moEditDefaultGrading(); r.off = r.off.filter((x) => x !== 'grading'); afterChange(true); } } }));
-    if (k.tableOnly) return; // a clip's look is a table of colours: no neighbours, no places (clip-looks.js)
     for (const [id, title, sliders] of MO_EDIT_SECTIONS.filter((s) => s[0] === 'effects' || s[0] === 'detail')) {
       const rest = moEditSectionIsRest(r, id);
       const bodyEl = openSection(panelBody, id, title, { dot: !rest, eye: eye(id, isOff(id) ? `Show ${title}` : `See Without ${title}`, rest), reset: { disabled: rest, run: () => resetSection(id) } });
@@ -35318,7 +35384,10 @@ function renderImageEditor(container, api) {
   const clipHi = moEl('button', 'mo-edit-clip mo-edit-clip--hi', { sceneId: 'media-organizer.imageEditor.clipping.highlights', sceneLabel: 'Highlight Clipping', type: 'button', innerHTML: moIcon('triangle', 10) });
   histWrap.appendChild(histCanvas); histWrap.appendChild(clipLo); histWrap.appendChild(clipHi);
   const panelBody = moEl('div', 'mo-edit-panel-body');
-  panel.appendChild(tabsEl); panel.appendChild(histWrap); panel.appendChild(panelBody);
+  // An edit is kept from where it is made, and from where the kept ones are.
+  const panelFoot = moEl('div', 'mo-edit-panel-foot mo-hidden');
+  const savePresetBtn = api.ui.createButton(panelFoot, { id: 'media-organizer.imageEditor.savePreset', label: 'Save Preset…', kind: 'secondary', size: 'sm', title: 'Keep this look for photos, clips and plans', command: 'media-organizer.editor.savePreset' });
+  panel.append(tabsEl, histWrap, panelBody, panelFoot);
   body.appendChild(centre); body.appendChild(panel);
   root.appendChild(topbar); root.appendChild(body);
 
@@ -35412,7 +35481,7 @@ function renderImageEditor(container, api) {
     items.push(
       { label: 'Copy Edit', icon: 'copy', key: 'Ctrl+Shift+C', disabled: !ready || moEditLookIsRest(state.recipe), handler: () => copyEdit() },
       { label: 'Paste Edit', icon: 'clipboard-paste', key: 'Ctrl+Shift+V', disabled: !ready || !_moEditClipboard, handler: () => pasteEdit() },
-      { label: 'Save Edit as Preset…', icon: 'plus', disabled: !ready || moEditLookIsRest(state.recipe), handler: () => void savePreset() },
+      { label: 'Save Preset…', icon: 'plus', disabled: !ready || moEditLookIsRest(state.recipe), handler: () => void savePreset() },
       { separator: true },
       { label: 'Show Filmstrip', key: 'F', checked: filmShown(), handler: () => toggleFilm() },
       { label: 'Show Histogram', checked: _moEditUi.histogram, handler: () => toggleHistogram() },
@@ -35954,6 +36023,7 @@ function renderImageEditor(container, api) {
     } });
   // The panel is rebuilt from the recipe; where it was scrolled to and the slider that had the focus are kept.
   function renderPanel() {
+    syncPresetAdd();
     // The presets stay as they are while a preset is tried, so the keys and the pointer stay on it.
     if (state.tool === 'presets' && state.recipe && presetsEl.parentNode === panelBody) { if (thumbKeyNow() !== thumbKey) fillPresets(); else syncPresetSelection(); return; }
     const top = panelBody.scrollTop;
@@ -36420,10 +36490,8 @@ function renderImageEditor(container, api) {
     head.appendChild(moEl('div', 'mo-edit-presets-group'));
     const searchBtn = iconBtn('search', 'Filter Presets', () => { presetSearchOpen = !presetSearchOpen; if (!presetSearchOpen) presetFilter = ''; renderPresets(); });
     searchBtn.classList.toggle('mo-active', presetSearchOpen);
-    const add = iconBtn('plus', 'Save Edit as Preset…', () => void savePreset());
-    add.dataset.presetAdd = '';
     const btns = moEl('div', 'mo-edit-presets-btns');
-    btns.append(searchBtn, add);
+    btns.append(searchBtn);
     head.appendChild(btns);
     presetsEl.appendChild(head);
     if (presetSearchOpen) {
@@ -36471,22 +36539,28 @@ function renderImageEditor(container, api) {
       tile.addEventListener('pointerenter', () => { if (!state.recipe) return; state.hover = p.look; state.hoverName = p.name; syncStageChip(); requestRender(); });
       tile.addEventListener('pointerleave', () => { if (state.hover === p.look) { state.hover = null; state.hoverName = ''; syncStageChip(); requestRender(); } });
       tile.addEventListener('click', () => { if (!state.recipe) return; state.hover = null; state.hoverName = ''; state.recipe = moEditApplyLook(state.recipe, p.look); syncStageChip(); afterChange(true); });
-      if (p.own) tile.addEventListener('contextmenu', (e) => {
-        e.preventDefault();
-        const own = p.own;
-        showContextMenu(e.clientX, e.clientY, [
-          { label: 'Rename…', handler: async () => { const name = await api.window.showInputBox({ prompt: 'Preset name', value: own.name }); if (name && name.trim()) { await db.run('UPDATE mo_edit_presets SET name = ? WHERE id = ?', [name.trim().slice(0, 60), own.id]); await loadPresets(); } } },
-          { label: 'Update With This Edit', disabled: !state.recipe || moEditLookIsRest(state.recipe), handler: async () => { await db.run('UPDATE mo_edit_presets SET look_json = ? WHERE id = ?', [JSON.stringify(moEditPickLook(state.recipe)), own.id]); await loadPresets(); } },
-          { separator: true },
-          { label: 'Delete', danger: true, handler: async () => { await db.run('DELETE FROM mo_edit_presets WHERE id = ?', [own.id]); await loadPresets(); } },
-        ]);
-      });
-      grid.appendChild(tile);
+      if (!p.own) { grid.appendChild(tile); continue; }
+      const own = p.own;
+      const menu = (x, y) => showContextMenu(x, y, [
+        { label: 'Rename…', handler: async () => { const name = await api.window.showInputBox({ prompt: 'Preset name', value: own.name }); if (name && name.trim()) { await db.run('UPDATE mo_edit_presets SET name = ? WHERE id = ?', [name.trim().slice(0, 60), own.id]); document.dispatchEvent(new CustomEvent('mo:edit-presets-changed')); } } },
+        { label: 'Update With This Edit', disabled: !state.recipe || moEditLookIsRest(state.recipe), handler: async () => { await db.run('UPDATE mo_edit_presets SET look_json = ? WHERE id = ?', [JSON.stringify(moEditPickLook(state.recipe)), own.id]); document.dispatchEvent(new CustomEvent('mo:edit-presets-changed')); } },
+        { separator: true },
+        { label: 'Delete', danger: true, handler: async () => { await db.run('DELETE FROM mo_edit_presets WHERE id = ?', [own.id]); document.dispatchEvent(new CustomEvent('mo:edit-presets-changed')); } },
+      ]);
+      tile.addEventListener('contextmenu', (e) => { e.preventDefault(); menu(e.clientX, e.clientY); });
+      const cell = moEl('div', 'mo-edit-pcell');
+      const more = moEl('button', 'mo-edit-pmore', { sceneId: `media-organizer.imageEditor.preset.${own.id}.more`, type: 'button', title: `More for ${p.name}`, 'aria-label': `More for ${p.name}`, 'aria-haspopup': 'menu', innerHTML: moIcon('ellipsis', 14),
+        onclick: () => { const b = more.getBoundingClientRect(); menu(b.left, b.bottom + 4); } });
+      cell.append(tile, more);
+      grid.appendChild(cell);
     }
     pumpThumbs();
   }
   // Mark the applied preset after an edit without drawing the pictures again.
-  function syncPresetAdd() { const add = presetsEl.querySelector('[data-preset-add]'); if (add) add.disabled = !state.recipe || moEditLookIsRest(state.recipe); }
+  function syncPresetAdd() {
+    savePresetBtn.disabled = !state.recipe || moEditLookIsRest(state.recipe);
+    panelFoot.classList.toggle('mo-hidden', state.tool !== 'edit' && state.tool !== 'presets');
+  }
   function syncPresetSelection() {
     if (!state.recipe) return;
     syncPresetAdd();
@@ -36543,10 +36617,8 @@ function renderImageEditor(container, api) {
     if (!state.recipe || moEditLookIsRest(state.recipe)) return;
     const name = await api.window.showInputBox({ prompt: 'Name this preset', placeholder: 'Preset name' });
     if (!name || !name.trim()) return;
-    const pos = await db.get('SELECT COALESCE(MAX(position), -1) + 1 AS p FROM mo_edit_presets');
-    await db.run('INSERT INTO mo_edit_presets (name, look_json, position) VALUES (?, ?, ?)', [name.trim().slice(0, 60), JSON.stringify(moEditPickLook(state.recipe)), pos ? pos.p : 0]);
-    await loadPresets();
-    document.dispatchEvent(new CustomEvent('mo:edit-presets-changed'));
+    await moEditPresetAdd(name, moEditPickLook(state.recipe));
+    flash(`Saved “${name.trim()}”.`);
   }
   // a preset saved elsewhere (a plan, another editor) shows here at once
   const onPresets = () => { if (!disposed) void loadPresets(); };
@@ -36814,7 +36886,7 @@ function renderImageEditor(container, api) {
   disposers.push(() => document.removeEventListener('mo:edit-open', onOpen), () => document.removeEventListener('mo:edit-changed', onChanged), () => document.removeEventListener('mo:edit-saved-over', onSavedOver));
 
   const handle = {
-    root, save, undo, redo, toggleOriginal, toggleSplit, zoomTo, copyEdit, pasteEdit, setTool, togglePresets, toggleFilm, autoTone,
+    root, save, savePreset, undo, redo, toggleOriginal, toggleSplit, zoomTo, copyEdit, pasteEdit, setTool, togglePresets, toggleFilm, autoTone,
     pickWb: () => { if (state.tool !== 'edit') setTool('edit'); togglePickWb(); },
     blackWhite: () => { if (!state.recipe) return; state.recipe.bw = !state.recipe.bw; afterChange(true); },
     turn: (by) => { if (!state.recipe) return; state.recipe = moEditTurn(state.recipe, by); afterChange(true); },
@@ -37444,6 +37516,7 @@ export async function activate(api, context) {
       if (!ids || !ids.length) { api.window.showInformationMessage('Select the photos in the library to paste the edit onto.'); return; }
       await moEditPasteTo(api, ids);
     }),
+    api.commands.registerCommand('media-organizer.editor.savePreset', moEditDo((e) => e.savePreset())),
     api.commands.registerCommand('media-organizer.editor.undo', moEditDo((e) => e.undo())),
     api.commands.registerCommand('media-organizer.editor.redo', moEditDo((e) => e.redo())),
     api.commands.registerCommand('media-organizer.editor.toggleOriginal', moEditDo((e) => e.toggleOriginal())),

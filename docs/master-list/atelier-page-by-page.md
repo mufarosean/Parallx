@@ -254,6 +254,17 @@ Draw".
   playing; a video that is gone says so. A recording not yet saved still goes
   with the app. `atelier-clip-tabs-probe.mjs` (new) starts the app twice;
   `atelier-clip-true-probe` no longer opens a second tab, since there is none.
+- **Presets, built 2027-01-02** ("fix save as preset, so number 3 and number 1.
+  number 4 too"). In the image editor Save Preset… is a named button under both
+  Presets and Edit, and each of his own presets has a ⋯ (Rename, Update With
+  This Edit, Delete). What the clip queue saves is called a queue: Save Queue….
+  A preset's clarity, sharpening, grain, vignette and the rest now show on
+  clips and go in the file, drawn by the stage's own engine (`docs/CLIPS.md`).
+  One review found eight faults in the first build (a frame said twice every 24
+  on a clip with sound, a folder with % in its name), all fixed.
+  `atelier-clip-effects-probe.mjs` and `moClipFrames.test.ts` are new; `atelier-editor-probe` uses the
+  named button, `atelier-clip-probe` the queue's new name, and two tests of
+  which sliders a clip leaves out now hold that it draws them.
 - Cutting by words: "no need to do cut by words" (2027-01-02). Offered, not
   agreed: finding a moment by describing it. Slow motion with drawn-in
   frames stays out ("nope, all are bad", 2026-12-25).

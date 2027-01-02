@@ -101,6 +101,7 @@ uniform vec3 u_gShadow, u_gMid, u_gHigh, u_gLum;
 uniform float u_gBlend, u_gBalance;
 uniform float u_texture, u_clarity, u_dehaze;
 uniform float u_vignette, u_vigMid, u_vigFeather, u_grain, u_grainSize;
+uniform float u_grainSeed;     // a film's grain is new in every frame; a photo's is 0
 uniform float u_sharpen, u_sharpRadius, u_noise, u_noiseColour;
 uniform vec3 u_palette[16];
 const vec3 LUMA = vec3(0.299, 0.587, 0.114);${MO_OKLAB_GLSL}vec3 rgb2hsv(vec3 c) {
@@ -273,12 +274,12 @@ void main() {
     c = u_vignette < 0.0 ? c * (1.0 + u_vignette * v) : c + u_vignette * v * (1.0 - c);
   }
   if (!outside && u_grain > 0.0005) {
-    vec2 g = floor(o * u_outSize / mix(1.0, 4.0, u_grainSize));
+    vec2 g = floor(o * u_outSize / mix(1.0, 4.0, u_grainSize)) + u_grainSeed * vec2(0.7548776662, 0.5698402910); // never a whole step, which would be the last frame's grain moved along
     float n = hash(g) + hash(g + 17.0) - 1.0;
     float gm = dot(c, LUMA);
     c = clamp(c + u_grain * 0.18 * n * (1.0 - 0.6 * abs(2.0 * gm - 1.0)), 0.0, 1.0);
   }
-  if (outside) c *= 0.3;
+  if (outside && u_outside < 1.5) c *= 0.3; // 2: shown as it is (a clip's own frame dims it)
   if (u_maskOn > 0.5) c = mix(texture2D(u_prev, gl_FragCoord.xy / u_passSize).rgb, c, outside ? 0.0 : maskAt(s));
   if (u_split >= 0.0 && v_uv.x < u_split) c = orig * (outside ? 0.3 : 1.0);
   float alpha = (u_opaque > 0.5 || outside) ? 1.0 : t.a;
