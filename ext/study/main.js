@@ -17241,6 +17241,7 @@ const ST_CSS_CAMPAIGN = `
 /* A phase in a week's row reads as text; it is a button, and says so when it is on. */
 .st-plan__weekphases .st-plan__phase { padding: 0 var(--px-space-1); margin: 0 calc(-1 * var(--px-space-1)); height: auto; font-size: inherit; color: inherit; }
 .st-plan__weekphases .st-plan__phase + *, .st-plan__weekphases .st-plan__phaseword + * { margin-left: var(--px-space-3); }
+.st-form { container-type: inline-size; }
 .st-camp__row { display: grid; grid-template-columns: 88px minmax(0, 1fr); align-items: center; gap: var(--px-space-3); }
 .st-camp__cell { display: flex; align-items: center; gap: var(--px-space-3); min-width: 0; }
 .st-camp__cell > .ui-dropdown, .st-camp__cell > .ui-input-box { flex: 1; min-width: 0; }
@@ -17250,11 +17251,25 @@ const ST_CSS_CAMPAIGN = `
 .st-camp__row--top > .st-ask__label { line-height: var(--px-control-h); }
 .st-camp__cell--list { flex-direction: column; align-items: stretch; gap: var(--px-space-2); }
 .st-camp__cell--list > .px-btn, .st-form__foot { align-self: flex-start; }
+.st-camp__cell--list > .px-btn { margin-inline-start: calc(-1 * var(--px-space-2)); }
 .st-camp__cell--list > .st-ask__offs:empty, .st-camp__cell--list > .st-ask__none:empty { display: none; }
 .st-form__foot { display: flex; align-items: center; gap: var(--px-space-1); margin-inline-start: calc(-1 * var(--px-space-2)); }
-.st-form__hours { display: grid; gap: var(--px-space-2); padding-top: var(--px-space-2); border-top: 1px solid var(--px-divider); }
+.st-form__weeks { container-type: inline-size; display: grid; gap: var(--px-space-2); }
+.st-form__weeklist { display: grid; gap: var(--px-space-2); }
+.st-form__weeklist:empty { display: none; }
+/* The hours as a table: from when, the seven days, and Remove. */
+.st-form__week { display: grid; grid-template-columns: 8.5rem repeat(7, minmax(0, 1fr)) 28px; gap: var(--px-space-2); align-items: center; }
+.st-form__week--names > .st-ask__label { text-align: end; padding-inline-end: var(--px-space-2); }
+@container (max-width: 480px) {
+  .st-form__week { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--px-space-1); }
+  .st-form__weeklead + .st-ask__dayfield { grid-column-start: 1; }
+  .st-form__week .px-number-field, .st-form__week .ui-input-box { width: 100%; min-width: 0; }
+  .st-form__weeklead { grid-column: 1 / span 6; order: -2; }
+  .st-form__week > .px-icon-btn, .st-form__week > button { order: -1; justify-self: end; }
+  .st-form__week--names > .st-form__weeklead { display: none; }
+}
 .st-form__catches { display: flex; flex-wrap: wrap; gap: var(--px-space-2) var(--px-space-4); }
-.st-form__pace { display: inline-flex; align-items: center; gap: var(--px-space-2); }
+.st-form__pace { white-space: nowrap; display: inline-flex; align-items: center; gap: var(--px-space-2); }
 .st-form__versions { flex: 1; min-width: 0; }
 .st-form__phases { display: grid; container-type: inline-size; }
 .st-form__phases:empty { display: none; }
@@ -17269,7 +17284,7 @@ const ST_CSS_CAMPAIGN = `
 .st-form__fit { flex: 0 0 5.5rem; text-align: end; font-size: var(--px-text-sm); color: var(--px-text-secondary); font-variant-numeric: tabular-nums; white-space: nowrap; }
 .st-form__fit--over { color: var(--px-danger); font-weight: 600; }
 @container (max-width: 480px) { .st-form__phaseline { flex-wrap: wrap; } }
-@container (max-width: 420px) { .st-camp__row { grid-template-columns: 1fr; gap: var(--px-space-1); } }
+@container (max-width: 560px) { .st-camp__row { grid-template-columns: 1fr; gap: var(--px-space-1); } .st-form .st-camp__cell:not(.st-camp__cell--list) { flex-wrap: wrap; } }
 `;
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -17333,7 +17348,6 @@ const ST_CSS_SETUP = `
 .st-setup__no { color: var(--px-text-muted); }
 .st-setup__whole .st-setup__wide { grid-column: span 5; }
 .st-setup__offs:empty { display: none; }
-.st-setup__days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--px-space-2); flex: 1; }
 .st-setup__doing { font-size: var(--px-text-sm); color: var(--px-text-muted); margin-top: var(--px-space-3); }
 .st-setup__doing:empty { display: none; }
 .st-setup__loose { margin-top: var(--px-space-3); }
@@ -24639,7 +24653,8 @@ const stPhaseBooks = (rows) => [...new Set((rows || []).filter((r) => r.kind ===
 
 /** What a phase can work on here: [{ id: 'what|from', label }]. */
 function stPhaseChoices(rows) {
-  const tags = (kind) => [...new Set((rows || []).filter((r) => r.kind === kind && !r.exam).flatMap((r) => r.tags || []))].sort(); const books = stPhaseBooks(rows);
+  // A tag only one paper has says no more than the paper, which a phase is given by its papers.
+  const tags = (kind) => { const on = new Map(); for (const r of rows || []) if (r.kind === kind && !r.exam) for (const t of r.tags || []) on.set(t, (on.get(t) || new Set()).add(Number(r.paperId) || 0)); const many = new Set((rows || []).map((r) => Number(r.paperId) || 0).filter(Boolean)).size > 1; return [...on].filter(([, papers]) => !many || papers.size > 1).map(([t]) => t).sort(); }; const books = stPhaseBooks(rows);
   const of = (what, label, kind, more) => [{ id: `${what}|`, label }, ...more, ...ST_BANK_FROM.filter((f) => f.value && f.value !== 'result:due').map((f) => ({ id: `${what}|${f.value}`, label: `${label}: ${f.label.toLowerCase()}` })), ...tags(kind).map((t) => ({ id: `${what}|tag:${t}`, label: `${label}: tag ${t}` }))];
   return ST_PHASE_WORK.flatMap((w) => (w.what === 'problems' ? of('problems', w.label, 'problem', books.length > 1 ? books.map((b) => ({ id: `problems|book:${b}`, label: `Problems: ${b}` })) : []) : w.what === 'questions' ? of('questions', w.label, 'question', []) : [{ id: `${w.what}|`, label: w.label }]));
 }
@@ -24764,17 +24779,17 @@ function stFormCatchRow(ask, date, focus = false) {
   if (focus) startField.element.focus();
 }
 
-/** The seven number fields of a week. */
-function stFormWeek(ask, host, id, week, label) {
+/** A week's hours as one line of the table: what `lead` puts first, then its seven number fields. */
+function stFormWeek(ask, host, id, week, label, lead) {
   const ui = _api.ui; const days = {}; const set = Object.values(week || {}).some(Number);
-  const grid = ui.createBlock(host, 'div', { className: 'st-setup__days', attrs: { role: 'group', 'aria-label': label } });
+  const grid = ui.createBlock(host, 'div', { className: 'st-form__week', attrs: { role: 'group', 'aria-label': label } });
+  lead(ui.createBlock(grid, 'div', { className: 'st-form__weeklead' }));
   ST_PLAN_WEEKDAYS.forEach((d, i) => {
     const cell = ui.createBlock(grid, 'div', { className: 'st-ask__dayfield' });
-    ui.createBlock(cell, 'span', { className: 'st-ask__label', text: d, attrs: { 'aria-hidden': 'true' } });
     days[d] = ui.createNumberField(cell, { id: `${id}.${d}`, label: `${ST_PLAN_WEEKDAY_NAMES[i]} hours`, min: 0, max: 24, step: 0.5, ...(set ? { value: week[d] || 0 } : {}), onChange: () => ask.update() });
     days[d].input.addEventListener('input', () => ask.update());
   });
-  return days;
+  return { grid, days };
 }
 /** What a week's fields hold: what is typed counts, taken (Tab, Enter) or not. */
 function stFormWeekOf(days) {
@@ -24786,13 +24801,12 @@ function stFormWeekOf(days) {
 /** Hours that change from a day on. */
 function stFormHoursRow(ask, value, focus = false) {
   const ui = _api.ui; const n = ++ask.offSeq;
-  const row = ui.createBlock(ask.hoursList, 'div', { className: 'st-form__hours', attrs: { role: 'group', 'aria-label': 'Hours from a day on' } });
-  const head = ui.createBlock(row, 'div', { className: 'st-ask__off' });
-  ui.createBlock(head, 'span', { className: 'st-ask__to', text: 'From', attrs: { 'aria-hidden': 'true' } });
-  const startField = ui.createDateField(head, { id: `study.newPlan.hoursFrom.${n}`, label: 'From this day on', value: value.from || '', placeholder: 'Choose a day', prefill: ask.fields.start.value || stPlanToday(), onChange: () => ask.update() });
-  ui.createButton(head, { id: `study.newPlan.hoursFrom.${n}.remove`, label: 'Remove', icon: 'trash-2', kind: 'ghost', size: 'sm', title: 'The hours before it go on.', command: 'study.newPlan', args: ['hoursRemove', n] });
-  const days = stFormWeek(ask, row, `study.newPlan.hoursFrom.${n}`, value.week, 'Hours on each day of the week from then on');
-  ask.hours.push({ n, row, startField, days, add: ask.addHours, dispose: () => { startField.dispose(); for (const d of Object.values(days)) d.dispose(); row.remove(); } });
+  let startField = null;
+  const { grid, days } = stFormWeek(ask, ask.hoursList, `study.newPlan.hoursFrom.${n}`, value.week, 'Hours on each day of the week, from a day on', (lead) => {
+    startField = ui.createDateField(lead, { id: `study.newPlan.hoursFrom.${n}`, label: 'From this day on', value: value.from || '', placeholder: 'From a day', prefill: ask.fields.start.value || stPlanToday(), onChange: () => ask.update() });
+  });
+  ui.createIconButton(grid, { id: `study.newPlan.hoursFrom.${n}.remove`, icon: 'trash-2', title: 'Remove These Hours', size: 'sm', command: 'study.newPlan', args: ['hoursRemove', n] });
+  ask.hours.push({ n, startField, days, add: ask.addHours, dispose: () => { startField.dispose(); for (const d of Object.values(days)) d.dispose(); grid.remove(); } });
   if (focus) startField.element.focus();
 }
 
@@ -24974,25 +24988,33 @@ function stFormPhases(ask) {
 
 // ── The form ────────────────────────────────────────────────────────────────
 
+/** A form closed with answers in it that went nowhere is offered back as it was: one Escape must not cost an hour of planning. */
+function stFormOfferBack(ask, subject) {
+  if (ask.done || !ask.opened) return;
+  const form = stNewPlanFormOf(ask);
+  if (JSON.stringify(form) === ask.opened) return;
+  _api.ui.showUndoToast({ message: ask.plan ? 'Plan Settings closed, nothing saved.' : 'New Plan closed, no plan made.', undo: async () => { await stNewPlanAsk(subject, form, ask.plan); } });
+}
+
 /** The form for a subject: a new plan (`filled`: what it opens holding, each his to change), or `plan`, one there is. */
 async function stNewPlanAsk(subject, filled = null, plan = null) {
   stPlanAskClose(); stNewPlanAskClose();
   // What the plan he has now says already is not asked again.
   const before = plan ? null : await stRecPlanBefore(subject.id).catch(() => null);
-  const had = plan ? { ...plan, timeOff: plan.breaks.filter((b) => b.source !== 'calendar'), catchUp: [...plan.days].filter(([, d]) => d.catchUp).map(([d]) => d).sort() } : { ...(before || {}), ...(filled || {}) };
+  const had = plan ? { ...plan, timeOff: plan.breaks.filter((b) => b.source !== 'calendar'), catchUp: [...plan.days].filter(([, d]) => d.catchUp).map(([d]) => d).sort(), ...(filled || {}) } : { ...(before || {}), ...(filled || {}) };
   const ui = _api.ui; const today = stPlanToday();
   const ask = { subjectId: subject.id, plan, dialog: null, fields: {}, inputs: {}, days: {}, off: [], hours: [], catches: [], pace: {}, offSeq: 0, order: [], reorder: null, phases: [], phaseRows: new Map(), phaseOrder: null, versions: [], version: '', segments: null, material: null, why: null, busy: false, update: () => {}, say: () => {}, own: [] };
   ask.dialog = ui.showDialog({
     id: 'study.newPlan', title: plan ? 'Plan Settings' : `New Plan for ${subject.name}`, form: true, wide: true,
     primary: { label: plan ? 'Save' : 'Create', icon: plan ? 'check' : 'plus', command: 'study.newPlan', args: ['confirm'] },
-    onClose: () => { if (_stNewPlanAsk === ask) _stNewPlanAsk = null; for (const d of [ask.reorder, ask.phaseOrder, ask.segments, ...ask.off, ...ask.hours, ...ask.catches, ...ask.phaseRows.values(), ...ask.own]) if (d) d.dispose(); clearTimeout(ask.timer); },
+    onClose: () => { if (_stNewPlanAsk === ask) _stNewPlanAsk = null; stFormOfferBack(ask, subject); for (const d of [ask.reorder, ask.phaseOrder, ask.segments, ...ask.off, ...ask.hours, ...ask.catches, ...ask.phaseRows.values(), ...ask.own]) if (d) d.dispose(); clearTimeout(ask.timer); },
   });
   _stNewPlanAsk = ask;
   const body = ask.dialog.body;
   const block = (parent, className, more = {}) => ui.createBlock(parent, more.tag || 'div', { className, ...(more.text !== undefined ? { text: more.text } : {}), ...(more.attrs ? { attrs: more.attrs } : {}) });
   const said = block(body, 'st-sr', { attrs: { role: 'status', 'aria-live': 'polite' } });
   ask.say = (w) => { said.textContent = ''; setTimeout(() => { said.textContent = w; }, 30); };
-  const form = block(body, 'st-ask__form');
+  const form = block(body, 'st-ask__form st-form');
   const row = (label, top = false) => { const r = block(form, `st-camp__row${top ? ' st-camp__row--top' : ''}`); block(r, 'st-ask__label', { tag: 'span', text: label, attrs: { 'aria-hidden': 'true' } }); return block(r, `st-camp__cell${top ? ' st-camp__cell--list' : ''}`); };
   const add = (host, id, label, title, icon = 'plus') => ui.createButton(host, { id: `study.newPlan.${id}`, label, icon, kind: 'ghost', size: 'sm', title, command: 'study.newPlan', args: [id] });
   const fileCell = row('Plan file'); fileCell.parentElement.hidden = true;
@@ -25005,13 +25027,18 @@ async function stNewPlanAsk(subject, filled = null, plan = null) {
     ask.fields[key] = ui.createDateField(dates, { id: `study.newPlan.${key}`, label, value, placeholder, prefill, onChange: () => ask.update() });
     ask.inputs[key] = ask.fields[key].element;
   }
+  const phases = row('Phases', true); ask.phaseList = block(phases, 'st-form__phases', { attrs: { role: 'list', 'aria-label': 'Phases, in order' } });
+  const foot = block(phases, 'st-form__foot'); ask.addPhase = add(foot, 'addPhase', 'Phase', 'A phase of your own: its days and its work.'); ask.suggest = add(foot, 'suggest', 'Suggest', 'Phases to begin from, every one yours to change.', 'sparkles'); ask.fitDates = add(foot, 'fitDates', 'Fit Dates', 'Give each phase its share of the time by the work in it.', 'scale');
+  ask.inputs.phases = ask.addPhase;
   ask.versionBox = block(form, 'st-camp__row'); block(ask.versionBox, 'st-ask__label', { tag: 'span', text: 'Version', attrs: { 'aria-hidden': 'true' } });
   const versionCell = block(ask.versionBox, 'st-camp__cell'); ask.versionHost = block(versionCell, 'st-form__versions'); ask.versionMenu = block(versionCell, '');
   ui.createIconButton(ask.versionMenu, { id: 'study.newPlan.versionMenu', icon: 'ellipsis', title: 'More Actions: this version', size: 'sm', command: 'study.newPlan', args: ['versionMenu'] });
   const hours = row('Hours', true);
-  ask.days = stFormWeek(ask, hours, 'study.newPlan.hours', stNewPlanWeekOf(had), 'Hours on each day of the week'); ask.inputs.week = ask.days.Mon.input;
-  ask.hoursList = block(hours, 'st-ask__offs'); const hoursFoot = block(hours, 'st-form__foot');
-  ask.addHours = add(hoursFoot, 'addHours', 'Change', 'Other hours from a day on.', 'calendar-clock'); ask.addVersion = add(hoursFoot, 'addVersion', 'Version…', 'Other hours to weigh beside these: a floor, a stretch.', 'copy-plus');
+  const weeks = block(hours, 'st-form__weeks'); const names = block(weeks, 'st-form__week st-form__week--names', { attrs: { 'aria-hidden': 'true' } });
+  for (const d of ['', ...ST_PLAN_WEEKDAYS]) block(names, d ? 'st-ask__label' : 'st-form__weeklead', { tag: 'span', text: d });
+  ask.days = stFormWeek(ask, weeks, 'study.newPlan.hours', stNewPlanWeekOf(had), 'Hours on each day of the week', (lead) => block(lead, 'st-ask__to', { tag: 'span', text: 'Each week', attrs: { 'aria-hidden': 'true' } })).days; ask.inputs.week = ask.days.Mon.input;
+  ask.hoursList = block(weeks, 'st-form__weeklist'); const hoursFoot = block(hours, 'st-form__foot');
+  ask.addHours = add(hoursFoot, 'addHours', 'New Hours', 'Other hours from a day on.', 'calendar-clock'); ask.addVersion = add(hoursFoot, 'addVersion', 'Version…', 'Other hours to weigh beside these: a floor, a stretch.', 'copy-plus');
   const off = row('Days off', true); ask.offList = block(off, 'st-ask__offs'); ask.offNone = block(off, 'st-ask__none'); ask.addOff = add(off, 'addOff', 'Time Off', 'A first and a last day with no study.');
   const catchUp = row('Catch-up', true); ask.catchList = block(catchUp, 'st-ask__offs st-form__catches'); ask.addCatch = add(catchUp, 'addCatch', 'Day', 'A study day left empty until something missed needs it.');
   if (plan) {
@@ -25023,9 +25050,6 @@ async function stNewPlanAsk(subject, filled = null, plan = null) {
     const box = block(pace, 'st-form__pace'); ask.pace[k] = ui.createNumberField(box, { id: `study.newPlan.pace.${k}`, label: `Minutes ${paceOf[k]}`, min: 1, max: 240, step: 1, value: (had.pace || {})[k] || ST_LAY_MIN[k], onChange: () => ask.update() });
     ask.pace[k].input.addEventListener('input', () => ask.update()); block(box, 'st-ask__to', { tag: 'span', text: paceOf[k], attrs: { 'aria-hidden': 'true' } });
   }
-  const phases = row('Phases', true); ask.phaseList = block(phases, 'st-form__phases', { attrs: { role: 'list', 'aria-label': 'Phases, in order' } });
-  const foot = block(phases, 'st-form__foot'); ask.addPhase = add(foot, 'addPhase', 'Phase', 'A phase of your own: its days and its work.'); ask.suggest = add(foot, 'suggest', 'Suggest', 'Phases to begin from, every one yours to change.', 'sparkles'); ask.fitDates = add(foot, 'fitDates', 'Fit Dates', 'Give each phase its share of the time by the work in it.', 'scale');
-  ask.inputs.phases = ask.addPhase;
   ask.paperBox = row('Papers', true); ask.paperList = block(ask.paperBox, 'st-ask__papers', { attrs: { role: 'list', 'aria-label': 'Papers, in the order the plan takes them' } }); ask.paperBox = ask.paperBox.parentElement; ask.paperBox.hidden = true;
   ask.why = block(body, 'st-ask__why', { attrs: { role: 'alert' } });
   const preview = block(body, 'st-ask__preview', { attrs: { role: 'region', 'aria-label': 'The plan as it would be' } });
@@ -25067,7 +25091,7 @@ async function stNewPlanAsk(subject, filled = null, plan = null) {
   if (_stNewPlanAsk !== ask) return;
   ask.material = stNewPlanOrdered(material, ask.wantOrder || had.paperOrder);
   stNewPlanPapers(ask, ask.material.units);
-  paint();
+  paint(); ask.opened = filled ? 'given' : JSON.stringify(stNewPlanFormOf(ask));
   // The one plan file there is, for a plan begun from nothing, is what he put there to use.
   if (!plan && !before && !filled && files.length === 1) { ask.filePick.value = files[0].rel; await stFormLoadFile(ask, files[0].rel); }
 }
@@ -25136,9 +25160,10 @@ async function stNewPlanConfirm() {
   for (const [i, d] of form.phases.entries()) { const p = stPhaseProblem(base, d); if (p.words) { stFormRefuse(ask, { ...p, at: i }); return null; } }
   ask.busy = true;
   try {
+    ask.done = true;
     if (ask.plan) {
       const r = await stRecPlanEdit(ask.plan.id, form);
-      if (r.problem) { ask.busy = false; stFormRefuse(ask, r.problem); return null; }
+      if (r.problem) { ask.busy = false; ask.done = false; stFormRefuse(ask, r.problem); return null; }
       const planId = ask.plan.id; stNewPlanAskClose();
       const words = ['The plan is laid again.', stPhaseWaitWords(r.waiting)].filter(Boolean).join(' '); stSay(words);
       _api.ui.showUndoToast({ message: words, undo: async () => { await stPlanUndo({ planId }); } });
@@ -25151,7 +25176,7 @@ async function stNewPlanConfirm() {
     if (ask.before) _api.ui.showUndoToast({ message: 'The new plan takes the place of the one before.', undo: async () => { if (await stRecPlanTakeBack(id, carried)) await stOpenPlan(ask.before.id); } });
     return id;
   } catch (err) {
-    ask.busy = false;
+    ask.busy = false; ask.done = false;
     if (!stIsStopped(err) && _stNewPlanAsk === ask) ask.why.textContent = stSentence(stErrText(err));
     return null;
   }

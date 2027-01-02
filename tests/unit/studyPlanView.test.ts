@@ -835,6 +835,16 @@ describe('Round two: New Plan\'s form', () => {
 });
 
 describe('Fix round: the day shown, Enter, Settings said', () => {
+  it('a form closed with answers in it is offered back as it was; one closed untouched is not', async () => {
+    const s = await study({ plan: false });
+    await s.S.stNewPlanAsk({ id: 1, name: 'Exam 7' }); button(dialog()!, 'Cancel')!.click(); await waitFor(() => !dialog(), 'it closed'); expect(s.toasts).toEqual([]);
+    await s.S.stNewPlanAsk({ id: 1, name: 'Exam 7' }); const d = dialog()!;
+    typeDate(dateField(d, 'Exam date')!, '2027-02-15'); typeIn(field(d, 'Monday hours')!, '2'); await tick(200); button(d, 'Phase')!.click(); await waitFor(() => field(d, 'Phase 1'), 'a phase'); typeIn(field(d, 'Phase 1')!, 'My first pass');
+    button(d, 'Cancel')!.click(); await waitFor(() => !dialog(), 'it closed'); expect(s.toasts).toHaveLength(1); expect(s.all('SELECT id FROM st_plans')).toEqual([]);
+    await s.toasts[0].undo(); const again = dialog()!;
+    expect([field(again, 'Phase 1')!.value, field(again, 'Monday hours')!.value, dateField(again, 'Exam date')!.getAttribute('aria-label')!.includes('2027')]).toEqual(['My first pass', '2', true]);
+  });
+
   const shownIs = (host: HTMLElement, name: string) => host.querySelector('.st-plan__day')!.getAttribute('aria-label') === name;
 
   it('the day\'s Hours and Day off follow each day pressed, though two days in a row have the same hours, words and off', async () => {

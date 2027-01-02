@@ -29,7 +29,7 @@
 .parallx-notification-prompts-container {
   position: fixed;
   inset: 0;
-  z-index: 10000;
+  z-index: var(--px-z-prompt);
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -232,7 +232,7 @@
   align-items: flex-start;
   justify-content: center;
   padding-top: 20vh;
-  z-index: 20000;
+  z-index: var(--px-z-prompt);
 }
 
 /* ── Input box modal ──────────────────────────────────────────────────────── */

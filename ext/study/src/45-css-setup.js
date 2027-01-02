@@ -14,7 +14,6 @@ const ST_CSS_SETUP = `
 .st-setup__no { color: var(--px-text-muted); }
 .st-setup__whole .st-setup__wide { grid-column: span 5; }
 .st-setup__offs:empty { display: none; }
-.st-setup__days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: var(--px-space-2); flex: 1; }
 .st-setup__doing { font-size: var(--px-text-sm); color: var(--px-text-muted); margin-top: var(--px-space-3); }
 .st-setup__doing:empty { display: none; }
 .st-setup__loose { margin-top: var(--px-space-3); }
