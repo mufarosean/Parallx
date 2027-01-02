@@ -129,7 +129,7 @@ Mock-up: https://claude.ai/artifact/1HmaSCRafEhasNhQbGGrVC
   it) and ChatGPT's scheduled tasks (open one to edit, pause or delete); the pages were
   not opened. The rest is his rules and Companion as he approved it.
 
-## Learned (drawn three times 2027-01-02; his word owed)
+## Learned (drawn four times 2027-01-02; his word owed)
 
 Mock-up: https://claude.ai/artifact/9mDpPhiU6sAC7jii3tUekn
 
@@ -139,8 +139,10 @@ Mock-up: https://claude.ai/artifact/9mDpPhiU6sAC7jii3tUekn
   leanrings were added." A column of days on the left, the newest on top: a belief's and
   a lesson's first day, the day a usual time was first used, the day of his Stop or Not
   Now, the day a helper was allowed.
-- **One list, no headings:** everything is one sentence it knows, one line each,
-  one button, Forget, on the line in use: what it believes, what it wrote down, usual
+- **Only ⋯ on the line in use,** his words: "we should not have the formget button on
+  hover, it hsow show as part fo three dot menu. This makes for cleaner UI." Forget is
+  in the menu; on a written one, Open File and Archive are above it.
+- **One list, no headings:** everything is one sentence it knows, one line each: what it believes, what it wrote down, usual
   times, what it stays quiet about (Forget: it speaks up again, a Stop too, which nothing
   takes back today), helpers that start without asking (Forget: it asks again).
 - **Goes:** every count, bar and label (the tooltip has how sure and from where);
