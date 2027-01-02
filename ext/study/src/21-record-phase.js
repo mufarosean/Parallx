@@ -25,16 +25,32 @@ async function stPlanKeep(planId, all = false) {
   const rows = (table, more = '') => db.all(`SELECT * FROM ${table} WHERE ${table === 'st_plans' ? 'id' : 'plan_id'} = ?${more}`, [planId]);
   return { planId, phases: await rows('st_plan_phases'), tasks: await rows('st_tasks', ' AND done_at = 0'), ...(all ? { plan: await rows('st_plans'), breaks: await rows('st_plan_breaks'), days: await rows('st_plan_days') } : {}) };
 }
-/** Put it back. `open`: the tasks there were when the change was made: one he has added since stays. */
-async function stPlanPutBack(kept, open = null) {
+/**
+ * Put it back. `open`: the tasks there were when the change was made, so one
+ * he has added since stays; `after` ({ plan, breaks, days }: the rows as the
+ * change left them), so a setting, time off or a day he has changed since
+ * stays too.
+ */
+async function stPlanPutBack(kept, open = null, after = null) {
   const put = (table, r) => { const k = Object.keys(r); return { sql: `INSERT OR REPLACE INTO ${table} (${k.join(', ')}) VALUES (${stPlaceholders(k)})`, params: k.map((x) => r[x]) }; };
   const done = new Set((await db.all('SELECT id FROM st_tasks WHERE plan_id = ? AND done_at > 0', [kept.planId])).map((r) => r.id));
   const clear = (table, more = '') => ({ sql: `DELETE FROM ${table} WHERE plan_id = ?${more}`, params: [kept.planId] });
+  const settings = [];
+  if (kept.plan) {
+    const was = (after || {}).plan; const now = await db.get('SELECT * FROM st_plans WHERE id = ?', [kept.planId]); const row = kept.plan[0];
+    if (was && now) { const cols = Object.keys(row).filter((c) => c !== 'id' && now[c] === was[c] && now[c] !== row[c]); if (cols.length) settings.push({ sql: `UPDATE st_plans SET ${cols.map((c) => `${c} = ?`).join(', ')} WHERE id = ?`, params: [...cols.map((c) => row[c]), kept.planId] }); } else settings.push(put('st_plans', row));
+    if (after) {
+      if (after.breaks.length) settings.push({ sql: `DELETE FROM st_plan_breaks WHERE plan_id = ? AND id IN (${stPlaceholders(after.breaks)})`, params: [kept.planId, ...after.breaks] });
+      settings.push(...kept.breaks.map((r) => put('st_plan_breaks', r)));
+      const days = new Map((await db.all('SELECT * FROM st_plan_days WHERE plan_id = ?', [kept.planId])).map((r) => [r.date, JSON.stringify(r)])); const left = new Map(after.days.map((r) => [r.date, JSON.stringify(r)])); const first = new Map(kept.days.map((r) => [r.date, r]));
+      for (const d of new Set([...days.keys(), ...left.keys(), ...first.keys()])) if (days.get(d) === left.get(d)) settings.push(first.has(d) ? put('st_plan_days', first.get(d)) : { sql: 'DELETE FROM st_plan_days WHERE plan_id = ? AND date = ?', params: [kept.planId, d] });
+    } else settings.push(clear('st_plan_breaks'), ...kept.breaks.map((r) => put('st_plan_breaks', r)), clear('st_plan_days'), ...kept.days.map((r) => put('st_plan_days', r)));
+  }
   await db.runAll([
     clear('st_plan_phases'), ...(open ? (open.length ? [{ sql: `DELETE FROM st_tasks WHERE done_at = 0 AND id IN (${stPlaceholders(open)})`, params: open }] : []) : [clear('st_tasks', ' AND done_at = 0')]),
     ...kept.phases.map((r) => put('st_plan_phases', r)),
     ...kept.tasks.filter((r) => !done.has(r.id)).map((r) => put('st_tasks', r)),
-    ...(kept.plan ? [...kept.plan.map((r) => put('st_plans', r)), clear('st_plan_breaks'), ...kept.breaks.map((r) => put('st_plan_breaks', r)), clear('st_plan_days'), ...kept.days.map((r) => put('st_plan_days', r))] : []),
+    ...settings,
   ]);
   await stRecKeptRead();
   stRecordChanged('plan');
@@ -44,7 +60,19 @@ async function stPlanPutBack(kept, open = null) {
 /** What Undo puts back after a change of the whole plan: `kept` (stPlanKeep before it), while nothing laid since has been ticked, moved or begun. */
 async function stPlanUndoKeep(planId, label, kept) {
   const rows = await db.all("SELECT id, placed_by, pinned FROM st_tasks WHERE plan_id = ? AND done_at = 0", [planId]); const was = new Set(kept.tasks.map((t) => t.id));
-  await db.run('INSERT OR REPLACE INTO st_plan_undo (plan_id, label, snapshot_json, at) VALUES (?, ?, ?, ?)', [planId, label, JSON.stringify({ whole: kept, laid: rows.filter((r) => r.placed_by === 'study' && !r.pinned && !was.has(r.id)).map((r) => r.id), open: rows.map((r) => r.id) }), stNow() || 1]);
+  const after = kept.plan ? { plan: await db.get('SELECT * FROM st_plans WHERE id = ?', [planId]), breaks: (await db.all('SELECT id FROM st_plan_breaks WHERE plan_id = ?', [planId])).map((r) => r.id), days: await db.all('SELECT * FROM st_plan_days WHERE plan_id = ?', [planId]) } : null;
+  await db.run('INSERT OR REPLACE INTO st_plan_undo (plan_id, label, snapshot_json, at) VALUES (?, ?, ?, ?)', [planId, label, JSON.stringify({ whole: kept, ...(after ? { after } : {}), laid: rows.filter((r) => r.placed_by === 'study' && !r.pinned && !was.has(r.id)).map((r) => r.id), open: rows.map((r) => r.id) }), stNow() || 1]);
+}
+
+/**
+ * Phases told over an older list (a plan file, a suggestion): one without an
+ * id that has the name of a phase there is, or else its very work, is that
+ * phase, so what is done of it is not asked for again.
+ */
+function stPhasesKnown(list, phases) {
+  const taken = new Set(list.map((d) => Number(d.id)).filter(Boolean)); const work = (x) => JSON.stringify((stPhaseRuleOf(x) || {}).do || null);
+  const find = (out, same) => out.map((d) => { if (Number(d.id)) return d; const p = phases.find((x) => !taken.has(x.id) && same(x, d)); if (!p) return d; taken.add(p.id); return { ...d, id: p.id }; });
+  return find(find(list, (x, d) => stSubjectFold(x.name) === stSubjectFold(d.name)), (x, d) => !!x.rule && work(x.rule) === work(d.rule));
 }
 
 /**
@@ -53,11 +81,13 @@ async function stPlanUndoKeep(planId, label, kept) {
  * waiting }, or { problem: { words, field, at (its place) } } with nothing
  * changed.
  */
-async function stRecPhasesSet(planId, list, { today = stPlanToday(), label = 'Phases' } = {}) {
+async function stRecPhasesSet(planId, list, { today = stPlanToday(), label = 'Phases', asked = true } = {}) {
   const plan = await stRecPlan(planId);
   if (!plan) return { problem: { words: 'That plan is not in Study.', field: '', at: -1 } };
+  list = stPhasesKnown(list, plan.phases);
   const bare = (d) => plan.phases.some((p) => p.id === Number(d.id) && !p.rule);
-  for (const [i, d] of list.entries()) { const p = stPhaseProblem(plan, { ...d, bare: bare(d) }); if (p.words) return { problem: { ...p, at: i } }; }
+  // `asked`: these are his answers, and are looked at; the rest of a plan one phase is taken off is as it was.
+  if (asked) for (const [i, d] of list.entries()) { const p = stPhaseProblem(plan, { ...d, bare: bare(d) }); if (p.words) return { problem: { ...p, at: i } }; }
   list = stPhaseTails(list.map((d) => ({ ...d, rule: stPhaseRuleOf(d.rule) })), plan.exam);
   const kept = await stPlanKeep(plan.id); const was = new Map(kept.phases.map((r) => [r.id, r])); const stay = new Set(list.map((d) => Number(d.id)).filter((id) => was.has(id)));
   const clean = (s) => String(s).replace(/\s+/g, ' ').trim(); const rule = (d) => stJsonCol(stPhaseRuleOf(d.rule), '');
@@ -93,7 +123,7 @@ async function stRecPhaseRemove(phaseId) {
   const row = await db.get('SELECT plan_id, name FROM st_plan_phases WHERE id = ?', [Number(phaseId) || 0]);
   const plan = row ? await stRecPlan(row.plan_id) : null;
   if (!plan) return null;
-  const r = await stRecPhasesSet(plan.id, plan.phases.filter((p) => p.id !== Number(phaseId) && p.rule), { label: `Removal of ${row.name}` });
+  const r = await stRecPhasesSet(plan.id, plan.phases.filter((p) => p.id !== Number(phaseId)), { asked: false, label: `Removal of ${row.name}` });
   return r.problem ? null : { name: row.name, planId: plan.id };
 }
 

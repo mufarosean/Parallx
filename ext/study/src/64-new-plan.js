@@ -55,7 +55,7 @@ async function stNewPlanMaterial(subjectId, order = []) {
 function stFormPlan(form) {
   const days = new Map([...(form.days || new Map())].map(([d, x]) => [d, { ...x, catchUp: false }]));
   for (const d of form.catchUp || []) days.set(d, { hours: null, off: false, paperId: 0, pinned: false, ...(days.get(d) || {}), catchUp: true });
-  return { subjectId: Number(form.subjectId) || 0, name: String(form.name || '').trim(), start: stPlanDateOf(form.start), exam: stPlanDateOf(form.exam), studyDays: stNewPlanWeek(form.studyDays), hoursFrom: stHoursFromOf(form.hoursFrom), breaks: stNewPlanTimeOff(form.timeOff), days, pace: stPaceOf(form.pace) };
+  return { subjectId: Number(form.subjectId) || 0, name: String(form.name || '').trim(), start: stPlanDateOf(form.start), exam: stPlanDateOf(form.exam), studyDays: stNewPlanWeek(form.studyDays), hoursFrom: stHoursFromOf(form.hoursFrom), breaks: [...stNewPlanTimeOff(form.timeOff), ...(form.away || [])], days, pace: stPaceOf(form.pace) };
 }
 
 /**
@@ -68,7 +68,7 @@ function stFormPlan(form) {
 function stNewPlanPreview(form, material, today = stPlanToday(), { running = null, skips = new Map() } = {}) {
   const m = stNewPlanOrdered(material, form.paperOrder); const base = stFormPlan(form);
   const phases = (form.phases || []).map((p, at) => ({ ...p, at, rule: stPhaseRuleOf(p.rule) })).filter((p) => p.rule && !stPhaseProblem(base, { ...p, name: p.name || 'Phase' }).words)
-    .map((p, i) => ({ ...p, id: Number(p.id) || -1 - i, skips: p.skips || skips.get(stSubjectFold(p.name)) || [] }));
+    .map((p, i) => ({ ...p, id: Number(p.id) || -1 - i, skips: p.skips || skips.get(stSubjectFold(p.name)) || (running ? (running.plan.phases.find((x) => x.id === Number(p.id) && JSON.stringify((x.rule || {}).do) === JSON.stringify((p.rule || {}).do)) || {}).skips : null) || [] }));
   const plan = { ...base, phases };
   const laid = running ? stPhaseRelay({ ...running.plan, ...plan }, running.tasks.map((t) => (!t.phaseId || phases.some((p) => p.id === t.phaseId) || stDayTaskDone(t) || t.placedBy === 'user' ? t : { ...t, date: '' })), today, { ...m, begun: running.begun }) : stPhaseLay(plan, phases, m, { gone: new Map(phases.map((p) => [p.id, p.skips])) });
   const drop = new Set(running ? laid.drop : []);
@@ -410,7 +410,7 @@ async function stFormPhaseWork(ask, n) {
   const picked = await _api.window.showQuickPick(items.map((i) => ({ ...i, picked: have.has(i.id) })), { placeholder: p.name ? `Work in ${p.name}` : 'What you work on', canPickMany: true, confirmLabel: 'Use These' });
   if (!picked || _stNewPlanAsk !== ask) return;
   const list = (Array.isArray(picked) ? picked : [picked]).map((i) => { const [what, ...from] = i.id.split('|'); return have.get(i.id) || { what, from: from.join('|') }; });
-  p.rule = stPhaseRuleOf({ ...(p.rule || { how: 'paper' }), do: list });
+  p.rule = stPhaseRuleOf({ ...(p.rule || { how: p.how || 'paper' }), do: list });
   stFormPhases(ask); const r = ask.phaseRows.get(p.n); if (r) r.work.focus();
 }
 function stFormPhaseMenu(ask, n) {
@@ -450,7 +450,7 @@ function stFormPhases(ask) {
     const words = stPhaseDoWords(p.rule);
     const work = ui.createButton(low, { id: `study.newPlan.phase.${p.n}.work`, label: words || 'Choose Work…', icon: 'list-checks', kind: 'secondary', size: 'sm', title: 'What you work on in this phase.', command: 'study.newPlan', args: ['phaseWork', p.n] });
     work.classList.add('st-form__work'); work.setAttribute('aria-label', `Work in ${label()}: ${words || 'none yet'}`);
-    const how = ui.createDropdown(low, { id: `study.newPlan.phase.${p.n}.how`, ariaLabel: `${label()}: order`, selected: (p.rule || {}).how || 'paper', items: ST_PHASE_HOW, onChange: (v) => { p.rule = p.rule ? { ...p.rule, how: v } : null; ask.update(); } });
+    const how = ui.createDropdown(low, { id: `study.newPlan.phase.${p.n}.how`, ariaLabel: `${label()}: order`, selected: (p.rule || {}).how || p.how || 'paper', items: ST_PHASE_HOW, onChange: (v) => { p.how = v; if (p.rule) p.rule = { ...p.rule, how: v }; ask.update(); } });
     const fit = block(low, 'st-form__fit', { tag: 'span', attrs: { role: 'status' } });
     ask.phaseRows.set(p.n, { row, name: input, first, last, work, more, fit, dispose: () => { first.dispose(); last.dispose(); how.dispose(); if (name.dispose) name.dispose(); } });
   });
@@ -485,7 +485,7 @@ async function stNewPlanAsk(subject, filled = null, plan = null) {
     primary: { label: plan ? 'Save' : 'Create', icon: plan ? 'check' : 'plus', command: 'study.newPlan', args: ['confirm'] },
     onClose: () => { if (_stNewPlanAsk === ask) _stNewPlanAsk = null; stFormOfferBack(ask, subject); for (const d of [ask.reorder, ask.phaseOrder, ask.segments, ...ask.off, ...ask.hours, ...ask.catches, ...ask.phaseRows.values(), ...ask.own]) if (d) d.dispose(); clearTimeout(ask.timer); },
   });
-  _stNewPlanAsk = ask;
+  _stNewPlanAsk = ask; ask.ready = new Promise((done) => { ask.isReady = done; });
   const body = ask.dialog.body;
   const block = (parent, className, more = {}) => ui.createBlock(parent, more.tag || 'div', { className, ...(more.text !== undefined ? { text: more.text } : {}), ...(more.attrs ? { attrs: more.attrs } : {}) });
   const said = block(body, 'st-sr', { attrs: { role: 'status', 'aria-live': 'polite' } });
@@ -565,7 +565,7 @@ async function stNewPlanAsk(subject, filled = null, plan = null) {
   const material = await stNewPlanMaterial(subject.id, had.paperOrder).catch(() => ({ units: [], rows: [], exams: [] }));
   if (plan) { const tasks = await stRecAllTasks(plan.id); ask.running = { plan: { ...plan, studied: await stRecStudied(plan) }, tasks, begun: await stBegunTasks() }; }
   if (_stNewPlanAsk !== ask) return;
-  ask.material = stNewPlanOrdered(material, ask.wantOrder || had.paperOrder);
+  ask.material = stNewPlanOrdered(material, ask.wantOrder || had.paperOrder); ask.isReady();
   stNewPlanPapers(ask, ask.material.units);
   paint(); ask.opened = filled ? 'given' : JSON.stringify(stNewPlanFormOf(ask));
   // The one plan file there is, for a plan begun from nothing, is what he put there to use.
@@ -580,10 +580,13 @@ async function stPlanFilesOf(subject) {
 }
 /** A plan file put into the form. */
 async function stFormLoadFile(ask, rel) {
+  // Its papers are the subject's by name: those are read first.
+  await ask.ready;
+  if (_stNewPlanAsk !== ask) return;
   let read; try { read = stPlanFileRead(await stReadWorkspaceFile(stSubjectFolderPath(rel)), (ask.material || { units: [] }).units); } catch (err) { read = { form: null, problem: stSentence(stErrText(err)), notes: [] }; }
   if (_stNewPlanAsk !== ask) return;
   if (!read.form) { ask.why.textContent = read.problem; return; }
-  stFormFill(ask, read.form); ask.update();
+  stFormFill(ask, ask.plan ? { ...read.form, phases: stPhasesKnown(read.form.phases, ask.plan.phases) } : read.form); ask.update();
   ask.why.textContent = read.notes.join(' '); ask.say('The plan file is in the form.');
 }
 /** Save Plan File…: the plan written beside the exam's files, to load here again or for another sitting. */
@@ -614,6 +617,8 @@ function stNewPlanFormOf(ask) {
     versions: ask.versions.map((v) => (v.name === ask.version ? { name: v.name, ...hours } : v)), version: ask.version, pace,
     timeOff: ask.off.map((r) => ({ name: r.name || 'Time off', start: r.startField.value, end: r.endField.value })), catchUp: ask.catches.map((r) => r.startField.value).filter((d) => stPlanDateOf(d)),
     phases: ask.phases.map((p, i) => ({ id: p.id, name: p.name.trim() || `Phase ${i + 1}`, start: p.start, end: p.end, rule: p.rule, ...(p.bare ? { bare: true } : {}) })), paperOrder: ask.order.slice(),
+    // The days off his calendar gives the plan stand while that calendar is the one read.
+    away: ask.plan ? (ask.timeoff === undefined || ask.timeoff === ask.plan.timeoffSource ? ask.plan.breaks.filter((b) => b.source === 'calendar') : []) : (ask.before || {}).away || [],
     ...(ask.timeoff !== undefined ? { timeoffSource: ask.timeoff } : {}), ...(ask.before ? { days: ask.before.days } : ask.plan ? { days: ask.plan.days } : {}),
   };
 }

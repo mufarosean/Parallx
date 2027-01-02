@@ -85,7 +85,7 @@ async function stQuizzesLeft(subjectId) {
 /** Can a task's work be opened, from what its paper and the tools have: { guide, notes, tool, exam }. */
 function stHomeCanOpen(task, has) {
   switch (task && task.kind) {
-    case 'read': return !!has.guide;
+    case 'read': return task.tag === 'source' ? !!has.source : !!has.guide;
     case 'notes': return !!has.notes;
     case 'cards': return !!has.tool;
     case 'exam': return !!has.quiz || !!has.exam;
@@ -118,7 +118,7 @@ function stHomeHas(data, task, providers = [..._stProgressProviders.values()]) {
   const files = data.files.get(Number(task.paperId)) || [];
   const what = ST_WORK_OF_KIND[task.kind] || '';
   return {
-    guide: files.some((f) => f.kind === 'guide' && f.path),
+    guide: files.some((f) => f.kind === 'guide' && f.path), source: files.some((f) => f.kind === 'source' && f.path),
     quiz: stTaskQuizHas(task, data.bank, data.plan),
     notes: !!(paper && paper.notesPageId) || files.some((f) => f.kind === 'notes' && f.pageId),
     tool: !!what && what !== 'exam' && stWorkCanOpen(what, stWorkHolders(what, stHomeUnitsOf(task, data.papers), providers)),
@@ -140,6 +140,7 @@ async function stHomeOpenTaskNow(task) {
   switch (task.kind) {
     case 'read': {
       if (!paper) return false;
+      if (task.tag === 'source') return stPaperOpen(paper.id, 'source');
       const guide = (await stRecPaperFiles(paper.subjectId, paper.id)).find((f) => f.kind === 'guide' && f.path);
       return stPaperOpen(paper.id, 'guide', '', stStartPage(task, guide ? guide.pageReached : 0, named && named.page));
     }

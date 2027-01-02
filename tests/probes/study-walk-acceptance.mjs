@@ -1429,7 +1429,7 @@ function dateWords(iso, year = false) {
 }
 const DAY_REST = { Mon: 'day', Tue: 'sday', Wed: 'nesday', Thu: 'rsday', Fri: 'day', Sat: 'urday', Sun: 'day' };
 const PF = {
-  name: /^(plan )?name\b/i, exam: /^exam( date)?\b/i, start: /^start( date)?\b/i, goal: /^hours goal\b/i, floor: /\bfloor\b/i, stretch: /\bstretch\b/i,
+  name: /^(plan )?name\b/i, exam: /^exam( date)?\b/i, start: /^(start( date)?|first day)\b(?! off)/i, goal: /^hours goal\b/i, floor: /\bfloor\b/i, stretch: /\bstretch\b/i,
   day: (d, account) => new RegExp(`^(?=.*\\b${d}(?:${DAY_REST[d]})?\\b)(?=.*\\b${account}\\b)`, 'i'),
 };
 const CREATE = /^create( plan)?$/i;

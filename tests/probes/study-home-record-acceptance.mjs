@@ -841,7 +841,7 @@ async function makeNotesPage(S, name) {
 }
 // New Plan…, as piece 2 made it: a dialog with Name, Exam date, Start date and the hours of each weekday.
 const PF = {
-  name: /^(plan )?name\b/i, exam: /^exam( date)?\b/i, start: /^start( date)?\b/i,
+  name: /^(plan )?name\b/i, exam: /^exam( date)?\b/i, start: /^(start( date)?|first day)\b(?! off)/i,
   day: (d) => new RegExp(`^(?=.*\\b${d}(?:${{ Mon: 'day', Tue: 'sday', Wed: 'nesday', Thu: 'rsday', Fri: 'day', Sat: 'urday', Sun: 'day' }[d]})?\\b)(?=.*\\bhours\\b)(?!.*\\bwork\\b)`, 'i'),
 };
 async function fillField(S, re, value, what) {
@@ -872,6 +872,8 @@ async function makePlan(S, { start, exam }) {
   await fillField(S, PF.exam, exam, 'the Exam date field');
   await fillField(S, PF.start, start, 'the Start date field');
   for (const d of WEEKDAYS) await fillField(S, PF.day(d), PERSONAL[d], `the hours field of ${d}`);
+  // The phases are the person's own; Suggest gives some to begin from.
+  await sleep(500); must(await S.press('form', /^suggest$/i, 'button'), 'Suggest in the New Plan dialog'); await sleep(900);
   // Create; where the dialog first shows the plan it would make (Preview, Next), that step is passed first.
   let created = null;
   for (let i = 0; i < 4 && !created; i++) {

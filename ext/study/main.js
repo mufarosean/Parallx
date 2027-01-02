@@ -6684,7 +6684,9 @@ function stPhaseLoad(phase, material, gone = [], pins = [], pace = {}) {
   const byPaper = new Map(units.map((u) => [Number(u.id), { reads: [], work: [] }]));
   const loose = []; // of no paper: with the mixed work, or after the last paper
   rule.do.forEach((d, line) => {
-    const each = stPhaseMinutes(d, pace); const had = mine(line);
+    const each = stPhaseMinutes(d, pace);
+    // What has never been tried is fewer by itself once it is: what is done of it is not taken off twice.
+    const had = mine(line).filter((t) => d.from !== 'result:rest' || !stDayTaskDone(t));
     if (stPhaseRefills(d)) { fills.push({ line, d, each }); return; }
     if (stPhaseReads(d.what)) {
       for (const u of units) {
@@ -6695,7 +6697,7 @@ function stPhaseLoad(phase, material, gone = [], pins = [], pace = {}) {
       }
       return;
     }
-    if (d.what === 'cards') { for (const u of units) if (Number(u.cards) > 0 && !had.some((t) => Number(t.paperId) === Number(u.id))) byPaper.get(Number(u.id)).work.push({ line, what: 'cards', paperId: Number(u.id), name: u.name, minutes: each, count: 1, last: true }); return; }
+    if (d.what === 'cards') { let mixed = had.filter((t) => !Number(t.paperId)).reduce((a, t) => a + (Number(t.count) || 1e6), 0); for (const u of units) if (Number(u.cards) > 0 && !(mixed > 0 && mixed--) && !had.some((t) => Number(t.paperId) === Number(u.id))) byPaper.get(Number(u.id)).work.push({ line, what: 'cards', paperId: Number(u.id), name: u.name, minutes: each, count: 1, last: true }); return; }
     if (d.what === 'exams') { for (const name of material.exams || []) if (!had.some((t) => stPhaseExamOf(t) === name)) exams.push({ line, name, minutes: each }); return; }
     const pool = stPhaseRows(rows, d, rule);
     if (d.what === 'quizzes') {
@@ -6851,7 +6853,7 @@ function stPhaseTasks(date, atoms, phase, place) {
     const both = of('problems').length && of('questions').length && lines.length === 2 && lines.every((l) => !rule.do[l].from);
     if (both) { const p = of('problems').length; const q = of('questions').length; put({ kind: 'mixed', title: `${stLayMixWords(p, q)}, mixed`, from: p, to: q, count: p + q, minutes: minutes([...of('problems'), ...of('questions')]) }); }
     else for (const l of lines) { const list = work.filter((a) => a.line === l); const d = rule.do[l]; put({ kind: d.what, tag: String(d.from || ''), title: stPhaseWorkWords(d, list.length, '', phase.fromWords), count: list.length, minutes: minutes(list) }); }
-    if (cards.length) put({ kind: 'cards', title: 'Cards', minutes: minutes(cards) });
+    if (cards.length) put({ kind: 'cards', title: 'Cards', minutes: minutes(cards), count: cards.length });
   }
   return out;
 }
@@ -9157,16 +9159,32 @@ async function stPlanKeep(planId, all = false) {
   const rows = (table, more = '') => db.all(`SELECT * FROM ${table} WHERE ${table === 'st_plans' ? 'id' : 'plan_id'} = ?${more}`, [planId]);
   return { planId, phases: await rows('st_plan_phases'), tasks: await rows('st_tasks', ' AND done_at = 0'), ...(all ? { plan: await rows('st_plans'), breaks: await rows('st_plan_breaks'), days: await rows('st_plan_days') } : {}) };
 }
-/** Put it back. `open`: the tasks there were when the change was made: one he has added since stays. */
-async function stPlanPutBack(kept, open = null) {
+/**
+ * Put it back. `open`: the tasks there were when the change was made, so one
+ * he has added since stays; `after` ({ plan, breaks, days }: the rows as the
+ * change left them), so a setting, time off or a day he has changed since
+ * stays too.
+ */
+async function stPlanPutBack(kept, open = null, after = null) {
   const put = (table, r) => { const k = Object.keys(r); return { sql: `INSERT OR REPLACE INTO ${table} (${k.join(', ')}) VALUES (${stPlaceholders(k)})`, params: k.map((x) => r[x]) }; };
   const done = new Set((await db.all('SELECT id FROM st_tasks WHERE plan_id = ? AND done_at > 0', [kept.planId])).map((r) => r.id));
   const clear = (table, more = '') => ({ sql: `DELETE FROM ${table} WHERE plan_id = ?${more}`, params: [kept.planId] });
+  const settings = [];
+  if (kept.plan) {
+    const was = (after || {}).plan; const now = await db.get('SELECT * FROM st_plans WHERE id = ?', [kept.planId]); const row = kept.plan[0];
+    if (was && now) { const cols = Object.keys(row).filter((c) => c !== 'id' && now[c] === was[c] && now[c] !== row[c]); if (cols.length) settings.push({ sql: `UPDATE st_plans SET ${cols.map((c) => `${c} = ?`).join(', ')} WHERE id = ?`, params: [...cols.map((c) => row[c]), kept.planId] }); } else settings.push(put('st_plans', row));
+    if (after) {
+      if (after.breaks.length) settings.push({ sql: `DELETE FROM st_plan_breaks WHERE plan_id = ? AND id IN (${stPlaceholders(after.breaks)})`, params: [kept.planId, ...after.breaks] });
+      settings.push(...kept.breaks.map((r) => put('st_plan_breaks', r)));
+      const days = new Map((await db.all('SELECT * FROM st_plan_days WHERE plan_id = ?', [kept.planId])).map((r) => [r.date, JSON.stringify(r)])); const left = new Map(after.days.map((r) => [r.date, JSON.stringify(r)])); const first = new Map(kept.days.map((r) => [r.date, r]));
+      for (const d of new Set([...days.keys(), ...left.keys(), ...first.keys()])) if (days.get(d) === left.get(d)) settings.push(first.has(d) ? put('st_plan_days', first.get(d)) : { sql: 'DELETE FROM st_plan_days WHERE plan_id = ? AND date = ?', params: [kept.planId, d] });
+    } else settings.push(clear('st_plan_breaks'), ...kept.breaks.map((r) => put('st_plan_breaks', r)), clear('st_plan_days'), ...kept.days.map((r) => put('st_plan_days', r)));
+  }
   await db.runAll([
     clear('st_plan_phases'), ...(open ? (open.length ? [{ sql: `DELETE FROM st_tasks WHERE done_at = 0 AND id IN (${stPlaceholders(open)})`, params: open }] : []) : [clear('st_tasks', ' AND done_at = 0')]),
     ...kept.phases.map((r) => put('st_plan_phases', r)),
     ...kept.tasks.filter((r) => !done.has(r.id)).map((r) => put('st_tasks', r)),
-    ...(kept.plan ? [...kept.plan.map((r) => put('st_plans', r)), clear('st_plan_breaks'), ...kept.breaks.map((r) => put('st_plan_breaks', r)), clear('st_plan_days'), ...kept.days.map((r) => put('st_plan_days', r))] : []),
+    ...settings,
   ]);
   await stRecKeptRead();
   stRecordChanged('plan');
@@ -9176,7 +9194,19 @@ async function stPlanPutBack(kept, open = null) {
 /** What Undo puts back after a change of the whole plan: `kept` (stPlanKeep before it), while nothing laid since has been ticked, moved or begun. */
 async function stPlanUndoKeep(planId, label, kept) {
   const rows = await db.all("SELECT id, placed_by, pinned FROM st_tasks WHERE plan_id = ? AND done_at = 0", [planId]); const was = new Set(kept.tasks.map((t) => t.id));
-  await db.run('INSERT OR REPLACE INTO st_plan_undo (plan_id, label, snapshot_json, at) VALUES (?, ?, ?, ?)', [planId, label, JSON.stringify({ whole: kept, laid: rows.filter((r) => r.placed_by === 'study' && !r.pinned && !was.has(r.id)).map((r) => r.id), open: rows.map((r) => r.id) }), stNow() || 1]);
+  const after = kept.plan ? { plan: await db.get('SELECT * FROM st_plans WHERE id = ?', [planId]), breaks: (await db.all('SELECT id FROM st_plan_breaks WHERE plan_id = ?', [planId])).map((r) => r.id), days: await db.all('SELECT * FROM st_plan_days WHERE plan_id = ?', [planId]) } : null;
+  await db.run('INSERT OR REPLACE INTO st_plan_undo (plan_id, label, snapshot_json, at) VALUES (?, ?, ?, ?)', [planId, label, JSON.stringify({ whole: kept, ...(after ? { after } : {}), laid: rows.filter((r) => r.placed_by === 'study' && !r.pinned && !was.has(r.id)).map((r) => r.id), open: rows.map((r) => r.id) }), stNow() || 1]);
+}
+
+/**
+ * Phases told over an older list (a plan file, a suggestion): one without an
+ * id that has the name of a phase there is, or else its very work, is that
+ * phase, so what is done of it is not asked for again.
+ */
+function stPhasesKnown(list, phases) {
+  const taken = new Set(list.map((d) => Number(d.id)).filter(Boolean)); const work = (x) => JSON.stringify((stPhaseRuleOf(x) || {}).do || null);
+  const find = (out, same) => out.map((d) => { if (Number(d.id)) return d; const p = phases.find((x) => !taken.has(x.id) && same(x, d)); if (!p) return d; taken.add(p.id); return { ...d, id: p.id }; });
+  return find(find(list, (x, d) => stSubjectFold(x.name) === stSubjectFold(d.name)), (x, d) => !!x.rule && work(x.rule) === work(d.rule));
 }
 
 /**
@@ -9185,11 +9215,13 @@ async function stPlanUndoKeep(planId, label, kept) {
  * waiting }, or { problem: { words, field, at (its place) } } with nothing
  * changed.
  */
-async function stRecPhasesSet(planId, list, { today = stPlanToday(), label = 'Phases' } = {}) {
+async function stRecPhasesSet(planId, list, { today = stPlanToday(), label = 'Phases', asked = true } = {}) {
   const plan = await stRecPlan(planId);
   if (!plan) return { problem: { words: 'That plan is not in Study.', field: '', at: -1 } };
+  list = stPhasesKnown(list, plan.phases);
   const bare = (d) => plan.phases.some((p) => p.id === Number(d.id) && !p.rule);
-  for (const [i, d] of list.entries()) { const p = stPhaseProblem(plan, { ...d, bare: bare(d) }); if (p.words) return { problem: { ...p, at: i } }; }
+  // `asked`: these are his answers, and are looked at; the rest of a plan one phase is taken off is as it was.
+  if (asked) for (const [i, d] of list.entries()) { const p = stPhaseProblem(plan, { ...d, bare: bare(d) }); if (p.words) return { problem: { ...p, at: i } }; }
   list = stPhaseTails(list.map((d) => ({ ...d, rule: stPhaseRuleOf(d.rule) })), plan.exam);
   const kept = await stPlanKeep(plan.id); const was = new Map(kept.phases.map((r) => [r.id, r])); const stay = new Set(list.map((d) => Number(d.id)).filter((id) => was.has(id)));
   const clean = (s) => String(s).replace(/\s+/g, ' ').trim(); const rule = (d) => stJsonCol(stPhaseRuleOf(d.rule), '');
@@ -9225,7 +9257,7 @@ async function stRecPhaseRemove(phaseId) {
   const row = await db.get('SELECT plan_id, name FROM st_plan_phases WHERE id = ?', [Number(phaseId) || 0]);
   const plan = row ? await stRecPlan(row.plan_id) : null;
   if (!plan) return null;
-  const r = await stRecPhasesSet(plan.id, plan.phases.filter((p) => p.id !== Number(phaseId) && p.rule), { label: `Removal of ${row.name}` });
+  const r = await stRecPhasesSet(plan.id, plan.phases.filter((p) => p.id !== Number(phaseId)), { asked: false, label: `Removal of ${row.name}` });
   return r.problem ? null : { name: row.name, planId: plan.id };
 }
 
@@ -9285,7 +9317,7 @@ async function stRecPlanCreate(plan, phases = [], tasks = []) {
   );
   const id = Number(res.lastInsertRowid);
   const ops = [
-    ...(plan.breaks || []).map(stBreakOf).filter((b) => b.start && b.end && b.start <= b.end).map((b) => ({ sql: "INSERT INTO st_plan_breaks (plan_id, name, start_date, end_date, source, source_ref) VALUES (?, ?, ?, ?, 'user', '')", params: [id, b.name, b.start, b.end] })),
+    ...(plan.breaks || []).filter((b) => b.source !== 'calendar').map(stBreakOf).filter((b) => b.start && b.end && b.start <= b.end).map((b) => ({ sql: "INSERT INTO st_plan_breaks (plan_id, name, start_date, end_date, source, source_ref) VALUES (?, ?, ?, ?, 'user', '')", params: [id, b.name, b.start, b.end] })),
     ...(plan.catchUp || []).filter((d) => d >= start && d < exam).map((d) => ({ sql: 'INSERT OR IGNORE INTO st_plan_days (plan_id, date, hours, off, paper_id, pinned, catch_up) VALUES (?, ?, NULL, 0, 0, 0, 1)', params: [id, d] })),
     ...stPhaseTails(phases, exam).map((p, i) => ({ sql: 'INSERT INTO st_plan_phases (plan_id, name, work, start_date, end_date, items, ord, rule_json, skips_json) VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?)', params: [id, String(p.name || 'Study'), String(p.work || ''), p.start, p.end, i, p.rule ? stJsonCol(stPhaseRuleOf(p.rule), '') : '', (p.skips || []).length ? JSON.stringify(p.skips) : ''] })),
     ...tasks.map((t) => ({
@@ -9471,6 +9503,7 @@ async function stRecPlanSet(planId, change = {}) {
     set.push('study_days_json = ?', 'hours_week = ?');
     params.push(stJsonCol(week, '{}'), stPlanRound(Object.values(week).reduce((a, b) => a + b, 0)));
   }
+  if ('hoursFrom' in change) { const c = stPlanHoursCols({ ...plan, ...change }); set.push('hours_from_json = ?', 'versions_json = ?'); params.push(c[0], c[1]); }
   // The calendar whose all-day events are his time off ('' for none).
   if ('timeoffSource' in change) { set.push('timeoff_source = ?'); params.push(String(change.timeoffSource || '')); }
   if ('name' in change && String(change.name || '').trim()) { set.push('name = ?'); params.push(String(change.name).replace(/\s+/g, ' ').trim()); }
@@ -9485,6 +9518,15 @@ async function stRecPlanSet(planId, change = {}) {
   await stRecKeptRead();
   stRecordChanged('plan');
   return '';
+}
+
+/** The hours a day of the week (Mon…) has now: in the week of hours in force today. */
+const stPlanWeekdayHours = (plan, day, today = stPlanToday()) => { const now = (plan.hoursFrom || []).filter((h) => h.from <= today).sort((a, b) => (a.from < b.from ? 1 : -1))[0]; return stPlanHours(((now ? now.week : plan.studyDays) || {})[day]); };
+/** Every `day` of the week (Mon…) given `hours` from today on, in each week of hours still to be lived, and in the version the plan is on: { studyDays, hoursFrom, versions }. */
+function stPlanWeekdaySet(plan, day, hours, today = stPlanToday()) {
+  const now = (plan.hoursFrom || []).filter((h) => h.from <= today).map((h) => h.from).sort().pop() || ''; const week = (w) => ({ ...w, [day]: hours });
+  const studyDays = now ? { ...plan.studyDays } : week(plan.studyDays); const hoursFrom = (plan.hoursFrom || []).map((h) => (h.from >= now ? { from: h.from, week: week(h.week) } : h));
+  return { studyDays, hoursFrom, versions: (plan.versions || []).map((v) => (v.name === plan.version ? { ...v, studyDays, hoursFrom } : v)) };
 }
 
 /** The days gone by keep the hours they had, whatever the week is from now on: the statements. */
@@ -9563,7 +9605,7 @@ async function stRecPinPaper(planId, date, paperId, today = stPlanToday()) {
 async function stRecPlanBefore(subjectId, today = stPlanToday()) {
   const p = await stRecPlanOfSubject(subjectId, today);
   if (!p || p.exam <= today) return null;
-  return { id: p.id, name: p.name, exam: p.exam, studyDays: p.studyDays, hoursFrom: p.hoursFrom, versions: p.versions, version: p.version, pace: p.pace, phases: p.phases.filter((x) => x.rule && x.end >= today).map((x) => ({ name: x.name, start: x.start < today ? today : x.start, end: x.end, rule: x.rule })), catchUp: [...p.days].filter(([d, x]) => x.catchUp && d >= today).map(([d]) => d), paperOrder: p.paperOrder, timeoffSource: p.timeoffSource, days: p.days, start: today, timeOff: (p.breaks || []).filter((b) => b.end >= today && !b.calendar).map((b) => ({ name: b.name, start: b.start < today ? today : b.start, end: b.end })) };
+  return { id: p.id, name: p.name, exam: p.exam, studyDays: p.studyDays, hoursFrom: p.hoursFrom, versions: p.versions, version: p.version, pace: p.pace, phases: p.phases.filter((x) => x.rule && x.end >= today).map((x) => ({ name: x.name, start: x.start < today ? today : x.start, end: x.end, rule: x.rule })), catchUp: [...p.days].filter(([d, x]) => x.catchUp && d >= today).map(([d]) => d), paperOrder: p.paperOrder, timeoffSource: p.timeoffSource, away: (p.breaks || []).filter((b) => b.source === 'calendar'), days: p.days, start: today, timeOff: (p.breaks || []).filter((b) => b.end >= today && !b.calendar).map((b) => ({ name: b.name, start: b.start < today ? today : b.start, end: b.end })) };
 }
 
 /**
@@ -9583,7 +9625,8 @@ async function stRecPlanCarry(fromId, toId) {
     ...mine.map((r) => ({ sql: 'UPDATE st_tasks SET plan_id = ?, phase_id = 0 WHERE id = ?', params: [to.id, r.id] })),
     // One on a day past the new exam has no day any more.
     { sql: "UPDATE st_tasks SET date = '' WHERE plan_id = ? AND done_at = 0 AND date >= ?", params: [to.id, to.exam] },
-    ...days.map((r) => { const k = Object.keys(r); return { sql: `INSERT OR REPLACE INTO st_plan_days (${k.join(', ')}) VALUES (${stPlaceholders(k)})`, params: k.map((x) => r[x]) }; }),
+    // The days for catching up are the new plan's own; what he set on a day comes along.
+    ...days.filter((r) => r.hours !== null || r.off || r.paper_id || r.pinned).map((r) => ({ sql: 'INSERT INTO st_plan_days (plan_id, date, hours, off, paper_id, pinned, catch_up) VALUES (?, ?, ?, ?, ?, ?, 0) ON CONFLICT(plan_id, date) DO UPDATE SET hours = excluded.hours, off = excluded.off, paper_id = excluded.paper_id, pinned = excluded.pinned', params: [to.id, r.date, r.hours, r.off, r.paper_id, r.pinned] })),
   ]);
   await stRecKeptRead();
   stRecordChanged('plan');
@@ -9608,7 +9651,7 @@ async function stCarrySkips(subjectId, today = stPlanToday()) {
   const p = await stRecPlanOfSubject(subjectId, today); const out = new Map();
   if (!p || p.exam <= today) return out;
   const names = new Map(p.phases.map((x) => [x.id, stSubjectFold(x.name)]));
-  for (const t of await stRecTasksBetween(p.id)) { const n = names.get(t.phaseId); if (n && (stDayTaskDone(t) || t.placedBy === 'user')) out.set(n, [...(out.get(n) || []), { kind: t.kind, paperId: t.paperId, from: t.from, to: t.to, count: t.count, tag: t.tag, title: t.title }]); }
+  for (const t of await stRecTasksBetween(p.id)) { const n = names.get(t.phaseId); if (n && (stDayTaskDone(t) || t.placedBy === 'user')) out.set(n, [...(out.get(n) || []), { kind: t.kind, paperId: t.paperId, from: t.from, to: t.to, count: t.count, tag: t.tag, title: t.title, ...(stDayTaskDone(t) ? { doneAt: 1 } : {}) }]); }
   for (const x of p.phases) if (x.skips.length) { const n = stSubjectFold(x.name); out.set(n, [...(out.get(n) || []), ...x.skips]); }
   return out;
 }
@@ -9780,7 +9823,7 @@ async function stRecReplanUndoNow(planId) {
   if (!r) return null;
   const snap = stParseJson(r.snapshot_json, null);
   if (snap && snap.relay) return stRecRelayUndo(id, snap);
-  if (snap && snap.whole) { if (!(await stRelayUntouched(snap))) return null; await stPlanPutBack(snap.whole, snap.open); await db.run('DELETE FROM st_plan_undo WHERE plan_id = ?', [id]); return snap.whole.tasks.length || 1; }
+  if (snap && snap.whole) { if (!(await stRelayUntouched(snap))) return null; await stPlanPutBack(snap.whole, snap.open, snap.after); await db.run('DELETE FROM st_plan_undo WHERE plan_id = ?', [id]); return snap.whole.tasks.length || 1; }
   const back = stReplanRestores(snap, await stRecTasksBetween(id));
   const at = stNow();
   await db.runAll([
@@ -21292,7 +21335,7 @@ async function stQuizzesLeft(subjectId) {
 /** Can a task's work be opened, from what its paper and the tools have: { guide, notes, tool, exam }. */
 function stHomeCanOpen(task, has) {
   switch (task && task.kind) {
-    case 'read': return !!has.guide;
+    case 'read': return task.tag === 'source' ? !!has.source : !!has.guide;
     case 'notes': return !!has.notes;
     case 'cards': return !!has.tool;
     case 'exam': return !!has.quiz || !!has.exam;
@@ -21325,7 +21368,7 @@ function stHomeHas(data, task, providers = [..._stProgressProviders.values()]) {
   const files = data.files.get(Number(task.paperId)) || [];
   const what = ST_WORK_OF_KIND[task.kind] || '';
   return {
-    guide: files.some((f) => f.kind === 'guide' && f.path),
+    guide: files.some((f) => f.kind === 'guide' && f.path), source: files.some((f) => f.kind === 'source' && f.path),
     quiz: stTaskQuizHas(task, data.bank, data.plan),
     notes: !!(paper && paper.notesPageId) || files.some((f) => f.kind === 'notes' && f.pageId),
     tool: !!what && what !== 'exam' && stWorkCanOpen(what, stWorkHolders(what, stHomeUnitsOf(task, data.papers), providers)),
@@ -21347,6 +21390,7 @@ async function stHomeOpenTaskNow(task) {
   switch (task.kind) {
     case 'read': {
       if (!paper) return false;
+      if (task.tag === 'source') return stPaperOpen(paper.id, 'source');
       const guide = (await stRecPaperFiles(paper.subjectId, paper.id)).find((f) => f.kind === 'guide' && f.path);
       return stPaperOpen(paper.id, 'guide', '', stStartPage(task, guide ? guide.pageReached : 0, named && named.page));
     }
@@ -24601,7 +24645,7 @@ async function stNewPlanMaterial(subjectId, order = []) {
 function stFormPlan(form) {
   const days = new Map([...(form.days || new Map())].map(([d, x]) => [d, { ...x, catchUp: false }]));
   for (const d of form.catchUp || []) days.set(d, { hours: null, off: false, paperId: 0, pinned: false, ...(days.get(d) || {}), catchUp: true });
-  return { subjectId: Number(form.subjectId) || 0, name: String(form.name || '').trim(), start: stPlanDateOf(form.start), exam: stPlanDateOf(form.exam), studyDays: stNewPlanWeek(form.studyDays), hoursFrom: stHoursFromOf(form.hoursFrom), breaks: stNewPlanTimeOff(form.timeOff), days, pace: stPaceOf(form.pace) };
+  return { subjectId: Number(form.subjectId) || 0, name: String(form.name || '').trim(), start: stPlanDateOf(form.start), exam: stPlanDateOf(form.exam), studyDays: stNewPlanWeek(form.studyDays), hoursFrom: stHoursFromOf(form.hoursFrom), breaks: [...stNewPlanTimeOff(form.timeOff), ...(form.away || [])], days, pace: stPaceOf(form.pace) };
 }
 
 /**
@@ -24614,7 +24658,7 @@ function stFormPlan(form) {
 function stNewPlanPreview(form, material, today = stPlanToday(), { running = null, skips = new Map() } = {}) {
   const m = stNewPlanOrdered(material, form.paperOrder); const base = stFormPlan(form);
   const phases = (form.phases || []).map((p, at) => ({ ...p, at, rule: stPhaseRuleOf(p.rule) })).filter((p) => p.rule && !stPhaseProblem(base, { ...p, name: p.name || 'Phase' }).words)
-    .map((p, i) => ({ ...p, id: Number(p.id) || -1 - i, skips: p.skips || skips.get(stSubjectFold(p.name)) || [] }));
+    .map((p, i) => ({ ...p, id: Number(p.id) || -1 - i, skips: p.skips || skips.get(stSubjectFold(p.name)) || (running ? (running.plan.phases.find((x) => x.id === Number(p.id) && JSON.stringify((x.rule || {}).do) === JSON.stringify((p.rule || {}).do)) || {}).skips : null) || [] }));
   const plan = { ...base, phases };
   const laid = running ? stPhaseRelay({ ...running.plan, ...plan }, running.tasks.map((t) => (!t.phaseId || phases.some((p) => p.id === t.phaseId) || stDayTaskDone(t) || t.placedBy === 'user' ? t : { ...t, date: '' })), today, { ...m, begun: running.begun }) : stPhaseLay(plan, phases, m, { gone: new Map(phases.map((p) => [p.id, p.skips])) });
   const drop = new Set(running ? laid.drop : []);
@@ -24956,7 +25000,7 @@ async function stFormPhaseWork(ask, n) {
   const picked = await _api.window.showQuickPick(items.map((i) => ({ ...i, picked: have.has(i.id) })), { placeholder: p.name ? `Work in ${p.name}` : 'What you work on', canPickMany: true, confirmLabel: 'Use These' });
   if (!picked || _stNewPlanAsk !== ask) return;
   const list = (Array.isArray(picked) ? picked : [picked]).map((i) => { const [what, ...from] = i.id.split('|'); return have.get(i.id) || { what, from: from.join('|') }; });
-  p.rule = stPhaseRuleOf({ ...(p.rule || { how: 'paper' }), do: list });
+  p.rule = stPhaseRuleOf({ ...(p.rule || { how: p.how || 'paper' }), do: list });
   stFormPhases(ask); const r = ask.phaseRows.get(p.n); if (r) r.work.focus();
 }
 function stFormPhaseMenu(ask, n) {
@@ -24996,7 +25040,7 @@ function stFormPhases(ask) {
     const words = stPhaseDoWords(p.rule);
     const work = ui.createButton(low, { id: `study.newPlan.phase.${p.n}.work`, label: words || 'Choose Work…', icon: 'list-checks', kind: 'secondary', size: 'sm', title: 'What you work on in this phase.', command: 'study.newPlan', args: ['phaseWork', p.n] });
     work.classList.add('st-form__work'); work.setAttribute('aria-label', `Work in ${label()}: ${words || 'none yet'}`);
-    const how = ui.createDropdown(low, { id: `study.newPlan.phase.${p.n}.how`, ariaLabel: `${label()}: order`, selected: (p.rule || {}).how || 'paper', items: ST_PHASE_HOW, onChange: (v) => { p.rule = p.rule ? { ...p.rule, how: v } : null; ask.update(); } });
+    const how = ui.createDropdown(low, { id: `study.newPlan.phase.${p.n}.how`, ariaLabel: `${label()}: order`, selected: (p.rule || {}).how || p.how || 'paper', items: ST_PHASE_HOW, onChange: (v) => { p.how = v; if (p.rule) p.rule = { ...p.rule, how: v }; ask.update(); } });
     const fit = block(low, 'st-form__fit', { tag: 'span', attrs: { role: 'status' } });
     ask.phaseRows.set(p.n, { row, name: input, first, last, work, more, fit, dispose: () => { first.dispose(); last.dispose(); how.dispose(); if (name.dispose) name.dispose(); } });
   });
@@ -25031,7 +25075,7 @@ async function stNewPlanAsk(subject, filled = null, plan = null) {
     primary: { label: plan ? 'Save' : 'Create', icon: plan ? 'check' : 'plus', command: 'study.newPlan', args: ['confirm'] },
     onClose: () => { if (_stNewPlanAsk === ask) _stNewPlanAsk = null; stFormOfferBack(ask, subject); for (const d of [ask.reorder, ask.phaseOrder, ask.segments, ...ask.off, ...ask.hours, ...ask.catches, ...ask.phaseRows.values(), ...ask.own]) if (d) d.dispose(); clearTimeout(ask.timer); },
   });
-  _stNewPlanAsk = ask;
+  _stNewPlanAsk = ask; ask.ready = new Promise((done) => { ask.isReady = done; });
   const body = ask.dialog.body;
   const block = (parent, className, more = {}) => ui.createBlock(parent, more.tag || 'div', { className, ...(more.text !== undefined ? { text: more.text } : {}), ...(more.attrs ? { attrs: more.attrs } : {}) });
   const said = block(body, 'st-sr', { attrs: { role: 'status', 'aria-live': 'polite' } });
@@ -25111,7 +25155,7 @@ async function stNewPlanAsk(subject, filled = null, plan = null) {
   const material = await stNewPlanMaterial(subject.id, had.paperOrder).catch(() => ({ units: [], rows: [], exams: [] }));
   if (plan) { const tasks = await stRecAllTasks(plan.id); ask.running = { plan: { ...plan, studied: await stRecStudied(plan) }, tasks, begun: await stBegunTasks() }; }
   if (_stNewPlanAsk !== ask) return;
-  ask.material = stNewPlanOrdered(material, ask.wantOrder || had.paperOrder);
+  ask.material = stNewPlanOrdered(material, ask.wantOrder || had.paperOrder); ask.isReady();
   stNewPlanPapers(ask, ask.material.units);
   paint(); ask.opened = filled ? 'given' : JSON.stringify(stNewPlanFormOf(ask));
   // The one plan file there is, for a plan begun from nothing, is what he put there to use.
@@ -25126,10 +25170,13 @@ async function stPlanFilesOf(subject) {
 }
 /** A plan file put into the form. */
 async function stFormLoadFile(ask, rel) {
+  // Its papers are the subject's by name: those are read first.
+  await ask.ready;
+  if (_stNewPlanAsk !== ask) return;
   let read; try { read = stPlanFileRead(await stReadWorkspaceFile(stSubjectFolderPath(rel)), (ask.material || { units: [] }).units); } catch (err) { read = { form: null, problem: stSentence(stErrText(err)), notes: [] }; }
   if (_stNewPlanAsk !== ask) return;
   if (!read.form) { ask.why.textContent = read.problem; return; }
-  stFormFill(ask, read.form); ask.update();
+  stFormFill(ask, ask.plan ? { ...read.form, phases: stPhasesKnown(read.form.phases, ask.plan.phases) } : read.form); ask.update();
   ask.why.textContent = read.notes.join(' '); ask.say('The plan file is in the form.');
 }
 /** Save Plan File…: the plan written beside the exam's files, to load here again or for another sitting. */
@@ -25160,6 +25207,8 @@ function stNewPlanFormOf(ask) {
     versions: ask.versions.map((v) => (v.name === ask.version ? { name: v.name, ...hours } : v)), version: ask.version, pace,
     timeOff: ask.off.map((r) => ({ name: r.name || 'Time off', start: r.startField.value, end: r.endField.value })), catchUp: ask.catches.map((r) => r.startField.value).filter((d) => stPlanDateOf(d)),
     phases: ask.phases.map((p, i) => ({ id: p.id, name: p.name.trim() || `Phase ${i + 1}`, start: p.start, end: p.end, rule: p.rule, ...(p.bare ? { bare: true } : {}) })), paperOrder: ask.order.slice(),
+    // The days off his calendar gives the plan stand while that calendar is the one read.
+    away: ask.plan ? (ask.timeoff === undefined || ask.timeoff === ask.plan.timeoffSource ? ask.plan.breaks.filter((b) => b.source === 'calendar') : []) : (ask.before || {}).away || [],
     ...(ask.timeoff !== undefined ? { timeoffSource: ask.timeoff } : {}), ...(ask.before ? { days: ask.before.days } : ask.plan ? { days: ask.plan.days } : {}),
   };
 }
@@ -25712,7 +25761,8 @@ async function stCmdCatchUp(arg) {
   const kept = await stPlanKeep(plan.id, true);
   await stRecCatchUp(plan.id, date, !!a.on);
   const words = `${stHomeDate(date, { weekday: true })} is ${a.on ? 'kept for catching up' : 'a study day again'}.`;
-  if (stPhasesCan(plan, today)) { await stPlanLayNow(plan.id, today); await stPlanUndoKeep(plan.id, 'Catch-Up Day', kept); }
+  if (stPhasesCan(plan, today)) await stPlanLayNow(plan.id, today);
+  await stPlanUndoKeep(plan.id, 'Catch-Up Day', kept);
   stSay(words); _api.ui.showUndoToast({ message: words, undo: async () => { await stPlanUndo({ planId: plan.id }); } });
   return true;
 }
@@ -25879,7 +25929,7 @@ async function stPlanSetting(arg, what) {
     const i = ST_PLAN_WEEKDAYS.findIndex((d) => d.toLowerCase() === String(a.day || '').slice(0, 3).toLowerCase());
     const h = a.hours === '' || a.hours == null ? 0 : Number(a.hours);
     if (i < 0 || !Number.isFinite(h) || h < 0 || h > 24) return stPlanRefuse('Give a day of the week and its hours, from 0 to 24.');
-    change = { studyDays: { ...plan.studyDays, [ST_PLAN_WEEKDAYS[i]]: h } };
+    change = stPlanWeekdaySet(plan, ST_PLAN_WEEKDAYS[i], h);
     said = `${ST_PLAN_WEEKDAY_NAMES[i]}s have ${stHomeHours(h)}.`;
   }
   const was = what === 'timeoff' ? null : await stRecSettingsKeep(plan.id);
@@ -29237,7 +29287,7 @@ async function stBarFileOf(task, plan) {
   const named = stTodayTarget(task.title);
   if (!paper && named && named.unit && plan) paper = await stRecPaperByName(plan.subjectId, named.unit);
   if (!paper) return null;
-  const file = (await stRecPaperFiles(paper.subjectId, paper.id)).find((f) => f.kind === 'guide' && f.path);
+  const file = (await stRecPaperFiles(paper.subjectId, paper.id)).find((f) => f.kind === (task.tag === 'source' ? 'source' : 'guide') && f.path);
   return file ? { id: file.id, abs: stSubjectFolderPath(file.path) } : null;
 }
 
@@ -29720,8 +29770,8 @@ function stPlanChangeOf(plan, tasks, change, today) {
     if (c.kind === 'weekday') {
       const i = ST_PLAN_WEEKDAYS.findIndex((d) => d.toLowerCase() === String(c.day || '').trim().slice(0, 3).toLowerCase());
       if (i < 0) return { problem: 'Give a day of the week, for example Thursday.' };
-      const was = stPlanHours((plan.studyDays || {})[ST_PLAN_WEEKDAYS[i]]);
-      after = { ...plan, studyDays: { ...plan.studyDays, [ST_PLAN_WEEKDAYS[i]]: h } };
+      const was = stPlanWeekdayHours(plan, ST_PLAN_WEEKDAYS[i]);
+      after = { ...plan, ...stPlanWeekdaySet(plan, ST_PLAN_WEEKDAYS[i], h) };
       same = was === stPlanHours(h);
       words = `${ST_PLAN_WEEKDAY_NAMES[i]}s would have ${h > 0 ? stHomeHours(h) : 'no hours'}; they have ${was > 0 ? stHomeHours(was) : 'none'} now. A day you set yourself keeps its hours.`;
     } else {
@@ -29774,7 +29824,7 @@ async function stPlanChange(arg) {
     ask.busy = true;
     const c = ask.change;
     const plan = await stRecPlan(ask.planId);
-    const before = plan ? { exam: plan.exam, hours: c.kind === 'weekday' ? stPlanHours((plan.studyDays || {})[c.day]) : 0, own: c.kind === 'day' ? plan.days.get(c.date) || null : null } : null;
+    const before = plan ? { exam: plan.exam, hours: c.kind === 'weekday' ? stPlanWeekdayHours(plan, c.day) : 0, own: c.kind === 'day' ? plan.days.get(c.date) || null : null } : null;
     stPlanAskClose();
     if (!plan) return false;
     let done = false;

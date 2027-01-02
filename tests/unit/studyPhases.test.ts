@@ -18,7 +18,7 @@ const plus = (d: string, n: number) => new Date(Date.parse(`${d}T12:00:00Z`) + n
 /** Fourteen papers, a cookbook of 5 problems each and a workbook of `book` each, questions, three practice exams. */
 async function world({ book = 37, pages = 28, papers = 14 } = {}) {
   at('2027-01-02');
-  const h = studyHarness(['__testables', 'stRecPlan', 'stRecPhasesSet', 'stRecPlanEdit', 'stRecPhaseRemove', 'stRecReplanApply', 'stRecReplanPreview', 'stRecReplanUndo', 'stRecTaskTick', 'stRecSoFar', 'stRecTaskMove', 'stRecTaskMoveBack', 'stRecTaskRemove', 'stRecTaskKeep', 'stRecTaskRestore', 'stRecSettingsKeep', 'stRecSettingsLay', 'stRecPlanSet', 'stRecCatchUp', 'stRecMoveRework', 'stRecAllTasks', 'stNewPlanMake', 'stNewPlanMaterial', 'stNewPlanPreview', 'stRecPlanCarry', 'stBankRows', 'stTaskQuizOf', 'stRecUndoOf', 'stRecTask']);
+  const h = studyHarness(['__testables', 'stRecPlan', 'stRecPhasesSet', 'stRecPlanEdit', 'stRecPhaseRemove', 'stRecReplanApply', 'stRecReplanPreview', 'stRecReplanUndo', 'stRecTaskTick', 'stRecSoFar', 'stRecBreakAdd', 'stRecDaySet', 'stHomeCanOpen', 'stPlanWeekdaySet', 'stSaveSheetWork', 'stRecTaskMove', 'stRecTaskMoveBack', 'stRecTaskRemove', 'stRecTaskKeep', 'stRecTaskRestore', 'stRecSettingsKeep', 'stRecSettingsLay', 'stRecPlanSet', 'stRecCatchUp', 'stRecMoveRework', 'stRecAllTasks', 'stNewPlanMake', 'stNewPlanMaterial', 'stNewPlanPreview', 'stRecPlanCarry', 'stBankRows', 'stTaskQuizOf', 'stRecUndoOf', 'stRecTask']);
   const X: Any = { ...h.S, ...(h.S as Any).__testables };
   h.sql.exec("INSERT INTO st_banks (id, name, kind, imported_at) VALUES (5, 'E', 'provider', 1); INSERT INTO st_subjects (id, name, bank_id, created_at) VALUES (1, 'Exam 8', 5, 1)");
   const add = (file: string, paper: number, n: number, more: Any = {}) => X.stAddProblems(Array.from({ length: n }, (_, k) => ({ title: `${file} ${paper}.${k}`, workbook: '{}', paperId: paper, source: 'rf', sourceUri: `/w/${file}.xlsx`, ...more })));
@@ -189,6 +189,50 @@ describe('the exam moved, and days kept', () => {
   });
 });
 
+describe('what a closer look found', () => {
+  const read = (more: Any = {}) => ({ id: 0, name: 'Read', start: '2027-01-04', end: '2027-01-24', rule: { do: [{ what: 'read' }], how: 'paper' }, ...more });
+  const problems = (from = '', more: Any = {}) => ({ id: 0, name: 'Problems', start: '2027-01-04', end: '2027-01-31', rule: { do: [{ what: 'problems', from }], how: 'mixed' }, ...more });
+  const plain = { catchUp: [], timeOff: [], hoursFrom: [], versions: [], version: '', studyDays: { Mon: 2, Tue: 2, Wed: 2, Thu: 2, Sat: 3 } };
+  it('the plan\'s own file put back into it asks for nothing that is done', async () => {
+    const { X, h, make, tasks } = await world({ papers: 1, book: 0, pages: 40 }); const id = await make({ ...plain, phases: [read()] }); const t = tasks()[0]; at(t.date); await X.stRecTaskTick(t.id, { today: t.date, minutes: 60 });
+    const papers = h.all('SELECT id, name FROM st_papers'); const f = X.stPlanFileRead(X.stPlanFileWrite(await X.stRecPlan(id), papers), papers).form; expect((await X.stRecPlanEdit(id, f, t.date)).problem).toBeUndefined();
+    expect(h.one("SELECT SUM(target_to - target_from + 1) AS n FROM st_tasks WHERE kind = 'read'").n).toBe(40); expect(h.one('SELECT COUNT(*) AS n FROM st_plan_phases').n).toBe(1);
+  });
+  it('problems never tried are the ones not tried yet: none is lost when some are', async () => {
+    const { X, h, make, tasks } = await world({ papers: 1, book: 35 }); const id = await make({ ...plain, phases: [problems('result:rest')] }); const t = tasks("date > ''")[0]; at(t.date);
+    const ids = X.stTaskQuizOf(await X.stRecTask(t.id), { rows: await X.stBankRows(1), phase: (await X.stRecPlan(id)).phases[0] }).ids; for (const q of ids) await X.stSaveSheetWork(q, { work: '{"a":1}', worked: true, rating: 'easy', seconds: 60 });
+    await X.stRecTaskTick(t.id, { today: t.date, minutes: 60 }); await X.stRecReplanApply(id, t.date); const left = (await X.stBankRows(1)).filter((r: Any) => r.kind === 'problem' && !r.exam && r.state === 'rest').length;
+    expect(left).toBe(40 - ids.length); expect(h.one("SELECT SUM(target_count) AS n FROM st_tasks WHERE kind = 'problems' AND done_at = 0").n).toBe(left);
+  });
+  it('flashcards gone through in mixed practice are done', async () => {
+    const { X } = await world({ papers: 1 }); const phase = { id: 1, rule: { do: [{ what: 'cards' }], how: 'mixed' } }; const units = [{ id: 1, name: 'A', cards: 5 }, { id: 2, name: 'B', cards: 5 }];
+    expect(X.stPhaseLoad(phase, { units, rows: [], exams: [] }).atoms).toHaveLength(2); expect(X.stPhaseLoad(phase, { units, rows: [], exams: [] }, [{ kind: 'cards', paperId: 0, count: 2, doneAt: 1 }]).atoms).toHaveLength(0);
+  });
+  it('one phase taken off leaves the others as they are, one with no work and one past a nearer exam too', async () => {
+    const { X, h, make } = await world({ papers: 1, book: 5 }); const id = await make({ ...plain, phases: [read(), problems('', { start: '2027-02-01', end: '2027-02-20' })] });
+    h.sql.exec(`INSERT INTO st_plan_phases (plan_id, name, work, start_date, end_date, items, ord, rule_json) VALUES (${id}, 'Old', 'Other', '2027-01-04', '2027-02-25', 0, 9, '')`); await X.stRecPlanSet(id, { exam: '2027-02-10' });
+    expect(await X.stRecPhaseRemove(h.one("SELECT id FROM st_plan_phases WHERE name = 'Read'").id)).toMatchObject({ name: 'Read' }); expect(h.all('SELECT name FROM st_plan_phases ORDER BY name').map((p) => p.name)).toEqual(['Old', 'Problems']);
+  });
+  it('Undo of the settings keeps the time off and the hours he gave days since', async () => {
+    const { X, h, make } = await world({ papers: 1, book: 0 }); const id = await make({ ...plain, phases: [read()] }); const p = await X.stRecPlan(id);
+    await X.stRecPlanEdit(id, { ...p, studyDays: { Mon: 4 }, timeOff: [], catchUp: [], phases: p.phases }, '2027-01-04'); await X.stRecBreakAdd(id, { name: 'Trip', start: '2027-04-01', end: '2027-04-03' }); await X.stRecDaySet(id, '2027-04-08', { hours: 1 });
+    await X.stRecReplanUndo(id); const q = await X.stRecPlan(id); expect([q.studyDays.Tue, q.breaks.map((b: Any) => b.name), q.days.get('2027-04-08')?.hours]).toEqual([2, ['Trip'], 1]);
+  });
+  it('a new plan has the catch-up days its form says, with the hours he had given days', async () => {
+    const { X, make } = await world({ papers: 1, book: 0 }); const a = await make({ ...plain, catchUp: ['2027-01-06'], phases: [read()] }); await X.stRecDaySet(a, '2027-01-12', { hours: 3 });
+    const b = await make({ ...plain, catchUp: ['2027-01-12'], phases: [read()] }); await X.stRecPlanCarry(a, b); const d = (await X.stRecPlan(b)).days;
+    expect([!!d.get('2027-01-06')?.catchUp, d.get('2027-01-12')?.catchUp, d.get('2027-01-12')?.hours]).toEqual([false, true, 3]);
+  });
+  it('the hours of a weekday are changed in the hours in force and after, in its version too', async () => {
+    const { X, h, make } = await world({ papers: 1, book: 0 }); const id = await make(); at('2027-02-16'); const plan = await X.stRecPlan(id); expect(X.stDayEffective(plan, '2027-02-22').hours).toBe(6);
+    expect(await X.stRecPlanSet(id, X.stPlanWeekdaySet(plan, 'Mon', 1, '2027-02-16'))).toBe(''); const q = await X.stRecPlan(id);
+    expect(['2027-02-01', '2027-02-22', '2027-04-12'].map((d) => X.stDayEffective(q, d).hours)).toEqual([5, 1, 1]); expect(q.versions.find((v: Any) => v.name === 'Standard').hoursFrom).toEqual(q.hoursFrom); void h;
+  });
+  it('a source to read opens the source, and can without a guide', async () => {
+    const { X } = await world({ papers: 1 }); const t = { kind: 'read', tag: 'source' }; expect([X.stHomeCanOpen(t, { source: true }), X.stHomeCanOpen(t, { guide: true }), X.stHomeCanOpen({ kind: 'read', tag: 'notes' }, { guide: true })]).toEqual([true, false, true]);
+  });
+});
+
 describe('dates that fit', () => {
   it('give every phase the same share of time for its work, in order, to the day before the exam, an exam\'s phase with days to sit them', async () => {
     const { X, form } = await world(); const f = form(); const m = await X.stNewPlanMaterial(1); const plan = X.stFormPlan(f); const dates = X.stPhaseDates(plan, f.phases, m, f.pace);
@@ -206,10 +250,14 @@ describe('a plan made before phases were his to set', () => {
     db.exec(`INSERT INTO st_subjects (id, name, created_at) VALUES (1, 'E', 1);
       INSERT INTO st_plans (id, subject_id, name, created_at, start_date, exam_date, study_days_json, imported_at) VALUES (1, 1, 'Old', 1, '2027-01-04', '2027-03-01', '{"Mon":2}', 1);
       INSERT INTO st_plan_phases (id, plan_id, name, work, start_date, end_date, ord) VALUES (1, 1, 'Learn the papers', 'Learn', '2027-01-04', '2027-01-31', 0), (2, 1, 'Everything, mixed', 'Mixed', '2027-02-01', '2027-02-14', 1), (3, 1, 'Practice exams', 'Practice Exams', '2027-02-15', '2027-02-28', 2), (4, 1, 'Mine', 'Read', '2027-01-04', '2027-01-05', 3);
-      INSERT INTO st_tasks (plan_id, date, kind, title, phase_id, done_at, placed_by, updated_at) VALUES (1, '2027-01-04', 'read', 'Read A', 1, 5, 'study', 1), (1, '2027-01-11', 'read', 'Read B', 1, 0, 'study', 1);`);
+      INSERT INTO st_tasks (plan_id, date, kind, title, phase_id, done_at, placed_by, updated_at) VALUES (1, '2027-01-04', 'read', 'Read A', 1, 5, 'study', 1), (1, '2027-01-11', 'read', 'Read B', 1, 0, 'study', 1);
+      INSERT INTO st_plan_phases (id, plan_id, name, work, start_date, end_date, ord, pick_json, per_day) VALUES (5, 1, 'Cook', 'Campaign', '2027-01-11', '2027-01-20', 4, '{"kind":"problem","from":"source:rf","paperId":0}', 4);
+      INSERT INTO st_tasks (plan_id, date, kind, title, target_count, phase_id, done_at, placed_by, pinned, updated_at) VALUES (1, '2027-01-11', 'campaign', '4 problems, Cook', 4, 5, 7, 'study', 1, 1);`);
     db.exec(readFileSync(join(dir, files[last]), 'utf8'));
     const rules = db.prepare('SELECT name, rule_json AS r FROM st_plan_phases ORDER BY id').all() as Any[]; const { X } = await world({ papers: 1, book: 0 });
     for (const p of rules.slice(0, 3)) expect([p.name, X.stPhaseRuleOf(JSON.parse(p.r)) !== null]).toEqual([p.name, true]);
-    expect(db.prepare('SELECT title, done_at FROM st_tasks ORDER BY id').all().map((t: Any) => t.title)).toEqual(['Read A', 'Read B']); db.close();
+    expect(db.prepare('SELECT title, done_at FROM st_tasks ORDER BY id').all().map((t: Any) => t.title)).toEqual(['Read A', 'Read B', '4 problems, Cook']);
+    // A campaign's work that is done counts for its phase; the phase that runs up to the exam says so.
+    expect(db.prepare('SELECT kind, target_tag FROM st_tasks WHERE phase_id = 5').get()).toEqual({ kind: 'problems', target_tag: 'source:rf' }); expect(JSON.parse(rules[2].r).tail).toBe(1); expect(JSON.parse(rules[0].r).tail).toBeUndefined(); db.close();
   });
 });

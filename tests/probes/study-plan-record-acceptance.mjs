@@ -2550,7 +2550,7 @@ phase(2, 'New Plan… on the record: no plan, the form, a wrong date refused, Cr
     const t = await pageText(S);
     return [!!b && b.name === 'New Plan…' && /\bno plan\b|\bplan\b/i.test(t), { active: await hm(S, 'active'), button: b ? b.name : 'none', says: t.slice(0, 160) }];
   });
-  const EXAM = /^exam( date)?\b/i; const START = /^start( date)?\b/i; const WEEKLY = /hours (a|per|each) week|weekly hours|hours in a week/i;
+  const EXAM = /^exam( date)?\b/i; const START = /^(start( date)?|first day)\b(?! off)/i; const WEEKLY = /hours (a|per|each) week|weekly hours|hours in a week/i;
   const dayField = (d) => new RegExp(`^(?=.*\\b${d}(?:${WEEKDAY_REST[d]})?\\b)(?!.*\\bwork\\b)`, 'i');
   let typedDays = false;
   const openForm = async () => {
@@ -2662,6 +2662,8 @@ phase(2, 'New Plan… on the record: no plan, the form, a wrong date refused, Cr
     }
     timeOff = await addTimeOff();
     ordered = await orderPapers();
+    // The phases are the person's own; Suggest gives some to begin from.
+    await sleep(500); await S.press('dialog', /^suggest$/i, 'button'); await sleep(900);
     const steps = [];
     for (let i = 0; i < 7 && !recPlans(ws).some((p) => p.exam_date === exam); i++) {
       // A later step may hold the week's fields.
@@ -3084,7 +3086,7 @@ phase(4, 'New Plan… from the palette right after launch, with problems for Mac
     await S.page.keyboard.type('New Plan');
     await sleep(500);
     await S.page.keyboard.press('Enter');
-    const EXAM = /^exam( date)?\b/i; const START = /^start( date)?\b/i;
+    const EXAM = /^exam( date)?\b/i; const START = /^(start( date)?|first day)\b(?! off)/i;
     const subj = new RegExp(`^${esc(SUBJECT)}(?![A-Za-z0-9])`);
     const sel = '.parallx-quickpick-row, [role="dialog"] [role="option"]';
     const seen = await until(async () => ((await S.field(EXAM)) ? 'form' : (await S.find('body', subj, sel)).length ? 'asked' : null), 8000, 100);
@@ -3097,6 +3099,7 @@ phase(4, 'New Plan… from the palette right after launch, with problems for Mac
     await fillField(S, START, B);
     const dayField = (d) => new RegExp(`^(?=.*\\b${d}(?:${WEEKDAY_REST[d]})?\\b)(?!.*\\bwork\\b)`, 'i');
     for (const d of WEEKDAYS) await fillField(S, dayField(d), RULE[d]);
+    await sleep(500); await S.press('dialog', /^suggest$/i, 'button'); await sleep(900);
     const steps = [];
     for (let i = 0; i < 7 && !recPlans(ws).some((p) => p.exam_date === exam); i++) {
       const scope = (await S.formOpen()) ? 'dialog' : 'editor';

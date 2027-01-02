@@ -32,7 +32,7 @@ async function stRecPlanCreate(plan, phases = [], tasks = []) {
   );
   const id = Number(res.lastInsertRowid);
   const ops = [
-    ...(plan.breaks || []).map(stBreakOf).filter((b) => b.start && b.end && b.start <= b.end).map((b) => ({ sql: "INSERT INTO st_plan_breaks (plan_id, name, start_date, end_date, source, source_ref) VALUES (?, ?, ?, ?, 'user', '')", params: [id, b.name, b.start, b.end] })),
+    ...(plan.breaks || []).filter((b) => b.source !== 'calendar').map(stBreakOf).filter((b) => b.start && b.end && b.start <= b.end).map((b) => ({ sql: "INSERT INTO st_plan_breaks (plan_id, name, start_date, end_date, source, source_ref) VALUES (?, ?, ?, ?, 'user', '')", params: [id, b.name, b.start, b.end] })),
     ...(plan.catchUp || []).filter((d) => d >= start && d < exam).map((d) => ({ sql: 'INSERT OR IGNORE INTO st_plan_days (plan_id, date, hours, off, paper_id, pinned, catch_up) VALUES (?, ?, NULL, 0, 0, 0, 1)', params: [id, d] })),
     ...stPhaseTails(phases, exam).map((p, i) => ({ sql: 'INSERT INTO st_plan_phases (plan_id, name, work, start_date, end_date, items, ord, rule_json, skips_json) VALUES (?, ?, ?, ?, ?, 0, ?, ?, ?)', params: [id, String(p.name || 'Study'), String(p.work || ''), p.start, p.end, i, p.rule ? stJsonCol(stPhaseRuleOf(p.rule), '') : '', (p.skips || []).length ? JSON.stringify(p.skips) : ''] })),
     ...tasks.map((t) => ({
@@ -218,6 +218,7 @@ async function stRecPlanSet(planId, change = {}) {
     set.push('study_days_json = ?', 'hours_week = ?');
     params.push(stJsonCol(week, '{}'), stPlanRound(Object.values(week).reduce((a, b) => a + b, 0)));
   }
+  if ('hoursFrom' in change) { const c = stPlanHoursCols({ ...plan, ...change }); set.push('hours_from_json = ?', 'versions_json = ?'); params.push(c[0], c[1]); }
   // The calendar whose all-day events are his time off ('' for none).
   if ('timeoffSource' in change) { set.push('timeoff_source = ?'); params.push(String(change.timeoffSource || '')); }
   if ('name' in change && String(change.name || '').trim()) { set.push('name = ?'); params.push(String(change.name).replace(/\s+/g, ' ').trim()); }
@@ -232,6 +233,15 @@ async function stRecPlanSet(planId, change = {}) {
   await stRecKeptRead();
   stRecordChanged('plan');
   return '';
+}
+
+/** The hours a day of the week (Mon…) has now: in the week of hours in force today. */
+const stPlanWeekdayHours = (plan, day, today = stPlanToday()) => { const now = (plan.hoursFrom || []).filter((h) => h.from <= today).sort((a, b) => (a.from < b.from ? 1 : -1))[0]; return stPlanHours(((now ? now.week : plan.studyDays) || {})[day]); };
+/** Every `day` of the week (Mon…) given `hours` from today on, in each week of hours still to be lived, and in the version the plan is on: { studyDays, hoursFrom, versions }. */
+function stPlanWeekdaySet(plan, day, hours, today = stPlanToday()) {
+  const now = (plan.hoursFrom || []).filter((h) => h.from <= today).map((h) => h.from).sort().pop() || ''; const week = (w) => ({ ...w, [day]: hours });
+  const studyDays = now ? { ...plan.studyDays } : week(plan.studyDays); const hoursFrom = (plan.hoursFrom || []).map((h) => (h.from >= now ? { from: h.from, week: week(h.week) } : h));
+  return { studyDays, hoursFrom, versions: (plan.versions || []).map((v) => (v.name === plan.version ? { ...v, studyDays, hoursFrom } : v)) };
 }
 
 /** The days gone by keep the hours they had, whatever the week is from now on: the statements. */
@@ -310,7 +320,7 @@ async function stRecPinPaper(planId, date, paperId, today = stPlanToday()) {
 async function stRecPlanBefore(subjectId, today = stPlanToday()) {
   const p = await stRecPlanOfSubject(subjectId, today);
   if (!p || p.exam <= today) return null;
-  return { id: p.id, name: p.name, exam: p.exam, studyDays: p.studyDays, hoursFrom: p.hoursFrom, versions: p.versions, version: p.version, pace: p.pace, phases: p.phases.filter((x) => x.rule && x.end >= today).map((x) => ({ name: x.name, start: x.start < today ? today : x.start, end: x.end, rule: x.rule })), catchUp: [...p.days].filter(([d, x]) => x.catchUp && d >= today).map(([d]) => d), paperOrder: p.paperOrder, timeoffSource: p.timeoffSource, days: p.days, start: today, timeOff: (p.breaks || []).filter((b) => b.end >= today && !b.calendar).map((b) => ({ name: b.name, start: b.start < today ? today : b.start, end: b.end })) };
+  return { id: p.id, name: p.name, exam: p.exam, studyDays: p.studyDays, hoursFrom: p.hoursFrom, versions: p.versions, version: p.version, pace: p.pace, phases: p.phases.filter((x) => x.rule && x.end >= today).map((x) => ({ name: x.name, start: x.start < today ? today : x.start, end: x.end, rule: x.rule })), catchUp: [...p.days].filter(([d, x]) => x.catchUp && d >= today).map(([d]) => d), paperOrder: p.paperOrder, timeoffSource: p.timeoffSource, away: (p.breaks || []).filter((b) => b.source === 'calendar'), days: p.days, start: today, timeOff: (p.breaks || []).filter((b) => b.end >= today && !b.calendar).map((b) => ({ name: b.name, start: b.start < today ? today : b.start, end: b.end })) };
 }
 
 /**
@@ -330,7 +340,8 @@ async function stRecPlanCarry(fromId, toId) {
     ...mine.map((r) => ({ sql: 'UPDATE st_tasks SET plan_id = ?, phase_id = 0 WHERE id = ?', params: [to.id, r.id] })),
     // One on a day past the new exam has no day any more.
     { sql: "UPDATE st_tasks SET date = '' WHERE plan_id = ? AND done_at = 0 AND date >= ?", params: [to.id, to.exam] },
-    ...days.map((r) => { const k = Object.keys(r); return { sql: `INSERT OR REPLACE INTO st_plan_days (${k.join(', ')}) VALUES (${stPlaceholders(k)})`, params: k.map((x) => r[x]) }; }),
+    // The days for catching up are the new plan's own; what he set on a day comes along.
+    ...days.filter((r) => r.hours !== null || r.off || r.paper_id || r.pinned).map((r) => ({ sql: 'INSERT INTO st_plan_days (plan_id, date, hours, off, paper_id, pinned, catch_up) VALUES (?, ?, ?, ?, ?, ?, 0) ON CONFLICT(plan_id, date) DO UPDATE SET hours = excluded.hours, off = excluded.off, paper_id = excluded.paper_id, pinned = excluded.pinned', params: [to.id, r.date, r.hours, r.off, r.paper_id, r.pinned] })),
   ]);
   await stRecKeptRead();
   stRecordChanged('plan');
@@ -355,7 +366,7 @@ async function stCarrySkips(subjectId, today = stPlanToday()) {
   const p = await stRecPlanOfSubject(subjectId, today); const out = new Map();
   if (!p || p.exam <= today) return out;
   const names = new Map(p.phases.map((x) => [x.id, stSubjectFold(x.name)]));
-  for (const t of await stRecTasksBetween(p.id)) { const n = names.get(t.phaseId); if (n && (stDayTaskDone(t) || t.placedBy === 'user')) out.set(n, [...(out.get(n) || []), { kind: t.kind, paperId: t.paperId, from: t.from, to: t.to, count: t.count, tag: t.tag, title: t.title }]); }
+  for (const t of await stRecTasksBetween(p.id)) { const n = names.get(t.phaseId); if (n && (stDayTaskDone(t) || t.placedBy === 'user')) out.set(n, [...(out.get(n) || []), { kind: t.kind, paperId: t.paperId, from: t.from, to: t.to, count: t.count, tag: t.tag, title: t.title, ...(stDayTaskDone(t) ? { doneAt: 1 } : {}) }]); }
   for (const x of p.phases) if (x.skips.length) { const n = stSubjectFold(x.name); out.set(n, [...(out.get(n) || []), ...x.skips]); }
   return out;
 }
@@ -527,7 +538,7 @@ async function stRecReplanUndoNow(planId) {
   if (!r) return null;
   const snap = stParseJson(r.snapshot_json, null);
   if (snap && snap.relay) return stRecRelayUndo(id, snap);
-  if (snap && snap.whole) { if (!(await stRelayUntouched(snap))) return null; await stPlanPutBack(snap.whole, snap.open); await db.run('DELETE FROM st_plan_undo WHERE plan_id = ?', [id]); return snap.whole.tasks.length || 1; }
+  if (snap && snap.whole) { if (!(await stRelayUntouched(snap))) return null; await stPlanPutBack(snap.whole, snap.open, snap.after); await db.run('DELETE FROM st_plan_undo WHERE plan_id = ?', [id]); return snap.whole.tasks.length || 1; }
   const back = stReplanRestores(snap, await stRecTasksBetween(id));
   const at = stNow();
   await db.runAll([

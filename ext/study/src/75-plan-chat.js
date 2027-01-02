@@ -149,8 +149,8 @@ function stPlanChangeOf(plan, tasks, change, today) {
     if (c.kind === 'weekday') {
       const i = ST_PLAN_WEEKDAYS.findIndex((d) => d.toLowerCase() === String(c.day || '').trim().slice(0, 3).toLowerCase());
       if (i < 0) return { problem: 'Give a day of the week, for example Thursday.' };
-      const was = stPlanHours((plan.studyDays || {})[ST_PLAN_WEEKDAYS[i]]);
-      after = { ...plan, studyDays: { ...plan.studyDays, [ST_PLAN_WEEKDAYS[i]]: h } };
+      const was = stPlanWeekdayHours(plan, ST_PLAN_WEEKDAYS[i]);
+      after = { ...plan, ...stPlanWeekdaySet(plan, ST_PLAN_WEEKDAYS[i], h) };
       same = was === stPlanHours(h);
       words = `${ST_PLAN_WEEKDAY_NAMES[i]}s would have ${h > 0 ? stHomeHours(h) : 'no hours'}; they have ${was > 0 ? stHomeHours(was) : 'none'} now. A day you set yourself keeps its hours.`;
     } else {
@@ -203,7 +203,7 @@ async function stPlanChange(arg) {
     ask.busy = true;
     const c = ask.change;
     const plan = await stRecPlan(ask.planId);
-    const before = plan ? { exam: plan.exam, hours: c.kind === 'weekday' ? stPlanHours((plan.studyDays || {})[c.day]) : 0, own: c.kind === 'day' ? plan.days.get(c.date) || null : null } : null;
+    const before = plan ? { exam: plan.exam, hours: c.kind === 'weekday' ? stPlanWeekdayHours(plan, c.day) : 0, own: c.kind === 'day' ? plan.days.get(c.date) || null : null } : null;
     stPlanAskClose();
     if (!plan) return false;
     let done = false;

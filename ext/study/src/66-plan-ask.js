@@ -156,7 +156,7 @@ async function stPlanSetting(arg, what) {
     const i = ST_PLAN_WEEKDAYS.findIndex((d) => d.toLowerCase() === String(a.day || '').slice(0, 3).toLowerCase());
     const h = a.hours === '' || a.hours == null ? 0 : Number(a.hours);
     if (i < 0 || !Number.isFinite(h) || h < 0 || h > 24) return stPlanRefuse('Give a day of the week and its hours, from 0 to 24.');
-    change = { studyDays: { ...plan.studyDays, [ST_PLAN_WEEKDAYS[i]]: h } };
+    change = stPlanWeekdaySet(plan, ST_PLAN_WEEKDAYS[i], h);
     said = `${ST_PLAN_WEEKDAY_NAMES[i]}s have ${stHomeHours(h)}.`;
   }
   const was = what === 'timeoff' ? null : await stRecSettingsKeep(plan.id);

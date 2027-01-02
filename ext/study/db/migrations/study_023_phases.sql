@@ -25,8 +25,16 @@ UPDATE st_plan_phases SET rule_json = json_object('do', CASE json_extract(pick_j
     ELSE json_array(json_object('what', 'questions', 'from', COALESCE(json_extract(pick_json, '$.from'), '')), json_object('what', 'problems', 'from', COALESCE(json_extract(pick_json, '$.from'), ''))) END,
   'how', 'mixed', 'papers', CASE WHEN COALESCE(json_extract(pick_json, '$.paperId'), 0) > 0 THEN json_array(json_extract(pick_json, '$.paperId')) ELSE json_array() END, 'perDay', per_day)
   WHERE work = 'Campaign' AND pick_json <> '' AND json_valid(pick_json);
--- What of a campaign is still to do is its phase's to lay.
-UPDATE st_tasks SET placed_by = 'study', pinned = 0 WHERE kind = 'campaign' AND done_at = 0;
+-- A campaign's tasks are its phase's work, those done too: so many of the problems, of the questions, or of both.
+UPDATE st_tasks SET target_tag = COALESCE((SELECT json_extract(p.pick_json, '$.from') FROM st_plan_phases p WHERE p.id = st_tasks.phase_id AND json_valid(p.pick_json)), ''),
+  kind = COALESCE((SELECT CASE json_extract(p.pick_json, '$.kind') WHEN 'question' THEN 'questions' WHEN 'problem' THEN 'problems' ELSE CASE WHEN COALESCE(json_extract(p.pick_json, '$.from'), '') = '' THEN 'mixed' ELSE 'problems' END END FROM st_plan_phases p WHERE p.id = st_tasks.phase_id AND json_valid(p.pick_json)), 'problems'),
+  placed_by = CASE WHEN done_at = 0 THEN 'study' ELSE placed_by END, pinned = CASE WHEN done_at = 0 THEN 0 ELSE pinned END, series = ''
+  WHERE kind = 'campaign';
+UPDATE st_tasks SET target_from = target_count - target_count / 2, target_to = target_count / 2 WHERE kind = 'mixed' AND target_from = 0 AND target_to = 0 AND phase_id IN (SELECT id FROM st_plan_phases WHERE work = 'Campaign');
+-- The phase that runs up to the exam still does when the exam is moved.
+UPDATE st_plan_phases SET rule_json = json_set(rule_json, '$.tail', CAST(julianday((SELECT exam_date FROM st_plans WHERE id = plan_id)) - julianday(end_date) AS INTEGER))
+  WHERE rule_json <> '' AND julianday((SELECT exam_date FROM st_plans WHERE id = plan_id)) - julianday(end_date) BETWEEN 1 AND 7
+  AND id = (SELECT x.id FROM st_plan_phases x WHERE x.plan_id = st_plan_phases.plan_id AND x.rule_json <> '' ORDER BY x.start_date DESC, x.ord DESC LIMIT 1);
 -- Kinds of work put away while there was no time for them: what has no day is worked out from the phases now.
 DELETE FROM st_tasks WHERE date = '' AND done_at = 0 AND placed_by = 'study';
 DELETE FROM st_plan_phases WHERE start_date = '';

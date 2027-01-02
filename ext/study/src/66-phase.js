@@ -40,7 +40,8 @@ async function stCmdCatchUp(arg) {
   const kept = await stPlanKeep(plan.id, true);
   await stRecCatchUp(plan.id, date, !!a.on);
   const words = `${stHomeDate(date, { weekday: true })} is ${a.on ? 'kept for catching up' : 'a study day again'}.`;
-  if (stPhasesCan(plan, today)) { await stPlanLayNow(plan.id, today); await stPlanUndoKeep(plan.id, 'Catch-Up Day', kept); }
+  if (stPhasesCan(plan, today)) await stPlanLayNow(plan.id, today);
+  await stPlanUndoKeep(plan.id, 'Catch-Up Day', kept);
   stSay(words); _api.ui.showUndoToast({ message: words, undo: async () => { await stPlanUndo({ planId: plan.id }); } });
   return true;
 }

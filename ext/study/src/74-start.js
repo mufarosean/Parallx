@@ -76,7 +76,7 @@ async function stBarFileOf(task, plan) {
   const named = stTodayTarget(task.title);
   if (!paper && named && named.unit && plan) paper = await stRecPaperByName(plan.subjectId, named.unit);
   if (!paper) return null;
-  const file = (await stRecPaperFiles(paper.subjectId, paper.id)).find((f) => f.kind === 'guide' && f.path);
+  const file = (await stRecPaperFiles(paper.subjectId, paper.id)).find((f) => f.kind === (task.tag === 'source' ? 'source' : 'guide') && f.path);
   return file ? { id: file.id, abs: stSubjectFolderPath(file.path) } : null;
 }
 

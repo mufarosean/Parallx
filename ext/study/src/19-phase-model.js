@@ -119,7 +119,9 @@ function stPhaseLoad(phase, material, gone = [], pins = [], pace = {}) {
   const byPaper = new Map(units.map((u) => [Number(u.id), { reads: [], work: [] }]));
   const loose = []; // of no paper: with the mixed work, or after the last paper
   rule.do.forEach((d, line) => {
-    const each = stPhaseMinutes(d, pace); const had = mine(line);
+    const each = stPhaseMinutes(d, pace);
+    // What has never been tried is fewer by itself once it is: what is done of it is not taken off twice.
+    const had = mine(line).filter((t) => d.from !== 'result:rest' || !stDayTaskDone(t));
     if (stPhaseRefills(d)) { fills.push({ line, d, each }); return; }
     if (stPhaseReads(d.what)) {
       for (const u of units) {
@@ -130,7 +132,7 @@ function stPhaseLoad(phase, material, gone = [], pins = [], pace = {}) {
       }
       return;
     }
-    if (d.what === 'cards') { for (const u of units) if (Number(u.cards) > 0 && !had.some((t) => Number(t.paperId) === Number(u.id))) byPaper.get(Number(u.id)).work.push({ line, what: 'cards', paperId: Number(u.id), name: u.name, minutes: each, count: 1, last: true }); return; }
+    if (d.what === 'cards') { let mixed = had.filter((t) => !Number(t.paperId)).reduce((a, t) => a + (Number(t.count) || 1e6), 0); for (const u of units) if (Number(u.cards) > 0 && !(mixed > 0 && mixed--) && !had.some((t) => Number(t.paperId) === Number(u.id))) byPaper.get(Number(u.id)).work.push({ line, what: 'cards', paperId: Number(u.id), name: u.name, minutes: each, count: 1, last: true }); return; }
     if (d.what === 'exams') { for (const name of material.exams || []) if (!had.some((t) => stPhaseExamOf(t) === name)) exams.push({ line, name, minutes: each }); return; }
     const pool = stPhaseRows(rows, d, rule);
     if (d.what === 'quizzes') {
@@ -286,7 +288,7 @@ function stPhaseTasks(date, atoms, phase, place) {
     const both = of('problems').length && of('questions').length && lines.length === 2 && lines.every((l) => !rule.do[l].from);
     if (both) { const p = of('problems').length; const q = of('questions').length; put({ kind: 'mixed', title: `${stLayMixWords(p, q)}, mixed`, from: p, to: q, count: p + q, minutes: minutes([...of('problems'), ...of('questions')]) }); }
     else for (const l of lines) { const list = work.filter((a) => a.line === l); const d = rule.do[l]; put({ kind: d.what, tag: String(d.from || ''), title: stPhaseWorkWords(d, list.length, '', phase.fromWords), count: list.length, minutes: minutes(list) }); }
-    if (cards.length) put({ kind: 'cards', title: 'Cards', minutes: minutes(cards) });
+    if (cards.length) put({ kind: 'cards', title: 'Cards', minutes: minutes(cards), count: cards.length });
   }
   return out;
 }
