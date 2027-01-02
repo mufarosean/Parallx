@@ -250,6 +250,7 @@ function stRelay(plan, tasks, now, material) {
       const room = can.reduce((a, d) => a + holds(d), 0);
       // More quizzes than the days hold, and the problems of the rest gone through in a campaign: the series is as many as fit, each as long as it was.
       const fewer = fresh && room > 0 && room < full && inCampaigns >= (full - room) * Math.ceil(whole.problems / full);
+      if (fewer) minutes.Quizzes = room * each;
       const of = fewer ? room : full; const count = fewer ? each / ST_LAY_MIN.again : fresh ? 0 : series[0].count;
       const quizzes = fresh ? Array.from({ length: of }, (_, k) => k + 1) : series.map((t) => t.from);
       let q = 0; const sat = new Map();
