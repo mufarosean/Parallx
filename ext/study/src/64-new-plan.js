@@ -70,7 +70,9 @@ function stNewPlanPreview(form, material, today = stPlanToday(), { running = nul
   const phases = (form.phases || []).map((p, at) => ({ ...p, at, rule: stPhaseRuleOf(p.rule) })).filter((p) => p.rule && !stPhaseProblem(base, { ...p, name: p.name || 'Phase' }).words)
     .map((p, i) => ({ ...p, id: Number(p.id) || -1 - i, skips: p.skips || skips.get(stSubjectFold(p.name)) || (running ? (running.plan.phases.find((x) => x.id === Number(p.id) && JSON.stringify((x.rule || {}).do) === JSON.stringify((p.rule || {}).do)) || {}).skips : null) || [] }));
   const plan = { ...base, phases };
-  const laid = running ? stPhaseRelay({ ...running.plan, ...plan }, running.tasks.map((t) => (!t.phaseId || phases.some((p) => p.id === t.phaseId) || stDayTaskDone(t) || t.placedBy === 'user' ? t : { ...t, date: '' })), today, { ...m, begun: running.begun }) : stPhaseLay(plan, phases, m, { gone: new Map(phases.map((p) => [p.id, p.skips])) });
+  // The tasks of a phase with no work of its own stay as they are: no phase lays them.
+  const bare = new Set((form.phases || []).filter((p) => Number(p.id) && !stPhaseRuleOf(p.rule)).map((p) => Number(p.id)));
+  const laid = running ? stPhaseRelay({ ...running.plan, ...plan }, running.tasks.map((t) => (bare.has(t.phaseId) ? { ...t, phaseId: 0 } : !t.phaseId || phases.some((p) => p.id === t.phaseId) || stDayTaskDone(t) || t.placedBy === 'user' ? t : { ...t, date: '' })), today, { ...m, begun: running.begun }) : stPhaseLay(plan, phases, m, { gone: new Map(phases.map((p) => [p.id, p.skips])) });
   const drop = new Set(running ? laid.drop : []);
   const shown = [...(running ? running.tasks.filter((t) => t.date && !drop.has(t.id)) : []), ...laid.tasks.map((t, i) => ({ ...t, id: -1 - i, minutesPlanned: t.minutes, status: 'todo', placedBy: 'study' }))];
   const from = plan.start > today ? plan.start : today; const spare = stPlanSpare({ ...plan, studied: running ? running.plan.studied : null }, shown, from);

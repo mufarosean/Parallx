@@ -609,6 +609,8 @@ async function main() {
       const f = await tabTo(S, (x) => x.inDialog && isCalFocus(x), 50);
       if (f) { calFound = true; how = `Plan Settings: "${f.name || f.group}"`; chosen = await chooseByKeys(S, new RegExp(CAL, 'i')); }
       await S.shot('settings-calendar');
+      // Plan Settings is one form: its answers are the plan's once Save is pressed, by the keys too.
+      if (f) { if (await tabTo(S, (x) => x.inDialog && x.name === 'Save', 90)) await S.page.keyboard.press('Enter'); await sleep(1500); }
       if (!f) how = `Plan Settings has no calendar control (it shows: ${norm(await S.sp('dialogText')).slice(0, 220)})`;
       await closeDialogs(S);
     } else how = 'Plan Settings… not reached by Tab from Plan';

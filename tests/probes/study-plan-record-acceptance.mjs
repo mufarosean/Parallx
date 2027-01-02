@@ -2727,7 +2727,8 @@ phase(2, 'New Plan… on the record: no plan, the form, a wrong date refused, Cr
     // A practice exam with no day long enough for it has none (2027-01-02): it waits under Did Not Fit.
     const badDay = all.filter((t) => !(t.kind === 'exam' && !t.date) && !(t.date >= B && t.date < exam && hoursOn(ws, pl, t.date) > 0)).map((t) => `${t.title} on ${t.date}`);
     const mack = recPapers(ws).find((p) => p.name === PAPERS[0].name);
-    const reads = all.filter((t) => t.kind === 'read' && t.paper_id === Number(mack.id)).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.ord - b.ord));
+    // Suggest reads the guides once, then again with notes: the first time through is the one looked at.
+    const reads = all.filter((t) => t.kind === 'read' && !t.target_tag && t.paper_id === Number(mack.id)).sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : a.ord - b.ord));
     let next = 1; let once = reads.length > 0;
     for (const t of reads) { if (Number(t.target_from) !== next || Number(t.target_to) < Number(t.target_from)) { once = false; break; } next = Number(t.target_to) + 1; }
     once = once && next === PAPERS[0].pages + 1;

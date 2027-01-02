@@ -655,6 +655,8 @@ describe('Round two: one header, his own told apart, refusals and moves said', (
     const host = await s.mount('plan', 1); const before = s.tasks(); const phases = () => s.all('SELECT name, start_date, end_date FROM st_plan_phases ORDER BY ord');
     await choose(pageMore(host), 'Plan Settings…');
     const d = await waitFor(dialog, 'Plan Settings');
+    // The work of phases with none of their own is in the plan's count, not put away.
+    await waitFor(() => /h to study, \d+(\.\d+)? h to spare\./.test(text(d.querySelector('.st-ask__previewwords'))), 'the hours to spare');
     expect(await s.exec('study.plan.setExam', { planId: 1, exam: '2027-01-02' })).toBe(false);
     expect(s.messages[s.messages.length - 1]).toContain('must be after the plan starts');
     typeIn(field(d, 'Friday hours')!, '2'); await tick(200);
